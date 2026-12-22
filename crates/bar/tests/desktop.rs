@@ -386,7 +386,11 @@ fn menu() -> HWND {
     let mut menu = HWND::default();
     until("a menu", || {
         menu = unsafe { FindWindowW(w!("#32768"), None) }.unwrap_or_default();
-        !menu.is_invalid() && unsafe { IsWindowVisible(menu) }.as_bool()
+        // It can be seen a moment before it takes keys.
+        let mut about = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        let thread = unsafe { GetWindowThreadProcessId(menu, None) };
+        let listens = unsafe { GetGUIThreadInfo(thread, &mut about) }.is_ok() && about.flags.contains(GUI_INMENUMODE);
+        !menu.is_invalid() && unsafe { IsWindowVisible(menu) }.as_bool() && listens
     });
     menu
 }
