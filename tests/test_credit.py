@@ -15,7 +15,7 @@ from lightsuit import __author__, __version__, credit
 ROOT = Path(__file__).resolve().parents[1]
 KINDS = (
     "src/**/*.py", "tests/*.py", "tools/*.py", "assets/**/*.py", "docs/*.html", "*.cmd",
-    ".github/workflows/*.yml", "pyproject.toml",
+    ".github/workflows/*.yml", "pyproject.toml", "Cargo.toml", "crates/**/*.toml", "crates/**/*.rs", "crates/**/*.hlsl",
 )  # fmt: skip
 
 

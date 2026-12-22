@@ -1,0 +1,48 @@
+# From Python to Rust
+
+Lightsuit is moving from Python to Rust, one part after the other. Until a part is finished, the Python one stays in use.
+At the end there is one program file, and no Python, no Qt and no uv.
+
+## What that brings, and what it does not
+
+Measured on 22 December 2026 on the computer Lightsuit is made on: an i7-11800H with 16 GB.
+
+| | Python | Goal in Rust |
+|---|---:|---:|
+| From opening Lightsuit to its bar | 2.9 s | under 0.5 s |
+| The same with a sixth of one processor core | 8.7 s | under 2 s |
+| First answer of the connector for an AI app | 276 ms | under 30 ms |
+| Space on the disk | 459 MB | under 20 MB |
+
+It does not make the model faster. In [the grid test](tests.md#the-test-from-the-skydive-page) a hit takes 553 ms with a
+model and 14 ms without one, so Rust can save a part of those 14 ms and nothing of the rest.
+
+Half a second of a start can be the driver of the graphics card, and no language changes that. What does: naming the
+card that shows the screen takes 150 ms, leaving the choice to Windows 500 ms, and waking a second card up to 1,800 ms.
+
+## The order
+
+Each step leaves a Lightsuit that works.
+
+1. **What people see** (`crates/bar`): the bar, the glass, the notes and the light. It takes the same lines of JSON as
+   `lightsuit.overlay`, so the Python host can already use it.
+   **What AI apps start** (`crates/connector`), **the language for programs** (`crates/script`) and **finding things in
+   pictures** (`crates/sight`).
+2. **Windows** (`crates/windows-hands`): seeing windows, reading them, clicking, typing, noticing the person. Then
+   **the host** with all rules (`crates/host`).
+3. **Talking to Lightsuit yourself**, installing, updating, connecting apps, the command line and the matching game.
+4. The same trial in real programs as before, on GitHub's machine, for both versions side by side. Then Python goes.
+
+## Rules
+
+- **The Python version is right.** Same words, same limits, same order of things. Its texts for AIs were found by
+  measuring, so they are taken over letter by letter. Whoever thinks something is wrong there writes it down and does not
+  quietly change it.
+- **Both are asked the same.** For everything that can be compared, a test gives the same input to both and compares what
+  comes out: numbers, texts, pictures.
+- **A number before and after** for everything that is meant to be faster.
+- **Few libraries.** `windows` from Microsoft, `serde` and `serde_json`. For anything else there has to be a reason in the
+  commit. Windows itself brings internet, encryption, pictures, text and sound.
+- **`unsafe` stays small**, in the modules that talk to Windows, behind functions that are safe to call.
+- **A slow computer is no fault.** Nothing gives up because of time while the other side is still alive.
+- The first line of every file names its developer, as everywhere in Lightsuit.

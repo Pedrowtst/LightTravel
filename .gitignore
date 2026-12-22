@@ -11,6 +11,7 @@ noca-controllers/
 # made by tools
 .venv/
 dist/
+target/
 __pycache__/
 *.pyc
 .ruff_cache/
