@@ -27,6 +27,7 @@ class Computer(Desktop):
         super().__init__(test, *windows)
         self.posted, self.held, self.keyboard = [], set(), {}  # keyboard: focus by program
         self.meant, self.beliefs, self.joined = [], {}, 0  # what an app takes to be held down
+        self.unread, self.read, self.overtaken, self.asked = [], [], [], 0  # what was really typed
         patcher = patch.object(H, "_user32", self)
         patcher.start()
         test.addCleanup(patcher.stop)
@@ -59,6 +60,7 @@ class Computer(Desktop):
 
     def PostMessageW(self, window, message, what, where):
         self.posted.append((window, message, what, where))
+        self.overtaken += self.unread  # messages always come first
         self.meant.append(self.beliefs.get(self[window].program, self.held))
         return True
 
@@ -67,6 +69,13 @@ class Computer(Desktop):
 
     def GetAsyncKeyState(self, key):
         return -1 if key in self.held else 0
+
+    def GetKeyState(self, key):
+        """Changes when the app has read that key, for which it takes its time."""
+        self.asked += 1
+        if self.asked % 4 == 0:
+            self.read, self.unread = self.read + self.unread, []
+        return self.read.count(key) & 1
 
     def AttachThreadInput(self, _ours, theirs, join):
         self.joined = theirs if join else 0
@@ -92,8 +101,10 @@ class HandsCase(unittest.TestCase):
         self.controls.press.return_value, self.controls.write.return_value = "", False
         self.stopped = threading.Event()
         self.real = MagicMock()
-        for name in "fast_click fast_drag fast_hotkey fast_scroll fast_type_text".split():
+        for name in "fast_click fast_drag fast_hotkey fast_scroll fast_tap fast_type_text".split():
             self.patch(H, name, getattr(self.real, name))
+        for typed in (self.real.fast_hotkey, self.real.fast_tap, self.real.fast_type_text):
+            typed.side_effect = lambda what: self.computer.unread.append(what)
         self.patch(H, "raise_window", self.computer.raise_)
         self.patch(H, "pointer", lambda: (5, 5))
         self.patch(H, "PATIENCE_S", 0.3)
@@ -290,6 +301,25 @@ class Keys(HandsCase):
         self.computer.keyboard = {5: 5}
         self.assertEqual(self.hands.type(5, "ok"), "message")
         self.assertEqual(self.hands.type(5, "ok 🙂"), "real")
+
+    def test_no_message_overtakes_what_was_typed(self):
+        for number, kind in ((5, "MozillaWindowClass"), (6, "Chrome_WidgetWin_1")):
+            self.computer.windows.append(Window(number, "Form", (0, 200, 300, 360), number, kind=kind))
+        self.computer.keyboard = {5: 5, 6: 6}
+        self.assertEqual(self.hands.type(5, "Peter 🙂"), "real")
+        self.assertEqual(self.hands.press(5, ["tab"]), "message")
+        self.assertEqual(self.computer.read, ["Peter 🙂", H._NO_KEY])
+        self.assertEqual(self.hands.press(6, ["alt", "d"]), "real")
+        self.assertEqual(self.hands.type(6, "a web address"), "message")
+        self.assertEqual(self.computer.overtaken, [])
+
+    def test_a_window_that_closes_is_not_waited_for(self):
+        self.computer.keyboard = {1: 1}
+        self.real.fast_tap.side_effect = None  # it went to whatever is in front now
+        self.real.fast_hotkey.side_effect = lambda _: self.computer.windows.remove(self.mine)
+        began = time.monotonic()
+        self.assertEqual(self.hands.press(1, ["alt", "f4"]), "real")
+        self.assertLess(time.monotonic() - began, 2)
 
     def test_the_wheel(self):
         self.hands.scroll(1, 40, 30, "down", 3)

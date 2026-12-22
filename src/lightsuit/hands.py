@@ -16,7 +16,7 @@ import ctypes as C
 import re
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from ctypes import wintypes as W
 
 from .fast_input import (
@@ -25,6 +25,7 @@ from .fast_input import (
     fast_drag,
     fast_hotkey,
     fast_scroll,
+    fast_tap,
     fast_type_text,
     key_codes,
     pointer,
@@ -70,6 +71,7 @@ _BUTTONS, _SHIFTS = (0x01, 0x02, 0x04, 0x05, 0x06), (0x10, 0x11, 0x12, 0x5B, 0x5
 _SIDES = {0x10: 0xA0, 0x11: 0xA2}  # shift and ctrl, and their left keys
 _MODIFIERS = {0x10, 0x11, 0x12, 0x5B, 0x5C, *range(0xA0, 0xA6)}
 _WINDOWS_KEYS = {0x5B, 0x5C}
+_NO_KEY = 0xE8  # a number that Windows has given to no key, so it means nothing to any app
 _CLASS_STYLE, _DOUBLE_CLICKS = -26, 0x8
 _DENIED, _TIMED_OUT = 5, 1460
 _BUSY = "The person is typing or holding a mouse button. Try again in a moment."
@@ -88,6 +90,8 @@ for _name, _takes, _gives in (
     ("AttachThreadInput", [W.DWORD, W.DWORD, W.BOOL], W.BOOL),
     ("MapVirtualKeyW", [W.UINT, W.UINT], W.UINT),
     ("GetAsyncKeyState", [C.c_int], C.c_short),
+    ("GetKeyState", [C.c_int], C.c_short),
+    ("IsWindow", [W.HWND], W.BOOL),
 ):  # fmt: skip
     _call = getattr(_user32, _name)
     _call.argtypes, _call.restype = _takes, _gives
@@ -228,6 +232,30 @@ def _as_if_held(window: int, keys: tuple[int, ...] = ()) -> Iterator[None]:
     finally:
         # What is true by now, because the person may have let go meanwhile.
         _believe({key for key in _MODIFIERS if _holding((key,))})
+        _user32.AttachThreadInput(ours, theirs, False)
+
+
+@contextmanager
+def _until_read(window: int) -> Iterator[None]:
+    """Real keys, and then stay until the app has read them.
+
+    Messages overtake real keys, however late they are sent. So a Tab as a message would arrive
+    before the end of what was typed, and the rest would end up in the next field.
+    """
+    ours, theirs = C.windll.kernel32.GetCurrentThreadId(), _thread_of(window)
+    if not _user32.AttachThreadInput(ours, theirs, True):
+        yield
+        return
+    try:
+        before = _user32.GetKeyState(_NO_KEY) & 1  # it changes when the app reads that key
+        yield
+        fast_tap(_NO_KEY)
+        end = time.monotonic() + STUCK_S
+        while _user32.GetKeyState(_NO_KEY) & 1 == before and _user32.IsWindow(window):
+            if time.monotonic() > end:
+                raise Unreachable("That app does not respond right now.")
+            time.sleep(0.002)
+    finally:
         _user32.AttachThreadInput(ours, theirs, False)
 
 
@@ -474,7 +502,9 @@ class Hands:
                 if time.monotonic() > end:
                     raise Unreachable("Windows did not let that window come to the front.")
                 time.sleep(0.002)
-        yield
+        focus = _typing_in(window)
+        with _until_read(focus) if focus and takes_messages(focus) else nullcontext():
+            yield
         if theirs != window:
             self._give_back(theirs, window)
 

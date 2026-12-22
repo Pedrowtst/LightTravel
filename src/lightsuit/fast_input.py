@@ -347,6 +347,11 @@ def fast_hotkey(keys: list[str]) -> dict[str, Any]:
     return {"ok": True, "keys": keys}
 
 
+def fast_tap(vk: int) -> None:
+    """One real key by its number, down and up."""
+    _send_inputs([_key(vk), _key(vk, up=True)])
+
+
 def fast_type_text(text: str, press_enter: bool = False) -> dict[str, Any]:
     """Real typing of any character, in one piece, so the person's own letters stay out of it."""
     events: list[_INPUT] = []
