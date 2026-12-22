@@ -343,8 +343,9 @@ def _news(step: _Step, things: Iterable[Patch], read: Callable[[np.ndarray], lis
     before, after = step.changed
     differs = (before != after).any(-1)
     x, y = step.corner
-    for p in things:
-        differs[max(2 * p.top - y - 3, 0) : 2 * p.bottom - y + 3, max(2 * p.left - x - 3, 0) : 2 * p.right - x + 3] = False
+    for p in things:  # one that lies above or left of this part is nowhere in it
+        rows = slice(max(2 * p.top - y - 3, 0), max(2 * p.bottom - y + 3, 0))
+        differs[rows, max(2 * p.left - x - 3, 0) : max(2 * p.right - x + 3, 0)] = False
     if not differs.any():
         return ""
     known, items = {i.text for i in read(before)}, read(after)

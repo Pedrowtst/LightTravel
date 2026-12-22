@@ -44,6 +44,11 @@ second or a turned screen, and on any other computer. Steps 2 to 4 have not begu
 What step 2 has to know:
 - Windows gives each program only one recording of a screen. In the single program, the host and the bar have to share it.
 - Python's host opens a graphics card without naming it, which takes half a second here and may wake the wrong one.
+- A panic in a program of an AI would end all of Lightsuit now, because the release is built with `panic = "abort"`. With
+  `unwind` and `catch_unwind` around `Script::run`, it ends only that program.
+- `else:` after a loop is ignored without a word in both languages, and of several `except` only the first one counts. AIs
+  write both. They have to work, or to be refused.
+- `menus_hold_up_nothing` in the bar's tests can fail when the computer is busy to the last bit.
 
 ## The order
 

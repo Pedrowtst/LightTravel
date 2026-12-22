@@ -3,10 +3,12 @@
 
 import time
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from lightsuit.explore import _news
 from lightsuit.finders import (
     changed,
     color_finder,
@@ -17,6 +19,7 @@ from lightsuit.finders import (
     nearest_color,
     patches,
 )
+from lightsuit.vision import Item
 
 BLUE = (51, 153, 255)
 SIDE, CELL = 16, 18
@@ -269,6 +272,17 @@ class Everything(unittest.TestCase):
         self.assertEqual([bool(there[12, x // 2]) for x in (14, 34, 54, 74)], [True, True, True, False])
         self.assertFalse(there[20:25].any(), "that one has never moved")
         self.assertFalse(changed([np.zeros((9, 9, 4), np.uint8), pictures[0]]).any(), "the window got another size")
+
+    def test_a_new_number_is_told_whatever_moves_above_it(self):
+        """In a game, the ball flies at the top and the points stand at the bottom."""
+        before = np.zeros((60, 80, 4), np.uint8)
+        after = before.copy()
+        after[20:40, 30:50] = 255  # another digit
+        step = SimpleNamespace(changed=(before, after), corner=(26, 26))  # where that part begins, in full pixels
+        score = Item("text", "Points: 7", 10, 18, 60, 24)
+        ball = patches(np.ones((9, 9), bool))[0]  # up to 18, 18, so above it and left of it
+        said = _news(step, [ball], lambda picture: [score] if picture.any() else [])
+        self.assertEqual(said, "; it now says “Points: 7”")
 
     def test_the_main_colours_are_exact(self):
         px = drawn(lambda draw: [
