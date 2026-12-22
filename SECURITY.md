@@ -14,6 +14,8 @@ These are the promises that count. If you can break one of them, it is a hole:
 - No AI can press **Allow** through Lightsuit, or change what you have allowed.
 - An AI gets no picture of a window that it was not told to work in, apart from the whole screen when it asks for that openly.
 - It cannot reach a terminal, the Run box, or start a script or a program file.
+- A small program that an AI writes for a reflex sees and uses one window only. It presses no key that its card did
+  not name, and has no way to files, to the internet or to other programs.
 - Nothing is clicked or typed after you have stopped it, or while the bar is gone.
 - No other user of this computer can use the line between AI apps and Lightsuit.
 - An update is only installed when it is exactly the file that belongs to the release.

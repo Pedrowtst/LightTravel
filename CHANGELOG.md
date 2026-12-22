@@ -3,6 +3,34 @@
 The newest version is always at the same address:
 https://github.com/Pedrowtst/lightsuit/releases/latest
 
+## 0.5.0
+
+**An AI can now find its way in things it has never seen**
+- `react` takes a small program that the AI has written itself. It finds out the rules of a game by
+  trying, and then plays it about a hundred times a second, on your computer and without a model.
+- With the one word `explore()`, Lightsuit finds out for the AI what each key and the mouse move in a
+  game that is new to it, whether a key is one step or a long way, and what moves by itself.
+- When the AI has tried a few keys or clicks, it is told what each of them did.
+- Afterwards the AI is told what the program never found, what never moved, where the time went, and
+  what it looked like meanwhile. So it can do better the next time.
+- `look` with an area also gives the exact colours there, with their places.
+- Some AIs name every place from 0 to 1000. Lightsuit notices that, and from then on their pictures are
+  exactly 1000 x 1000.
+
+**More that it can do in a window**
+- It draws, also round lines, in Paint and on web pages. Where that would drag something away, it puts it
+  back and says so.
+- It holds down keys, and the mouse button.
+- It works in a tab that is not in front, and turns to it by itself.
+- Keys stay down for 40 milliseconds. Many games never saw the shorter ones.
+
+**Quick models on your own computer**
+- Models that only decide, such as d1-2B, work through llama.cpp. How well they do on a graphics card has not been
+  measured yet: `LIGHTSUIT_QUICK_URL` in the settings.
+
+**For everybody who wants to check it**
+- Goals in everyday words, about things that no AI has seen before: `tests/bench_goals.py`
+
 ## 0.4.0
 
 The first public version. It is a beta: it works on the computer it was made on and on a test machine

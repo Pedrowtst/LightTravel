@@ -29,9 +29,9 @@ big model costs seconds.
 
 | | |
 |---|---|
-| `look` | A picture of the window, with a numbered list of everything in it that has a name |
-| `act` | Up to 40 steps in a row: open, focus, click, type, press, scroll, drag, wait. It stops at the first one that fails, and returns the new picture |
-| `react` | A rule that Lightsuit applies by itself, again and again, until time is up |
+| `look` | A picture of the window, with a numbered list of everything in it that has a name. Or one part of it in full detail, with its exact colours |
+| `act` | Up to 40 steps in a row: open, focus, click, type, press or hold a key, scroll, draw, wait. It stops at the first one that fails, and returns the new picture |
+| `react` | Something that Lightsuit goes on doing by itself until time is up: a rule for the quick model, a colour to click, or a small program that the AI has written |
 | `show` | Circles, arrows and notes on your screen, without clicking anything |
 
 Targets have names: *click "Save"*. Lightsuit finds the place, waits up to four seconds for it to appear, and
@@ -63,6 +63,13 @@ Programs are built in different ways, so there are three ways to do it:
 
 It decides from the way the program is built, never by trying: a button that is pressed twice can do harm.
 
+Two things that sound like details, and are not:
+
+- **A key stays down for 40 milliseconds.** Many small games look at the keyboard only once for each picture. Of
+  20 keys that went up again at once, such a game saw none, and from 10 milliseconds on it saw all 20.
+- **A line must not carry anything away.** Where something can be dragged, the same movement would pick it up and
+  drop it where *your* mouse is. Lightsuit notices that, puts the thing back and tells the AI.
+
 **When both of you want the same window**, you go first. Lightsuit waits until you have finished, up to 20
 seconds, and then tells the AI. Text never goes to a window that you have used since the AI last saw it.
 
@@ -81,6 +88,78 @@ answer." From then on, a small and quick model decides for every new screen, and
 - When it hesitates, nothing is clicked and the big model gets the question. An AI may allow guessing, for
   places where a wrong click does no harm.
 - Words like *send*, *buy* or *delete* end the reflex. Those are for you to decide.
+
+## Programs that the AI writes itself
+
+A rule needs somebody who knows it. In a game that the AI has never seen, nobody does. So Lightsuit helps it to find
+out like a person would. With the one word `explore()` it presses the arrow keys and Space for a moment each, moves
+its mouse, and compares what is on the screen. In a game with falling drops, the AI gets this after ten seconds:
+
+```
+By itself: #e0a11f 40x40 goes down 212 a second.
+left: #16202e 118x22 went left by 96 to 254,843.
+right: #16202e 118x22 went right by 100 to 345,843.
+It moves as long as the key is down, about 424 a second, and a short press moves it by 18.
+Nothing moved with up, down, space, the mouse.
+```
+
+If it tries out keys or clicks of its own, it is told in the same way what each of them did. This is from a game
+in which a fox eats fruit, and the fruit of a wrong colour bites:
+
+```
+left: #8b4fd8 58x64 went left by 88 to 445,295.
+down: nothing moved; “Hearts:” looks different.
+left: #8b4fd8 58x64 went left by 88 to 358,295.
+```
+
+Then the AI writes its own reflex, and Lightsuit runs it about a hundred times a second, on your computer, without
+any model and without any cost. For the falling drops it can look like this:
+
+```python
+# Catch the yellow drops and keep away from the blue ones
+click("Play")
+while look():
+    bowl = things("#16202e", inside=[48, 820, 620, 870])
+    good = things("#e0a11f", inside=[48, 180, 620, 820], least=500)
+    bad = things("#1f7ae0", inside=[48, 700, 620, 860], least=500)
+    if not bowl:
+        continue
+    x = bowl[0].x
+    near = [d for d in bad if abs(d.x - x) < 90]
+    to = max(good, key=lambda d: d.y).x if good else x
+    if near:
+        hold("left" if near[0].x > x else "right")
+    elif abs(to - x) > 12:
+        hold("left" if to < x else "right")
+    else:
+        release()
+```
+
+Two colours fall, and every new game decides which of them costs points. That has to be found out first. Written by
+somebody who knew it, this program got 19, 21 and 21 points in three games, and 15 were asked for.
+
+Where colours and words are not enough, a program can ask the quick model: `find("the red car")` or
+`ask("Which way is free?", ["left", "right"])`. That takes about half a second, and the picture goes to that model.
+The same question about the same picture is asked only once.
+
+**What the AI gets back** is what it needs to do better the next time: what the program never found, and where the
+closest thing was. What has moved, and what has never moved, whatever it did. Where the time went. Its own notes, and
+four pictures from while it ran.
+
+**AIs count in different ways.** Some name a place in pixels, others from 0 to 1000, whatever the size of the picture.
+Telling them does not help: the cheapest model we tried gave the same wrong place four times in a row. So when
+Lightsuit notices that an AI counts like that, its pictures are exactly 1000 x 1000 from then on, and both ways to
+count are the same.
+
+**What such a program can do is little, on purpose:**
+
+- It looks like Python, but Lightsuit reads and runs it itself. It knows no files, no internet and no other
+  programs, and there is no way from it to any of them.
+- It sees only the one window it was started in, and acts only there.
+- The card that asks you names the keys it can press. It cannot press any others. If Enter or Delete is among them,
+  the card comes for each window.
+- Before each click it reads what is written there. Words like *send*, *buy* or *delete* end it.
+- It ends after 50 seconds at the latest. Your mouse and your keyboard go first, and Esc stops it.
 
 ## The glass
 
@@ -131,6 +210,7 @@ Everything is in [src/lightsuit](../src/lightsuit). Each file begins with what i
 | Clicking and typing | `hands.py`, `fast_input.py`, `win_control.py`, `awake.py` |
 | Noticing you | `takeover.py` |
 | Reflexes and the quick model | `reflex.py`, `finders.py`, `judge.py` |
+| Programs that the AI writes | `script.py` is the language, `program.py` is what it can see and do, `explore.py` finds out what moves when |
 | The bar, the glass and the notes | `overlay.py`, `hud.py`, `glass.py`, `glass_window.py`, `motion.py`, `ink.py` |
 | Installing and updating | `update.py`, `place.py`, `about.py` |
 | Talking to Lightsuit yourself | `live_agent.py`, `tools.py`, `dialogue.py`, `media.py`, `grounder.py` |
