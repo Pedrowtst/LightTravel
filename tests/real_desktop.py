@@ -12,6 +12,7 @@ import asyncio
 import base64
 import contextlib
 import ctypes
+import math
 import os
 import sys
 import tempfile
@@ -20,6 +21,7 @@ import winreg
 from pathlib import Path
 
 import bench_clicks as B  # it also chooses a pipe of its own
+import numpy as np
 
 from lightsuit import about  # noqa: E402
 from lightsuit import desk as D  # noqa: E402
@@ -46,6 +48,69 @@ send.onclick = () => {
 };
 const name_ = () => document.getElementById("name").value;
 </script>"""
+
+# A page to draw on, to roll a ball with held keys, and to carry a card into a box. It writes down what it noticed.
+PLAYGROUND = b"""<!doctype html><meta charset="utf-8"><title>Grid test playground</title>
+<style>
+  body { font: 20px system-ui; margin: 20px; user-select: none }
+  canvas { border: 4px solid #7048e8; display: block; margin: 12px 0 }
+  #road { position: relative; width: 600px; height: 60px; background: #eee }
+  #road i { position: absolute; width: 24px }
+  #ball { height: 24px; border-radius: 12px; background: #e03131; top: 10px; left: 20px }
+  #goal { height: 10px; background: #2f9e44; top: 44px; left: 431px }
+  #card, #box { display: inline-block; padding: 14px 22px }
+  #card { background: #f2c14e }
+  #box { margin-left: 200px; border: 2px dashed #888 }
+</style>
+<div>Drawing area</div>
+<canvas id="paper" width="600" height="320"></canvas>
+<div id="road"><i id="ball"></i><i id="goal"></i></div>
+<p><span id="card" draggable="true">Yellow card</span><span id="box">Put it here</span></p>
+<p><button id="done" style="font: inherit">I am done</button> <span id="end"></span></p>
+<script>
+if (location.search === "?mail") document.title = "Mail";
+const log = { lines: [], keys: [], carried: 0, dropped: 0 }, pen = paper.getContext("2d"), down = {};
+let line = null, x = 20;
+const at = e => [Math.round(e.offsetX), Math.round(e.offsetY)];
+paper.onpointerdown = e => { log.lines.push(line = [at(e)]); pen.beginPath(); pen.moveTo(...at(e)) };
+paper.onpointermove = e => {
+  if (!(e.buttons & 1)) return line = null;
+  for (const c of line ? e.getCoalescedEvents() : []) { line.push(at(c)); pen.lineTo(...at(c)); pen.stroke() }
+};
+paper.onpointerup = () => line = null;
+onkeydown = e => {
+  if (e.repeat) return down[e.key].again++;
+  log.keys.push(down[e.key] = { key: e.key, again: 0, from: performance.now(), seconds: 0 });
+};
+onkeyup = e => { down[e.key].seconds = (performance.now() - down[e.key].from) / 1000; delete down[e.key] };
+requestAnimationFrame(function roll() {
+  x = Math.max(0, Math.min(576, x + 2 * (!!down.ArrowRight - !!down.ArrowLeft)));
+  ball.style.left = x + "px";
+  requestAnimationFrame(roll);
+});
+card.ondragstart = e => { log.carried++; e.dataTransfer.setData("text", "card") };
+box.ondragover = e => e.preventDefault();
+box.ondrop = e => { e.preventDefault(); log.dropped++; box.textContent = "It is here" };
+done.onclick = () => {
+  end.textContent = "Thank you!";
+  fetch("/", { method: "POST", body: JSON.stringify({ ...log, ball: x }) });
+};
+</script>"""
+ROLL = """
+# Rolls the red ball to the green mark
+def away():
+    ball, goal = things("#e03131", least=100), things("#2f9e44", least=100)
+    return goal[0].x - ball[0].x if ball and goal else 0
+while look():
+    if abs(away()) > 60:
+        hold("right" if away() > 0 else "left")
+        continue
+    release()
+    settle()
+    if abs(away()) < 4:
+        stop("it is there")
+    press("right" if away() > 0 else "left")
+"""
 
 
 class Trial:
@@ -101,7 +166,32 @@ def explorer(trial: Trial, folder: Path) -> None:
     trial.check("it opens a folder and reads it", "shopping list" in said, said)
     said = trial.do("explorer menu", {"do": "right_click", "target": "shopping list"}, {"do": "wait_for", "text": "Properties"})
     trial.check("it sees the menu of the right mouse button", "Properties" in said, said)
-    trial.do("explorer closed", {"do": "press", "keys": "escape"}, {"do": "press", "keys": "alt+f4"})
+    trial.do("menu gone", {"do": "press", "keys": "escape"})
+    other = folder / "Second place"
+    other.mkdir()
+    said = trial.do(
+        "explorer tabs", {"do": "press", "keys": "ctrl+t"}, {"do": "wait", "seconds": 2}, {"do": "press", "keys": "alt+d"},
+        {"do": "type", "text": str(other)}, {"do": "press", "keys": "enter"}, {"do": "wait", "seconds": 2},
+    )  # fmt: skip
+    if "of “Second place" in said:  # this Explorer has tabs
+        said = trial.do("explorer turned", {"do": "focus", "target": folder.name})
+        trial.check("it turns to another tab of Explorer", f"of “{folder.name}" in said, said)
+    trial.do("explorer closed", {"do": "press", "keys": "alt+f4"})
+
+
+def paint(trial: Trial) -> None:
+    said = trial.do("paint", {"do": "open", "target": "paint"}, {"do": "wait", "seconds": 3})
+    if "of “Untitled - Paint" not in said:
+        return print("       This computer has no Paint: " + said[:200].replace("\n", " "))
+    before = trial.app.picture
+    height, width = B.pixels_of(before).shape[:2]
+    house = [(0.3, 0.75), (0.3, 0.5), (0.4, 0.35), (0.5, 0.5), (0.5, 0.75), (0.3, 0.75)]
+    said = trial.do("paint house", {"do": "drag", "path": [[round(x * width), round(y * height)] for x, y in house]})
+    changed = (abs(B.pixels_of(trial.app.picture) - B.pixels_of(before)) > 60).any(axis=2)
+    inside = changed[int(0.34 * height) : int(0.77 * height), int(0.29 * width) : int(0.51 * width)].sum()
+    trial.check("it draws a house in Paint", inside > 1.2 * width * 0.6, f"{inside} pixels of {width}x{height}\n{said}")
+    trial.do("paint closed", {"do": "press", "keys": "alt+f4"}, {"do": "wait", "seconds": 1})
+    trial.do("paint gone", {"do": "click", "target": "Don't save"})
 
 
 def installed(name: str) -> str:
@@ -119,14 +209,14 @@ def first_start(trial: Trial, name: str) -> None:
     page.close()
 
 
-def opened(trial: Trial) -> str:
+def opened(trial: Trial, title: str = "Grid test") -> str:
     """Until the page is there, and until its browser is done with its own first start."""
     end = time.monotonic() + 40
-    while "of “Grid test" not in (said := trial.app.call("look", window="Grid test")):
+    while f"of “{title}" not in (said := trial.app.call("look", window=title)):
         if time.monotonic() > end:
             return said
         time.sleep(0.5)
-    window = next(w for w in open_windows() if title_of(w).startswith("Grid test"))
+    window = next(w for w in open_windows() if title_of(w).startswith(title))
     quiet = time.monotonic()
     while time.monotonic() - quiet < 3 and time.monotonic() < end:
         began = time.monotonic()
@@ -189,6 +279,51 @@ def form(trial: Trial, name: str) -> None:
         page.close()
 
 
+def playground(trial: Trial, name: str) -> None:
+    """Finds a page in a hidden tab, draws in it, holds keys, lets a program play, and carries a card."""
+    page = B.Page(1, False, installed(name), PLAYGROUND, "play", tabs=("mail",))
+    try:
+        said = opened(trial, "Mail")
+        said = trial.do(f"tab {name}", {"do": "focus", "target": "Grid test playground"}, {"do": "wait_for", "text": "I am done"})
+        trial.check(f"{name}: it finds the page in a hidden tab", "of “Grid test playground" in said, said)
+        frame = (abs(B.pixels_of(trial.app.picture) - (0x70, 0x48, 0xE8)) < 40).all(axis=2)
+        down, across = np.flatnonzero(frame.sum(axis=1) > 250), np.flatnonzero(frame.sum(axis=0) > 120)
+        left, top, scale = across[0], down[0], (across[-1] + 1 - across[0]) / 608
+        place = lambda x, y: [round(left + (4 + x) * scale), round(top + (4 + y) * scale)]  # noqa: E731
+        house = [(60, 280), (60, 150), (150, 60), (240, 150), (240, 280), (60, 280)]
+        circle = [(430 + 100 * math.cos(a), 170 + 100 * math.sin(a)) for a in (i * math.pi / 4 for i in range(9))]
+        said = trial.do(
+            f"drawing {name}",
+            {"do": "drag", "path": [place(*p) for p in house]},
+            {"do": "drag", "path": [place(*p) for p in circle], "curve": True},
+            {"do": "press", "keys": "left", "seconds": 1},
+        )  # fmt: skip
+        said += trial.app.call("react", program=ROLL, seconds=12)
+        trial.keep(f"ball {name}")
+        away = trial.do(f"card held {name}", {"do": "drag", "path": [place(60, 440), place(400, 440)]})
+        kept = trial.do(f"card carried {name}", {"do": "drag", "target": "Yellow card", "to": "Put it here"})
+        kept += trial.do(f"playground {name}", {"do": "click", "target": "I am done"}, {"do": "wait_for", "text": "Thank you!"})
+        log = page.reports.get(timeout=10)
+        lines, keys = log["lines"], log["keys"]
+        near = [min(math.dist(corner, spot) for spot in lines[0]) for corner in house] if lines else [999]
+        trial.check(f"{name}: it draws a line through all its places", len(lines) == 2 and max(near) < 3,
+                    f"{len(lines)} lines, {near}\n{said}")  # fmt: skip
+        far = [math.dist((430, 170), spot) for spot in lines[1]] if len(lines) > 1 else [0]
+        trial.check(f"{name}: and a round one", 97 < min(far) and max(far) < 103, f"{min(far)} to {max(far)}")
+        held = keys[0] if keys else {}
+        trial.check(f"{name}: a key stays down for a second and repeats",
+                    held.get("key") == "ArrowLeft" and 0.9 < held["seconds"] < 1.5 and held["again"] > 8, str(keys[:3]))
+        trial.check(f"{name}: a program rolls the ball to its mark", abs(log["ball"] - 431) <= 6, f"{log['ball']}\n{said}")
+        noticed = "picked something up" in away  # the first time was by messages, and then it has to put it back
+        trial.check(f"{name}: messages carry nothing away", (log["dropped"], log["carried"]) == (1, 1 + noticed),
+                    f"dropped {log['dropped']}, carried {log['carried']}\n{away}")  # fmt: skip
+        trial.check(f"{name}: a card is carried into its box", log["dropped"] > 0, kept)
+    except (SystemExit, Exception) as trouble:
+        trial.check(f"{name}: the playground works", False, f"{type(trouble).__name__}: {trouble}\n{said}")
+    finally:
+        page.close()
+
+
 async def main(folder: Path) -> int:
     settings, loop = Settings.load(), asyncio.get_running_loop()
     print(about.setup(settings))
@@ -209,7 +344,9 @@ async def main(folder: Path) -> int:
         try:
             for name, part, *more in (
                 ("Notepad", notepad, papers), ("Settings", settings_app), ("Explorer", explorer, papers),
-                *((name, part, name) for name in filter(installed, BROWSERS) for part in (first_start, grid, form)),
+                ("Paint", paint),
+                *((name, part, name) for name in filter(installed, BROWSERS)
+                  for part in (first_start, grid, form, playground)),
             ):  # fmt: skip
                 print(name, flush=True)
                 try:
