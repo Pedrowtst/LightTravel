@@ -19,6 +19,7 @@ fn main() -> ExitCode {
         calm: has("--calm"),
         // How the tests of the Python version ask for no window.
         unseen: std::env::var("QT_QPA_PLATFORM").is_ok_and(|platform| platform == "offscreen"),
+        undrawn: has("--undrawn"),
     };
     match run(options, commands(), say) {
         Ok(()) => ExitCode::SUCCESS,

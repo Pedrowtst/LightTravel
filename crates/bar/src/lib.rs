@@ -46,6 +46,8 @@ pub struct Options {
     pub calm: bool,
     /// For tests: no windows, only pictures of what would be in them.
     pub unseen: bool,
+    /// For tests of everything else: the windows, but no pictures in them, so no graphics card is opened.
+    pub undrawn: bool,
 }
 
 /// Shows the bar until somebody says Quit, or until there are no more commands.
@@ -59,7 +61,7 @@ pub fn run(
     }
     count_in_pixels();
     let mail = Mail::new()?;
-    let show = Show::new(!options.guest, options.calm, mail.clone(), &say)?;
+    let show = Show::new(options, mail.clone(), &say)?;
     thread::Builder::new().name("lightsuit-commands".into()).spawn(move || {
         for command in commands {
             mail.send(Word::Hear(command));

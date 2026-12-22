@@ -13,6 +13,10 @@ serde.workspace = true
 serde_json.workspace = true
 windows-core = "0.101" # a part of windows, which its macro for COM objects wants by this name
 
+[dev-dependencies.windows] # what only the tests need
+workspace = true
+features = ["Win32_System_JobObjects", "Win32_System_StationsAndDesktops"]
+
 [dependencies.windows]
 workspace = true
 features = [

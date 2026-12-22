@@ -31,7 +31,7 @@ use crate::talk::{Command, Drive, Event, State};
 use crate::text::Fonts;
 use crate::tray::Tray;
 use crate::window::{self, Windows};
-use crate::{paint, picture, times};
+use crate::{Options, paint, picture, times};
 
 const LOOK: f64 = 0.4; // seconds between two looks for something in full screen
 const PROBE: f64 = 0.2; // and between two looks at how bright the desktop is
@@ -122,6 +122,7 @@ enum Graphics {
     Made(Box<Surface>),
     InTheMaking(Receiver<Result<Studio>>),
     Lost(f64), // until then
+    Nothing,   // and nobody misses it, in a test of everything else
 }
 
 /// When to go on.
@@ -168,10 +169,10 @@ struct Probe {
 }
 
 impl<'a> Show<'a> {
-    /// calm: the person is in the middle of something else, so leave them the keyboard.
-    pub fn new(assistant: bool, calm: bool, mail: Mail, say: &'a dyn Fn(Event)) -> Result<Show<'a>> {
-        let screen = Screen::main();
-        let graphics = make(screen, mail.bell, assistant); // it takes longest, so it starts first
+    pub fn new(options: Options, mail: Mail, say: &'a dyn Fn(Event)) -> Result<Show<'a>> {
+        let (screen, assistant) = (Screen::main(), !options.guest);
+        // It takes longest, so it starts first.
+        let graphics = if options.undrawn { Graphics::Nothing } else { make(screen, mail.bell, assistant) };
         let fonts = Rc::new(Fonts::new()?);
         times::done("fonts");
         let windows = Windows::new(&screen)?;
@@ -204,7 +205,7 @@ impl<'a> Show<'a> {
             probe: Probe::default(),
         };
         times::done("windows, and the first look of the bar");
-        if assistant && !calm {
+        if assistant && !options.calm {
             show.bar.take_keyboard();
         }
         Ok(show)
@@ -274,6 +275,9 @@ impl<'a> Show<'a> {
         self.ink.tick(&mut self.bar.stage);
         self.grant();
         self.place();
+        if self.stale {
+            self.tell_readers();
+        }
         self.get_graphics();
         if self.end.is_some() { Next::Over } else { self.draw() }
     }
@@ -361,11 +365,25 @@ impl<'a> Show<'a> {
         self.lose(self.bar.now);
     }
 
-    /// The window that takes the mouse and the keyboard lies exactly where the bar is. Nobody can press
-    /// or write what is not to be seen yet.
+    /// Nobody can press, write into or read out what is not to be seen yet.
+    fn is_there(&self) -> bool {
+        self.showing && self.bar.view != View::Hidden
+    }
+
+    fn set_showing(&mut self, showing: bool) {
+        if std::mem::replace(&mut self.showing, showing) != showing {
+            self.place();
+            self.tell_readers();
+        }
+    }
+
+    fn tell_readers(&self) {
+        self.access.tell(&self.bar, self.is_there());
+    }
+
+    /// The window that takes the mouse and the keyboard lies exactly where the bar is.
     fn place(&mut self) {
-        let (bar, k) = (&self.bar, self.screen.scale);
-        let there = self.showing && bar.view != View::Hidden;
+        let (bar, k, there) = (&self.bar, self.screen.scale, self.is_there());
         let shape =
             there.then(|| (pixels(bar.bar.moved(bar.place), k), ((bar.bar.h as f64 / 2.0).min(26.0) * k) as i32));
         self.windows.mold(shape);
@@ -375,16 +393,15 @@ impl<'a> Show<'a> {
         self.windows.tell(bar.typing_area().map(|area| area.area()), bar.pointer());
         let writes = bar.active && bar.focus == Some(Control::Field);
         self.windows.place_caret(paint::caret_on_screen(bar).filter(|_| writes));
-        if self.stale {
-            self.access.tell(bar, there);
-        }
     }
 
     // --- the picture ----------------------------------------------------------------
 
     fn lose(&mut self, until: f64) {
         self.windows.show_glass(false);
-        self.graphics = Graphics::Lost(until);
+        if !matches!(self.graphics, Graphics::Nothing) {
+            self.graphics = Graphics::Lost(until);
+        }
         (self.showing, self.our_turn, self.asked_for_desk) = (false, false, f64::INFINITY);
     }
 
@@ -439,11 +456,14 @@ impl<'a> Show<'a> {
             self.stale = true;
         }
         let look = if self.cares() { self.look } else { f64::INFINITY };
+        if matches!(self.graphics, Graphics::Nothing) {
+            return self.pretend(look);
+        }
         let blink = paint::next_blink(&self.bar, self.stepped); // after the last picture
         let surface = match &mut self.graphics {
             Graphics::Made(surface) => surface,
-            Graphics::InTheMaking(_) => return Next::At(look), // it rings
             Graphics::Lost(until) => return Next::At(*until),
+            _ => return Next::At(look), // it rings when it is made
         };
         let watch = surface.studio.watch.as_ref();
         if !self.showing {
@@ -536,10 +556,23 @@ impl<'a> Show<'a> {
         self.windows.show_glass(!over);
         (self.stale, self.our_turn) = (false, changed.is_none());
         self.pictures += 1;
-        if std::mem::replace(&mut self.showing, !over) == over {
-            self.place();
-        }
+        self.set_showing(!over);
         Next::At(now) // straight on, because time has passed meanwhile
+    }
+
+    /// Everything that comes with a picture, but no picture. The glass is at once where it comes to rest.
+    fn pretend(&mut self, look: f64) -> Next {
+        if self.stale {
+            (0..999).all(|_| self.bar.stage.step(1.0 / 60.0));
+        }
+        let there = !self.is_empty();
+        if there && !self.showing {
+            self.bar.appears();
+        }
+        self.windows.show_glass(there);
+        self.set_showing(there);
+        self.stale = false;
+        Next::At(look.min(self.bar.due()).min(self.ink.due()))
     }
 
     /// Dark words on a bright desktop, and the other way round.
