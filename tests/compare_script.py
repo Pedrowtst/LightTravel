@@ -158,7 +158,7 @@ def by_python(source: str) -> str:
     texts = shown_texts(script.texts)
     names = sorted(script.names & set(WORDS))
     out = [
-        f"title: {script.title}", f"texts: {','.join(texts)}", f"names: {','.join(names)}; functions: {','.join(sorted(script.functions))}",
+        f"title: {script.title}", f"texts: {'|'.join(texts)}", f"names: {','.join(names)}; functions: {','.join(sorted(script.functions))}",
         f"unused: {','.join(script.unused)}; begun: {script.begun}",
     ]  # fmt: skip
     try:
@@ -186,7 +186,7 @@ def by_python(source: str) -> str:
         def thing(self, x, y, color="#ff0000"):
             return Spot(x, y, color)
 
-        def spots(self):
+        def spots(self, *which, **how):
             return [Spot(n * 37 % 100, n * 53 % 70, "#00ff00") for n in range(12)]
 
         def fail(self, text="no reason"):
@@ -229,7 +229,7 @@ MISTAKE = re.compile(r"(Line \d+): .*?[.?](?=$| ~ |['\"])", re.M)
 
 
 def plain(said: str) -> str:
-    said = re.sub("^texts: (.*)$", lambda m: f"texts: {','.join(shown_texts(m[1].split(',')))}", said, count=1, flags=re.M)
+    said = re.sub("^texts: (.*)$", lambda m: f"texts: {'|'.join(shown_texts(m[1].split('|')))}", said, count=1, flags=re.M)
     said = "\n".join(line[:50_000] for line in said.split("\n"))  # Rust stops at 100,000 letters
     for pattern, other in SHOWN_OTHERWISE:
         said = pattern.sub(other, said)
@@ -501,8 +501,7 @@ for i, (a, *b) in enumerate(spots("#ff0000", inside=[0, 0, 9, 9])):
     if a.x > 3 and b: break
     elif a == "x": continue
     else: pass
-else:
-    note(f"none {i:>3} {a!r} {b=}")
+note(f"none {i:>3} {a!r} {b=}")
 ---
 while look():
     try:

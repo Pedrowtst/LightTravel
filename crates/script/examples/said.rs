@@ -92,10 +92,10 @@ impl World for Desk {
     }
 }
 
-fn sorted(names: impl IntoIterator<Item = impl AsRef<str>>) -> String {
+fn sorted(names: impl IntoIterator<Item = impl AsRef<str>>, between: &str) -> String {
     let mut names: Vec<String> = names.into_iter().map(|name| name.as_ref().into()).collect();
     names.sort();
-    names.join(",")
+    names.join(between)
 }
 
 fn everything(source: &str, memory: &RefCell<Value>) -> String {
@@ -105,8 +105,8 @@ fn everything(source: &str, memory: &RefCell<Value>) -> String {
     };
     let mut out = vec![
         format!("title: {}", script.title),
-        format!("texts: {}", sorted(script.texts.iter().map(|text| text.replace('\n', " ")))),
-        format!("names: {}; functions: {}", sorted(script.names.iter().filter(|name| WORDS.contains(&&***name))), sorted(&script.functions)),
+        format!("texts: {}", sorted(script.texts.iter().map(|text| text.replace('\n', " ")), "|")),
+        format!("names: {}; functions: {}", sorted(script.names.iter().filter(|name| WORDS.contains(&&***name)), ","), sorted(&script.functions, ",")),
         format!("unused: {}; begun: {}", script.unused.join(","), script.begun),
     ];
     let mut known = WORDS.to_vec();

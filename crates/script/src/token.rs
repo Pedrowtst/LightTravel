@@ -80,14 +80,15 @@ struct Reader<'a> {
 
 type Read = Result<(), Wrong>;
 
-/// The last one is always the end.
-pub fn read(text: &str) -> Result<Vec<Token>, Wrong> {
+/// The last one is always the end. If something is wrong, those before it come, too.
+pub fn read(text: &str) -> (Vec<Token>, Option<Wrong>) {
     let mut reader = Reader { text, at: 0, line: 1, indents: vec![""], open: Vec::new(), strings: 0, all: Vec::new() };
-    while reader.at < text.len() {
-        reader.whole_line()?;
+    let mut wrong = None;
+    while reader.at < text.len() && wrong.is_none() {
+        wrong = reader.whole_line().err();
     }
-    if let Some((sign, line)) = reader.open.last() {
-        return Err(Wrong::new(*line, format!("'{sign}' was never closed")));
+    if let Some((sign, line)) = reader.open.last().filter(|_| wrong.is_none()) {
+        wrong = Some(Wrong::new(*line, format!("'{sign}' was never closed")));
     }
     if reader.all.last().is_some_and(|token| token.kind != T::Newline) {
         reader.add(T::Newline, reader.at);
@@ -96,7 +97,7 @@ pub fn read(text: &str) -> Result<Vec<Token>, Wrong> {
         reader.add(T::Dedent, reader.at);
     }
     reader.add(T::End, reader.at);
-    Ok(reader.all)
+    (reader.all, wrong)
 }
 
 impl<'a> Reader<'a> {

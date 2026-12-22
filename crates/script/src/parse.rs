@@ -19,13 +19,16 @@ const WORDS: &[(T, &str)] = &[
 type Got<X> = Result<X, Wrong>;
 
 pub fn parse(text: &str) -> Got<Vec<Stmt>> {
-    let tokens = read(text)?;
+    let (tokens, wrong) = read(text);
     let mut parser = Parser { text, tokens: &tokens, at: 0, deep: 0 };
     let mut all = Vec::new();
     while !parser.is(T::End) {
-        parser.statement(&mut all)?;
+        if let Err(no) = parser.statement(&mut all) {
+            // Of two mistakes, the one that comes first in the text.
+            return Err(wrong.filter(|other| no.line == 0 || other.line <= no.line).unwrap_or(no));
+        }
     }
-    Ok(all)
+    wrong.map_or(Ok(all), Err)
 }
 
 struct Parser<'a> {
