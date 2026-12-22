@@ -78,6 +78,20 @@ class Shot:
         return np.asarray(small, dtype=np.float32) / 255.0
 
 
+def same_spot(
+    before: Shot, spot: tuple[float, float], after: Shot, to: tuple[float, float]
+) -> bool:
+    """Whether two pictures show the same thing around a place, wherever it is in each."""
+    x, y, to_x, to_y = map(round, (*spot, *to))
+    left, right = min(x, to_x, 44), min(before.width - x, after.width - to_x, 44)
+    up, down = min(y, to_y, 32), min(before.height - y, after.height - to_y, 32)
+    if left + right < 8 or up + down < 8 or min(left, right, up, down) < 0:
+        return False
+    old = before.array()[y - up : y + down, x - left : x + right, :3].astype(np.int16)
+    new = after.array()[to_y - up : to_y + down, to_x - left : to_x + right, :3]
+    return np.abs(old - new).mean(axis=(0, 1)).max() < 10
+
+
 def edge_density(img: Image.Image) -> bytes:
     """Summarize text and edges locally. Pool high-frequency features before shrinking."""
     gray = np.asarray(

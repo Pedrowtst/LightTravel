@@ -22,7 +22,7 @@ from lightsuit.app_launcher import open_app_or_url
 from lightsuit.audit import AuditLog
 from lightsuit.config import Settings
 from lightsuit.dialogue import Turn
-from lightsuit.grounder import same_spot, same_target
+from lightsuit.grounder import same_target
 from lightsuit.hands import Unreachable
 from lightsuit.hud import Bar, Drive, HudStage
 from lightsuit.ink import ScreenInk, SpaceMap, lay_out
@@ -37,7 +37,7 @@ from lightsuit.live_agent import LiveAgent
 from lightsuit.media import AdaptiveScreenStreamer, ScreenFrame
 from lightsuit.motion import Callout
 from lightsuit.overlay import ScreenOverlay, _load_pyside_widgets
-from lightsuit.screen import Screen, Shot
+from lightsuit.screen import Screen, Shot, same_spot
 from lightsuit.tools import NEED_CONTROLLERS, ToolDispatcher, build_tool_declarations
 from lightsuit.vision import FrameLabels, Label, find, named_marks
 
