@@ -143,7 +143,7 @@ On 22 December 2026 the three browsers got to 54, 75 and 153 hits in these ten s
 it are depends on how busy that machine is, so it only has to be more than a few.
 The pictures of what Lightsuit saw are attached to [each run](https://github.com/Pedrowtst/lightsuit/actions).
 
-This machine has already found seven faults that the first computer did not show, and all seven are repaired:
+This machine has already found eight faults that the first computer did not show, and all eight are repaired:
 
 - Lightsuit could not see dialogs and menus there.
 - Clicks in Firefox borrowed the person's mouse.
@@ -152,6 +152,7 @@ This machine has already found seven faults that the first computer did not show
 - When Firefox had drawn only one half of a square, Lightsuit took the other half for a new one and clicked twice.
 - A Tab could arrive before the end of the word that was typed just before it, when the app was busy.
 - Lightsuit could crash at the moment when it turned to another window.
+- A covered window that needs the real mouse got too little time to come to the front.
 
 To repeat it, on a computer that nobody is working at: set `CI=1` and start `tests/real_desktop.py`.
 

@@ -193,11 +193,31 @@ class Clicks(HandsCase):
         self.assertEqual(self.real.fast_click.call_count, 1)
 
     def test_what_is_covered_stays_covered_while_they_work(self):
-        with self.assertRaisesRegex(H.Unreachable, "“Old app” is behind another window"):
+        with self.assertRaisesRegex(H.Unreachable, "“Old app” is behind “Letter” there"):
             self.hands.click(3, 400, 50)
         self.assertEqual((self.computer.front, self.real.mock_calls), (2, []))
         self.watch.last_used.return_value = (2, 60.0)
         self.assertEqual(self.hands.click(3, 400, 50), "real")
+
+    def test_a_window_may_take_its_time_to_come_forward(self):
+        """Both apps have a part in it, and one of them may be busy or just closing something."""
+        self.watch.last_used.return_value = (2, 60.0)
+        tries = []
+
+        def slowly(window):
+            tries.append(window)
+            time.sleep(0.45)
+            if len(tries) > 1:  # at first, something else came forward at the same moment
+                self.computer.raise_(window)
+
+        self.patch(H, "raise_window", slowly)
+        self.assertEqual(self.hands.click(3, 400, 50), "real")
+        self.assertEqual(tries, [3, 3])
+        self.patch(H, "FORWARD_S", 0.5)
+        self.patch(H, "raise_window", tries.append)
+        self.computer.raise_(2)
+        with self.assertRaisesRegex(H.Unreachable, "is behind “Letter” there"):
+            self.hands.click(3, 400, 50)
 
     def test_a_box_gets_a_real_click_unless_the_mouse_cannot_reach_it(self):
         """Ticked without a click, it changes, but an app that listens for clicks misses it."""

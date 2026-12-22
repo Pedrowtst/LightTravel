@@ -56,6 +56,7 @@ BUSY_S = 10.0  # this long after their last click or key, they still work in tha
 TYPING_S = 3.0  # this long after a key, nothing may come between the person and what they type in
 PATIENCE_S = 20.0  # how long to wait for the person before telling the AI
 STUCK_S = 15.0  # how long an app may be too busy to answer, as many are while they start
+FORWARD_S = 3.0  # how long a window may take to come forward, as both apps have a part in it
 
 _TAKES_MESSAGES = re.compile(
     r"Chrome_|Mozilla|Qt\d|WindowsForms10\.|RichEdit|RICHEDIT|Scintilla|#32770$"
@@ -463,18 +464,22 @@ class Hands:
 
     def _need(self, window: int, x: int, y: int) -> None:
         """The real mouse can only reach what shows. Lightsuit's bar steps aside by itself."""
-        end, raised, place = time.monotonic() + 0.4, False, frame_of(window)
+        end, raised, place = time.monotonic() + 0.4, 0.0, frame_of(window)
         while main_window(_user32.WindowFromPoint(W.POINT(x, y))) != window or not on_screen(x, y):
             if frame_of(window) != place:
                 raise Late("That window has just moved, so look again.")
-            if not raised and not self.busy_elsewhere(window) and window_at(x, y) != window:
-                raise_window(window)
-                raised = True
-            if time.monotonic() > end:
+            now, above = time.monotonic(), window_at(x, y)
+            if now > end:
+                name = title_of(above)
                 raise Unreachable(
-                    f"“{title_of(window)}” is behind another window there, and it only takes a "
-                    "real mouse. Ask the person to make room for it."
+                    f"“{title_of(window)}” is behind {f'“{name}”' if name else 'another window'} "
+                    "there, and it only takes a real mouse. Ask the person to make room for it."
                 )
+            if above != window and now - raised > 0.3 and not self.busy_elsewhere(window):
+                if not raised:
+                    end = now + FORWARD_S
+                raise_window(window)  # once more if another one comes forward at the same time
+                raised = time.monotonic()
             time.sleep(0.01)
 
     @contextmanager
