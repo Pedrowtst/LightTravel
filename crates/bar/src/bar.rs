@@ -72,6 +72,46 @@ pub enum Control {
     App(usize),
 }
 
+/// Something in the bar that can be pressed or written into: where it is, what is written on it, what it
+/// is called for people who do not see it, and what it does. All of that is made in one go, painted
+/// from here and carried out from here, so a button can never say one thing and do another.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Button {
+    pub control: Control,
+    pub area: Rect,
+    pub says: String,
+    pub name: String,
+    pub does: Deed,
+}
+
+/// What pressing a button does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Deed {
+    Nothing,
+    /// Tells it to the rest of Lightsuit, which does the rest.
+    Say(Event),
+    /// Answers an AI that asks, or that wants to do something.
+    Answer {
+        id: String,
+        answer: Answer,
+    },
+    /// Answers Lightsuit itself, when it works for the person.
+    Approve {
+        id: String,
+        approved: bool,
+    },
+    /// Opens another card, or closes the one that is open.
+    Open(Option<View>),
+    /// Asks an app in this row to connect or to disconnect.
+    Ask(usize, Event),
+    Update,
+    WriteKey,
+    SaveKey,
+    Stop,
+    Resume,
+    Close,
+}
+
 /// What the person does. Places are in the units of the desktop.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
@@ -124,37 +164,21 @@ pub enum Pointer {
     Text,
 }
 
-/// The words of a card about updates, and which of its buttons fit.
-struct NewsWords {
-    title: &'static str,
-    detail: &'static str,
-    allow: &'static str,
-    always: &'static str,
-    deny: &'static str,
-}
-
-fn news_words(news: News) -> NewsWords {
-    let words = |title, detail, allow, always, deny| NewsWords { title, detail, allow, always, deny };
+/// The title of a card about updates, and what it explains.
+fn news_words(news: News) -> (&'static str, &'static str) {
     match news {
-        News::New => words(
-            "Lightsuit {} is out",
-            "Updating takes a moment. Your settings stay, and your AI apps stay connected.",
-            "Update",
-            "What is new",
-            "Not now",
-        ),
-        News::Source => words(
+        News::New => {
+            ("Lightsuit {} is out", "Updating takes a moment. Your settings stay, and your AI apps stay connected.")
+        }
+        News::Source => (
             "Lightsuit {} is out",
             "This one runs from its source code, so bring it up to date with git pull and uv sync.",
-            "Done",
-            "What is new",
-            "",
         ),
-        News::Busy => words("Updating Lightsuit", "", "", "", "Hide"),
-        News::Wait => words("Lightsuit {} is ready", "It starts as soon as the AI has finished.", "", "", "Hide"),
-        News::Done => words("Lightsuit is up to date again", "This is version {}.", "Done", "What is new", ""),
-        News::Same => words("Lightsuit is up to date", "Version {} is the newest one.", "Done", "", ""),
-        News::Trouble => words("Lightsuit has not changed", "", "Done", "", ""),
+        News::Busy => ("Updating Lightsuit", ""),
+        News::Wait => ("Lightsuit {} is ready", "It starts as soon as the AI has finished."),
+        News::Done => ("Lightsuit is up to date again", "This is version {}."),
+        News::Same => ("Lightsuit is up to date", "Version {} is the newest one."),
+        News::Trouble => ("Lightsuit has not changed", ""),
     }
 }
 
@@ -190,7 +214,7 @@ pub struct Bar {
     pub view: View,
     pub place: (i32, i32), // of its stage, a part of the screen that is wider than any bar
     pub bar: Rect,         // and where the bar is in there
-    pub shown: Vec<(Control, Rect)>,
+    pub shown: Vec<Button>,
     pub field: Field,
     screen: Rect,
     home: Option<(i32, i32)>, // where to return after stepping aside
@@ -201,6 +225,7 @@ pub struct Bar {
     pub focus: Option<Control>,
     pub under: Option<Control>, // the mouse
     pub down: Option<Control>,
+    pressed: Deed, // what the button did when it was pressed
     under_since: f64,
     hovered: bool,
     field_waits: bool,   // a card took the field away while the person was writing
@@ -249,6 +274,7 @@ impl Bar {
             focus: None,
             under: None,
             down: None,
+            pressed: Deed::Nothing,
             under_since: 0.0,
             hovered: false,
             field_waits: false,
@@ -308,13 +334,16 @@ impl Bar {
 
     fn sync(&mut self) {
         let view = self.pick_view();
-        let changed = view != self.view;
-        self.view = view;
-        if changed {
-            (self.changed_at, self.fade_from) = (self.now, self.now);
+        if view != self.view {
+            (self.view, self.changed_at, self.fade_from) = (view, self.now, self.now);
             self.dress();
         }
+        let before = self.button(Control::Allow).map(|button| button.does.clone());
         self.lay_out();
+        let asks = matches!(view, View::Review | View::Ask);
+        if asks && self.button(Control::Allow).map(|button| &button.does) != before.as_ref() {
+            self.changed_at = self.now; // another question in the same place is as new to a hand as another card
+        }
     }
 
     /// The same field serves for a request and for a key, and one never shows up in the other.
@@ -337,29 +366,29 @@ impl Bar {
         let x = (STAGE_WIDTH - w) / 2;
         self.bar = if view == View::Hidden { Rect::default() } else { Rect::new(x, TOP, w, h) };
         let (right, middle) = (x + w, TOP + h / 2);
-        let mut shown = vec![];
+        self.shown.clear();
         match view {
             View::Ready => {
                 let mut edge = right - 9;
                 let bare = self.hovered && !self.busy && self.field.is_empty();
                 for (control, there) in [(Control::Stop, self.busy), (Control::Mic, true), (Control::Close, bare)] {
                     if there {
-                        shown.push((control, Rect::new(edge - 32, middle - 16, 32, 32)));
+                        self.show(control, Rect::new(edge - 32, middle - 16, 32, 32));
                         edge -= 34;
                     }
                 }
-                shown.push((Control::Field, Rect::new(x + 44, TOP + 5, edge - x - 48, h - 10)));
+                self.show(Control::Field, Rect::new(x + 44, TOP + 5, edge - x - 48, h - 10));
             }
             View::Busy | View::Voice | View::Plan => {
-                shown.push((Control::Stop, Rect::new(right - 37, TOP + PILL / 2 - 14, 28, 28)));
+                self.show(Control::Stop, Rect::new(right - 37, TOP + PILL / 2 - 14, 28, 28));
                 if self.drive.hidden && view != View::Voice {
-                    shown.push((Control::Reveal, Rect::new(right - 43 - SHOW, TOP + PILL / 2 - 13, SHOW, 26)));
+                    self.show(Control::Reveal, Rect::new(right - 43 - SHOW, TOP + PILL / 2 - 13, SHOW, 26));
                 }
             }
-            View::Trouble => shown.push((Control::Close, Rect::new(right - 40, middle - 16, 32, 32))),
+            View::Trouble => self.show(Control::Close, Rect::new(right - 40, middle - 16, 32, 32)),
             View::Paused => {
-                shown.push((Control::Close, Rect::new(right - 40, middle - 15, 30, 30)));
-                shown.push((Control::Resume, Rect::new(right - 40 - 92, middle - 15, 88, 30)));
+                self.show(Control::Close, Rect::new(right - 40, middle - 15, 30, 30));
+                self.show(Control::Resume, Rect::new(right - 40 - 92, middle - 15, 88, 30));
             }
             View::Hidden | View::Done => {}
             _ => {
@@ -367,11 +396,11 @@ impl Bar {
                 if view == View::Apps {
                     for i in 0..self.apps.len() {
                         let top = TOP + words + i as i32 * ROW;
-                        shown.push((Control::App(i), Rect::new(edge - 104, top + (ROW - 30) / 2, 104, 30)));
+                        self.show(Control::App(i), Rect::new(edge - 104, top + (ROW - 30) / 2, 104, 30));
                     }
                 }
                 if view == View::Key {
-                    shown.push((Control::Field, Rect::new(x + WORDS + 12, TOP + words + 2, CARD - WORDS - 40, 34)));
+                    self.show(Control::Field, Rect::new(x + WORDS + 12, TOP + words + 2, CARD - WORDS - 40, 34));
                 }
                 let always = match view {
                     View::Review => 148,
@@ -379,29 +408,80 @@ impl Bar {
                     _ => 96,
                 };
                 for (control, width) in [(Control::Allow, 84), (Control::Always, always), (Control::Deny, 88)] {
-                    if self.offers(control) {
-                        shown.push((control, Rect::new(edge - width, y, width, 34)));
+                    let before = self.shown.len();
+                    self.show(control, Rect::new(edge - width, y, width, 34));
+                    if self.shown.len() > before {
                         edge -= width + 8;
                     }
                 }
             }
         }
-        shown.sort_by_key(|(control, _)| *control);
-        self.shown = shown;
+        self.shown.sort_by_key(|button| button.control);
         self.keep_focus();
         self.mold();
     }
 
-    /// Which answers a card has.
-    fn offers(&self, control: Control) -> bool {
-        let news = news_words(self.news.0);
+    /// Puts a button there, if there is anything for it to do in this view.
+    fn show(&mut self, control: Control, area: Rect) {
+        if let Some((says, name, does)) = self.make(control) {
+            self.shown.push(Button { control, area, says: says.to_owned(), name, does });
+        }
+    }
+
+    /// What a button says, what it is called, and what it does. This is the only place that knows.
+    fn make(&self, control: Control) -> Option<(&'static str, String, Deed)> {
+        use Control::*;
+        let made = |says: &'static str, name: &str, does: Deed| Some((says, name.to_owned(), does));
+        let plain = |says: &'static str, does: Deed| made(says, says, does);
+        let answer = |says, name, answer| match &self.approval {
+            Some((id, _)) => made(says, name, Deed::Approve { id: id.clone(), approved: answer != Answer::Deny }),
+            None => made(says, name, Deed::Answer { id: self.drive.id.clone(), answer }),
+        };
+        let news = self.news.0;
         match (self.view, control) {
-            (View::News, Control::Allow) => !news.allow.is_empty(),
-            (View::News, Control::Always) => !news.always.is_empty(),
-            (View::News, Control::Deny) => !news.deny.is_empty(),
-            (View::Review, Control::Always) => self.approval.is_none(),
-            (View::Ask, Control::Always) | (View::Apps, Control::Always | Control::Deny) => false,
-            _ => true,
+            (_, Field) => made("", "Ask Lightsuit or type an instruction", Deed::Nothing),
+            (_, Mic) if self.mic_on => made("\u{e720}", "Mute microphone", Deed::Say(Event::ToggleMic)),
+            (_, Mic) => made("\u{e720}", "Turn on microphone", Deed::Say(Event::ToggleMic)),
+            (_, Close) => made("\u{e711}", "Close Lightsuit", Deed::Close),
+            (_, Stop) => made("", "Stop", Deed::Stop),
+            (_, Resume) => made("Continue", "Let the AI continue", Deed::Resume),
+            (_, Reveal) => made("Show", "Show the window the AI works in", Deed::Say(Event::DriveShow)),
+            (_, App(row)) => {
+                let app = &self.apps[row];
+                let key = app.key.clone();
+                let (says, does) = match (app.key.as_str(), app.on) {
+                    _ if self.asked[row] => ("…", Deed::Nothing),
+                    ("voice", true) => ("Change key", Deed::WriteKey),
+                    ("voice", false) => ("Add a key", Deed::WriteKey),
+                    (_, true) => ("Disconnect", Deed::Ask(row, Event::AppDisconnect { key })),
+                    (_, false) => ("Connect", Deed::Ask(row, Event::AppConnect { key })),
+                };
+                made(says, &format!("{says}: {}", app.name), does)
+            }
+
+            (View::Review | View::Ask, Allow) => answer("Allow", "Allow", Answer::Allow),
+            (View::Review | View::Ask, Deny) => answer("Not now", "Do not allow", Answer::Deny),
+            (View::Review, Always) if self.approval.is_none() => {
+                answer("Allow all like this", "Allow for this task", Answer::Always)
+            }
+            (View::Apps, Allow) => plain("Done", Deed::Open(None)),
+            (View::Key, Allow) => plain("Save", Deed::SaveKey),
+            (View::Key, Always) => plain("Get a key", Deed::Say(Event::KeyPage)),
+            (View::Key, Deny) => plain("Not now", Deed::Open((!self.apps.is_empty()).then_some(View::Apps))),
+            (View::News, Allow) => match news {
+                News::New => plain("Update", Deed::Update),
+                News::Busy | News::Wait => None,
+                _ => plain("Done", Deed::Open(None)),
+            },
+            (View::News, Always) if matches!(news, News::New | News::Source | News::Done) => {
+                plain("What is new", Deed::Say(Event::UpdatePage))
+            }
+            (View::News, Deny) => match news {
+                News::New => plain("Not now", Deed::Open(None)),
+                News::Busy | News::Wait => plain("Hide", Deed::Open(None)),
+                _ => None,
+            },
+            (_, Allow | Always | Deny) => None,
         }
     }
 
@@ -470,7 +550,7 @@ impl Bar {
             return question.clone();
         }
         match self.view {
-            View::News => news_words(self.news.0).title.replace("{}", &self.news.1),
+            View::News => news_words(self.news.0).0.replace("{}", &self.news.1),
             View::Paused => "Paused".to_owned(),
             View::Apps => "Connect your AI apps".to_owned(),
             View::Key => "Talk to Lightsuit with Gemini".to_owned(),
@@ -484,73 +564,30 @@ impl Bar {
             View::Apps if self.apps.is_empty() => ABOUT_NO_APPS.to_owned(),
             View::Apps => ABOUT_APPS.to_owned(),
             View::News if !self.news.2.is_empty() => self.news.2.clone(),
-            View::News => news_words(self.news.0).detail.replace("{}", &self.news.1),
+            View::News => news_words(self.news.0).1.replace("{}", &self.news.1),
             _ if self.approval.is_some() => String::new(),
             View::Key => ABOUT_THE_KEY.to_owned(),
             _ => self.drive.detail.clone(),
         }
     }
 
-    /// What is written on a button.
-    pub fn label(&self, control: Control) -> String {
-        let news = news_words(self.news.0);
-        let words = match (control, self.view) {
-            (Control::Mic, _) => "\u{e720}",
-            (Control::Close, _) => "\u{e711}",
-            (Control::Allow, View::News) => news.allow,
-            (Control::Allow, View::Apps) => "Done",
-            (Control::Allow, View::Key) => "Save",
-            (Control::Allow, _) => "Allow",
-            (Control::Always, View::News) => news.always,
-            (Control::Always, View::Key) => "Get a key",
-            (Control::Always, _) => "Allow all like this",
-            (Control::Deny, View::News) => news.deny,
-            (Control::Deny, _) => "Not now",
-            (Control::Resume, _) => "Continue",
-            (Control::Reveal, _) => "Show",
-            (Control::App(i), _) if self.asked[i] => "…",
-            (Control::App(i), _) => match (self.apps[i].key.as_str(), self.apps[i].on) {
-                ("voice", true) => "Change key",
-                ("voice", false) => "Add a key",
-                (_, true) => "Disconnect",
-                (_, false) => "Connect",
-            },
-            (Control::Field | Control::Stop, _) => "",
-        };
-        words.to_owned()
-    }
-
-    /// What a control is called for people who do not see it.
-    pub fn description(&self, control: Control) -> String {
-        let words = match control {
-            Control::Field => "Ask Lightsuit or type an instruction",
-            Control::Mic if self.mic_on => "Mute microphone",
-            Control::Mic => "Turn on microphone",
-            Control::Close => "Close Lightsuit",
-            Control::Stop => "Stop",
-            Control::Allow => "Allow",
-            Control::Always => "Allow for this task",
-            Control::Deny => "Do not allow",
-            Control::Resume => "Let the AI continue",
-            Control::Reveal => "Show the window the AI works in",
-            Control::App(i) => return format!("{}: {}", self.label(control), self.apps[i].name),
-        };
-        words.to_owned()
-    }
-
     /// What appears beside the mouse after a moment, when the bar has the keyboard.
     pub fn tip(&self) -> Option<String> {
-        let control = self.under?;
-        let none = matches!(control, Control::Field | Control::App(_));
-        if none || !self.active || self.now - self.under_since < TIP_AFTER {
+        let button = self.button(self.under?)?;
+        let says_it_already = button.name == button.says || matches!(button.control, Control::Field | Control::App(_));
+        if says_it_already || !self.active || self.now - self.under_since < TIP_AFTER {
             return None;
         }
-        let shortcut = if control == Control::Mic && self.mic_was_set { "  (Ctrl+D)" } else { "" };
-        Some(self.description(control) + shortcut)
+        let shortcut = if button.control == Control::Mic && self.mic_was_set { "  (Ctrl+D)" } else { "" };
+        Some(button.name.clone() + shortcut)
+    }
+
+    pub fn button(&self, control: Control) -> Option<&Button> {
+        self.shown.iter().find(|button| button.control == control)
     }
 
     pub fn rect_of(&self, control: Control) -> Option<Rect> {
-        self.shown.iter().find(|(c, _)| *c == control).map(|(_, rect)| *rect)
+        self.button(control).map(|button| button.area)
     }
 
     /// Whether a button can be pressed now.
@@ -648,7 +685,7 @@ impl Bar {
             Input::Key { key, shift, ctrl } => self.key(key, shift, ctrl),
             Input::KeyUp(VK_SPACE) if self.down.is_some() && self.down == self.focus => {
                 if let Some(control) = self.down.take() {
-                    self.click(control);
+                    self.let_go(control);
                 }
             }
             Input::Text(text) if self.focus == Some(Control::Field) && !text.contains(char::is_control) => {
@@ -674,7 +711,7 @@ impl Bar {
 
     fn control_at(&self, at: (f64, f64)) -> Option<Control> {
         let at = self.local(at);
-        self.shown.iter().find(|(_, rect)| rect.holds(at)).map(|(control, _)| *control)
+        self.shown.iter().find(|button| button.area.holds(at)).map(|button| button.control)
     }
 
     pub fn pointer(&self) -> Pointer {
@@ -738,7 +775,7 @@ impl Bar {
                 self.selecting = again == 1;
                 self.sync();
             }
-            Some(control) => self.down = Some(control).filter(|c| self.works(*c)),
+            Some(control) => self.hold(control),
             None if self.bar.holds(self.local(at)) => self.drag = Some((at, self.place)),
             None => {}
         }
@@ -748,7 +785,7 @@ impl Bar {
         self.selecting = false;
         if let Some(control) = self.down.take() {
             if self.control_at(at) == Some(control) {
-                self.click(control);
+                self.let_go(control);
             }
         } else if let Some((start, _)) = self.drag.take()
             && self.view == View::Voice
@@ -758,22 +795,63 @@ impl Bar {
         }
     }
 
+    fn hold(&mut self, control: Control) {
+        if let (true, Some(button)) = (self.works(control), self.button(control)) {
+            (self.down, self.pressed) = (Some(control), button.does.clone());
+        }
+    }
+
+    /// A press counts only for what the button did when it began.
+    fn let_go(&mut self, control: Control) {
+        if self.button(control).is_some_and(|button| button.does == self.pressed) {
+            self.click(control);
+        }
+    }
+
     pub fn click(&mut self, control: Control) {
-        match control {
-            Control::Field => {}
-            Control::Mic => self.say(Event::ToggleMic),
-            Control::Close => self.close(),
-            Control::Stop => self.stop(),
-            Control::Allow => self.answer(Answer::Allow),
-            Control::Always => self.answer(Answer::Always),
-            Control::Deny => self.answer(Answer::Deny),
-            Control::Resume => {
+        let Some(does) = self.button(control).map(|button| button.does.clone()) else { return };
+        if matches!(control, Control::Allow | Control::Always | Control::Deny) {
+            if self.now - self.changed_at < TOO_SOON {
+                return;
+            }
+            if self.view != View::Key {
+                self.return_focus();
+            }
+        }
+        match does {
+            Deed::Nothing => {}
+            Deed::Say(event) => self.say(event),
+            Deed::Answer { id, answer } => {
+                self.say(Event::DriveAnswer { id, answer });
+                self.drive.state = if answer == Answer::Deny { State::Nobody } else { State::Working };
+                self.sync();
+            }
+            Deed::Approve { id, approved } => {
+                self.say(Event::ApprovalResponse { id: id.clone(), approved });
+                self.clear_approval(&id);
+            }
+            Deed::Open(card) => self.open_card(card),
+            Deed::Ask(row, event) => {
+                self.asked[row] = true; // until the answer comes back
+                self.say(event);
+                self.sync();
+            }
+            Deed::Update => {
+                self.say(Event::UpdateNow);
+                self.show_news(News::Busy, "", "Looking for the download");
+            }
+            Deed::WriteKey => {
+                self.open_card(Some(View::Key));
+                self.take_keyboard(); // ready to paste
+            }
+            Deed::SaveKey => self.save_key(self.field.text().trim().to_owned().as_str()),
+            Deed::Stop => self.stop(),
+            Deed::Resume => {
                 self.say(Event::DriveResume);
                 self.drive.state = State::Working;
                 self.sync();
             }
-            Control::Reveal => self.say(Event::DriveShow),
-            Control::App(row) => self.press_app(row),
+            Deed::Close => self.close(),
         }
     }
 
@@ -783,7 +861,7 @@ impl Bar {
             (VK_D, _) if ctrl => self.say(Event::ToggleMic),
             (VK_TAB, _) if !ctrl => self.next_focus(if shift { -1 } else { 1 }),
             (_, Some(Control::Field)) => self.field_key(key, shift, ctrl),
-            (VK_SPACE, Some(control)) if self.works(control) => self.down = Some(control),
+            (VK_SPACE, Some(control)) => self.hold(control),
             (VK_LEFT | VK_UP, Some(_)) => self.next_focus(-1),
             (VK_RIGHT | VK_DOWN, Some(_)) => self.next_focus(1),
             _ => {}
@@ -791,7 +869,7 @@ impl Bar {
     }
 
     fn next_focus(&mut self, step: i32) {
-        let can: Vec<Control> = self.shown.iter().map(|(c, _)| *c).filter(|c| self.works(*c)).collect();
+        let can: Vec<Control> = self.shown.iter().map(|b| b.control).filter(|c| self.works(*c)).collect();
         if can.is_empty() {
             return;
         }
@@ -919,7 +997,7 @@ impl Bar {
 
     fn escape(&mut self) {
         if matches!(self.view, View::Review | View::Ask) {
-            self.answer(Answer::Deny);
+            self.click(Control::Deny);
         } else if self.card.is_some() {
             self.open_card(None);
         } else if !self.field.is_empty() {
@@ -944,39 +1022,6 @@ impl Bar {
         }
     }
 
-    fn answer(&mut self, answer: Answer) {
-        if self.now - self.changed_at < TOO_SOON {
-            return;
-        }
-        if self.view == View::Key {
-            return match answer {
-                Answer::Allow => self.save_key(self.field.text().trim().to_owned().as_str()),
-                Answer::Always => self.say(Event::KeyPage),
-                Answer::Deny => self.open_card((!self.apps.is_empty()).then_some(View::Apps)),
-            };
-        }
-        self.return_focus();
-        if self.view == View::Apps {
-            self.open_card(None);
-        } else if self.view == View::News {
-            match answer {
-                Answer::Always => self.say(Event::UpdatePage),
-                Answer::Allow if self.news.0 == News::New => {
-                    self.say(Event::UpdateNow);
-                    self.show_news(News::Busy, "", "Looking for the download");
-                }
-                _ => self.open_card(None),
-            }
-        } else if let Some((id, _)) = self.approval.clone() {
-            self.say(Event::ApprovalResponse { id: id.clone(), approved: answer != Answer::Deny });
-            self.clear_approval(&id);
-        } else if matches!(self.drive.state, State::Ask | State::Review) {
-            self.say(Event::DriveAnswer { id: self.drive.id.clone(), answer });
-            self.drive.state = if answer == Answer::Deny { State::Nobody } else { State::Working };
-            self.sync();
-        }
-    }
-
     /// The cross, Alt and F4, and Esc when there is nothing else to end.
     fn close(&mut self) {
         if self.card.is_some() {
@@ -998,17 +1043,6 @@ impl Bar {
             self.say(Event::Close);
             self.sync();
         }
-    }
-
-    fn press_app(&mut self, row: usize) {
-        let App { key, on, .. } = self.apps[row].clone();
-        if key == "voice" {
-            self.open_card(Some(View::Key));
-            self.take_keyboard(); // ready to paste
-            return;
-        }
-        self.asked[row] = true; // until the answer comes back
-        self.say(if on { Event::AppDisconnect { key } } else { Event::AppConnect { key } });
     }
 
     // --- what the rest of Lightsuit tells the bar -----------------------------------

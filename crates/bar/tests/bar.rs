@@ -41,6 +41,10 @@ impl Person {
         ((self.bar.place.0 + x) as f64, (self.bar.place.1 + y) as f64)
     }
 
+    fn says(&self, control: Control) -> &str {
+        self.bar.button(control).map_or("", |button| &button.says)
+    }
+
     fn click(&mut self, control: Control) {
         let at = self.spot(control);
         self.bar.input(Input::Press { at, again: 1, shift: false });
@@ -158,18 +162,18 @@ fn the_list_of_apps_and_the_key() {
     let mut apps =
         vec![app("claude", "Claude", true), app("cursor", "Cursor", false), app("voice", "Talk to it yourself", false)];
     p.bar.show_apps(apps.clone(), String::new());
-    let labels = |p: &Person| (0..3).map(|i| p.bar.label(Control::App(i))).collect::<Vec<_>>();
-    assert_eq!(labels(&p), ["Disconnect", "Connect", "Add a key"]);
+    let labels: Vec<_> = p.bar.shown.iter().map(|b| b.says.as_str()).collect();
+    assert_eq!(labels, ["Done", "Disconnect", "Connect", "Add a key"]);
     p.click(Control::App(1));
     p.click(Control::App(1)); // impatient, but it is asked only once
     assert_eq!(p.said(), [Event::AppConnect { key: "cursor".into() }]);
-    assert_eq!(p.bar.label(Control::App(1)), "…");
+    assert_eq!(p.says(Control::App(1)), "…");
     apps[1].on = true;
     p.bar.show_apps(apps.clone(), "Restart Cursor.".into());
-    assert_eq!(p.bar.label(Control::App(1)), "Disconnect");
+    assert_eq!(p.says(Control::App(1)), "Disconnect");
 
     p.click(Control::App(2));
-    assert_eq!((p.bar.view, p.bar.label(Control::Allow).as_str()), (View::Key, "Save"));
+    assert_eq!((p.bar.view, p.says(Control::Allow)), (View::Key, "Save"));
     assert!(p.bar.wishes.contains(&Wish::Activate), "ready to paste");
     p.gets_keyboard();
     p.ctrl(VK_V);
@@ -193,14 +197,16 @@ fn the_list_of_apps_and_the_key() {
     assert_eq!(p.said(), [Event::Key { value: key }]);
     assert_eq!((p.bar.view, p.bar.field.is_empty(), p.bar.field.secret), (View::Hidden, true, false));
 
-    p.bar.show_apps(apps, String::new());
+    p.bar.show_apps(apps.clone(), String::new());
     p.bar.set_drive(drive(State::Ask, "Let Claude use this computer?"));
-    assert_eq!(p.bar.label(Control::Allow), "Allow", "a question goes first");
+    assert_eq!(p.says(Control::Allow), "Allow", "a question goes first");
     p.bar.set_drive(Drive::default());
     assert_eq!(p.bar.view, View::Apps);
     p.wait(1.0);
     p.click(Control::Allow);
     assert_eq!((p.bar.view, p.said().len()), (View::Hidden, 0));
+    p.bar.show_apps(apps[..1].to_vec(), String::new()); // the others have been removed from the computer
+    assert_eq!(p.bar.shown.iter().map(|b| b.control).collect::<Vec<_>>(), [Control::Allow, Control::App(0)]);
 }
 
 #[test]
@@ -217,7 +223,7 @@ fn the_card_about_updates() {
     p.click(Control::Always);
     p.click(Control::Allow);
     assert_eq!(p.said(), [Event::UpdatePage, Event::UpdateNow]);
-    assert_eq!((p.bar.title().as_str(), p.bar.label(Control::Deny).as_str()), ("Updating Lightsuit", "Hide"));
+    assert_eq!((p.bar.title().as_str(), p.says(Control::Deny)), ("Updating Lightsuit", "Hide"));
     assert_eq!(p.bar.shown.len(), 1);
     p.bar.show_news(News::Busy, "", "Trying it out");
     assert_eq!(p.bar.detail(), "Trying it out");
@@ -226,10 +232,75 @@ fn the_card_about_updates() {
     p.bar.show_news(News::Busy, "", "Almost there");
     assert_eq!(p.bar.view, View::Hidden, "it was sent away");
     p.bar.show_news(News::Trouble, "", "The download broke off. Try again.");
-    assert_eq!((p.bar.view, p.bar.label(Control::Allow).as_str()), (View::News, "Done"));
+    assert_eq!((p.bar.view, p.says(Control::Allow)), (View::News, "Done"));
     p.bar.set_drive(drive(State::Ask, "Let Claude use this computer?"));
-    p.bar.show_news(News::New, "0.5.1", "");
-    assert_eq!(p.bar.label(Control::Allow), "Allow", "news never change the words under another question");
+    assert_eq!((p.bar.view, p.says(Control::Allow), p.says(Control::Deny)), (View::Ask, "Allow", "Not now"));
+    p.bar.show_news(News::New, "0.6.0", ""); // while the AI waits
+    assert_eq!((p.bar.view, p.says(Control::Allow), p.says(Control::Deny)), (View::Ask, "Allow", "Not now"));
+    p.bar.set_drive(Drive::default());
+    assert_eq!((p.bar.view, p.says(Control::Allow), p.says(Control::Deny)), (View::News, "Update", "Not now"));
+}
+
+#[test]
+fn every_button_does_what_it_says() {
+    // Whatever happens around it, in any order: "Update" updates, and only "Allow" lets an AI do something.
+    let steps: [fn(&mut Person); 8] = [
+        |p| p.bar.show_news(News::New, "0.6.0", ""),
+        |p| p.bar.show_news(News::Trouble, "", "No room on the disk."),
+        |p| p.bar.set_drive(drive(State::Ask, "Let Claude use this computer?")),
+        |p| p.bar.set_drive(drive(State::Review, "Click “Send”?")),
+        |p| p.bar.show_approval("mine".into(), "Open Notepad?".into()),
+        |p| p.bar.clear_approval("mine"),
+        |p| p.bar.show_apps(vec![App { key: "claude".into(), name: "Claude".into(), on: true }], String::new()),
+        |p| p.bar.set_drive(Drive::default()),
+    ];
+    for order in 0..8usize.pow(3) {
+        let mut p = Person::new(false);
+        for i in [order % 8, order / 8 % 8, order / 64] {
+            steps[i](&mut p);
+        }
+        p.wait(1.0);
+        for button in p.bar.shown.clone() {
+            let mut q = Person::new(false);
+            for i in [order % 8, order / 8 % 8, order / 64] {
+                steps[i](&mut q);
+            }
+            q.wait(1.0);
+            q.click(button.control);
+            let yes = |e: &Event| {
+                matches!(e, Event::ApprovalResponse { approved: true, .. })
+                    || matches!(e, Event::DriveAnswer { answer: Answer::Allow | Answer::Always, .. })
+            };
+            let said = q.said();
+            assert_eq!(said.iter().any(yes), button.says.starts_with("Allow"), "{button:?} in step {order}: {said:?}");
+            assert_eq!(
+                said.contains(&Event::UpdateNow),
+                button.says == "Update",
+                "{button:?} in step {order}: {said:?}"
+            );
+            assert_eq!(button.name.contains("llow"), button.says.starts_with("Allow") || button.name == "Do not allow");
+        }
+    }
+}
+
+#[test]
+fn a_press_answers_only_the_question_it_began_on() {
+    let mut p = Person::new(false);
+    let ask = |id: &str, question: &str| Drive { id: id.into(), ..drive(State::Review, question) };
+    p.bar.set_drive(ask("1", "Click “Next”?"));
+    p.wait(1.0);
+    let at = p.spot(Control::Allow);
+    p.bar.input(Input::Press { at, again: 1, shift: false });
+    p.bar.set_drive(ask("2", "Click “Send”?")); // before the finger is up again
+    p.wait(1.0);
+    p.bar.input(Input::Release(p.spot(Control::Allow)));
+    assert_eq!(p.said(), []);
+    p.bar.set_drive(ask("3", "Click “Pay”?"));
+    p.click(Control::Allow);
+    assert_eq!(p.said(), [], "another question in the same place is as new to a hand as another card");
+    p.wait(0.4);
+    p.click(Control::Allow);
+    assert_eq!(p.said(), [Event::DriveAnswer { id: "3".into(), answer: Answer::Allow }]);
 }
 
 #[test]

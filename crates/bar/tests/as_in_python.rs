@@ -169,14 +169,14 @@ fn every_view_has_the_same_size() {
         close(&of(bar.bar), &numbers(&case["bar"]), 1.0, &at);
         let wanted = case["controls"].as_object().unwrap();
         assert_eq!(bar.shown.len(), wanted.len(), "{at}: {:?} {:?}", bar.shown, wanted.keys());
-        for (control, rect) in &bar.shown {
-            let name = match control {
+        for button in &bar.shown {
+            let name = match button.control {
                 Control::App(i) => format!("app {i}"),
                 other => format!("{other:?}").to_lowercase(),
             };
             let wanted = list(&wanted[&name]);
-            close(&of(*rect), &numbers(&wanted[..4].into()), 1.0, &format!("{name} in {at}"));
-            assert_eq!(bar.label(*control), text(&wanted[4]), "{at}");
+            close(&of(button.area), &numbers(&wanted[..4].into()), 1.0, &format!("{name} in {at}"));
+            assert_eq!(button.says, text(&wanted[4]), "{at}");
         }
         assert_eq!(bar.view == View::Hidden, bar.shown.is_empty() && bar.bar.is_empty());
     }

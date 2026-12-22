@@ -2,7 +2,7 @@
 //! What the bar and the notes look like, apart from their glass.
 
 use crate::area::{Area, Rect};
-use crate::bar::{BAR, Bar, CARD, Control, FIELD_EDGE, PILL, ROW, TOP, View, WORDS, step_text};
+use crate::bar::{BAR, Bar, Button, CARD, Control, FIELD_EDGE, PILL, ROW, TOP, View, WORDS, step_text};
 use crate::color::{BLACK, Color, WHITE};
 use crate::field;
 use crate::ink::{Form, Ink, Mark, edge};
@@ -30,11 +30,11 @@ pub fn bar(pen: &Pen, bar: &Bar, on_glass: bool) {
         let brush = Brush { pen, bar };
         pen.faded(bar.veil(), all.grown(60.0), |_| {
             brush.view();
-            for (control, area) in &bar.shown {
-                match control {
-                    Control::Field => brush.field(*area),
-                    Control::Stop => brush.stop(*area),
-                    _ => brush.button(*control, *area),
+            for button in &bar.shown {
+                match button.control {
+                    Control::Field => brush.field(button.area),
+                    Control::Stop => brush.stop(button.area),
+                    _ => brush.button(button),
                 }
             }
         });
@@ -177,8 +177,8 @@ impl Brush<'_> {
         self.bar.active && self.bar.focus == Some(control)
     }
 
-    fn button(&self, control: Control, area: Rect) {
-        let bar = self.bar;
+    fn button(&self, button: &Button) {
+        let (bar, control, area) = (self.bar, button.control, button.area);
         let pressed = bar.down == Some(control) && (bar.under == Some(control) || self.has_keyboard(control));
         let near = bar.works(control) && (bar.under == Some(control) || self.has_keyboard(control));
         let soft = |alpha: f64| self.ink().at(alpha / 255.0);
@@ -207,7 +207,7 @@ impl Brush<'_> {
         if ground.a > 0.0 {
             self.pen.fill(self.pen.sharp(area.area()), radius.min(area.h as f64 / 2.0), ground);
         }
-        self.line(&bar.label(control), font, area, Side::Middle, color);
+        self.line(&button.says, font, area, Side::Middle, color);
     }
 
     fn field(&self, area: Rect) {
