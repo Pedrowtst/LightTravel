@@ -28,6 +28,7 @@ use crate::stage::Act;
 use crate::surface::{Scene, Studio, Surface};
 use crate::talk::{Command, Event};
 use crate::text::Fonts;
+use crate::tray::Tray;
 use crate::window::{self, Windows};
 use crate::{paint, picture, times};
 
@@ -130,6 +131,7 @@ pub struct Show<'a> {
     ink: Ink,
     windows: Windows,
     graphics: Graphics,
+    tray: Tray,
     screen: Screen,
     mail: Mail,
     say: &'a dyn Fn(Event),
@@ -170,6 +172,7 @@ impl<'a> Show<'a> {
             ink: Ink::new(fonts, screen.units()),
             windows: Windows::new(&screen)?,
             graphics,
+            tray: Tray::open(mail.clone(), assistant),
             screen,
             mail,
             say,
@@ -231,6 +234,9 @@ impl<'a> Show<'a> {
         for word in self.mail.take() {
             self.look_around(true);
             self.stale = true;
+            if word == Word::Hear(Command::Assistant) {
+                self.tray.becomes_assistant();
+            }
             match word {
                 Word::Hear(Command::Quit) => return Ok(Next::Over),
                 Word::Hear(Command::Snapshot { path, target }) => self.snapshot(&target, &path),

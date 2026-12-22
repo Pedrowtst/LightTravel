@@ -2,7 +2,8 @@
 //! Everything of Lightsuit that a person sees: the bar, the glass, the notes and the light.
 //!
 //! It runs on one thread, which owns two windows and sleeps while nothing happens. A second one
-//! watches the desktop behind the glass. Nothing here needs to be a program of its own.
+//! watches the desktop behind the glass, and a third one has the icon beside the clock. Nothing here
+//! needs to be a program of its own.
 
 pub mod area;
 pub mod bar;
@@ -22,6 +23,7 @@ pub mod surface;
 pub mod talk;
 pub mod text;
 pub mod times;
+pub mod tray;
 pub mod window;
 
 use std::rc::Rc;
