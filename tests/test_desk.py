@@ -494,8 +494,18 @@ while look():
 
     async def test_blind_keys_are_no_way_to_learn(self):
         self.answers = ["always"]
-        self.assertIn("It never looked", await self.play('press("left", 9)'))
-        self.assertNotIn("It never looked", await self.play('look()\npress("left", 9)'))
+        self.assertIn("It never read", await self.play('press("left", 9)'))
+        self.assertNotIn("It never", await self.play('look()\npress("left", 9)'))
+
+    async def test_who_reads_the_board_once_has_looked(self):
+        """A model read the whole board, searched for the way and won. Then it was told that it had never looked."""
+        self.answers = ["always"]
+        said = await self.play('things("#969696")\nfor i in range(9):\n    press("left")\n    settle()')
+        self.assertIn("It looked 9 times", said)
+        self.assertNotIn("It never", said)
+        said = await self.play('for i in range(9):\n    press("left")\n    settle()')
+        self.assertIn("It looked 9 times", said)
+        self.assertIn("It never read", said)
 
     async def test_a_function_that_nothing_calls(self):
         """A model wrote def run() three times. Told only that nothing had happened, it gave up on programs."""

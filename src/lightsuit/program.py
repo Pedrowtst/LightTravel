@@ -73,6 +73,7 @@ class World:
     ).split()
     TIMED = "settle things like words read find ask press click drag scroll type wait".split()
     KNOWN = (*WORDS, "numbers", "distance", "width", "height", "memory", "print", "time")
+    READING = set("look things like color is_color alike words read find ask explore".split())
 
     def __init__(
         self, eye: Eye, hands: Hands, window: int, last: np.ndarray, scale: float, origin: tuple[int, int],
@@ -89,6 +90,7 @@ class World:
         """
         self.run = Run()
         self.looks = self.changes = 0  # how often it has looked, and how often that was something new
+        self.settled = 0  # how often it has looked on until nothing moved
         self.notes: list[str] = []
         self.why = ""  # what it said when it stopped itself
         self.film: list[tuple[float, np.ndarray]] = []  # moments from while it runs, with their seconds
@@ -205,6 +207,7 @@ class World:
     def settle(self, quiet: float = 0.12, most: float = 2.0) -> bool:
         """Look on until nothing has moved for a moment. False when it keeps on moving."""
         self._go_on()
+        self.settled += 1
         start = moved = time.perf_counter()
         end = start + min(most, 10)
         while time.perf_counter() < min(moved + quiet, end) and not self._tick():

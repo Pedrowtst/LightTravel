@@ -76,6 +76,27 @@ for place in less:
         with self.assertRaisesRegex(Trouble, "nested that deeply"):
             run("x = frozenset()\nfor i in range(9): x = frozenset([x])")
 
+    def test_a_search_that_remembers_with_bits(self):
+        """That is how a model kept in mind which fruits were eaten, and the way to the last one was refused."""
+        notes = run("""
+fruits, seen = [(0, 2), (3, 1), (1, 1)], set()
+eaten = 0
+for spot in [(3, 1), (0, 2), (3, 1)]:
+    eaten |= 1 << fruits.index(spot)
+    seen.add((spot, eaten))
+note(eaten, bin(eaten).count("1"), eaten == (1 << len(fruits)) - 1, [i for i in range(3) if not eaten >> i & 1], ~eaten)
+""")
+        self.assertEqual(notes, [(3, 2, False, [2], -4)])
+
+    def test_one_after_the_other(self):
+        notes = run("""
+import itertools, heapq
+rest = iter({3: "a", 5: "b", 7: "c"})
+note(next(rest), next(rest), list(rest), next(rest, None))
+note(list(itertools.chain([1], [2, 3])), list(itertools.pairwise("abc")), heapq.nsmallest(2, [5, 1, 4]), pow(2, 5))
+""")
+        self.assertEqual(notes, [(3, 5, [7], None), ([1, 2, 3], [("a", "b"), ("b", "c")], [1, 4], 32)])
+
     def test_a_module_called_like_its_function(self):
         self.assertEqual(run("a = random()\nnote(0 <= a < 1)"), [(True,)])
         for text, name in (("math(2)", "math"), ("b = [1]\nb(2)", "b")):
@@ -116,7 +137,7 @@ class WhatItCannotDo(unittest.TestCase):
     def test_it_cannot_run_or_grow_without_end(self):
         for text in (
             "while True: pass", "while True:\n    try:\n        x = 1 / 0\n    except: pass",
-            "def f(): return f()\nf()", "x = [0] * 10**9", "2 ** 9999999", "10 ** 30", "x = 1 << 99",
+            "def f(): return f()\nf()", "x = [0] * 10**9", "2 ** 9999999", "10 ** 30", "x = 1 << 99", "x = 1 << 10**9",
             "s = 'ab'\nwhile True: s += s", "[i for i in range(20000) for j in range(20000)]",
             "note(f'{1:>999999999}')", "a = []\nwhile True: a.append(a)", "a = [[0] * 3] * 3",
         ):  # fmt: skip
@@ -196,6 +217,8 @@ class Writer:
             lambda: f"p[{self.random.randint(-3, 3)}]", lambda: f"f({n()})", lambda: f"f({n()}, y={n()})",
             lambda: f"d.get({n()}, {n()})", lambda: f"next((v for v in {some()} if v > {n()}), {n()})",
             lambda: f"(lambda z, y=2: z * y)({n()})", lambda: f"s.count('a') + {n()}",
+            lambda: f"(int({n()}) {self.random.choice(['&', '|', '^', '>>'])} {self.random.randint(0, 9)})",
+            lambda: f"(int({n()}) << {self.random.randint(0, 5)})", lambda: f"~int({n()})",
         ))  # fmt: skip
 
     def test(self, deep: int) -> str:

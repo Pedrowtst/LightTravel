@@ -577,7 +577,8 @@ class Desk:
         )  # fmt: skip
         run = await asyncio.to_thread(world.play, script, session.memory)
         self.audit.log_action_finish(record, run.seconds * 1000, "succeeded", True, None)
-        pace = world.looks / max(run.seconds, 0.1)
+        looks = world.looks + world.settled
+        pace = looks / max(run.seconds, 0.1)
         if world.why:
             ended, run.trouble = f" and stopped itself: {world.why.rstrip('.')}", ""
         elif run.trouble or run.seconds > seconds - 0.1:
@@ -585,7 +586,7 @@ class Desk:
         else:
             ended = " and ended by itself" + f", with the break in line {script.broke}" * bool(script.broke)
         note = (
-            f"The program ran for {run.seconds:.1f} seconds{ended}. It looked {world.looks} times"
+            f"The program ran for {run.seconds:.1f} seconds{ended}. It looked {looks} times"
             f"{f', about {pace:.0f} a second' if run.seconds > 1 else ''}, pressed {run.keys} keys"
             f"{',' if world.moves else ' and'} clicked {run.clicks} times"
             f"{f' and moved its mouse {world.moves} times' if world.moves else ''}."
@@ -599,10 +600,10 @@ class Desk:
         if run.delays:
             note += f" Typically {_middle(run.delays):.0f} ms from a change on the display to what it did about it."
         steps = await asyncio.to_thread(world.steps)
-        if run.keys + run.clicks > ROW and not world.looks:
+        if run.keys + run.clicks > ROW and not script.names & World.READING:
             note += (
-                " It never looked. Work out the rules from what each of them did, then let it find where everything "
-                "is and search for the way itself."
+                " It never read where anything is. Work out the rules from what each of them did, then let it find "
+                "where everything is and search for the way itself."
                 if steps else
                 " It never looked. Use settle() after each of up to 40 keys or clicks, and you are told what each did."
             )  # fmt: skip

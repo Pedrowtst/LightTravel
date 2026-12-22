@@ -125,6 +125,12 @@ def _power(a: Any, b: Any) -> Any:
     return _fit(a**b)
 
 
+def _shift(a: Any, b: Any) -> Any:
+    if b > 100:
+        raise ValueError("that number is too large")
+    return _fit(a << b)
+
+
 def _rest(a: Any, b: Any) -> Any:
     if isinstance(a, str):
         raise TypeError('% does not fill in texts here. Write f"{x}"')
@@ -173,7 +179,7 @@ def _all_of(them: Callable) -> Callable:
         found, room = [], 10 * MOST
         for one in them(*values, **how):
             found.append(one)
-            if (room := room - len(one)) < 0 or len(found) > MOST:
+            if (room := room - (len(one) if isinstance(one, tuple) else 1)) < 0 or len(found) > MOST:
                 raise ValueError("those would be too many")
         return found
 
@@ -220,15 +226,18 @@ MATH = {
     name: getattr(math, name)
     for name in "sqrt hypot atan2 atan sin cos tan degrees radians floor ceil dist pi inf log exp".split()
 }
-CHANCE = {name: getattr(random, name) for name in "random choice randint uniform shuffle".split()}
-QUEUES = {name: getattr(heapq, name) for name in "heappush heappop heapify".split()}
-CHOICES = {name: _all_of(getattr(itertools, name)) for name in "product permutations combinations".split()}
+CHANCE = {name: getattr(random, name) for name in "random choice randint randrange sample uniform shuffle".split()}
+QUEUES = {name: getattr(heapq, name) for name in "heappush heappop heapify nsmallest nlargest".split()}
+CHOICES = {
+    name: _all_of(getattr(itertools, name)) for name in "product permutations combinations chain pairwise".split()
+}
 BOXES = {"deque": deque, "Counter": lambda values=(): Counter(map(_key, values)), "defaultdict": defaultdict}
 
 WORDS: dict[str, Any] = {
-    "abs": abs, "all": all, "any": any, "bool": bool, "chr": chr, "dict": _dict, "divmod": divmod,
+    "abs": abs, "all": all, "any": any, "bin": bin, "bool": bool, "chr": chr, "dict": _dict, "divmod": divmod,
     "enumerate": lambda values, start=0: list(enumerate(values, start)), "float": float,
-    "int": int, "len": len, "list": list, "map": lambda what, *values: list(map(what, *values)),
+    "int": int, "iter": lambda values: iter(list(values)), "len": len, "list": list,
+    "map": lambda what, *values: list(map(what, *values)), "pow": _power,
     "filter": lambda what, values: [v for v in values if (what(v) if what else v)],
     "max": max, "min": min, "next": _next, "ord": ord, "range": _range,
     "reversed": lambda v: list(v)[::-1], "round": round, "set": _set, "frozenset": _frozen, "sorted": sorted,
@@ -280,6 +289,7 @@ _TWO = {
     ast.Add: lambda a, b: _fit(a + b), ast.Sub: operator.sub, ast.Mult: _times,
     ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: _rest, ast.Pow: _power,
     ast.BitAnd: operator.and_, ast.BitOr: operator.or_, ast.BitXor: operator.xor,
+    ast.LShift: _shift, ast.RShift: operator.rshift,
 }  # fmt: skip
 
 
@@ -292,7 +302,7 @@ _COMPARE = {
     ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Is: operator.is_, ast.IsNot: operator.is_not,
     ast.In: _in, ast.NotIn: lambda a, b: not _in(a, b),
 }  # fmt: skip
-_ONE = {ast.Not: operator.not_, ast.USub: operator.neg, ast.UAdd: operator.pos}
+_ONE = {ast.Not: operator.not_, ast.USub: operator.neg, ast.UAdd: operator.pos, ast.Invert: operator.invert}
 _FORMAT = re.compile(r"[<>^]?\+?0?\d{0,2},?(\.\d)?[dfgsx%]?")
 
 
