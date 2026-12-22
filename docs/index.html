@@ -58,7 +58,7 @@
   .more { width: min(100%, 1080px); display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 30px 44px; }
   .more h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
   .more p { margin: 0; color: var(--mist); font-size: 16px; line-height: 1.55; }
-  .more a, footer a { color: var(--light); text-underline-offset: 3px; }
+  .more a, footer a, figcaption a { color: var(--light); text-underline-offset: 3px; }
   footer { color: var(--mist); font-size: 14.5px; line-height: 1.6; text-align: center; max-width: 72ch; }
 
   @media (max-width: 560px) {
@@ -108,6 +108,14 @@
   </div>
 </section>
 
+<figure>
+  <video src="learn.mp4" poster="pictures/learn.jpg" width="1920" height="1080" muted loop playsinline controls preload="metadata"
+    aria-label="An AI plays a game that nobody has explained to it: it tries the keys, tests its ideas, writes a program and wins"></video>
+  <figcaption>It finds out what nobody has told it. This is a real run, replayed from its log, in a game that was made for
+    the test. The six minutes in which the AI was thinking are cut out.
+    <a href="https://github.com/Pedrowtst/lightsuit/blob/main/docs/tests.md#goals-that-no-ai-has-seen-before">How it was tested</a></figcaption>
+</figure>
+
 <footer>
   <a href="https://github.com/Pedrowtst/lightsuit#get-it">How to install it</a>,
   <a href="https://github.com/Pedrowtst/lightsuit#which-models-work-best">which models work best</a> and
@@ -116,9 +124,11 @@
 </footer>
 
 <script>
-  // Moves by itself only for people who have not asked their computer for less motion.
-  const film = document.querySelector("video");
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) film.play().catch(() => {});
+  // A film moves by itself while it is in view, but not for people who have asked their computer for less motion.
+  const seen = new IntersectionObserver(all => {
+    for (const { target: film, isIntersecting: here } of all) here ? film.play().catch(() => {}) : film.pause();
+  }, { threshold: 0.4 });
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.querySelectorAll("video").forEach(film => seen.observe(film));
 </script>
 </body>
 </html>

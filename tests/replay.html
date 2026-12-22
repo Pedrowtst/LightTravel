@@ -1,0 +1,95 @@
+<!doctype html>
+<!-- Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay. -->
+<!-- What stands beside the game in the film of a real run. tests/replay.py draws it: show(second) makes one picture. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>An AI learns a game</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { width: 1920px; height: 1080px; overflow: hidden; background: #070b1d url(/night) center / cover; color: #fff; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif }
+  #window { position: absolute; left: 96px; top: 58px; width: 784px; height: 964px; border-radius: 12px; overflow: hidden; background: #f4f6fb; box-shadow: 0 30px 90px #000a }
+  #bar { height: 48px; padding: 0 22px; display: flex; align-items: center; color: #5a6478; font: 19px "Segoe UI Variable Text", "Segoe UI" }
+  #bar svg { margin-left: auto }
+  iframe { border: 0; width: 632px; height: 740px; transform: scale(1.2405); transform-origin: 0 0; background: #f4f6fb }
+  #story { position: absolute; left: 960px; top: 108px; width: 864px }
+  .part { position: absolute; inset: 0 0 auto; }
+  h1 { font-weight: 600; font-size: 58px; line-height: 1.16; letter-spacing: -.012em; text-wrap: balance }
+  .part p { margin-top: 18px; font-size: 29px; line-height: 1.4; color: #dbe4fb; text-wrap: balance }
+  #panel { position: absolute; left: 960px; top: 372px; width: 864px; height: 432px; border-radius: 22px; background: #070d20d9; box-shadow: inset 0 0 0 1.5px #ffffff38, 0 24px 70px #0008; overflow: hidden; padding: 28px 32px }
+  #hold { height: 376px; overflow: hidden; margin-right: -32px }
+  #hold.long { mask: linear-gradient(#0000, #000 40px), linear-gradient(90deg, #000 90%, #0000); mask-composite: intersect }
+  #lines b { font-weight: 700 }
+  #lines { font: 20.5px/33px "Cascadia Code", "Cascadia Mono", Consolas, monospace; font-feature-settings: "liga" 0, "calt" 0; white-space: pre; color: #d7e2ff }
+  #lines div { height: 33px }
+  #lines .wrap { white-space: pre-wrap; height: auto }
+  .own { color: #7fd6e8 } .said { color: #eef3ff; padding-right: 32px } .big { color: #ffd479 }
+  #keys { position: absolute; left: 960px; top: 846px; width: 210px; height: 138px }
+  #keys span { position: absolute; width: 62px; height: 62px; border-radius: 13px; display: grid; place-items: center; background: #0b1430cc; box-shadow: inset 0 0 0 1.5px #ffffff4d }
+  #keys svg { width: 26px; height: 26px; stroke: #fff; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round }
+  #count { position: absolute; left: 1196px; top: 912px; font-size: 27px; color: #dbe4fb }
+  #credit { position: absolute; right: 42px; bottom: 32px; text-align: right; font-size: 24px; line-height: 1.35; color: #ffffffb8 } #credit b { display: block; font-size: 28px; font-weight: 600; color: #fff }
+</style>
+<div id="window"><div id="bar">Fox<svg width="150" height="20" fill="none" stroke="#5a6478" stroke-width="1.6"><path d="M4 10h14M66 3h14v14H66zM128 3l14 14M142 3l-14 14"/></svg></div><iframe src="/?goal=fox&seed=11"></iframe></div>
+<div id="story"></div><div id="panel"><div id="hold"><div id="lines"></div></div></div><div id="keys"></div><div id="count"></div>
+<div id="credit"><b>Lightsuit</b>Developed by Pedro</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), game = () => document.querySelector("iframe").contentWindow;
+const WAY = ['up', 'right', 'right', 'up', 'down', 'down', 'right', 'up', 'left', 'left', 'left', 'left', 'up', 'up', 'left', 'down', 'right', 'right', 'right', 'down', 'left', 'down', 'down', 'left', 'left', 'left'];
+const PARTS = [ // from second, headline, the line below
+  [0, "“Play my fox game for me and win it.”", "That is all it is told. The game was made for this test, so no AI can know it, and the page does not explain anything."],
+  [3.4, "It tries the keys.", "Lightsuit tells it what each of them has moved."],
+  [9.0, "It tests its ideas.", "In blue what it wants to know, below it what Lightsuit saw."],
+  [15.4, "It writes a program.", "Now it knows the rules, so the program searches for the way."],
+  [21.0, "The program plays.", "26 keys in 3.6 seconds, in real time. The AI is not asked again."],
+  [25.4, "Won at the first try.", "All three hearts are left. This was gemini-4-hydrogen on 22 December 2026. The six minutes in which it was thinking are cut out."],
+];
+const LAST = 30.0;
+const SAID = [ // when, kind, text: word for word from the log
+  [4.1, "said", "left: #f08a24 58x64 went left by 86 to 621,820."], [4.6, "said", "right: #f08a24 58x64 went right by 86 to 707,820."],
+  [5.2, "said", "up: #f08a24 58x64 went up by 88 to 708,733."], [5.7, "said", "down: #f08a24 58x64 went down by 88 to 707,820."],
+  [7.6, "said", " "], [7.6, "said", "Each press is one step of about 88, and then it stands still."],
+];
+const TRIED = [
+  [9.5, "own", "# Test stepping onto the pastel teal oval and checking state"],
+  [10.6, "said", "right: #f08a24 58x64 is gone; #a0dbd4 74x40 is gone; #12a594 58x64 is new at 708,645."], [10.6, "said", " "],
+  [11.8, "own", "# Test moving off teal oval and eating a matching teal fruit"],
+  [13.6, "said", "up: #12a594 58x64 went up by 86 to 358,557; #12a594 34x34 is gone; it now says “Fruit left: 4”."],
+];
+const KEYS = [[4.0, "left"], [4.5, "right"], [5.1, "up"], [5.6, "down"], [6.2, "up"], [6.8, "left"], [7.4, "up"], [10.5, "right"], [13.0, "left"], [13.13, "left"], [13.26, "left"], [13.39, "left"], [13.52, "up"]];
+const PLAY = 21.5, TOOK = 3.55; WAY.forEach((k, i) => KEYS.push([PLAY + i * TOOK / WAY.length, k]));
+const NAMES = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown" };
+const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - (1 - x) ** 3;
+for (const [i, [, head, sub]] of PARTS.entries()) { const d = document.createElement("div"); d.className = "part"; d.innerHTML = `<h1></h1><p></p>`; d.children[0].textContent = head; d.children[1].textContent = sub; $("story").append(d); }
+const PLACES = { up: [74, 0], left: [0, 74], down: [74, 74], right: [148, 74] }, ARROWS = { up: "M13 22V4M5 12l8-8 8 8", down: "M13 4v18M5 14l8 8 8-8", left: "M22 13H4M12 5l-8 8 8 8", right: "M4 13h18M14 5l8 8-8 8" };
+for (const k in PLACES) { const s = document.createElement("span"); s.id = k; [s.style.left, s.style.top] = PLACES[k].map(v => v + "px"); s.innerHTML = `<svg viewBox="0 0 26 26"><path d="${ARROWS[k]}"/></svg>`; $("keys").append(s); }
+let code = [], pressed = 0;
+function fill(d, text) { // every colour in itself, as far as it can be read on the dark ground
+  for (const part of text.split(/(#[0-9a-f]{6})/)) {
+    if (!/^#[0-9a-f]{6}$/.test(part)) { d.append(part); continue; }
+    const b = document.createElement("b"), light = [1, 3, 5].reduce((s, i) => s + parseInt(part.slice(i, i + 2), 16), 0) / 3; b.textContent = part;
+    b.style.color = part === "#8b4fd8" ? "#b184f0" : light > 95 ? part : ""; d.append(b);
+  }
+}
+function colour(line) { const d = document.createElement("div"); fill(d, line); if (line.startsWith("#")) d.className = "own"; return d; }
+window.ready = (async () => { code = await (await fetch("/program")).json(); await document.fonts.ready; await new Promise(r => setTimeout(r, 800)); return true; })();
+window.show = t => {
+  while (pressed < KEYS.length && KEYS[pressed][0] <= t) { const w = game(), k = KEYS[pressed++][1]; w.onkeydown(new w.KeyboardEvent("keydown", { key: NAMES[k], cancelable: true })); }
+  PARTS.forEach(([from], i) => {
+    const to = PARTS[i + 1]?.[0] ?? 99, d = $("story").children[i], come = i ? ease((t - from) / .5) : 1, go = 1 - ease((t - to + .25) / .25);
+    d.style.opacity = Math.min(come, go); d.style.transform = `translateY(${(1 - come) * 14}px)`;
+  });
+  const lines = $("lines"), panel = t >= 3.6 ? Math.min(ease((t - 3.6) / .5), 1) : 0; $("panel").style.opacity = panel;
+  if (t < 9) lines.replaceChildren(...SAID.filter(s => s[0] <= t).map(line));
+  else if (t < 15.4) lines.replaceChildren(...TRIED.filter(s => s[0] <= t).map(line));
+  else { const n = Math.min(code.length, Math.floor((t - 15.7) * 9.5)); lines.replaceChildren(...code.slice(0, Math.max(n, 0)).map(colour)); }
+  const over = Math.max(0, lines.childElementCount * 33 - 376); $("hold").className = over ? "long" : ""; lines.style.transform = t >= 15.4 ? `translateY(${-over}px)` : "";
+  for (const k in PLACES) { const last = KEYS.filter(([at, name]) => name === k && at <= t).at(-1)?.[0] ?? -9, lit = Math.max(0, 1 - (t - last) / .16); $(k).style.background = lit ? `rgb(${20 + 70 * lit} ${60 + 150 * lit} ${110 + 120 * lit})` : ""; }
+  const n = WAY.filter((_, i) => PLAY + i * TOOK / WAY.length <= t).length;
+  $("count").textContent = t < PLAY ? "" : `${n} keys, ${Math.min(t - PLAY, 3.6).toFixed(1)} s`;
+  $("keys").style.opacity = ease((t - 3.4) / .5);
+  return pressed;
+};
+function line([at, kind, text]) { const d = document.createElement("div"); d.className = kind + " wrap"; fill(d, text); return d; }
+window.LAST = LAST; show(0);
+</script>
