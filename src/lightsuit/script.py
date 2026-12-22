@@ -306,6 +306,28 @@ _ONE = {ast.Not: operator.not_, ast.USub: operator.neg, ast.UAdd: operator.pos, 
 _FORMAT = re.compile(r"[<>^]?\+?0?\d{0,2},?(\.\d)?[dfgsx%]?")
 
 
+_APART = set("split replace strip lstrip rstrip startswith endswith".split())
+
+
+def _mere_words(everything: list[ast.AST]) -> set[int]:
+    """The texts that can only be there to put others together, to take them apart or to be read, such as ": "."""
+    found: list[ast.AST] = []
+    joined: list[ast.AST] = []
+    for n in everything:
+        if isinstance(n, ast.JoinedStr):
+            joined += n.values
+        elif isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+            joined += [n.left, n.right]
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in {"note", "print", "stop"}:
+            found += [part for arg in n.args for part in ast.walk(arg)]
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute):
+            joined.append(n.func.value)
+            found += n.args if n.func.attr in _APART else []
+    # A letter that is joined to others may well be a key: path + "w" remembers a way.
+    found += [n for n in joined if isinstance(n, ast.Constant) and not str(n.value).isalnum()]
+    return {id(n) for n in found}
+
+
 def _beginning(tree: ast.Module, names: list[ast.Name]) -> tuple[list[str], str]:
     """The functions that nothing calls, and the one that it has to begin with.
 
@@ -352,8 +374,9 @@ class Script:
         first = source.lstrip().partition("\n")[0]
         self.title = " ".join(first.strip("# ").split()) if first.startswith("#") else ""
         everything = list(ast.walk(tree))
-        texts = (n.value for n in everything if isinstance(n, ast.Constant))
-        self.texts = [t for t in texts if isinstance(t, str)]
+        mere = _mere_words(everything)
+        texts = (n.value for n in everything if isinstance(n, ast.Constant) and id(n) not in mere)
+        self.texts = [t for t in texts if isinstance(t, str)]  # those that can stand for something, such as a key
         names = [n for n in everything if isinstance(n, ast.Name)]
         self.names = {n.id for n in names}
         kinds = [n.type for n in everything if isinstance(n, ast.ExceptHandler) and n.type]  # of errors: all are caught

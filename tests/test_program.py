@@ -715,6 +715,32 @@ class TheCard(unittest.TestCase):
         self.assertEqual(keys_in(Script(text)), ["ctrl+z", "enter", "delete"])
         self.assertEqual(keys_in(Script("x = 'left'")), [])
 
+    def test_words_that_are_no_keys(self):
+        """The card once said that a program can press ":", because it stood in a note."""
+        text = """
+def state(tag):
+    line = tag + ": " + " ".join(words()) + f" - {tag}, "
+    note(line + "x", "b" if tag else "c")
+    return line.split(";")
+for k in ["left", "up"]:
+    press(k)
+state("start")
+"""
+        self.assertEqual(keys_in(Script(text)), ["left", "up"])
+
+    def test_a_way_that_is_put_together(self):
+        """Each of these letters is pressed in the end, so the card has to name it and the program may press it."""
+        text = """
+way = "" + "w"
+way = way + "a"
+way += "s"
+way = f"{way}d"
+for key in way + " ":
+    press(key)
+press(" ")
+"""
+        self.assertEqual(sorted(keys_in(Script(text))), [" ", "a", "d", "s", "w"])
+
 
 if __name__ == "__main__":
     unittest.main()
