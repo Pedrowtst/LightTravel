@@ -5,6 +5,7 @@
 //! behind them. Each shape is a lens over that image. Its flat middle stays clear, its curved
 //! edge bends light, and shapes that come close flow together like drops.
 
+use std::cell::Cell;
 use std::ffi::c_void;
 use std::mem::size_of;
 use std::sync::{Arc, OnceLock};
@@ -15,6 +16,8 @@ use windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::{Interface, Result};
+
+use crate::times;
 
 const MAX_SHAPES: usize = 24; // in one go, as in build.rs
 const COARSE: u32 = 6; // a mip where one texel averages 64 by 64 pixels
@@ -113,6 +116,7 @@ pub struct Glass {
     vertex: ID3D11VertexShader,
     plain: ID3D11PixelShader,
     with_light: Arc<OnceLock<Result<ID3D11PixelShader>>>,
+    asked_for_light: Cell<bool>,
     scene: ID3D11Buffer,
     sampler: ID3D11SamplerState,
     scissor: ID3D11RasterizerState,
@@ -197,6 +201,7 @@ impl Glass {
                 vertex: vertex.unwrap(),
                 plain: pixel_shader(device, include_bytes!(concat!(env!("OUT_DIR"), "/ps-plain")))?,
                 with_light: Default::default(),
+                asked_for_light: Cell::new(false),
                 scene: scene.unwrap(),
                 sampler: sampler.unwrap(),
                 scissor: scissor.unwrap(),
@@ -212,8 +217,14 @@ impl Glass {
     /// Gets the part of the shader ready that draws the live light. The driver needs about 0.15 s to
     /// translate it, three times as long as for the rest, so that happens beside everything else.
     pub fn get_light_ready(&self) {
+        if self.asked_for_light.replace(true) {
+            return;
+        }
         let (device, ready) = (self.device.clone(), self.with_light.clone());
-        thread::spawn(move || ready.get_or_init(|| pixel_shader(&device, WITH_LIGHT)).is_ok());
+        thread::spawn(move || {
+            let _ = ready.get_or_init(|| pixel_shader(&device, WITH_LIGHT));
+            times::done("shader of the light");
+        });
     }
 
     /// The desktop behind the glass, from another picture of the same size.

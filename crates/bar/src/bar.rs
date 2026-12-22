@@ -1112,6 +1112,12 @@ impl Bar {
         self.left_at.unwrap_or(f64::INFINITY).min(self.done_at.unwrap_or(f64::INFINITY)).min(tip)
     }
 
+    /// Only now can anybody see it, so only now its words fade in and the time begins in which a card
+    /// takes no answer.
+    pub fn appears(&mut self) {
+        (self.changed_at, self.fade_from) = (self.now, self.now);
+    }
+
     /// The words are still appearing.
     pub fn fading(&self) -> bool {
         self.view != View::Hidden && self.now - self.fade_from <= FADE

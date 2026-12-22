@@ -12,12 +12,13 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
 use windows::Win32::System::Threading::{CreateEventW, SetEvent};
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
 use windows::core::{Error, Interface, Result};
 
 use crate::area::Rect;
 use crate::glass::{picture_of, texture};
+use crate::times;
 
 const RETRY: Duration = Duration::from_millis(500); // the lock screen and other prompts end the watching for a while
 const LONG: u32 = 500; // milliseconds. Nothing wakes it from waiting for an image, so it looks up now and then
@@ -31,8 +32,17 @@ pub struct Screen {
     pub scale: f64,
 }
 
+/// Every thread has to say so for itself. The others are told the sizes of a screen without a scale.
+pub fn count_in_pixels() {
+    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+}
+
+fn blind(why: &Error) {
+    eprintln!("Lightsuit cannot see the desktop, so its glass has nothing behind it: {why}");
+}
+
 impl Screen {
-    /// Only right on a thread that has said it knows about pixels.
+    /// Only right on a thread that counts in pixels.
     pub fn main() -> Screen {
         let (mut dpi, mut same) = (96, 96);
         // Safe: these calls only look things up.
@@ -61,7 +71,8 @@ pub struct Card {
 impl Card {
     /// Naming the card saves up to two seconds: else Windows may wake up another one for it.
     pub fn of(screen: &Screen) -> Result<Card> {
-        let output = find_output(screen).ok();
+        let output = find_output(screen).inspect_err(blind).ok();
+        times::done("found the graphics card");
         let adapter = output.as_ref().and_then(|(adapter, _)| adapter.cast::<IDXGIAdapter>().ok());
         let named = adapter
             .is_some()
@@ -189,14 +200,13 @@ impl Watch {
     /// Nothing if this desktop cannot be seen, as in some remote sessions.
     pub fn over(card: &Card, screen: &Screen, bell: Bell, wanted: bool) -> Option<Watch> {
         let (adapter, output) = card.output.clone()?;
-        let image = Shared::new(&card.device, screen).ok()?;
+        let image = Shared::new(&card.device, screen).inspect_err(blind).ok()?;
         let (desk, handle, screen) = (Arc::new(Desk::default()), image.handle, *screen);
         desk.notes().wanted = wanted;
         let watch = Watch { desk: desk.clone(), image };
         let work = move || {
-            if let Err(why) = keep_watching(&desk, &adapter, &output, handle, &screen, bell) {
-                eprintln!("Lightsuit cannot see the desktop: {why}");
-            }
+            count_in_pixels();
+            let _ = keep_watching(&desk, &adapter, &output, handle, &screen, bell).inspect_err(blind);
         };
         thread::Builder::new().name("lightsuit-desktop".into()).spawn(work).ok()?;
         Some(watch)
@@ -254,6 +264,7 @@ fn keep_watching(
     let flags = D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
     let (device, context) = create(Some(&adapter.cast()?), D3D_DRIVER_TYPE_UNKNOWN, flags)?;
     let image = Shared::open(&device, handle)?;
+    times::done("small device to watch the desktop");
     loop {
         {
             let mut notes = desk.notes();
@@ -308,6 +319,9 @@ fn watch(
             source.ReleaseFrame()?;
             let Some(changes) = copied? else { continue };
             let mut notes = desk.notes();
+            if first {
+                times::done("first image of the desktop");
+            }
             let seen = if first { Seen::BehindTheGlass } else { judge(&changes, &notes) };
             (first, notes.ready) = (false, true);
             if seen > notes.seen {

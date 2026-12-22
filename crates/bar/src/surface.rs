@@ -13,6 +13,7 @@ use crate::glass::{Glass, Helmet, target};
 use crate::pen::Pen;
 use crate::screen::{Bell, Card, Screen, Watch};
 use crate::stage::Stage;
+use crate::times;
 
 /// What draws, whatever it draws onto.
 pub struct Studio {
@@ -27,13 +28,16 @@ impl Studio {
     pub fn new(card: Card, screen: Screen) -> Result<Studio> {
         let side = Stage::new(screen.scale).side();
         let glass = Glass::new(&card.device, screen.width as u32, screen.height as u32, screen.scale, side)?;
+        times::done("shader and textures of the glass");
         let pen = Pen::new(&card.device, screen.scale)?;
+        times::done("Direct2D");
         Ok(Studio { card, glass, pen, screen, watch: None })
     }
 
     /// For the real screen. wanted: whether there will be something to show at once.
     pub fn on(screen: Screen, bell: Bell, wanted: bool) -> Result<Studio> {
         let card = Card::of(&screen)?;
+        times::done("device that draws");
         let watch = Watch::over(&card, &screen, bell, wanted); // it can start while the rest is made
         Ok(Studio { watch, ..Studio::new(card, screen)? })
     }

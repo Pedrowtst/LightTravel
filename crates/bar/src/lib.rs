@@ -21,16 +21,16 @@ pub mod stage;
 pub mod surface;
 pub mod talk;
 pub mod text;
+pub mod times;
 pub mod window;
 
 use std::rc::Rc;
 use std::thread;
 use std::time::Instant;
 
-use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
 use windows::core::Result;
 
-use crate::screen::{Card, Screen};
+use crate::screen::{Card, Screen, count_in_pixels};
 use crate::show::{Mail, Show, Word};
 use crate::surface::Studio;
 use crate::talk::{Command, Event};
@@ -54,8 +54,7 @@ pub fn run(
     if options.unseen {
         return run_unseen(options, commands, say);
     }
-    // Safe: it only says that this thread counts in pixels.
-    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    count_in_pixels();
     let mail = Mail::new()?;
     let show = Show::new(!options.guest, options.calm, mail.clone(), &say)?;
     thread::Builder::new().name("lightsuit-commands".into()).spawn(move || {

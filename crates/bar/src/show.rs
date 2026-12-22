@@ -23,13 +23,13 @@ use crate::desktop::in_full_screen;
 use crate::field::Go;
 use crate::glass::{picture_of, target, texture};
 use crate::ink::Ink;
-use crate::screen::{Bell, Screen, Seen};
+use crate::screen::{Bell, Screen, Seen, count_in_pixels};
 use crate::stage::Act;
 use crate::surface::{Scene, Studio, Surface};
 use crate::talk::{Command, Event};
 use crate::text::Fonts;
 use crate::window::{self, Windows};
-use crate::{paint, picture};
+use crate::{paint, picture, times};
 
 const LOOK: f64 = 0.4; // seconds between two looks for something in full screen
 const PROBE: f64 = 0.2; // and between two looks at how bright the desktop is
@@ -134,9 +134,8 @@ pub struct Show<'a> {
     mail: Mail,
     say: &'a dyn Fn(Event),
     start: Instant,
-    said_ready: bool,
-    light_ready: bool,
     failed: u32,
+    wants_keyboard: bool,     // as soon as there is something to see
     menu: Option<(f64, f64)>, // the person wants it there
 
     stale: bool,  // the picture on the screen is not right any more
@@ -165,6 +164,7 @@ impl<'a> Show<'a> {
         let screen = Screen::main();
         let graphics = make(screen, mail.bell, assistant); // it takes longest, so it starts first
         let fonts = Rc::new(Fonts::new()?);
+        times::done("fonts");
         let mut show = Show {
             bar: Bar::new(fonts.clone(), screen.units(), screen.scale, assistant),
             ink: Ink::new(fonts, screen.units()),
@@ -174,9 +174,8 @@ impl<'a> Show<'a> {
             mail,
             say,
             start: Instant::now(),
-            said_ready: false,
-            light_ready: false,
             failed: 0,
+            wants_keyboard: false,
             menu: None,
             stale: true,
             moving: false,
@@ -189,6 +188,7 @@ impl<'a> Show<'a> {
             pictures: 0,
             probe: Probe::default(),
         };
+        times::done("windows, and the first look of the bar");
         if assistant && !calm {
             show.bar.take_keyboard();
         }
@@ -196,6 +196,10 @@ impl<'a> Show<'a> {
     }
 
     pub fn run(mut self) -> Result<()> {
+        // It can listen from now on. What it is told meanwhile shows as soon as there is glass.
+        let units = self.screen.units();
+        (self.say)(Event::Ready { screen_w: units.w, screen_h: units.h, dpr: self.screen.scale });
+        times::done("ready");
         loop {
             match self.turn()? {
                 Next::Over => return Ok(()),
@@ -257,10 +261,13 @@ impl<'a> Show<'a> {
                     (self.say)(event);
                 }
                 Wish::Activate => {
-                    self.place(); // a window that is hidden cannot get the keyboard
-                    self.windows.activate();
+                    self.wants_keyboard = true;
+                    self.place();
                 }
-                Wish::GiveBack => self.windows.give_back(),
+                Wish::GiveBack => {
+                    self.wants_keyboard = false;
+                    self.windows.give_back();
+                }
                 Wish::Copy(text) => _ = self.windows.set_clipboard(&text),
                 Wish::Paste => {
                     if let Some(text) = self.windows.clipboard() {
@@ -326,12 +333,17 @@ impl<'a> Show<'a> {
         self.lose(self.bar.now);
     }
 
-    /// The window that takes the mouse lies exactly where the bar is.
+    /// The window that takes the mouse and the keyboard lies exactly where the bar is. Nobody can press
+    /// or write what is not to be seen yet.
     fn place(&mut self) {
         let (bar, k) = (&self.bar, self.screen.scale);
-        let shape = (bar.view != View::Hidden)
-            .then(|| (pixels(bar.bar.moved(bar.place), k), ((bar.bar.h as f64 / 2.0).min(26.0) * k) as i32));
+        let there = self.showing && bar.view != View::Hidden;
+        let shape =
+            there.then(|| (pixels(bar.bar.moved(bar.place), k), ((bar.bar.h as f64 / 2.0).min(26.0) * k) as i32));
         self.windows.mold(shape);
+        if there && std::mem::take(&mut self.wants_keyboard) {
+            self.windows.activate();
+        }
         self.windows.tell(bar.typing_area().map(|area| area.area()), bar.pointer());
         let writes = bar.active && bar.focus == Some(Control::Field);
         self.windows.place_caret(paint::caret_on_screen(bar).filter(|_| writes));
@@ -343,7 +355,6 @@ impl<'a> Show<'a> {
         self.windows.show_glass(false);
         self.graphics = Graphics::Lost(until);
         (self.showing, self.our_turn, self.asked_for_desk) = (false, false, f64::INFINITY);
-        self.light_ready = false;
     }
 
     /// Gets what draws, or gets it back.
@@ -363,6 +374,7 @@ impl<'a> Show<'a> {
         };
         match made.and_then(|studio| Surface::over(self.windows.glass, studio)) {
             Ok(surface) => {
+                times::done("surface over the screen");
                 self.graphics = Graphics::Made(Box::new(surface));
                 (self.stale, self.failed) = (true, 0);
             }
@@ -370,22 +382,12 @@ impl<'a> Show<'a> {
                 eprintln!("Lightsuit cannot draw: {why}");
                 self.failed += 1;
                 self.lose(now + AGAIN);
-                if self.failed >= TRIES && !self.said_ready {
+                if self.failed >= TRIES && self.pictures == 0 {
                     return Err(why); // what nobody can see must not happen
                 }
             }
         }
         Ok(())
-    }
-
-    fn say_ready(&mut self) {
-        if !std::mem::replace(&mut self.said_ready, true) {
-            let units = self.screen.units();
-            (self.say)(Event::Ready { screen_w: units.w, screen_h: units.h, dpr: self.screen.scale });
-        }
-        if let (false, Graphics::Made(surface)) = (std::mem::replace(&mut self.light_ready, true), &self.graphics) {
-            surface.studio.glass.get_light_ready();
-        }
     }
 
     /// Whether there is nothing on the screen, or will not be any more.
@@ -412,7 +414,7 @@ impl<'a> Show<'a> {
             }
             if empty {
                 (self.stale, self.asked_for_desk) = (false, f64::INFINITY);
-                self.say_ready();
+                surface.studio.glass.get_light_ready();
                 return Next::At(look.min(self.bar.due()));
             }
             self.asked_for_desk = self.asked_for_desk.min(now);
@@ -439,6 +441,9 @@ impl<'a> Show<'a> {
             return Next::Picture;
         }
         self.settle = if reason { now + SETTLE } else { f64::INFINITY };
+        if !self.showing {
+            self.bar.appears();
+        }
         let dt = if self.moving { (now - self.stepped).min(1.0 / 30.0) } else { FIRST_STEP };
         self.stepped = now;
         self.moving = self.bar.stage.step(dt);
@@ -487,11 +492,17 @@ impl<'a> Show<'a> {
         if let Some(watch) = &surface.studio.watch {
             watch.drew(&glass, changed);
         }
+        if self.pictures == 0 {
+            times::done("first picture");
+        }
+        surface.studio.glass.get_light_ready();
         let over = scene.shapes.is_empty() && bar.view == View::Hidden && ink.marks.is_empty() && !self.moving;
         self.windows.show_glass(!over);
-        (self.showing, self.stale, self.our_turn) = (!over, false, changed.is_none());
+        (self.stale, self.our_turn) = (false, changed.is_none());
         self.pictures += 1;
-        self.say_ready();
+        if std::mem::replace(&mut self.showing, !over) == over {
+            self.place();
+        }
         Next::At(now) // straight on, because time has passed meanwhile
     }
 
@@ -541,6 +552,7 @@ impl<'a> Show<'a> {
 fn make(screen: Screen, bell: Bell, wanted: bool) -> Graphics {
     let (give, get) = channel();
     thread::spawn(move || {
+        count_in_pixels();
         let _ = give.send(Studio::on(screen, bell, wanted)); // nobody waits for it when the screen has changed again
         bell.ring();
     });

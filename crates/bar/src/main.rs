@@ -6,11 +6,12 @@ use std::io::{ErrorKind, Write, stdin, stdout};
 use std::process::ExitCode;
 
 use lightsuit_bar::talk::{Command, Event};
-use lightsuit_bar::{Options, desktop, run};
+use lightsuit_bar::{Options, desktop, run, times};
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows::core::w;
 
 fn main() -> ExitCode {
+    times::done("main begins");
     let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(w!("Lightsuit.Desktop")) };
     let has = |name: &str| std::env::args().any(|argument| argument == name);
     let options = Options {
