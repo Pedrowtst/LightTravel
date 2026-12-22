@@ -22,7 +22,7 @@ LINE = (
 _SEAL = "447b738adf0fc700b4bb3b5290236fb5e3f1aff247227c19ce9ef6b417d26ed4"
 _FILES = """
     __init__ about app_launcher audit awake cli com config connect controllers credit creds desk
-    dialogue explore fast_input finders glass glass_window grounder gui_launcher hands host hud ink interaction
+    dialogue explore fast_input finders glass glass_window grounder guard gui_launcher hands host hud ink interaction
     judge link live_agent mcp_server media motion objects overlay pairs place printer program reflex
     screen script takeover tools uia update vision win_control window_screen
 """.split()

@@ -60,4 +60,10 @@ line between the two stays as it is. Python, its libraries and uv can only be de
   commit. Windows itself brings internet, encryption, pictures, text and sound.
 - **`unsafe` stays small**, in the modules that talk to Windows, behind functions that are safe to call.
 - **A slow computer is no fault.** Nothing gives up because of time while the other side is still alive.
+- **Windows holds the outermost limit.** A job object gives Lightsuit no more than 4 GB. In Rust, a program that gets no
+  memory ends at once, so the language for AIs also counts what each step makes.
+- **What was made by chance runs in a box.** Every test that runs generated programs gives each process at most 1 GB. On
+  22 December 2026 a single generated line, `deque([1]) * 10 ** 18`, filled the memory of the computer that Lightsuit is
+  made on, and most likely made it crash.
+- **Whatever opens a graphics card names it**, and tests on somebody's computer open as few as they can.
 - The first line of every file names its developer, as everywhere in Lightsuit.

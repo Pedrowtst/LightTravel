@@ -11,6 +11,11 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
 - If something does go wrong, the log says what it was.
 - **Safer:** when news about an update arrived while an AI was asking for permission, its card got the buttons of the
   news. Whoever pressed "Update" there allowed the AI what it had asked for. Now each card keeps its own buttons.
+- **Safer:** with NVIDIA's NOCA controllers installed, the voice assistant could press the buttons of Lightsuit itself by
+  their names, also "Allow". Now they are out of its reach.
+- **Safer:** a small program that an AI writes could take all the memory of the computer in a single step, or begin a step
+  that never ends, and then not even Stop helped. Such steps are refused now, and behind that Windows itself watches over
+  two limits: Lightsuit gets no more than 4 GB, and it is ended when nothing in it has moved for 20 seconds.
 
 ## 0.5.0
 

@@ -214,7 +214,7 @@ Everything is in [src/lightsuit](../src/lightsuit). Each file begins with what i
 | Clicking and typing | `hands.py`, `fast_input.py`, `win_control.py`, `awake.py` |
 | Noticing you | `takeover.py` |
 | Reflexes and the quick model | `reflex.py`, `finders.py`, `judge.py` |
-| Programs that the AI writes | `script.py` is the language, `program.py` is what it can see and do, `explore.py` finds out what moves when |
+| Programs that the AI writes | `script.py` is the language, `program.py` is what it can see and do, `explore.py` finds out what moves when, `guard.py` ends what stands still or takes too much memory |
 | The bar, the glass and the notes | `overlay.py`, `hud.py`, `glass.py`, `glass_window.py`, `motion.py`, `ink.py` |
 | Installing and updating | `update.py`, `place.py`, `about.py` |
 | Talking to Lightsuit yourself | `live_agent.py`, `tools.py`, `dialogue.py`, `media.py`, `grounder.py` |

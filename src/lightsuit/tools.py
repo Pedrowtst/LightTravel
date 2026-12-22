@@ -20,7 +20,7 @@ from .media import ScreenFrame
 from .overlay import ScreenOverlay
 from .screen import Shot, grab_screen
 from .vision import FrameLabels, find
-from .win_control import frame_of, front_app, is_terminal, window_at
+from .win_control import OURS, frame_of, front_app, front_window, is_ours, is_terminal, window_at
 from .win_control import window_control as win32_window_control
 
 READ_ONLY_TOOLS = GUIDANCE | READS
@@ -597,13 +597,23 @@ class ToolDispatcher:
     async def _find_window_root(self, window_title: str | None) -> str | None:
         if not window_title:
             return None
-        windows = await self.noca.list_windows(query=window_title, limit=15)
+        found = await self.noca.list_windows(query=window_title, limit=15)
+        windows = [w for w in found if str(w.get("title") or w.get("name") or "").strip() not in OURS]
         for w in windows:
             if "semantic_observe" in w.get("capabilities", []):
                 return w["root_id"]
         if not windows:
             raise LookupError("Window not found")
         return windows[0]["root_id"]
+
+    async def _look_into(self, window_title: str | None) -> dict[str, Any]:
+        """The controls of a window. Never those of Lightsuit's own bar: no AI may be able to press Allow."""
+        root_id = await self._find_window_root(window_title)
+        ours = not root_id and is_ours(front_window())
+        state = await self.noca.semantic_snapshot(root_id=root_id)
+        if ours or (not root_id and is_ours(front_window())):
+            raise LookupError("The person is using Lightsuit itself. Name the window you mean")
+        return state
 
     async def _click_at(
         self, shot: Shot, x_norm: float, y_norm: float, size, button: str, count: int
@@ -789,8 +799,7 @@ class ToolDispatcher:
             return {"ok": True, "count": len(summary), "windows": summary}
 
         if name == "inspect_ui_elements":
-            root_id = await self._find_window_root(args.get("window_title"))
-            state = await self.noca.semantic_snapshot(root_id=root_id)
+            state = await self._look_into(args.get("window_title"))
             state_id = state["header"]["state_id"]
             search = await self.noca.semantic_search(
                 state_id=state_id, query=str(args["query"]), limit=15
@@ -819,8 +828,7 @@ class ToolDispatcher:
             query = str(args["element_query"])
             requested_action = str(args["action"]).lower()
             text = args.get("text")
-            root_id = await self._find_window_root(args.get("window_title"))
-            state = await self.noca.semantic_snapshot(root_id=root_id)
+            state = await self._look_into(args.get("window_title"))
             state_id = state["header"]["state_id"]
             search = await self.noca.semantic_search(
                 state_id=state_id, query=query, limit=15
