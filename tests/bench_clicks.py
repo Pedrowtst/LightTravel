@@ -54,6 +54,7 @@ from lightsuit.win_control import (  # noqa: E402
     frame_of,
     is_shell,
     open_windows,
+    program_of,
     showing,
     title_of,
 )
@@ -159,9 +160,16 @@ def hide(window: int) -> None:
 
 
 class Page:
-    """The grid test in a browser of its own, which reports here when its time is over."""
+    """The grid test in a browser of its own, which reports here when its time is over.
 
-    def __init__(self, seconds: float, unseen: bool, program: str = "", page: bytes = b"") -> None:
+    Another page takes its place with page, asked for with query. With tabs the browser has its
+    usual tabs: these questions first, of which the first one shows, and the page behind them.
+    """
+
+    def __init__(
+        self, seconds: float, unseen: bool, program: str = "", page: bytes = b"", query: str = "",
+        tabs: tuple[str, ...] = (), size: tuple[int, int] = (700, 860),
+    ) -> None:  # fmt: skip
         page = page or PAGE.read_bytes()
         self.reports = reports = queue.Queue()
 
@@ -187,28 +195,33 @@ class Page:
         here = f"http://127.0.0.1:{self.server.server_address[1]}/"
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         beyond = 200 + sum(ctypes.windll.user32.GetSystemMetrics(i) for i in (76, 78))
-        address = f"{here}?seconds={seconds:g}&report={here}"
+        address = f"{here}?{query or f'seconds={seconds:g}&report={here}'}"
         flags = [
-            f"--app={address}", f"--user-data-dir={self.folder.name}",
-            "--no-first-run", "--no-default-browser-check", "--window-size=700,860",
-            f"--window-position={beyond if unseen else 80},60",
+            f"--user-data-dir={self.folder.name}", "--no-first-run", "--no-default-browser-check",
+            f"--window-size={size[0]},{size[1]}", f"--window-position={beyond if unseen else 80},60",
+            *([*(f"{here}?{tab}" for tab in tabs), address] if tabs else [f"--app={address}"]),
         ]  # fmt: skip
         if unseen:
             flags += ["--disable-features=CalculateNativeWinOcclusion"]
         if "firefox" in program.lower():
             Path(self.folder.name, "user.js").write_text(FIREFOX)
+            pages = [*(f"{here}?{tab}" for tab in tabs), address] if tabs else ["-new-window", address]
             flags = [
-                "-no-remote", "-profile", self.folder.name, "-width", "820", "-height", "940",
-                "-new-window", address,
+                "-no-remote", "-profile", self.folder.name, "-width", "820", "-height", "940", *pages,
             ]  # fmt: skip
         shown_not_active = subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4)
         self.process = subprocess.Popen(
             [program or browser(), *flags], startupinfo=shown_not_active
         )
 
+    def windows(self) -> list[int]:
+        def is_it(window: int) -> bool:
+            return program_of(window) == self.process.pid or title_of(window).startswith("Grid test")
+
+        return [w for w in open_windows() if is_it(w)]
+
     def close(self) -> None:
-        titles = "Grid test", "Grid test — Mozilla Firefox"
-        for window in (w for w in open_windows() if title_of(w) in titles):
+        for window in self.windows():
             ctypes.windll.user32.PostMessageW(window, 0x10, 0, 0)  # as with its close button
         try:
             self.process.wait(8)
@@ -229,9 +242,13 @@ def browser() -> str:
     raise SystemExit("The grid test needs Chrome or Edge.")
 
 
+def pixels_of(picture: str) -> np.ndarray:
+    return np.asarray(Image.open(io.BytesIO(base64.b64decode(picture))).convert("RGB"), np.int16)
+
+
 def grid_in(picture: str) -> list[int]:
     """Where the grid is in a screenshot. An AI sees that for itself."""
-    pixels = np.asarray(Image.open(io.BytesIO(base64.b64decode(picture))).convert("RGB"), np.int16)
+    pixels = pixels_of(picture)
     line = (np.abs(pixels - LINES) < 24).all(axis=2)
     across, down = (np.flatnonzero(line.mean(axis=axis) > 0.4) for axis in (0, 1))
     if len(across) < 2 or len(down) < 2:
@@ -328,6 +345,7 @@ async def main() -> None:
     desk = D.Desk(overlay, audit, OnlyTheRace(), make_judge(Settings.load()))
     if unseen:
         desk.awake = MagicMock()  # that browser stays awake by itself
+        desk.awake.keep.return_value = False
     meanwhile = Meanwhile(desk.watch)
     if not unseen:
         overlay.set_event_handler(desk.on_event, loop)

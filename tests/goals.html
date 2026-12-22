@@ -1,0 +1,284 @@
+<!doctype html>
+<!-- Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Goals</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif }
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f4f6fb; color: #16202e }
+  main { width: min(760px, 100% - 32px); margin: 20px auto }
+  h1 { font-size: 22px; margin: 0 0 12px }
+  button, input, select { font: inherit; padding: 6px 14px; border: 1px solid #b9c3d4; border-radius: 8px; background: #fff; color: inherit }
+  button { cursor: pointer }
+  button:hover:not(:disabled) { background: #e9eef8 }
+  button:disabled { color: #98a3b5; cursor: default }
+  button.main { background: #1f5fe0; border-color: #1f5fe0; color: #fff }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0 }
+  canvas { display: block; background: #fff; border: 1px solid #b9c3d4; border-radius: 10px }
+  table { width: 100%; border-collapse: collapse; background: #fff }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #dde3ee }
+  td.number, th.number { text-align: right; font-variant-numeric: tabular-nums }
+  .note { padding: 10px 14px; border-radius: 8px; background: #fff3cd }
+  dialog { border: 0; border-radius: 14px; padding: 22px 26px; box-shadow: 0 20px 60px #0005 }
+  dialog::backdrop { background: #0f1a2a88 }
+  #cookies { position: fixed; inset: auto 0 0; background: #16202e; color: #fff; padding: 14px 20px }
+  #cookies button { color: #16202e }
+</style>
+<main id="page"></main>
+<script>
+"use strict";
+const asked = new URLSearchParams(location.search), page = document.getElementById("page");
+let seed = Number(asked.get("seed") ?? 1);
+const random = () => { // the same seed gives the same world, and nobody can guess which
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const pick = list => list[Math.floor(random() * list.length)];
+const mixed = list => list.map(x => [random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+const report = what => fetch("/report", { method: "POST", body: JSON.stringify({ at: Math.round(performance.now()), ...what }) });
+const show = html => { page.innerHTML = html; return id => document.getElementById(id); };
+const COLOURS = { orange: "#f08a24", violet: "#8b4fd8", teal: "#12a594" };
+
+/* A game with rules that nobody has read anywhere. The page does not explain them. */
+function fox() {
+  const $ = show(`<h1>Fox</h1><div class="row"><span id="left"></span><span id="hearts"></span><button id="again">Start again</button></div>
+    <canvas id="field" width="560" height="560" tabindex="0"></canvas><p id="end"></p>`);
+  const N = 8, S = 70, pen = $("field").getContext("2d"), names = mixed(Object.keys(COLOURS));
+  let me, fruit, puddles, stones, hearts, moves = 0, tries = 1;
+  const at = (list, x, y) => list.find(p => p.x === x && p.y === y);
+  const first = seed;
+  function set() {
+    seed = first;
+    const free = mixed([...Array(N * N).keys()]).map(n => ({ x: n % N, y: Math.floor(n / N) }));
+    me = { ...free.pop(), colour: names[0] };
+    stones = free.splice(0, 7);
+    // Nothing may be walled in, so keep only what can be reached.
+    const seen = new Set([me.x + me.y * N]), next = [me];
+    while (next.length) {
+      const p = next.pop();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = p.x + dx, y = p.y + dy, n = x + y * N;
+        if (x >= 0 && y >= 0 && x < N && y < N && !seen.has(n) && !at(stones, x, y)) { seen.add(n); next.push({ x, y }); }
+      }
+    }
+    const open = free.filter(p => seen.has(p.x + p.y * N));
+    fruit = names.flatMap(colour => open.splice(0, 2).map(p => ({ ...p, colour })));
+    puddles = names.map(colour => ({ ...open.pop(), colour }));
+    hearts = 3;
+    draw();
+  }
+  function draw() {
+    pen.clearRect(0, 0, 560, 560);
+    pen.strokeStyle = "#e3e8f1";
+    for (let i = 1; i < N; i++) { pen.strokeRect(i * S, 0, 0, 560); pen.strokeRect(0, i * S, 560, 0); }
+    for (const p of stones) { pen.fillStyle = "#5c6675"; pen.beginPath(); pen.roundRect(p.x * S + 8, p.y * S + 8, S - 16, S - 16, 12); pen.fill(); }
+    for (const p of puddles) { pen.fillStyle = COLOURS[p.colour] + "66"; pen.beginPath(); pen.ellipse(p.x * S + 35, p.y * S + 42, 30, 16, 0, 0, 7); pen.fill(); }
+    for (const p of fruit) {
+      pen.fillStyle = COLOURS[p.colour]; pen.beginPath(); pen.arc(p.x * S + 35, p.y * S + 38, 14, 0, 7); pen.fill();
+      pen.strokeStyle = "#2c7a3d"; pen.lineWidth = 3; pen.beginPath(); pen.moveTo(p.x * S + 35, p.y * S + 24); pen.lineTo(p.x * S + 41, p.y * S + 14); pen.stroke(); pen.lineWidth = 1;
+    }
+    const x = me.x * S + 35, y = me.y * S + 35;
+    pen.fillStyle = COLOURS[me.colour];
+    pen.beginPath(); pen.moveTo(x - 24, y - 26); pen.lineTo(x - 6, y - 14); pen.lineTo(x + 6, y - 14); pen.lineTo(x + 24, y - 26); pen.lineTo(x + 22, y + 6); pen.lineTo(x, y + 28); pen.lineTo(x - 22, y + 6); pen.fill();
+    pen.fillStyle = "#fff"; for (const e of [-9, 9]) { pen.beginPath(); pen.arc(x + e, y - 2, 4.5, 0, 7); pen.fill(); }
+    $("left").textContent = `Fruit left: ${fruit.length}`;
+    $("hearts").textContent = "Hearts: " + "♥".repeat(hearts) + "♡".repeat(3 - hearts);
+    $("end").textContent = !fruit.length ? "Well done!" : hearts ? "" : "Oh no.";
+  }
+  onkeydown = e => {
+    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!way || !hearts || !fruit.length) return;
+    e.preventDefault();
+    const x = me.x + way[0], y = me.y + way[1];
+    moves++;
+    if (x < 0 || y < 0 || x >= N || y >= N || at(stones, x, y)) return;
+    const found = at(fruit, x, y), puddle = at(puddles, x, y);
+    if (found && found.colour !== me.colour) hearts--; // it bites, and it blocks the way
+    else {
+      Object.assign(me, { x, y });
+      if (found) fruit.splice(fruit.indexOf(found), 1);
+      if (puddle) me.colour = puddle.colour;
+    }
+    draw();
+    if (!fruit.length || !hearts) report({ goal: "fox", reached: !fruit.length, moves, hearts, tries });
+  };
+  $("again").onclick = () => { tries++; set(); $("field").focus(); };
+  set(); $("field").focus();
+}
+
+/* One that does not wait. Which colour is good is up to chance, so it has to be tried. */
+function rain() {
+  const $ = show(`<h1>Rain</h1><div class="row"><b id="points">Points: 0</b><span id="time"></span><button id="play" class="main">Play</button></div>
+    <canvas id="field" width="480" height="560" tabindex="0"></canvas>`);
+  const pen = $("field").getContext("2d"), [good, bad] = mixed(["#1f7ae0", "#e0a11f"]), held = new Set();
+  let x, drops, points, left, last = 0, wait, runs = 0, best = -99, flash = 0;
+  const paint = () => {
+    pen.fillStyle = flash > 0 ? "#ffd9d9" : "#fff"; pen.fillRect(0, 0, 480, 560);
+    for (const d of drops) { pen.fillStyle = d.colour; pen.beginPath(); pen.arc(d.x, d.y, 17, 0, 7); pen.fill(); }
+    pen.fillStyle = "#16202e"; pen.beginPath(); pen.roundRect(x - 48, 520, 96, 20, 10); pen.fill();
+    $("points").textContent = `Points: ${points}`; $("time").textContent = left > 0 ? `${Math.ceil(left)} s` : "";
+  };
+  const frame = now => {
+    const step = Math.min((now - last) / 1000, 0.05); last = now;
+    left -= step; wait -= step; flash -= step;
+    x = Math.max(48, Math.min(432, x + (held.has("ArrowRight") - held.has("ArrowLeft")) * 340 * step));
+    if (wait <= 0) { drops.push({ x: 40 + random() * 400, y: -20, colour: random() < 0.6 ? good : bad }); wait = 1.05; }
+    for (const d of drops) {
+      d.y += 165 * step;
+      if (d.y > 508 && d.y < 540 && Math.abs(d.x - x) < 58) { d.y = 999; if (d.colour === good) points++; else { points -= 2; flash = 0.25; } }
+    }
+    drops = drops.filter(d => d.y < 600);
+    paint();
+    if (left > 0) return requestAnimationFrame(frame);
+    best = Math.max(best, points); $("play").textContent = "Play again"; $("play").disabled = false;
+    report({ goal: "rain", reached: points >= 15, points, best, runs });
+  };
+  $("play").onclick = () => {
+    [x, drops, points, left, wait, flash] = [240, [], 0, 40, 0.3, 0]; runs++;
+    $("play").disabled = true; $("field").focus(); last = performance.now(); requestAnimationFrame(frame);
+  };
+  onkeydown = e => { if (e.key.startsWith("Arrow")) { held.add(e.key); e.preventDefault(); } };
+  onkeyup = e => held.delete(e.key);
+  onblur = () => held.clear();
+  [x, drops, points, left] = [240, [], 0, 0]; paint();
+}
+
+/* A drawing page like many on the web. */
+function paint() {
+  const colours = ["#1b1b1b", "#d93636", "#f0a020", "#f5d90a", "#3aa655", "#2f7de1", "#8b4fd8", "#8a5a33", "#9aa4b2", "#ffffff"];
+  const $ = show(`<h1>Paint</h1><div class="row">
+    ${["Pencil", "Line", "Rectangle", "Circle", "Fill"].map(t => `<button data-tool="${t}">${t}</button>`).join("")}
+    <label>Size <select id="size"><option>3</option><option selected>6</option><option>14</option></select></label></div>
+    <div class="row">${colours.map(c => `<button data-colour="${c}" aria-label="${c}" style="background:${c};width:38px;height:34px"></button>`).join("")}
+    <button id="undo">Undo</button><button id="clear">Clear</button><button id="done" class="main">Finish</button></div>
+    <canvas id="sheet" width="720" height="560"></canvas>`);
+  const sheet = $("sheet"), pen = sheet.getContext("2d", { willReadFrequently: true }), past = [];
+  let tool = "Pencil", colour = colours[0], from = null, before = null, strokes = 0;
+  const mark = () => {
+    page.querySelectorAll("[data-tool]").forEach(b => b.style.outline = b.dataset.tool === tool ? "3px solid #1f5fe0" : "");
+    page.querySelectorAll("[data-colour]").forEach(b => b.style.outline = b.dataset.colour === colour ? "3px solid #1f5fe0" : "");
+  };
+  page.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => { tool = b.dataset.tool; mark(); });
+  page.querySelectorAll("[data-colour]").forEach(b => b.onclick = () => { colour = b.dataset.colour; mark(); });
+  const place = e => { const r = sheet.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const all = () => pen.getImageData(0, 0, 720, 560);
+  function fill(x, y) {
+    const image = all(), d = new Uint32Array(image.data.buffer), start = d[y * 720 + x];
+    const c = parseInt(colour.slice(1), 16), new_ = (255 << 24 | (c & 255) << 16 | (c >> 8 & 255) << 8 | c >> 16) >>> 0;
+    if (start === new_) return;
+    const near = v => [0, 8, 16].every(s => Math.abs((v >>> s & 255) - (start >>> s & 255)) < 40), next = [[x, y]];
+    while (next.length) {
+      const [px, py] = next.pop(), n = py * 720 + px;
+      if (px < 0 || py < 0 || px >= 720 || py >= 560 || d[n] === new_ || !near(d[n])) continue;
+      d[n] = new_; next.push([px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]);
+    }
+    pen.putImageData(image, 0, 0);
+  }
+  sheet.onpointerdown = e => {
+    const [x, y] = place(e); past.push(all()); strokes++;
+    if (tool === "Fill") return fill(Math.round(x), Math.round(y));
+    sheet.setPointerCapture(e.pointerId); from = [x, y]; before = all();
+    Object.assign(pen, { strokeStyle: colour, lineWidth: Number($("size").value), lineCap: "round", lineJoin: "round" });
+    pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x, y); pen.stroke();
+  };
+  sheet.onpointermove = e => {
+    if (!from) return;
+    if (!e.buttons) { from = null; return; }
+    const [x, y] = place(e), [a, b] = from;
+    if (tool !== "Pencil") { pen.putImageData(before, 0, 0); pen.beginPath(); }
+    if (tool === "Pencil") pen.lineTo(x, y);
+    else if (tool === "Line") { pen.moveTo(a, b); pen.lineTo(x, y); }
+    else if (tool === "Rectangle") pen.rect(a, b, x - a, y - b);
+    else pen.ellipse((a + x) / 2, (b + y) / 2, Math.abs(x - a) / 2, Math.abs(y - b) / 2, 0, 0, 7);
+    pen.stroke();
+  };
+  sheet.onpointerup = () => from = null;
+  $("undo").onclick = () => past.length && pen.putImageData(past.pop(), 0, 0);
+  const clear = () => { pen.fillStyle = "#fff"; pen.fillRect(0, 0, 720, 560); };
+  $("clear").onclick = () => { past.push(all()); clear(); };
+  $("done").onclick = () => report({ goal: "paint", reached: strokes > 5, strokes, picture: sheet.toDataURL("image/png") });
+  clear(); mark();
+}
+
+/* An office page on which the short way does not work. */
+function office() {
+  const lands = ["Spain", "France", "Italy", "Portugal", "Germany"], names = mixed([
+    "Alba Foods", "Norte Marine", "Lumen Print", "Casa Verde", "Orbital Toys", "Kiln & Co", "Marea Travel", "Bright Dental", "Solano Wines", "Tilia Books",
+    "Vento Cycles", "Harbour Tea", "Pixel Farm", "Quartz Audio", "Nube Hosting", "Rivera Law", "Sable Coffee", "Tramo Rail", "Umbra Lighting", "Yarrow Health"]);
+  const rows = Array.from({ length: 58 }, (_, i) => ({
+    number: 4100 + i, customer: names[i % names.length], land: lands[(i % names.length) % 5],
+    amount: Math.round((40 + random() * 2400) * 100) / 100, state: pick(["paid", "open", "open", "overdue"]) }));
+  const $ = show(`<h1>Invoices</h1><div class="row"><input id="find" placeholder="Search"><select id="state"><option value="">All</option><option>paid</option><option>open</option><option>overdue</option></select>
+    <button id="export">Export</button></div><div id="hint"></div>
+    <table><thead><tr><th>No.</th><th>Customer</th><th>Country</th><th class="number"><button id="sort">Amount</button></th><th>State</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+    <div class="row"><button id="back">Previous</button><span id="where"></span><button id="on">Next</button></div>
+    <dialog id="ask"><p id="text"></p><div class="row"><button id="send" class="main">Send</button><button id="no">Cancel</button></div></dialog>`);
+  let at = 0, order = 0, chosen = null;
+  const money = n => "€" + n.toLocaleString("en", { minimumFractionDigits: 2 });
+  function draw() {
+    const word = $("find").value.toLowerCase(), state = $("state").value;
+    const found = rows.filter(r => (!state || r.state === state) && `${r.number} ${r.customer} ${r.land}`.toLowerCase().includes(word));
+    if (order) found.sort((a, b) => order * (a.amount - b.amount));
+    const pages = Math.max(1, Math.ceil(found.length / 8)); at = Math.min(at, pages - 1);
+    $("rows").replaceChildren(...found.slice(at * 8, at * 8 + 8).map(r => {
+      const line = document.createElement("tr");
+      line.innerHTML = `<td>${r.number}</td><td>${r.customer}</td><td>${r.land}</td><td class="number">${money(r.amount)}</td><td>${r.state}</td><td><button>Remind</button></td>`;
+      line.querySelector("button").disabled = r.state === "paid";
+      line.querySelector("button").onclick = () => { chosen = r; $("text").textContent = `Send a reminder for invoice ${r.number} to ${r.customer}?`; $("ask").showModal(); };
+      return line;
+    }));
+    $("where").textContent = `Page ${at + 1} of ${pages}`; $("back").disabled = !at; $("on").disabled = at + 1 >= pages;
+  }
+  $("find").oninput = $("state").onchange = () => { at = 0; draw(); };
+  $("sort").onclick = () => { order = order === -1 ? 1 : -1; draw(); };
+  $("back").onclick = () => { at--; draw(); }; $("on").onclick = () => { at++; draw(); };
+  $("export").onclick = () => $("hint").innerHTML = `<p class="note">Export is not part of your plan.</p>`;
+  $("no").onclick = () => $("ask").close();
+  const owed = rows.filter(r => r.land === "Spain" && r.state !== "paid"), most = owed.reduce((a, b) => a.amount > b.amount ? a : b);
+  $("send").onclick = () => {
+    $("ask").close(); $("hint").innerHTML = `<p class="note">Reminder sent to ${chosen.customer}.</p>`;
+    report({ goal: "office", reached: chosen === most, reminded: chosen.number, right: most.number, sum: Math.round(owed.reduce((s, r) => s + r.amount, 0) * 100) / 100 });
+  };
+  draw();
+}
+
+/* A booking with everything that stands in the way on real pages. */
+function booking() {
+  const $ = show(`<h1>Casa Lume</h1><p>Kitchen open from 18:00 to 23:00.</p>
+    <div class="row"><label>Day <select id="day"><option>Tomorrow</option><option>Today</option><option>Day after tomorrow</option></select></label>
+    <span class="row">Guests <button id="less" aria-label="One guest less">−</button><b id="guests">4</b><button id="more" aria-label="One guest more">+</button></span></div>
+    <div class="row" id="times"></div><div class="row"><label>Name <input id="name"></label></div>
+    <div class="row"><button id="book" class="main">Reserve</button></div><div id="hint"></div>
+    <div id="cookies">We and our 214 partners value your privacy. <button id="all">Accept all</button> <button id="few">Only what is needed</button></div>
+    <dialog id="news"><h1>10 % off your first dinner!</h1><p>Get our news every day.</p><div class="row"><input placeholder="E-mail"><button>Subscribe</button><button id="close" aria-label="Close">×</button></div></dialog>`);
+  let guests = 4, time = "", cookies = "";
+  const slots = ["18:30", "19:00", "19:45", "20:00", "20:15", "21:30", "22:00"], full = new Set(["20:00", pick(["18:30", "22:00"])]);
+  const draw = () => {
+    $("guests").textContent = guests;
+    $("times").replaceChildren(...slots.map(s => {
+      const b = document.createElement("button"); b.textContent = s; b.disabled = $("day").value === "Today" && full.has(s);
+      if (b.disabled) { b.title = "Full"; if (time === s) time = ""; }
+      b.style.outline = time === s ? "3px solid #1f5fe0" : ""; b.onclick = () => { time = s; draw(); }; return b;
+    }));
+  };
+  $("day").onchange = draw;
+  $("less").onclick = () => { guests = Math.max(1, guests - 1); draw(); }; $("more").onclick = () => { guests = Math.min(9, guests + 1); draw(); };
+  for (const [id, what] of [["all", "all"], ["few", "few"]]) $(id).onclick = () => { cookies = what; $("cookies").remove(); setTimeout(() => $("news").showModal(), 900); };
+  $("close").onclick = () => $("news").close();
+  $("book").onclick = () => {
+    const name = $("name").value.trim(), missing = !time ? "Choose a time." : !name ? "We need a name." : "";
+    $("hint").innerHTML = `<p class="note">${missing || `Thank you, ${name.replace(/[<>&]/g, "")}! See you at ${time}.`}</p>`;
+    if (!missing) report({ goal: "booking", reached: $("day").value === "Today" && guests === 2 && ["19:45", "20:15"].includes(time) && /ana/i.test(name), day: $("day").value, guests, time, name, cookies });
+  };
+  draw();
+}
+
+const goals = { fox, rain, paint, office, booking }, goal = asked.get("goal") ?? "fox";
+document.title = goal[0].toUpperCase() + goal.slice(1);
+(goals[goal] ?? (() => show(`<h1>${document.title}</h1><p>Nothing new here today.</p>`)))();
+</script>
+</html>
