@@ -33,6 +33,19 @@ Each step leaves a Lightsuit that works.
 3. **Talking to Lightsuit yourself**, installing, updating, connecting apps, the command line and the matching game.
 4. The same trial in real programs as before, on GitHub's machine, for both versions side by side. Then Python goes.
 
+## The update that brings Rust
+
+Whoever has the Python version gets the Rust one through the updater of the version they have, and that one cannot be
+changed any more. So the first Rust package has to look like a Python one from outside:
+
+- one folder with a `pyproject.toml`, and `src/lightsuit/__init__.py` with the version in it. The old updater looks for both.
+- `src/lightsuit/update.py`, which the old version runs with its own Python as `--put FOLDER --home FOLDER`. It only has to
+  lay out the new version, try it once, and let `current` lead to it.
+- `current/.venv/Scripts/lightsuit-gui.exe` and `lightsuit-mcp.exe`. Shortcuts and the settings of all AI apps point there.
+
+The connectors that AI apps have open go on running from the old folder, often for days, and talk to the new host. So the
+line between the two stays as it is. Python, its libraries and uv can only be deleted once the last of them has ended.
+
 ## Rules
 
 - **The Python version is right.** Same words, same limits, same order of things. Its texts for AIs were found by
