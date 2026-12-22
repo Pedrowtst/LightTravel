@@ -22,6 +22,29 @@ matters how it is asked. A second card that sleeps takes up to 1,800 ms to wake,
 named. And Intel's driver goes by the name of the program file, we do not know why: until the bar can be seen, the very same
 file takes 244 ms as `lightsuit.exe` and 761 ms as `hello.exe`. So measure only under the final name.
 
+## Where it stands
+
+Step 1 is written. All of it does the same as the Python version, and tests compare the two. Measured on 22 December 2026
+on the same computer, each number the middle one of several runs:
+
+| | Python | Rust |
+|---|---:|---:|
+| The bar can be seen, when an AI calls at once | 2,030 ms | 290 ms |
+| The same for the whole app, with the host still in Python | 2,290 ms | 870 ms |
+| First answer of the connector for an AI app | 326 ms | 11 ms |
+| Memory of the connector | 14 MB | 1 MB |
+| Memory of the bar | 175 MB | 65 MB |
+| Programs that an AI writes: steps in a second | 0.2 to 0.7 million | 5 to 31 million |
+| Finding a small picture in a full screen | 290 ms | 5 ms |
+| Finding the patches of a colour | 5.0 ms | 1.1 ms |
+
+Not tried yet: the bar over a real film in full screen, with Narrator, with an input method such as for Japanese, on a
+second or a turned screen, and on any other computer. Steps 2 to 4 have not begun.
+
+What step 2 has to know:
+- Windows gives each program only one recording of a screen. In the single program, the host and the bar have to share it.
+- Python's host opens a graphics card without naming it, which takes half a second here and may wake the wrong one.
+
 ## The order
 
 Each step leaves a Lightsuit that works.

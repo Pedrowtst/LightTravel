@@ -464,10 +464,16 @@ fn news(step: &Step, change: &Change, read: &mut impl FnMut(Picture) -> Vec<Item
     let mut differs = Mask { cells: differs, width: before.width, height: before.height };
     let things = change.moved.iter().flat_map(|thing| [thing.was, thing.now]).chain(change.gone.iter().chain(&change.new).map(|(_, p)| *p));
     for p in things {
-        let side = |place: usize, corner: usize, more: i64, most: usize| (2 * place as i64 - corner as i64 + more).clamp(0, most as i64) as usize;
-        let (left, right) = (side(p.left, step.corner.0, -3, differs.width), side(p.right, step.corner.0, 3, differs.width));
-        for y in side(p.top, step.corner.1, -3, differs.height)..side(p.bottom, step.corner.1, 3, differs.height) {
-            differs.cells[y * differs.width..][left..right].fill(0);
+        let start = |place: usize, corner: usize| (2 * place as i64 - corner as i64 - 3).max(0) as usize;
+        // For a thing above that part, or left of it, Python counts the end from the other side. That takes too much
+        // away, so a new number can go unnoticed. It stays the same here until it is repaired in both.
+        let end = |place: usize, corner: usize, most: usize| {
+            let end = 2 * place as i64 - corner as i64 + 3;
+            (if end < 0 { end + most as i64 } else { end }).clamp(0, most as i64) as usize
+        };
+        let (left, right) = (start(p.left, step.corner.0), end(p.right, step.corner.0, differs.width));
+        for y in start(p.top, step.corner.1)..end(p.bottom, step.corner.1, differs.height) {
+            differs.cells[y * differs.width..][left.min(right)..right].fill(0);
         }
     }
     if !differs.cells.contains(&1) {

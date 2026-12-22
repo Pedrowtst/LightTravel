@@ -181,8 +181,9 @@ class ScreenOverlay:
                 exe = str(pyw)
 
         creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        rust = os.environ.get("LIGHTSUIT_BAR")  # the same bar as a program of its own, see docs/rust.md
         self._proc = subprocess.Popen(
-            [exe, "-X", "utf8", "-m", "lightsuit.overlay"]
+            ([rust] if rust else [exe, "-X", "utf8", "-m", "lightsuit.overlay"])
             + ([] if self.assistant else ["--guest"])
             + (["--calm"] if self.calm else []),
             env={

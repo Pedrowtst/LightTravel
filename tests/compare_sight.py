@@ -293,8 +293,9 @@ def by_python(line: str, all_: list[np.ndarray]) -> str:
                 return "flat"
             if score is None:
                 return ""
-            same, (rows, columns) = finders.same_colors(sample), np.nonzero(score >= least)
-            return "; ".join(f"{x} {y} {float(score[y, x])!r} {str(bool(same(px, x, y))).lower()}" for y, x in zip(rows.tolist(), columns.tolist()))
+            colors, (rows, columns) = finders.same_colors(sample), np.nonzero(score >= least)
+            same = lambda x, y: str(bool((x + y) % 8 == 0 and colors(px, x, y))).lower()  # noqa: E731 - there can be very many
+            return "; ".join(f"{x} {y} {float(score[y, x])!r} {same(x, y)}" for y, x in zip(rows.tolist(), columns.tolist()))
         case "apart":
             watch, before, after = explore.Watcher(q.number()), all_[q.whole()][::2, ::2], all_[q.whole()][::2, ::2]
             found = watch.apart(before, after)

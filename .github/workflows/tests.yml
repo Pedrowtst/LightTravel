@@ -27,6 +27,23 @@ jobs:
       - name: No screen, no model and no key are needed
         run: uv run --frozen python -X utf8 -m unittest discover -s tests -v
 
+  rust:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.13"
+      - run: uv sync --frozen
+      - name: The parts in Rust, each by itself
+        run: cargo test --release --locked --workspace
+      - name: And beside those in Python, which they have to be equal to
+        run: |
+          cargo build --release --locked --workspace --bins --examples
+          uv run --frozen python -X utf8 -m unittest discover -s tests -p "test_connector.py" -v
+          uv run --frozen python -X utf8 -m unittest discover -s tests -p "test_script_attacks.py" -v
+
   real-programs:
     runs-on: windows-latest
     timeout-minutes: 15
