@@ -56,7 +56,7 @@ Lightsuit asks you once. Then you can go on working meanwhile. With `--unseen`, 
 ### Without a model
 
 The AI can also name a colour once. Then Lightsuit clicks wherever that colour appears, and no model
-looks again. That reaches **2,125 hits in 60 seconds** without a miss, 28 ms each.
+looks again. That reaches **4,200 hits in 60 seconds** without a miss, 14 ms each: two pictures of a 144 Hz screen.
 
 This is a reflex and not a thought, so it does not belong into the comparison above. It is good for things
 like a button that appears for a moment. To repeat it: `tests/bench_clicks.py color:60`
@@ -114,6 +114,8 @@ What it needs on top of the model, measured with test windows on the computer ab
 | | |
 |---|---:|
 | An app starts the connector | 471 ms |
+| Lightsuit itself starts, without the bar | 0.7 s |
+| Memory that the connector, Lightsuit and the bar keep for themselves | 13, 37 and 25 MB |
 | The AI's first look at a window: a picture, and the names of everything in it | 62 to 272 ms |
 | The next look at the same window | 3 to 8 ms |
 | From a change on the screen to Lightsuit having the new picture | 2.6 ms |
@@ -123,13 +125,42 @@ What it needs on top of the model, measured with test windows on the computer ab
 | A click in a browser window that other windows cover | 6 to 9 ms |
 | A new picture of the glass (the screen shows one every 6.94 ms) | 6.95 ms, 95 % within 7.40 ms |
 
+## On a machine at GitHub
+
+One computer says little about the next one. So every change also has to work in real programs on a machine
+that GitHub starts for it, with Windows Server 2025 (the same build as Windows 11 24H2) and without a graphics card.
+A script sends what an AI app would send. Then it checks the file on the disk, and what the web page has received.
+
+| Program | What has to work |
+|---|---|
+| Notepad | write two lines, save them under a new name in the dialog, open a menu |
+| Settings | open it, read it, turn to another page |
+| Explorer | open a folder, read it, open the menu of the right mouse button |
+| Chrome, Edge and Firefox | hit the lit square for ten seconds without a miss, by its colour and without a model |
+| Chrome, Edge and Firefox | fill in a form, with an umlaut and an emoji, correct a word, send it |
+
+On 22 December 2026 the three browsers got to 54, 75 and 153 hits in these ten seconds, and none was missed. How many
+it are depends on how busy that machine is, so it only has to be more than a few.
+The pictures of what Lightsuit saw are attached to [each run](https://github.com/Pedrowtst/lightsuit/actions).
+
+This machine has already found seven faults that the first computer did not show, and all seven are repaired:
+
+- Lightsuit could not see dialogs and menus there.
+- Clicks in Firefox borrowed the person's mouse.
+- An app that was busy for a few seconds was given up.
+- The picture of Settings stayed at the one it shows while it starts.
+- When Firefox had drawn only one half of a square, Lightsuit took the other half for a new one and clicked twice.
+- A Tab could arrive before the end of the word that was typed just before it, when the app was busy.
+- Lightsuit could crash at the moment when it turned to another window.
+
+To repeat it, on a computer that nobody is working at: set `CI=1` and start `tests/real_desktop.py`.
+
 ## What the automatic tests check
 
-More than 200 tests run [on GitHub](https://github.com/Pedrowtst/lightsuit/actions) with every change. They
-check among other things that no AI can press its own Allow button, reach a terminal or see another window,
-that the person's keys and clicks stay theirs, and that an update leaves the old version alone until the new
-one works. Before each release, a computer that has never seen Lightsuit installs it, updates to it and
-removes it again.
+More than 200 smaller tests run there as well. They check among other things that no AI can press its own
+Allow button, reach a terminal or see another window, that the person's keys and clicks stay theirs, and that
+an update leaves the old version alone until the new one works. Before each release, a computer that has never
+seen Lightsuit installs it, updates to it and removes it again.
 
 They cannot tell whether an app that nobody has tried works. That is
 [what is still open](../README.md#a-lot-is-still-to-be-tested).

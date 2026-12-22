@@ -5,8 +5,8 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
 
 ## 0.4.0
 
-The first public version. It is a beta: it works on the computer it was made on, and it needs to be
-tried on many others.
+The first public version. It is a beta: it works on the computer it was made on and on a test machine
+at GitHub, and it needs to be tried on many others.
 
 **For AI apps**
 - Any app that speaks MCP can use your Windows computer. Claude, ChatGPT and Codex, Cursor, VS Code,

@@ -21,8 +21,9 @@
 are made up, and it is slowed down so that you can follow. <a href="https://pedrowtst.github.io/lightsuit/">Watch it in full quality</a>.</sub>
 
 > [!IMPORTANT]
-> **This is a beta, and a lot is still to be tested.** Lightsuit works on the computer it was made on.
-> Whether it works on yours is something you can help find out: [see what is still open](#a-lot-is-still-to-be-tested).
+> **This is a beta, and a lot is still to be tested.** Lightsuit works on the computer it was made on and on
+> a test machine at GitHub. Whether it works on yours is something you can help find out:
+> [see what is still open](#a-lot-is-still-to-be-tested).
 
 ## Get it
 
@@ -133,7 +134,7 @@ As of 22 December 2026. What Skydive does is taken from [OpenAI's page](https://
 | It asks before sending or deleting | yes | yes |
 | Everyday jobs (OSWorld 2.1) | **about 2 minutes each** | not measured yet |
 | Pictures of your screen | OpenAI says that it does not keep them | they go to the maker of your AI app, whose terms count |
-| How well it is tested | **by a large company** | on one computer |
+| How well it is tested | **by a large company** | by one person, and by a test machine |
 
 ## Which models work best
 
@@ -176,8 +177,10 @@ uv run python tests/bench_models.py model-name@http://127.0.0.1:11434/v1
 
 ## A lot is still to be tested
 
-So far, Lightsuit has been tried on **one** computer: Windows 11 in English, one screen at 125 %, Intel
-graphics. Every line here is an open question, and a few minutes of your time can answer one.
+So far, **one person** has used Lightsuit, on one computer: Windows 11 in English, one screen at 125 %, Intel
+graphics. Besides, every change has to prove itself [on a machine at GitHub](docs/tests.md#on-a-machine-at-github).
+There, Lightsuit writes and saves a list in Notepad, finds its way through Settings and Explorer, and fills in
+forms in three browsers. Every line here is still an open question, and a few minutes of your time can answer one.
 
 **[Tell us how it went](https://github.com/Pedrowtst/lightsuit/issues/new?template=tried-it.yml)**, also when it
 simply worked. Or right-click the helmet beside the clock and choose **Give feedback**: that fills in the
@@ -200,11 +203,11 @@ facts about your computer for you, and nothing about you.
 - [ ] Smart App Control
 
 **Programs**
-- [ ] The new Notepad, Calculator, Settings and other Windows 11 apps
+- [ ] The new Notepad, Calculator, Photos and other Windows 11 apps (tried: Settings)
 - [ ] Word, Excel, Outlook, Teams
 - [ ] WhatsApp, Discord, Spotify
 - [ ] Photoshop and others that draw their own controls
-- [ ] Firefox, Edge, Opera, Brave (tried: Chrome)
+- [ ] Opera, Brave, Vivaldi (tried: Chrome, Edge and Firefox)
 
 **Every day**
 - [ ] Jobs that take ten minutes and more

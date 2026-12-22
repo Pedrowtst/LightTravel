@@ -2,7 +2,7 @@
 
 ## Try it and say how it went
 
-This is the most useful thing by far, and it takes a few minutes. Lightsuit has only been tried on one computer.
+This is the most useful thing by far, and it takes a few minutes. So far, only one person has used Lightsuit.
 So "it just worked" is news, and so is "it did nothing at all".
 
 1. [Get Lightsuit](README.md#get-it) and connect your AI app.
@@ -37,6 +37,11 @@ uv run python -m unittest discover -s tests
 
 The tests need no screen, no model and no key, and take about a minute. [How it works](docs/how-it-works.md) says
 where to find what.
+
+For every change, GitHub also starts a machine with a real desktop. There, `tests/real_desktop.py` works in
+Notepad, Settings, Explorer, Chrome, Edge and Firefox the way an AI would. What it saw is attached to
+[each run](https://github.com/Pedrowtst/lightsuit/actions) as pictures. If you repair something for one
+program, that is the best place to show it.
 
 What matters here:
 

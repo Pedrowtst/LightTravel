@@ -41,6 +41,8 @@ looks at it once more right before the click. If the place has changed since the
 
 - **The window it works in**, through Windows' own way to record a single window. That also works while other
   windows cover it, and it can never show anything but this window.
+- **Dialogs and menus**, such as "Save as". Many versions of Windows do not let other programs record them. There
+  Lightsuit asks the window to print itself, which takes some milliseconds more and is just as private.
 - **The whole screen**, only when the AI starts or asks for it, straight from the graphics card.
 - **Names and places** of buttons and fields come from the interface that Windows has for screen readers. Where
   a program tells nothing, Windows' own text recognition reads the picture. Both happen on your computer.
@@ -55,7 +57,7 @@ Programs are built in different ways, so there are three ways to do it:
 
 | How the program is built | How Lightsuit works in it | Takes |
 |---|---|---:|
-| Browsers and everything made like them (such as Discord and VS Code), Qt, classic Windows programs | It sends the click or the key as a message | under 1 ms |
+| Chrome, Edge, Firefox, everything made like Chrome (such as Discord and VS Code), Qt, classic Windows programs | It sends the click or the key as a message | under 1 ms |
 | WPF and the apps of Windows 10 and 11 | It uses the button itself, through the interface for screen readers | 35 to 80 ms |
 | Programs that draw everything themselves, dragging, some shortcuts | It borrows the real mouse or keyboard for an instant while you pause, and puts everything back | an instant |
 
@@ -105,18 +107,30 @@ Every version lives in a folder of its own. A new one is downloaded, checked aga
 release, made ready and started once for a trial, all beside the version you are using. Only then does the
 name *current* lead to it. That is why an update cannot break what you have, and why going back takes a second.
 
+## Why Python?
+
+Because the language is not what decides the speed. In [the grid test](tests.md#the-test-from-the-skydive-page),
+a hit takes 553 ms with a model and 14 ms without one, so nearly all of the time goes to the model and to the way
+there and back. The heavy work does not happen in Python either: the graphics card draws the glass, and
+Windows and compiled libraries do the rest.
+
+A language such as Rust would start faster (now 0.7 seconds for Lightsuit and 0.2 for a connector), need less
+room on the disk, and give one single program file. That is worth having one day, and the connector would be the
+place to begin.
+
 ## Where to find it in the source
 
-Everything is in [src/lightsuit](../src/lightsuit). Each file begins with what it is for.
+Everything is in [src/lightsuit](../src/lightsuit). Each file begins with what it is for. The tests are in
+[tests](../tests), and `real_desktop.py` there is the one that works in real programs.
 
 | Part | Files |
 |---|---|
 | The connector for AI apps | `mcp_server.py`, `link.py`, `connect.py` |
 | The one Lightsuit, with all rules | `host.py`, `desk.py`, `interaction.py` |
-| Seeing | `window_screen.py`, `screen.py`, `uia.py`, `vision.py` |
+| Seeing | `window_screen.py`, `printer.py`, `screen.py`, `uia.py`, `vision.py` |
 | Clicking and typing | `hands.py`, `fast_input.py`, `win_control.py`, `awake.py` |
 | Noticing you | `takeover.py` |
-| Reflexes and the quick model | `reflex.py`, `judge.py` |
+| Reflexes and the quick model | `reflex.py`, `finders.py`, `judge.py` |
 | The bar, the glass and the notes | `overlay.py`, `hud.py`, `glass.py`, `glass_window.py`, `motion.py`, `ink.py` |
 | Installing and updating | `update.py`, `place.py`, `about.py` |
 | Talking to Lightsuit yourself | `live_agent.py`, `tools.py`, `dialogue.py`, `media.py`, `grounder.py` |
