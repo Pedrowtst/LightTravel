@@ -1,6 +1,8 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 """The picture of one window, taken from a tiny one of its own that is off the screen."""
 
+import ctypes
+import gc
 import subprocess
 import sys
 import textwrap
@@ -10,6 +12,7 @@ from unittest.mock import patch
 import numpy as np
 
 from lightsuit import printer
+from lightsuit import window_screen as W
 
 CODE = """
     import ctypes, queue, sys, threading, time
@@ -61,6 +64,7 @@ CODE = """
             action()
         except W.Unseen as why:
             print(why)
+    print("nobody listens any more", not W._told)
     user32.SendMessageW(window, close, 0, 0)
     try:
         W.WindowScreen(window)
@@ -203,8 +207,21 @@ class OneWindow(unittest.TestCase):
         _, size, moved, *said = done.stdout.splitlines()
         self.assertEqual(size, "200 120 9000 100")
         self.assertEqual(moved, "9100 150", "the same picture, but it knows where the window is now")
-        self.assertIn("stopped looking at “A test window”", said[-2])
+        self.assertIn("stopped looking at “A test window”", said[-3])
+        self.assertEqual(said[-2], "nobody listens any more True")
         self.assertIn("was closed", said[-1])
+
+    def test_what_windows_may_still_call_is_never_taken_back(self):
+        """It lets go of the listener on a thread of its own, after the recording has ended."""
+        heard = []
+        listener = W._listener(lambda: heard.append(1)).value
+        methods = ctypes.cast(W.PTR.from_address(listener).value, ctypes.POINTER(W.PTR))
+        new_picture, let_go = W._INVOKE(methods[3]), W._COUNT(methods[2])
+        self.assertEqual(new_picture(listener, None, None), 0)
+        W._told.pop(listener)
+        gc.collect()
+        self.assertEqual((new_picture(listener, None, None), let_go(listener)), (0, 1))
+        self.assertEqual(heard, [1], "nobody listens after the end")
 
     def test_a_dialog_is_printed_where_windows_does_not_record_it(self):
         done = subprocess.run(

@@ -147,29 +147,37 @@ _INVOKE = C.WINFUNCTYPE(C.c_long, PTR, PTR, PTR)
 _NO_INTERFACE = C.c_long(0x80004002).value
 
 
-class _Handler:
-    """A COM object with one method, which Windows calls for every new picture."""
+def _ask(this, iid, out):
+    if bytes(iid.contents.raw) == bytes(_IID_MARSHAL.raw):
+        out[0] = None
+        return _NO_INTERFACE
+    out[0] = this
+    return 0
 
-    def __init__(self, called) -> None:
-        def ask(this, iid, out):
-            if bytes(iid.contents.raw) == bytes(_IID_MARSHAL.raw):
-                out[0] = None
-                return _NO_INTERFACE
-            out[0] = this
-            return 0
 
-        def invoke(*_):
-            try:
-                called()
-            except Exception as exc:  # nothing may escape into Windows
-                log.warning("A picture was lost: %s", exc)
-            return 0
+def _invoke(this, *_):
+    try:
+        if told := _told.get(this):
+            told()
+    except Exception as exc:  # nothing may escape into Windows
+        log.warning("A picture was lost: %s", exc)
+    return 0
 
-        # It lives as long as its WindowScreen, so counting references is not needed.
-        self._methods = _QUERY(ask), _COUNT(lambda _: 2), _COUNT(lambda _: 1), _INVOKE(invoke)
-        self._table = (PTR * 4)(*[C.cast(m, PTR) for m in self._methods])
-        self._object = PTR(C.addressof(self._table))
-        self.pointer = PTR(C.addressof(self._object))
+
+# A COM object with one method, which Windows calls for every new picture. Windows lets go of it on
+# a thread of its own, a moment after the recording has ended. So none is ever taken back: they
+# share their methods, and what stays of each is the size of a pointer.
+_METHODS = _QUERY(_ask), _COUNT(lambda _: 2), _COUNT(lambda _: 1), _INVOKE(_invoke)
+_TABLE = (PTR * len(_METHODS))(*[C.cast(m, PTR) for m in _METHODS])
+_listeners: list[C.c_void_p] = []
+_told: dict[int, Callable[[], None]] = {}  # who hears of a new picture, by the listener's address
+
+
+def _listener(told: Callable[[], None]) -> C.c_void_p:
+    _listeners.append(PTR(C.addressof(_TABLE)))
+    address = C.addressof(_listeners[-1])
+    _told[address] = told
+    return PTR(address)
 
 
 class WindowScreen:
@@ -181,6 +189,7 @@ class WindowScreen:
         self._check()
         self._first = threading.Event()
         self._staging = self._pool = self._session = None
+        self._listener = PTR()
         self._printed: np.ndarray | None = None  # the picture, if Windows does not record it
         self._prints, self._print_at, self._closed = False, 0.0, False
         self._menus_too = True
@@ -202,8 +211,8 @@ class WindowScreen:
         _get_item_size(item, C.byref(size))
         self._asked = (size.width, size.height)
         _create_free_threaded(gpu.pools, gpu.winrt, _BGRA8, 2, size, C.byref(pool))
-        self._handler = _Handler(self._arrived)
-        _add_frame_arrived(pool, self._handler.pointer, C.byref(token))
+        self._listener = _listener(self._arrived)
+        _add_frame_arrived(pool, self._listener, C.byref(token))
         _create_session(pool, item, C.byref(session))
         release(item)
         self._pool, self._session = pool, session
@@ -373,6 +382,7 @@ class WindowScreen:
             pool, session, staging = self._pool, self._session, self._staging
             self._pool = self._session = self._staging = self._printed = None
             self._room = (0, 0)
+        _told.pop(self._listener.value, None)
         for part in (session, pool):
             if part:
                 _shut(part)
