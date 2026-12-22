@@ -108,6 +108,11 @@ impl<'a> Parser<'a> {
     /// The best reason there is for a token that does not belong here.
     fn wrong<X>(&self) -> Got<X> {
         let kind = self.token().kind;
+        // for = 3, and class = 3
+        let name = &self.tokens[self.at.saturating_sub(usize::from(kind == T::Equal))];
+        if name.kind.is_word() && (kind == T::Equal || self.after(1) == T::Equal) {
+            return self.no_name(&self.text[name.start..name.end]);
+        }
         if let Some((_, name)) = WORDS.iter().find(|(word, _)| *word == kind) {
             return no(self.line(), format!("there is no “{name}” in this language"));
         }
@@ -117,6 +122,10 @@ impl<'a> Parser<'a> {
             T::At => no(self.line(), "that sign does not exist here"),
             _ => no(self.line(), "invalid syntax"),
         }
+    }
+
+    fn no_name<X>(&self, word: &str) -> Got<X> {
+        no(self.line(), format!("“{word}” cannot be a name, because it is a word of Python"))
     }
 
     fn need(&mut self, kind: T) -> Got<()> {
@@ -143,7 +152,7 @@ impl<'a> Parser<'a> {
     fn name(&mut self) -> Got<Text> {
         let word = self.word();
         if self.token().kind.is_word() {
-            return no(self.line(), format!("“{word}” cannot be a name, because it is a word of Python"));
+            return self.no_name(word);
         }
         if self.take(T::Name) { Ok(word.into()) } else { self.wrong() }
     }

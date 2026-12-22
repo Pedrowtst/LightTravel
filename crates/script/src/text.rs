@@ -113,7 +113,7 @@ impl Limits {
             Value::Pair(..) | Value::Tuple(_) => {
                 let parts = value.parts();
                 let items = parts.as_deref().unwrap_or(&[]);
-                self.row(items, level, ["(", if items.len() == 1 { ",)" } else { ")" }], self.tuple, out);
+                self.row(items, level, ["(", if items.len() == 1 && level > 0 { ",)" } else { ")" }], self.tuple, out);
             }
             Value::List(list) => self.row(&list.items.borrow(), level, ["[", "]"], self.list, out),
             Value::Deque(deque) => self.row(deque.items.borrow_mut().make_contiguous(), level, ["deque([", "])"], self.list, out),

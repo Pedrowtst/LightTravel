@@ -113,10 +113,14 @@ impl Str {
         self.letters.get_or_init(|| self.text.chars().collect())[at]
     }
 
-    /// From one letter up to another one.
+    /// From one letter up to another one, as far as there are any.
     pub fn part(&self, from: usize, to: usize) -> &str {
-        if self.is_ascii() || from >= to {
-            return &self.text[from.min(to)..to.min(self.text.len())];
+        let to = to.min(self.len());
+        if from >= to {
+            return "";
+        }
+        if self.is_ascii() {
+            return &self.text[from..to];
         }
         let mut places = self.text.char_indices().map(|(at, _)| at).chain([self.text.len()]);
         let begin = places.nth(from).unwrap_or(self.text.len());

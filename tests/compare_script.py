@@ -143,6 +143,11 @@ def shown(value) -> str:
     return f"{in_words(value)} ~ {briefly(value)}"
 
 
+def shown_texts(texts: list[str]) -> list[str]:
+    """Without those that can be the form of a number: in Python, the g of f"{x:g}" counts as a text."""
+    return sorted(text.replace("\n", " ") for text in texts if not text or not language._FORMAT.fullmatch(text))
+
+
 def by_python(source: str) -> str:
     try:
         script = Script(source)
@@ -150,7 +155,7 @@ def by_python(source: str) -> str:
         return f"!! {no}"
     except RecursionError:
         return "!! The script is nested too deeply."
-    texts = sorted(text.replace("\n", " ") for text in script.texts)
+    texts = shown_texts(script.texts)
     names = sorted(script.names & set(WORDS))
     out = [
         f"title: {script.title}", f"texts: {','.join(texts)}", f"names: {','.join(names)}; functions: {','.join(sorted(script.functions))}",
@@ -224,6 +229,7 @@ MISTAKE = re.compile(r"(Line \d+): .*?[.?](?=$| ~ |['\"])", re.M)
 
 
 def plain(said: str) -> str:
+    said = re.sub("^texts: (.*)$", lambda m: f"texts: {','.join(shown_texts(m[1].split(',')))}", said, count=1, flags=re.M)
     said = "\n".join(line[:50_000] for line in said.split("\n"))  # Rust stops at 100,000 letters
     for pattern, other in SHOWN_OTHERWISE:
         said = pattern.sub(other, said)
@@ -460,7 +466,7 @@ class Writer:
                 lambda: f"n[{self.number(1)}].append({self.number(1)})", lambda: f"m[{self.random.randint(-1, 3)}][{self.random.randint(0, 2)}] = {self.number(2)}",
                 lambda: f"u.{self.one_of('add', 'discard', 'remove')}({self.one_of('a', '(a, b)', '2', 's')})", lambda: f"w.{self.one_of('append(a)', 'popleft()', 'pop()', 'appendleft(s)', 'extend(q)')}",
                 lambda: f"heapq.heappush(q, {self.number(1)})", lambda: f"u {self.one_of('|=', '-=', '&=')} {self.set(2)}", lambda: f"del {self.one_of('d', 'p', 'w', 'm')}[{self.number(1)}]",
-                lambda: f"d.{self.one_of('setdefault', 'pop', 'update')}({self.value(1)}{self.one_of('', ', 1')})", lambda: f"v = v {self.one_of('|', '-')} {self.set(1)}",
+                lambda: f"d.{self.one_of('setdefault', 'pop')}({self.value(1)}{self.one_of('', ', 1')})", lambda: f"d.update({self.value(1)})", lambda: f"v = v {self.one_of('|', '-')} {self.set(1)}",
                 lambda: f"{self.one_of('fail(s)', 'a = zz', 'note(d.nothing)', 'look()', 'x, y = spots()[0]; note(x, y)', 'k = lambda z: z + a; note(k(1))')}",
             ]  # fmt: skip
             if deep:
