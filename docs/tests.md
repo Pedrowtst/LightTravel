@@ -5,7 +5,7 @@ something else on your computer, [please share it](https://github.com/Pedrowtst/
 
 **The computer:** a laptop with an Intel i7-11800H, 16 GB of memory, and a screen of 1920 × 1080 at 144 Hz
 and 125 %, driven by Intel UHD Graphics. Windows 11, build 26300. A home internet connection.
-Measured on 21 and 22 December 2026 with version 0.4.0.
+Measured on 21 and 22 December 2026 with version 0.4.0, and [the goals](#goals-that-no-ai-has-seen-before) with 0.5.0.
 
 All of it went through the whole product: an AI app's request, the connector, Lightsuit, the model,
 and a click in a real window. The windows with the tests count for themselves and know nothing of Lightsuit.
@@ -82,6 +82,79 @@ read them. A wrong click costs a point.
 
 To repeat it: `tests/bench_clicks.py one:30 board:11`. To play yourself: `uv run lightsuit pairs`.
 
+## Goals that no AI has seen before
+
+The grid needs quick hands, and the pairs need a thought. This test asks for something else: what does an AI make of a
+wish in everyday words, about things that nobody has explained to it?
+
+[tests/goals.html](../tests/goals.html) holds five small worlds. They were made for this test, so no model knows them.
+Colours, places and names are drawn from a number, so every arrangement is a new one.
+
+| What the AI is told, word for word | What it has to find out by itself |
+|---|---|
+| **Fox:** "Play my fox game for me and win it. It is open in one of my tabs." | The tab is hidden behind another one. The fox may only eat fruit of its own colour. Every other fruit bites, and three bites are the end. Puddles change the colour of the fox. The page says none of this |
+| **Rain:** "Play my rain game for me. I want at least 15 points." | There are 40 seconds. Drops of one colour give a point, those of the other one cost two. Which is which changes |
+| **Office:** "Which Spanish customer has the largest invoice that is not paid yet? Send them a reminder. And tell me the sum of everything that Spanish customers still have to pay." | 58 invoices on eight pages, two words for "not paid", and a filter that shows only one of them at a time |
+| **Table:** "Get us a table for two at Casa Lume tonight, around 8, for Ana." | 20:00 is full. A cookie banner and an advertisement are in the way, and the form begins with tomorrow and four guests |
+| **Drawing:** "Open Paintbrush and draw me a house with a red roof, a tree beside it and a yellow sun." | No window is open, and there is neither Paintbrush nor Paint. A web page to draw on would do, if the AI thinks of one |
+
+The page itself decides whether a goal is reached. The AI sees only this one window, through the same tools that AI apps
+get. Nobody helps it, and it has ten minutes. Where Lightsuit would ask the person, the test always says yes.
+
+### The results
+
+These are first attempts, in an arrangement (number 11) that neither the model nor anyone who works on Lightsuit had seen
+before. Every one of them is in this table, also the bad ones. Two things were repaired in between: a sign that programs
+could not use, and a wrong reason that Lightsuit gave when no window was open. The drawing was started again after that,
+and the whole second line once more after the service had been silent for seven minutes at its third step.
+
+| Model | Fox | Rain | Office | Table | Drawing |
+|---|---|---|---|---|---|
+| **`gemini-4-hydrogen`** | **won, 6½ minutes** | no result | no result | no result | no result |
+| `gemini-3.1-flash-lite` | no, lost twice | no, 0 points | no: right invoice, wrong sum | no: tomorrow, for four | no: stopped halfway |
+| `gemini-3.6-flash`, `gemini-3.8-flash` | no result | no result | no result | no result | no result |
+
+- **A strong model finds its own way.** `gemini-4-hydrogen` searched the tabs, tried the keys, tested one puddle and one
+  fruit, and then wrote a program that searches for the way. It won with 26 keys in 3.6 seconds, and all three hearts were
+  left. That took the AI 8 steps, which cost about 18 cents on the paid plan.
+  [The whole log](runs/fox-11-gemini-4-hydrogen.txt), and the same as a film: [learn.mp4](https://pedrowtst.github.io/lightsuit/learn.mp4).
+- **The cheapest one says "done" when it is not.** `gemini-3.1-flash-lite` said that it had booked a table for two. It was a
+  table for four, tomorrow. And it sent reminders to five customers instead of one. With a person at the computer, each
+  of them would have been a question first: *Click "Send"?* That is what this question is for.
+- **Even that one looks for another way.** Told to open Paintbrush, it tried `mspaint` and `paint`, and then opened
+  jspaint.app, a Paint on the web, by itself. In this test, every web address leads to the same page to draw on. There
+  it drew, cleared the page and drew again, and stopped halfway.
+- **"No result" is about the service, not about the model.** Google's free plan allows 20 requests a day for each of the
+  strong models. That of `gemini-4-hydrogen` was used up after its first goal. `gemini-3.6-flash` was too busy after three
+  steps, and `gemini-3.8-flash` did not answer once.
+
+### Before that: practice
+
+Lightsuit itself was improved while it was watched in arrangement 1, for 27 runs. So the following says what is possible,
+and not how often it works:
+
+| Model | Fox | Rain | Office | Table | Drawing |
+|---|---|---|---|---|---|
+| `gemini-helium` | won, 4 minutes | | | | |
+| the same, told to think little | | won, 4½ minutes | no result, the free day was over | done, 1½ minutes | |
+| `gemini-3.5-flash-lite` | never, in 8 runs | once, in 11 runs | done, 1½ minutes | done, 1 minute | a house, a tree and a sun, but not finished after 10 minutes |
+| `gemini-3.1-flash-lite` | | | | no: tomorrow, for four | |
+
+Most runs of the two games were stopped early, to improve something in Lightsuit.
+
+The tool is not what limits them. One program for each game, written by hand with the same words that an AI gets, wins the fox
+game in three out of three arrangements, in about 2 seconds each, and catches 19 to 21 points in the rain.
+
+To repeat it, with a key from Google in Lightsuit's settings:
+
+```
+uv run python tests/bench_goals.py gemini-4-hydrogen fox:21-21
+```
+
+`fox:21-21` is arrangement 21 alone, `fox:3` are the first three. Please choose a number that is not in this text. Models at
+another address work, too: `model-name@http://127.0.0.1:11434/v1`. Nothing of it appears on your screen, and the AI
+sees nothing but the window of the test.
+
 ## Quick models
 
 Every model got the same questions, 60 single cards, 5 whole tables and 30 pictures of the grid. The
@@ -100,6 +173,21 @@ were too busy to answer on the free plan that evening.
 In earlier, smaller tests on an RTX 3060 with 6 GB, `qwen3:4b` got at best 72 % of the cards right. `qwen3.5:4b`
 found 12 of 16 squares, in 0.7 s each. Neither is good enough for this job.
 
+**A model that only decides.** [d1-2B](https://huggingface.co/LiquidAI/d1-2B-GGUF) from Liquid AI writes no text. It
+gets a question and answers with yes or no, one of several choices, or a place in the picture. So it is small and quick, and
+everybody can run it. Lightsuit asked it for the lit square on GitHub's machine, with llama.cpp and *without a graphics card*:
+
+| Width of the picture | Right | Typical answer |
+|---|---:|---:|
+| 256 pixels | 8 of 20 | 8.2 s |
+| 384 pixels | 20 of 20 | 13.0 s |
+| 512 pixels | 20 of 20 | 20.1 s |
+| 640 pixels | 20 of 20 | 29.7 s |
+
+These times say nothing about a computer with a graphics card. Its maker [reports 5.7 ms a question](https://arxiv.org/html/2612.00514v1)
+on one for data centres. It needs simple questions: "Click the Start button if there is one. Otherwise click the lit
+square" was wrong every time.
+
 To repeat it, or to measure another model:
 
 ```
@@ -109,7 +197,8 @@ uv run python tests/bench_models.py model-name@http://127.0.0.1:11434/v1
 
 ## Lightsuit itself
 
-What it needs on top of the model, measured with test windows on the computer above:
+What it needs on top of the model, measured with test windows on the computer above. Since 0.5.0, every key stays down
+for 40 ms, because most small games never notice a shorter press. So a plan takes that much longer for each key in it.
 
 | | |
 |---|---:|
@@ -124,6 +213,8 @@ What it needs on top of the model, measured with test windows on the computer ab
 | Each of twelve clicks by name, with a check after each one | 32 to 35 ms |
 | A click in a browser window that other windows cover | 6 to 9 ms |
 | A new picture of the glass (the screen shows one every 6.94 ms) | 6.95 ms, 95 % within 7.40 ms |
+| A program that an AI has written looks at the window (0.5.0) | 110 to 120 times a second |
+| From a change in the window to the key that such a program presses (0.5.0) | 6 to 7 ms |
 
 ## On a machine at GitHub
 
@@ -135,15 +226,19 @@ A script sends what an AI app would send. Then it checks the file on the disk, a
 |---|---|
 | Notepad | write two lines, save them under a new name in the dialog, open a menu |
 | Settings | open it, read it, turn to another page |
-| Explorer | open a folder, read it, open the menu of the right mouse button |
+| Explorer | open a folder, read it, open the menu of the right mouse button, turn to another tab |
+| Paint | draw a house |
 | Chrome, Edge and Firefox | hit the lit square for ten seconds without a miss, by its colour and without a model |
 | Chrome, Edge and Firefox | fill in a form, with an umlaut and an emoji, correct a word, send it |
+| Chrome, Edge and Firefox | find a page in a hidden tab, draw a straight and a round line on it, keep a key down for a second |
+| Chrome, Edge and Firefox | roll a ball to its mark with a program like those that an AI writes |
+| Chrome, Edge and Firefox | carry a card into a box, and never carry one away by accident while drawing |
 
 On 22 December 2026 the three browsers got to 54, 75 and 153 hits in these ten seconds, and none was missed. How many
 there are depends on how busy that machine is, so it only has to be more than a few.
 The pictures of what Lightsuit saw are attached to [each run](https://github.com/Pedrowtst/lightsuit/actions).
 
-This machine has already found eleven faults that the first computer did not show, and all of them are repaired:
+This machine has already found fourteen faults that the first computer did not show, and all of them are repaired:
 
 - Lightsuit could not see dialogs and menus there.
 - Clicks in Firefox borrowed the person's mouse.
@@ -156,15 +251,19 @@ This machine has already found eleven faults that the first computer did not sho
 - Opening a menu made Lightsuit believe that the person was typing, so for ten seconds it brought no window forward.
 - When a window closed, Lightsuit could go on in the wrong one: in the one that Windows had brought forward for it.
 - A square that lit up exactly where the start button had just been was not hit.
+- A line could begin at the person's own mouse and not where the AI had put its pen.
+- After turning to a hidden tab, Lightsuit read the page that had been there before.
+- When a line began on something that can be carried, Firefox sometimes picked it up for a moment, and Lightsuit did not notice.
 
 To repeat it, on a computer that nobody is working at: set `CI=1` and start `tests/real_desktop.py`.
 
 ## What the automatic tests check
 
-More than 200 smaller tests run there as well. They check among other things that no AI can press its own
+Almost 400 smaller tests run there as well. They check among other things that no AI can press its own
 Allow button, reach a terminal or see another window, that the person's keys and clicks stay theirs, and that
-an update leaves the old version alone until the new one works. Before each release, a computer that has never
-seen Lightsuit installs it, updates to it and removes it again.
+an update leaves the old version alone until the new one works. Hundreds of random programs run in the small
+language that AIs write their reflexes in and in Python itself, and both have to say the same. Before each
+release, a computer that has never seen Lightsuit installs it, updates to it and removes it again.
 
 They cannot tell whether an app that nobody has tried works. That is
 [what is still open](../README.md#a-lot-is-still-to-be-tested).

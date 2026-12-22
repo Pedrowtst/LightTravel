@@ -82,6 +82,22 @@ Lightsuit carries it out. In the tests, a plan of nine steps took 0.3 seconds.
 
 **It has reflexes.** For anything too fast for a big model, the AI states a rule once, such as "the
 first line is a question, click the right answer". A small, quick model then applies it to every new screen.
+Or the AI writes a small program for it, and Lightsuit runs that about a hundred times a second without any model.
+
+**It draws.** In Paint or on a web page, straight and round lines. If the program you ask for is not there, a good
+model looks for another way.
+
+### It finds out what nobody has told it
+
+![An AI plays a game that nobody has explained to it: it tries the keys, tests its ideas, writes a program and wins](docs/learn.webp)
+
+<sub>A real run, replayed from its log, in a game that was made for the test. The six minutes in which the AI was thinking are
+cut out. <a href="https://pedrowtst.github.io/lightsuit/">Watch it in full quality</a>.</sub>
+
+Say "play my fox game for me and win it", and nothing more. The AI tries the keys, and Lightsuit tells it what each
+of them has moved. It works out the rules, writes a small program, and Lightsuit plays it. In practice runs, other models
+also got through a booking full of traps and a list of 58 invoices. How far it goes depends on the model:
+[five goals to try, and who has reached them](docs/tests.md#goals-that-no-ai-has-seen-before).
 
 ## The test from the Skydive page
 
@@ -142,17 +158,23 @@ As of 22 December 2026. What Skydive does is taken from [OpenAI's page](https://
 Lightsuit works with any model. It can use up to three, each for another job. "Measured" means that
 there is a result in [docs/tests.md](docs/tests.md). Everything else is a tip, not a promise.
 
-**1. The one that plans.** This is the model you choose in your AI app. It has to be able to see pictures.
+**1. The one that plans.** This is the model you choose in your AI app. It has to be able to see pictures. It decides
+whether something that nobody has explained to it works out, so this is the wrong place to save.
 
 | Model | |
 |---|---|
 | **Claude Opus 5.6** | **Measured.** 432 right and 0 wrong in the matching game, through the same connector that AI apps use |
-| Claude Sonnet 5.6 | Not tried yet. A good first choice for every day, because it answers faster |
-| Claude Haiku 5.5 | Not tried yet. The fastest of them, for short and clear jobs |
+| **`gemini-4-hydrogen`** | **Measured.** Won a [game with unknown rules](docs/tests.md#goals-that-no-ai-has-seen-before) at the first try, for about 18 cents |
+| `gemini-helium` | Looks just as good at the same price, but was only seen in practice so far |
+| `gemini-3.5-flash-lite` | Costs 1 or 2 cents a job. Fine for clear ones such as a form or a table, too weak for unknown games. Only seen in practice so far |
+| `gemini-3.1-flash-lite` | **Measured, and too weak.** It reached none of five goals, but claimed to have reached two of them |
+| Claude Haiku 5.5 | Not tried yet. The cheapest Claude by far, so this is the one that we want to see next |
+| Claude Sonnet 5.6 | Not tried yet. A good first choice for every day |
 | Claude Fable 5.2 | Not tried yet. For long and difficult jobs |
 | The models in ChatGPT, Codex, Cursor, VS Code and Antigravity | Not tried yet. Please tell us |
 
-*Tip:* choose a low thinking effort for simple jobs. Then most of the waiting is gone.
+*Tip:* choose a low thinking effort for simple jobs. Then most of the waiting is gone. Google's free plan allows only
+about 20 requests a day for its strong models. That is enough for one or two jobs.
 
 **2. The quick one, for reflexes.** Here speed decides, and small differences matter. All got the same questions.
 
@@ -164,24 +186,31 @@ there is a result in [docs/tests.md](docs/tests.md). Everything else is a tip, n
 | `gemini-3.5-flash-lite` | no answer in time | no answer in time | 100 % | 3.5 s |
 
 *Tip:* start with `gemini-decision-2` and a [key from Google](https://aistudio.google.com/apikey).
-A model on your own computer keeps everything private, but the small ones are not good enough yet: on a
-laptop with 6 GB of graphics memory, `qwen3:4b` got 72 % of the words right and `qwen3.5:4b` 12 of 16
-squares. Bigger ones have not been tried.
+
+A model on your own computer keeps everything private. Small chat models are not good enough for this: on a laptop
+with 6 GB of graphics memory, `qwen3:4b` got 72 % of the words right and `qwen3.5:4b` 12 of 16 squares. But there is a
+new kind that only decides and does not write, and Lightsuit speaks its language, too.
+[d1-2B](https://huggingface.co/LiquidAI/d1-2B-GGUF) is one of them. It found the lit square 20 out of 20 times on
+GitHub's machine. That has no graphics card, so each answer took 13 seconds. How fast it is with one has not been
+measured with Lightsuit yet, and it is one of the most interesting open questions.
 
 **3. The voice**, if you want to talk to Lightsuit yourself: `gemini-4-live`. Only this one works for now.
 
-To measure another model, get the source ([see below](#for-developers)) and run:
+To measure another model, get the source ([see below](#for-developers)) and run one of these. The first is for the quick
+ones, the second for those that plan:
 
 ```
 uv run python tests/bench_models.py model-name@http://127.0.0.1:11434/v1
+uv run python tests/bench_goals.py model-name@http://127.0.0.1:11434/v1
 ```
 
 ## A lot is still to be tested
 
 So far, **one person** has used Lightsuit, on one computer: Windows 11 in English, one screen at 125 %, Intel
 graphics. Besides, every change has to prove itself [on a machine at GitHub](docs/tests.md#on-a-machine-at-github).
-There, Lightsuit writes and saves a list in Notepad, finds its way through Settings and Explorer, and fills in
-forms in three browsers. Every line here is still an open question, and a few minutes of your time can answer one.
+There, Lightsuit writes and saves a list in Notepad, finds its way through Settings and Explorer, draws a house in
+Paint, and fills in forms, plays and finds hidden tabs in three browsers. Every line here is still an open question,
+and a few minutes of your time can answer one.
 
 **[Tell us how it went](https://github.com/Pedrowtst/lightsuit/issues/new?template=tried-it.yml)**, also when it
 simply worked. Or right-click the helmet beside the clock and choose **Give feedback**: that fills in the
@@ -204,10 +233,11 @@ facts about your computer for you, and nothing about you.
 - [ ] Smart App Control
 
 **Programs**
-- [ ] The new Notepad, Calculator, Photos and other Windows 11 apps (tried: Settings)
+- [ ] The new Notepad and Paint, Calculator, Photos and other Windows 11 apps (tried: Settings, and the older Paint)
 - [ ] Word, Excel, Outlook, Teams
 - [ ] WhatsApp, Discord, Spotify
 - [ ] Photoshop and others that draw their own controls
+- [ ] Games that are programs of their own, not web pages
 - [ ] Opera, Brave, Vivaldi (tried: Chrome, Edge and Firefox)
 
 **Every day**
@@ -220,6 +250,8 @@ facts about your computer for you, and nothing about you.
 **Comparisons**
 - [ ] OSWorld: how many everyday jobs succeed, and how long do they take?
 - [ ] The Skydive test with a paid key, and with other models
+- [ ] The Skydive test with a model that only decides, such as d1-2B, on a good graphics card
+- [ ] [The goals](docs/tests.md#goals-that-no-ai-has-seen-before) with Claude, the models of ChatGPT and others
 - [ ] Skydive and Lightsuit side by side on the same computer
 
 ## What leaves your computer
@@ -229,7 +261,7 @@ Lightsuit has no account, no statistics and no server of its own.
 | When | What | To whom |
 |---|---|---|
 | An AI app uses Lightsuit | First one picture of the whole screen with the names of your windows, then only the window it works in | The maker of that AI app, like everything else you give it |
-| It uses a reflex | The words in the area it watches, or a picture of that area | The maker of the quick model, which is Google unless you change it |
+| It uses a reflex | The words in the area it watches, or a picture of that area. A program that the AI has written sends nothing, unless it asks the quick model, and then the card says so | The maker of the quick model, which is Google unless you change it |
 | You talk to Lightsuit yourself | Pictures of your screen, and your voice | Google |
 | Lightsuit looks for a newer version | Nothing about you. It gets one small file | GitHub |
 
@@ -247,7 +279,7 @@ An AI at your computer can make mistakes. Lightsuit makes them smaller, but it c
 
 - It asks before sending, buying, deleting and the like. It recognises these by the words on the
   button, in English and Portuguese. **It can miss one.**
-- Terminals, the Run box, scripts and program files are closed to every AI.
+- Terminals and the Run box are closed to every AI. So are scripts and program files, as far as their names tell.
 - An AI works in one window at a time and gets pictures only of that one.
 - Hold **Esc**, or press **Stop** in the bar, and everything stops at once.
 - A website or a mail can contain text that tries to give the AI orders. Lightsuit tells it not to follow

@@ -28,8 +28,15 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
 - Models that only decide, such as d1-2B, work through llama.cpp. How well they do on a graphics card has not been
   measured yet: `LIGHTSUIT_QUICK_URL` in the settings.
 
+**Safer and clearer**
+- An AI cannot type into the Start menu any more, from which anything can be started, and cannot open it with Ctrl+Esc or
+  Win+Q either. It starts apps by their name, and you see which one.
+- An AI that presses a key before it has seen a window is told to look first. The reason it got before was wrong.
+
 **For everybody who wants to check it**
-- Goals in everyday words, about things that no AI has seen before: `tests/bench_goals.py`
+- Goals in everyday words, about things that no AI has seen before: `tests/bench_goals.py`. The results, also the
+  bad ones: https://github.com/Pedrowtst/lightsuit/blob/main/docs/tests.md#goals-that-no-ai-has-seen-before
+- A real run as a film, drawn from its log: `tests/replay.py`
 
 ## 0.4.0
 
