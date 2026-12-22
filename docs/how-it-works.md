@@ -44,6 +44,9 @@ looks at it once more right before the click. If the place has changed since the
 - **Dialogs and menus**, such as "Save as". Many versions of Windows do not let other programs record them. There
   Lightsuit asks the window to print itself, which takes some milliseconds more and is just as private.
 - **The whole screen**, only when the AI starts or asks for it, straight from the graphics card.
+- **Once the program is done.** After a step, Lightsuit waits until the window stops moving. But a program that is busy
+  with saving, for example, stands still as well. So Lightsuit also asks Windows whether it takes messages again. If that
+  takes longer than five seconds, the AI is told that the picture may be old, and does not do the same thing twice.
 - **Names and places** of buttons and fields come from the interface that Windows has for screen readers. Where
   a program tells nothing, Windows' own text recognition reads the picture. Both happen on your computer.
 

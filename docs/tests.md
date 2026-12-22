@@ -238,7 +238,7 @@ On 22 December 2026 the three browsers got to 54, 75 and 153 hits in these ten s
 there are depends on how busy that machine is, so it only has to be more than a few.
 The pictures of what Lightsuit saw are attached to [each run](https://github.com/Pedrowtst/lightsuit/actions).
 
-This machine has already found fourteen faults that the first computer did not show, and all of them are repaired:
+This machine has already found fifteen faults that the first computer did not show, and all of them are repaired:
 
 - Lightsuit could not see dialogs and menus there.
 - Clicks in Firefox borrowed the person's mouse.
@@ -254,12 +254,14 @@ This machine has already found fourteen faults that the first computer did not s
 - A line could begin at the person's own mouse and not where the AI had put its pen.
 - After turning to a hidden tab, Lightsuit read the page that had been there before.
 - When a line began on something that can be carried, Firefox sometimes picked it up for a moment, and Lightsuit did not notice.
+- After "Save as" had closed, the picture came back while Notepad was still saving. It said "Untitled", so an AI could have
+  saved a second time.
 
 To repeat it, on a computer that nobody is working at: set `CI=1` and start `tests/real_desktop.py`.
 
 ## What the automatic tests check
 
-Almost 400 smaller tests run there as well. They check among other things that no AI can press its own
+About 400 smaller tests run there as well. They check among other things that no AI can press its own
 Allow button, reach a terminal or see another window, that the person's keys and clicks stay theirs, and that
 an update leaves the old version alone until the new one works. Hundreds of random programs run in the small
 language that AIs write their reflexes in and in Python itself, and both have to say the same. Before each

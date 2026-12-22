@@ -32,6 +32,8 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
 - An AI cannot type into the Start menu any more, from which anything can be started, and cannot open it with Ctrl+Esc or
   Win+Q either. It starts apps by their name, and you see which one.
 - An AI that presses a key before it has seen a window is told to look first. The reason it got before was wrong.
+- After a step, Lightsuit waits for a program that is still busy, with saving for example, before it takes the picture. If
+  that takes longer than five seconds, it tells the AI that the picture may be old. So nothing is done twice.
 
 **For everybody who wants to check it**
 - Goals in everyday words, about things that no AI has seen before: `tests/bench_goals.py`. The results, also the

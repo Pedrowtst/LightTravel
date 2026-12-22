@@ -32,6 +32,7 @@ T = TypeVar("T")
 
 RETRY_S = 2.0  # wait before trying duplication again after it could not start
 SETTLED_DIFF = 0.002  # two looks this similar mean the screen stopped moving
+BUSY_S = 5.0  # how long to wait for an app that does not answer
 FIRST_IMAGE_MS = 200  # a new duplication can report the pointer before its first image
 _ids = itertools.count(1)  # one count for all readers, so that equal ids always mean equal pixels
 
@@ -434,12 +435,23 @@ class Screen:
             return self._last
 
 
-def settled(screen: Screen, since: Shot, limit_s: float = 1.6) -> Shot:
-    """The screen once it has reacted to an action and stopped moving."""
+def settled(
+    screen: Screen, since: Shot, limit_s: float = 1.6, answers: Callable[[], bool] = lambda: True
+) -> Shot:
+    """The screen once it has reacted to an action and stopped moving.
+
+    An app that is busy, with saving for example, stands still as well. So that only counts from when it answers.
+    """
     start = still_from = time.monotonic()
+    end = start + limit_s
     before, seen, seen_id = since.thumbnail(), since.thumbnail(), since.frame_id
     while True:
         time.sleep(0.03)
+        asked = time.monotonic()
+        if not answers():
+            end = max(end, min(asked + limit_s, start + BUSY_S))
+        if (now := time.monotonic()) - asked > 0.03:
+            still_from = now
         shot, now = screen.grab(), time.monotonic()
         if shot.frame_id != seen_id:
             look = shot.thumbnail()
@@ -448,7 +460,7 @@ def settled(screen: Screen, since: Shot, limit_s: float = 1.6) -> Shot:
             seen, seen_id = look, shot.frame_id
         reacted = np.abs(seen - before).mean() >= SETTLED_DIFF
         patience = 0.14 if reacted else 0.34  # some apps need a moment to respond
-        if now - start >= limit_s or now - still_from >= patience:
+        if now >= end or now - still_from >= patience:
             return shot
 
 

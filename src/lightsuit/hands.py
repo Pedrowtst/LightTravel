@@ -219,6 +219,13 @@ def _taken(window: int, messages: int = 0) -> None:
             time.sleep(0.004)
 
 
+def answers(window: int, seconds: float = 0.1) -> bool:
+    """Whether an app is ready for more. While it saves or calculates it is not, and draws nothing either."""
+    C.set_last_error(0)
+    took_it = _user32.SendMessageTimeoutW(window, 0, 0, 0, 0, round(seconds * 1000), None)
+    return bool(took_it) or C.get_last_error() != _TIMED_OUT
+
+
 def _key(window: int, key: int, up: bool = False, again: bool = False) -> None:
     """A key that goes down, stays down, or comes up, as a message."""
     scan = 1 | _user32.MapVirtualKeyW(key, 0) << 16 | (key in EXTENDED_VKS) << 24

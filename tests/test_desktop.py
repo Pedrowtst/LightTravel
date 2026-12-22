@@ -8,6 +8,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import numpy as np
@@ -37,7 +38,7 @@ from lightsuit.live_agent import LiveAgent
 from lightsuit.media import AdaptiveScreenStreamer, ScreenFrame
 from lightsuit.motion import Callout
 from lightsuit.overlay import ScreenOverlay, _load_pyside_widgets
-from lightsuit.screen import Screen, Shot, same_spot
+from lightsuit.screen import Screen, Shot, same_spot, settled
 from lightsuit.tools import NEED_CONTROLLERS, ToolDispatcher, build_tool_declarations
 from lightsuit.vision import FrameLabels, Label, find, named_marks, phrases
 
@@ -234,6 +235,60 @@ class Capture(unittest.TestCase):
         dup.refresh.side_effect, dup.refresh.return_value = None, True
         screen._retry_at = 0.0
         self.assertEqual((screen.grab().frame_id, screen.backend), (3, "dxgi"))
+
+
+class AfterAStep(unittest.TestCase):
+    """Which picture an AI gets after it did something, and how long that takes. On a clock of its own."""
+
+    def wait(self, done_s: float, busy: bool, before: int) -> tuple[bool, float]:
+        """An app shows something new after done_s seconds. Until then it is busy, or it just takes a while."""
+        start = 50.0
+        clock = SimpleNamespace(now=start, monotonic=lambda: clock.now)
+        clock.sleep = lambda s: setattr(clock, "now", clock.now + s)
+
+        def picture(shade: int) -> Shot:
+            return Shot(bytes([shade]) * (96 * 54 * 4), 96, 54, frame_id=1 + shade)
+
+        def answers() -> bool:
+            if busy:
+                clock.now = max(clock.now, min(clock.now + 0.1, start + done_s))
+            return not busy or clock.now >= start + done_s
+
+        app = SimpleNamespace(grab=lambda: picture(200 if clock.now >= start + done_s else 0))
+        with patch("lightsuit.screen.time", clock):
+            shot = settled(app, picture(before), 1.6, answers)
+        return shot.pixels[0] == 200, round(clock.now - start, 2)
+
+    def test_an_app_that_saves_stands_still_as_well(self):
+        for before in (0, 90):  # 90: until now it was another window, a dialog for example
+            for done_s in (0.05, 0.2, 0.6, 3.0):
+                with self.subTest(before=before, done_s=done_s):
+                    new, took = self.wait(done_s, busy=True, before=before)
+                    self.assertTrue(new)
+                    self.assertLess(took, done_s + 0.25, "and no longer than it has to")
+
+    def test_an_app_that_never_answers(self):
+        new, took = self.wait(60.0, busy=True, before=90)
+        self.assertFalse(new)
+        self.assertAlmostEqual(took, 5.0, delta=0.2)
+
+    def test_an_app_that_answers_but_shows_nothing_new(self):
+        self.assertEqual(self.wait(60.0, busy=False, before=0), (False, 0.36))
+        self.assertEqual(self.wait(60.0, busy=False, before=90), (False, 0.18))
+        self.assertTrue(self.wait(0.3, busy=False, before=0)[0], "it had a moment to react")
+
+    def test_something_always_moves(self):
+        clock = SimpleNamespace(now=50.0, monotonic=lambda: clock.now)
+        clock.sleep = lambda s: setattr(clock, "now", clock.now + s)
+        number = iter(range(1, 999))
+
+        def film() -> Shot:
+            n = next(number)
+            return Shot(bytes([n * 40 % 256]) * (96 * 54 * 4), 96, 54, frame_id=n)
+
+        with patch("lightsuit.screen.time", clock):
+            settled(SimpleNamespace(grab=film), film())
+        self.assertAlmostEqual(clock.now - 50.0, 1.6, delta=0.05)
 
 
 class UI(unittest.TestCase):

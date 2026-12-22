@@ -4,6 +4,9 @@
 import ctypes
 import math
 import os
+import subprocess
+import sys
+import textwrap
 import threading
 import time
 import unittest
@@ -719,6 +722,46 @@ class Watch(unittest.TestCase):
             self.key(T._ESCAPE, mark=T.MARKER)
             time.sleep(0.05)
         self.assertEqual(self.escapes, [])
+
+
+BUSY = """
+    import ctypes, time
+    from ctypes import wintypes
+
+    user32, wait = ctypes.windll.user32, 0x8001
+    popup, visible, no_activation, no_taskbar_button = 0x80000000, 0x10000000, 0x08000000, 0x80
+    window = user32.CreateWindowExW(
+        no_activation | no_taskbar_button, "STATIC", "An app", popup | visible, 9000, 100, 200, 120, *[None] * 4
+    )
+    print(window, flush=True)
+    message = wintypes.MSG()
+    while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+        if message.message == wait:
+            time.sleep(message.wParam / 1000)
+            user32.SetWindowTextW(window, "Done")
+        user32.DispatchMessageW(ctypes.byref(message))
+"""
+
+
+class Answers(unittest.TestCase):
+    def test_a_program_that_is_busy(self):
+        """A real one, with a tiny window that is off the screen."""
+        app = subprocess.Popen(
+            [sys.executable, "-X", "utf8", "-c", textwrap.dedent(BUSY)], stdout=subprocess.PIPE, text=True
+        )
+        try:
+            window = int(app.stdout.readline())
+            self.assertTrue(H.answers(window, 5))
+            ctypes.windll.user32.PostMessageW(window, 0x8001, 700, 0)
+            time.sleep(0.05)
+            self.assertFalse(H.answers(window))
+            self.assertEqual(W.title_of(window), "An app", "so there is nothing new to see yet")
+            self.assertTrue(H.answers(window, 5))
+            self.assertEqual(W.title_of(window), "Done", "and once it answers, there is")
+        finally:
+            app.kill()
+            app.communicate()
+        self.assertTrue(H.answers(window), "nobody has to wait for a window that is gone")
 
 
 class Windows(unittest.TestCase):

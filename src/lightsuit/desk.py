@@ -31,7 +31,7 @@ from .audit import AuditLog
 from .awake import Awake
 from .explore import Steps, Watcher, what_changed
 from .finders import changed, color_finder, image_finder, made_of
-from .hands import Hands, Late, Unreachable, caret_of, way_along
+from .hands import Hands, Late, Unreachable, answers, caret_of, way_along
 from .interaction import blocked, sensitive
 from .judge import Judge
 from .program import World, keys_in, powers
@@ -892,7 +892,9 @@ class Desk:
             source, since = self._source(session), after
             if session.window and source.wake(lambda: self.awake.keep(session.window)):
                 since = since or source.grab()
-            return settled(source, since, limit_s) if since else source.grab()
+            if not since:
+                return source.grab()
+            return settled(source, since, limit_s, lambda: self._stop.is_set() or answers(session.window))
 
         return await asyncio.to_thread(grab)
 
@@ -989,6 +991,8 @@ class Desk:
             for w in list_top_windows()[:12]:
                 hidden = ", minimized" if w["minimized"] else ""
                 lines.append(f"- “{w['title'][:80]}” ({w['app']}{hidden})")
+        if view.window and not answers(view.window):
+            lines.append("That app is still busy, so this picture may be old. Look again before you repeat a step.")
         lines.append("In the picture (as a target, use a text, or its number with the #):")
         for n, i in enumerate(view.items, 1):
             x, y = i.middle

@@ -81,7 +81,7 @@ class Shared(unittest.IsolatedAsyncioTestCase):
         self.opens = {}  # what each app opens
         for name, value in {
             "HumanWatch": MagicMock(), "read_labels": AsyncMock(return_value=[]), "prepare": lambda: None,
-            "WindowScreen": WindowPicture, "settled": lambda source, *_: source.grab(),
+            "WindowScreen": WindowPicture, "settled": lambda source, *_: source.grab(), "answers": lambda *_: True,
             "raise_window": self.desktop.raise_, "caret_of": lambda w: None, "SOON_S": 60,
             "open_app_or_url": self._open,
         }.items():  # fmt: skip
@@ -320,6 +320,25 @@ class Units(Shared):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.assertIn("Screenshot 300x200 of “Form”", await self.look(window="form"))
+
+    async def test_a_busy_app_may_show_an_old_picture(self):
+        await self.act({"do": "click", "target": "Save"})
+        with patch.object(D, "answers", lambda window, *_: window != 1):
+            self.assertIn("still busy, so this picture may be old", await self.look())
+        self.assertNotIn("busy", await self.look())
+
+    async def test_nobody_has_to_wait_for_a_busy_app(self):
+        told = []
+
+        def settled(source, since, limit_s, answers):
+            told.append(answers())
+            self.desk._stop.set()  # the person steps in
+            told.append(answers())
+            return source.grab()
+
+        with patch.object(D, "answers", lambda *_: False), patch.object(D, "settled", settled):
+            await self.act({"do": "click", "target": "Save"})
+        self.assertEqual(told, [False, True])
 
     async def test_a_place_beyond_the_picture(self):
         told = await self.act({"do": "click", "x": 100, "y": 700})
