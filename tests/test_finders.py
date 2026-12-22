@@ -61,8 +61,8 @@ class Colours(unittest.TestCase):
             self.assertEqual(still, [], "the last one has gone")
 
     def test_a_square_that_is_half_gone_does_not_count_again(self):
-        old, _ = self.find(grid(40), [])
         for half in (np.s_[:45], np.s_[45:], np.s_[:, :153], np.s_[:, 153:]):
+            old, _ = self.find(grid(40), [])
             px = grid(40, 200)
             px[half][:, :, :3][grid(40)[half][:, :, 0] != 20] = 20
             thing, _ = self.find(px, [old])
@@ -89,6 +89,31 @@ class Colours(unittest.TestCase):
         second, _ = self.find(lit(1, 2), [first])
         self.assertEqual(second.spot[0] // 40, 2, "or once the old one must be complete")
 
+    def test_what_lights_up_where_the_start_button_was_gets_its_click(self):
+        """In the same picture in which the button goes. Nothing else would change after that."""
+        font = ImageFont.truetype("segoeui.ttf", 16)
+
+        def button(d, colour=BLUE, **how):
+            d.rounded_rectangle((100, 100, 196, 148), 24, fill=colour, **how)
+            d.text((130, 112), "Start", "#141414" if colour else BLUE, font)
+
+        for x in range(60, 200, 12):
+            for y in range(64, 148, 7):
+                square = drawn(lambda d, x=x, y=y: d.rectangle((x, y, x + 37, y + 37), fill=BLUE))
+                spots = clicked_until_nothing_is_left(self.find, drawn(button), square, square)
+                self.assertEqual(len(spots), 2, (x, y))
+                self.assertTrue(x <= spots[1][0] < x + 38 and y <= spots[1][1] < y + 38, (x, y, spots))
+
+        def covered(d):
+            button(d)
+            d.rectangle((150, 90, 260, 160), fill="#141414")
+
+        outline = drawn(lambda d: button(d, None, outline=BLUE, width=2))
+        words = drawn(lambda d: d.text((130, 112), "Start", BLUE, font))
+        for after in ([drawn(covered), drawn(button)], [outline], [words]):  # still the same button
+            pictures = drawn(button), *after, after[-1]
+            self.assertEqual(len(clicked_until_nothing_is_left(self.find, *pictures)), 1)
+
     def test_everything_in_sight_gets_one_click(self):
         lit = [3, 9, 70, 200, 255]
         spots = clicked_until_nothing_is_left(self.find, grid(*lit), grid(*lit))
@@ -99,6 +124,15 @@ class Colours(unittest.TestCase):
             path = [(200 + speed[0] * k, 150 + speed[1] * k) for k in range(12)]
             ball = [drawn(lambda d, x=x, y=y: d.ellipse((x, y, x + 34, y + 34), fill=BLUE)) for x, y in path]
             self.assertEqual(len(clicked_until_nothing_is_left(self.find, *ball)), 1, speed)
+
+    def test_something_that_moves_is_not_forgotten_when_another_one_appears(self):
+        def balls(*places):
+            return drawn(lambda d: [d.ellipse((x, y, x + 34, y + 34), fill=BLUE) for x, y in places])
+
+        path = [(100 + 9 * k, 250 - 9 * k) for k in range(6)]
+        pictures = [balls(at, *[(300, 20)] * (k > 2)) for k, at in enumerate(path)]
+        spots = clicked_until_nothing_is_left(self.find, *pictures)
+        self.assertEqual([x > 290 for x, _ in spots], [False, True])
 
     def test_the_click_lands_on_the_thing_itself(self):
         font = ImageFont.truetype("segoeui.ttf", 22)

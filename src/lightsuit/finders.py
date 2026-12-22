@@ -31,9 +31,29 @@ class Thing:
     spot: tuple[int, int] = (0, 0)  # where to click it
     clicked: float = 0.0  # when, in seconds of time.perf_counter()
     belongs_to: Thing | None = None  # what this turned out to be the rest of
+    cells: np.ndarray | None = None  # where it had its colour in the last picture
+    whole: bool = True  # False from the moment when most of it has gone
 
     def move(self, to: Thing) -> None:
         self.left, self.top, self.width, self.height = to.left, to.top, to.width, to.height
+        self.cells, self.whole = None, True
+
+    def replaced_by(self, there: np.ndarray) -> bool:
+        """Whether what shows in its place now is something else, or this has jumped.
+
+        What only covers it or undraws it adds no colour, and a button that turns into an outline
+        or into plain words is not solid any more.
+        """
+        last, self.cells = self.cells, there.copy()
+        if last is None or last.shape != there.shape:
+            return False
+        kept = np.count_nonzero(there & last)
+        if kept > 0.6 * np.count_nonzero(last):
+            return False
+        self.whole = False
+        rows, columns = np.flatnonzero(there.any(axis=1)), np.flatnonzero(there.any(axis=0))
+        box = there[rows[0] : rows[-1] + 1, columns[0] : columns[-1] + 1]
+        return bool(np.count_nonzero(there) - kept >= LEAST and box.mean() > 0.5)
 
 
 Finder = Callable[[np.ndarray, list[Thing]], tuple[Thing | None, list[Thing]]]
@@ -60,13 +80,19 @@ def color_finder(rgb: tuple[int, int, int], tolerance: int = 26) -> Finder:
     def find(px: np.ndarray, done: list[Thing]) -> tuple[Thing | None, list[Thing]]:
         step = 2 if px.shape[0] * px.shape[1] < 1_000_000 else 3
         near, still, rests, now = where(px, step), [], [], time.perf_counter()
+        gone: list[Thing] = []  # or perhaps only further on
+        found = None
         for thing in done:
             if thing.belongs_to and thing.belongs_to not in still:
                 continue  # that has gone, and this has not, so it is a thing of its own
             top, left = thing.top // step, thing.left // step
             ends = top + math.ceil(thing.height / step), left + math.ceil(thing.width / step)
             part = near[top : ends[0], left : ends[1]]
-            if part.any():
+            if not part.any():
+                continue
+            if thing.replaced_by(part):
+                gone.append(thing)
+            else:
                 rows, columns = np.flatnonzero(part.any(axis=1)), np.flatnonzero(part.any(axis=0))
                 rests.append((top + rows[0], top + rows[-1] + 1, left + columns[0], left + columns[-1] + 1))
                 still.append(thing)
@@ -75,11 +101,19 @@ def color_finder(rgb: tuple[int, int, int], tolerance: int = 26) -> Finder:
             if (patch := _patch(near, step)) is None:
                 break
             top, bottom, left, right = patch
-            ys, xs = np.nonzero(near[top:bottom, left:right])
+            cells = near[top:bottom, left:right].copy()
+            ys, xs = np.nonzero(cells)
             near[top:bottom, left:right] = False
             if len(ys) < LEAST:
                 continue
             new = _thing(patch, step)
+            new.cells = cells
+            if old := next((thing for thing in gone if _moved(thing, new)), None):
+                old.move(new)
+                gone.remove(old)
+                still.append(old)
+                rests.append(patch)
+                continue
             for n, (old, rest) in enumerate(zip(still, rests)):
                 whole = min(top, rest[0]), max(bottom, rest[1]), min(left, rest[2]), max(right, rest[3])
                 if _moved(old, moved := _thing(whole, step)):
@@ -87,17 +121,20 @@ def color_finder(rgb: tuple[int, int, int], tolerance: int = 26) -> Finder:
                     rests[n] = whole
                     break
                 beside = top <= rest[1] and bottom >= rest[0] and left <= rest[3] and right >= rest[2]
-                if beside and now - old.clicked < DRAWN_S:
+                if beside and old.whole and now - old.clicked < DRAWN_S:
                     new.belongs_to, new.clicked = old.belongs_to or old, old.clicked
                     still.append(new)
                     rests.append(patch)
                     break
             else:
-                # On the thing itself, even when it is a ring or has words in its middle.
-                n = int(((ys - (bottom - top - 1) / 2) ** 2 + (xs - (right - left - 1) / 2) ** 2).argmin())
-                new.spot = int(left + xs[n]) * step, int(top + ys[n]) * step
-                return new, still
-        return None, still
+                if not found:
+                    # On the thing itself, even when it is a ring or has words in its middle.
+                    n = int(((ys - (bottom - top - 1) / 2) ** 2 + (xs - (right - left - 1) / 2) ** 2).argmin())
+                    new.spot = int(left + xs[n]) * step, int(top + ys[n]) * step
+                    found = new
+                if not gone:
+                    break
+        return found, still
 
     return find
 
