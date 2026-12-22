@@ -4,7 +4,8 @@
 The AI in charge is clever but needs seconds for each answer. It states a rule once, and a
 quick model applies that rule to whatever the screen shows next: to the words in it, or to the
 picture itself. Gemini Decision 2 is the default, because it weighs the options instead of
-writing text. Any model behind an OpenAI-style address works too, on this computer or elsewhere.
+writing text. The open models that do the same run on a person's own graphics card, where no
+way to anywhere costs time. Any chat model behind an OpenAI-style address works too.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from .app_launcher import _norm
 
 TIMEOUT_S = 8.0
 MAP_FIELDS, MAP_PIXELS = 16, 256  # along the longer side of a picture
+PLAIN_PIXELS = 512  # the same for a model that can point at a place by itself
 
 
 class Busy(Exception):
@@ -43,6 +45,7 @@ class Choice:
     clicks: list[tuple[str, ...]] = field(default_factory=list)
     sure: float = 1.0  # from 0 to 1, also about clicking nothing
     rival: str = ""  # what else it could have been
+    box: tuple[float, float, float, float] | None = None  # where, from a model that can point
 
 
 class Map:
@@ -64,14 +67,19 @@ class Map:
         column, row = self.columns.index(field[0]), self.rows.index(field[1:])
         return column * width, row * height, width, height
 
+    def small(self, longest: int) -> Image.Image:
+        """The picture itself, made small."""
+        scale = min(1.0, longest / max(self.width, self.height))
+        size = (self.width, self.height)
+        whole = Image.frombuffer("RGB", size, self._pixels.tobytes(), "raw", "BGRX", 0, 1)
+        w, h = (max(1, round(side * scale)) for side in size)
+        return whole.resize((w, h), Image.Resampling.BOX, reducing_gap=2.0)
+
     @cached_property
     def sheet(self) -> Image.Image:
         """The picture made small, with letters above and below and numbers on both sides."""
-        scale = MAP_PIXELS / max(self.width, self.height)
-        w, h = (max(1, round(side * scale)) for side in (self.width, self.height))
-        size = (self.width, self.height)
-        small = Image.frombuffer("RGB", size, self._pixels.tobytes(), "raw", "BGRX", 0, 1)
-        small = small.resize((w, h), Image.Resampling.BOX, reducing_gap=2.0)
+        small = self.small(MAP_PIXELS)
+        w, h = small.size
         edge = 18
         sheet = Image.new("RGB", (w + 2 * edge, h + 2 * edge), "white")
         sheet.paste(small, (edge, edge))
@@ -87,9 +95,21 @@ class Map:
 
     def packed(self, kind: str) -> str:
         """The sheet as a file of that kind, in base64. The smaller, the sooner the answer."""
-        out = io.BytesIO()
-        self.sheet.save(out, kind, quality=70, method=1)
-        return base64.b64encode(out.getvalue()).decode()
+        return _packed(self.sheet, kind, quality=70, method=1)
+
+
+class Photo(Map):
+    """A picture for a question about all of it, so it gets no ruler and stays larger."""
+
+    @cached_property
+    def sheet(self) -> Image.Image:
+        return self.small(PLAIN_PIXELS)
+
+
+def _packed(picture: Image.Image, kind: str, **how) -> str:
+    out = io.BytesIO()
+    picture.save(out, kind, **how)
+    return base64.b64encode(out.getvalue()).decode()
 
 
 class Judge(Protocol):
@@ -109,6 +129,9 @@ class Judge(Protocol):
     def find(self, rule: str, view: Map) -> Choice:
         """The field of the picture with the thing that the rule says to click now."""
 
+    def answer(self, question: str, options: list[str], view: Map) -> Choice:
+        """The option that is true for the picture. For a question it has the whole of it."""
+
 
 def _checked(reply: httpx.Response) -> dict[str, Any]:
     if reply.status_code == 429:
@@ -118,34 +141,11 @@ def _checked(reply: httpx.Response) -> dict[str, Any]:
     return reply.json()
 
 
-class GeminiJudge:
-    name = "Gemini"
-
-    def __init__(self, key: str, model: str = "gemini-decision-2") -> None:
-        self.model = model
-        self._used = -1e9
-        self._web = httpx.Client(
-            base_url="https://generativelanguage.googleapis.com/v1beta",
-            headers={"x-goog-api-key": key},
-            timeout=TIMEOUT_S,
-            limits=httpx.Limits(keepalive_expiry=120),
-        )
-
-    def warm(self) -> None:
-        if time.monotonic() - self._used > 60:  # the line to Google is open for a while
-            self._web.get(f"/models/{self.model}")
+class _Decider:
+    """A model that weighs the options of a question in one go, instead of writing an answer."""
 
     def _ask(self, rule: str, screen: str | Map, questions: dict) -> dict[str, Any]:
-        if isinstance(screen, Map):
-            picture = {"type": "image", "mime_type": "image/webp", "resolution": "low"}
-            picture["data"] = screen.packed("webp")
-            shared = [{"type": "text", "text": f"Rule: {rule}\n"}, picture]
-        else:
-            shared = f"Rule: {rule}\nWords on the screen now, row by row:\n{screen}"
-        body = {"model": self.model, "input": shared, "questions": questions}
-        reply = self._web.post("/decisions", json=body)
-        self._used = time.monotonic()
-        return _checked(reply)["answers"]
+        raise NotImplementedError
 
     @staticmethod
     def _choice(question: str, options: list[str]) -> dict[str, Any]:
@@ -211,6 +211,92 @@ class GeminiJudge:
             near = sum(likely.get(name, 0) for name in names[max(best - 1, 0) : best + 2])
             field, sure = field + names[best], min(sure, near)
         return Choice([(field,)], min(sure, 1.0))
+
+    def answer(self, question, options, view):
+        asked = {"pick": self._choice(question, options)}
+        likely = self._ask("Answer from what the picture shows.", view, asked)["pick"]["probabilities"]
+        first, *others = sorted(likely, key=likely.get, reverse=True)
+        return Choice([(first,)], likely[first], others[0] if others else "")
+
+
+class GeminiJudge(_Decider):
+    name = "Gemini"
+
+    def __init__(self, key: str, model: str = "gemini-decision-2") -> None:
+        self.model = model
+        self._used = -1e9
+        self._web = httpx.Client(
+            base_url="https://generativelanguage.googleapis.com/v1beta",
+            headers={"x-goog-api-key": key},
+            timeout=TIMEOUT_S,
+            limits=httpx.Limits(keepalive_expiry=120),
+        )
+
+    def warm(self) -> None:
+        if time.monotonic() - self._used > 60:  # the line to Google is open for a while
+            self._web.get(f"/models/{self.model}")
+
+    def _ask(self, rule: str, screen: str | Map, questions: dict) -> dict[str, Any]:
+        if isinstance(screen, Map):
+            picture = {"type": "image", "mime_type": "image/webp", "resolution": "low"}
+            picture["data"] = screen.packed("webp")
+            shared = [{"type": "text", "text": f"Rule: {rule}\n"}, picture]
+        else:
+            shared = f"Rule: {rule}\nWords on the screen now, row by row:\n{screen}"
+        body = {"model": self.model, "input": shared, "questions": questions}
+        reply = self._web.post("/decisions", json=body)
+        self._used = time.monotonic()
+        return _checked(reply)["answers"]
+
+
+class LocalJudge(_Decider):
+    """An open decision model behind /v1/systemone: llama.cpp, vLLM and the servers of its makers.
+
+    The smallest fit on a person's own graphics card. Then nothing that is on the screen leaves
+    the computer, and nobody counts the questions.
+    """
+
+    def __init__(self, url: str, model: str = "", key: str = "") -> None:
+        self.model = model
+        self.name = model or "The quick model on this computer"
+        self._points = True  # whether it can say by itself where something is
+        self._web = httpx.Client(
+            headers={"Authorization": f"Bearer {key}"} if key else {}, timeout=60
+        )
+        self._url = url
+
+    def warm(self) -> None:
+        self._ask("Say yes.", "ready", {"ready": {"type": "noul", "instructions": "Is this ready?"}})
+
+    def _ask(self, rule: str, screen: str | Map, questions: dict) -> dict[str, Any]:
+        body: dict[str, Any] = {"state": f"Rule: {rule}", "questions": questions}
+        if self.model:
+            body["model"] = self.model
+        if isinstance(screen, Map):
+            points = any(q["type"] == "box" for q in questions.values())
+            picture = screen.small(PLAIN_PIXELS) if points else screen.sheet
+            body["images"] = ["data:image/jpeg;base64," + _packed(picture, "jpeg", quality=90)]
+        else:
+            body["state"] += f"\nWords on the screen now, row by row:\n{screen}"
+        return _checked(self._web.post(self._url, json=body))["answers"]
+
+    def find(self, rule, view):
+        if self._points:
+            where = {"type": "box", "instructions": f"Where is the thing to click? Rule: {rule}"}
+            try:
+                answer = self._ask(rule, view, {"where": where})["where"]
+            except httpx.HTTPStatusError as no:
+                if no.response.status_code != 400:
+                    raise
+                self._points = False  # so it gets a ruler from now on
+            else:
+                found, box = answer["found"], answer["box"]
+                if not box:
+                    return Choice(sure=1 - found)
+                left, right = (box[side] * view.width for side in ("left", "right"))
+                top, bottom = (box[side] * view.height for side in ("top", "bottom"))
+                return Choice([("",)], found, box=(left, top, right - left, bottom - top))
+        return super().find(rule, view)
 
 
 class ChatJudge:
@@ -287,11 +373,21 @@ class ChatJudge:
             return Choice([(said[0] + said[1:].strip(),)])
         return Choice(sure=1.0 if said == "NONE" else 0.0)
 
+    def answer(self, question, options, view):
+        task = "You get a picture and a question. Reply with only the exact words of the right option."
+        picture = {"url": f"data:image/jpeg;base64,{view.packed('jpeg')}"}
+        listed = "\n".join(options)
+        text = [{"type": "text", "text": f"{question}\nOptions:\n{listed}"}, {"type": "image_url", "image_url": picture}]
+        said = _norm(self._say(task, text, 40))
+        found = next((o for o in options if _norm(o) == said), "")
+        return Choice([(found,)]) if found else Choice(sure=0.0)
+
 
 def make_judge(settings) -> Judge | None:
     """The quick model from the settings, or None when there is not one yet."""
     if settings.quick_url:
-        return ChatJudge(settings.quick_url, settings.quick_model, settings.quick_key)
+        kind = LocalJudge if settings.quick_url.endswith("/systemone") else ChatJudge
+        return kind(settings.quick_url, settings.quick_model, settings.quick_key)
     if settings.gemini_api_key:
         return GeminiJudge(settings.gemini_api_key, settings.quick_model)
     return None

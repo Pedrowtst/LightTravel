@@ -25,7 +25,7 @@ import httpx
 import numpy as np
 
 from lightsuit.config import Settings
-from lightsuit.judge import Busy, ChatJudge, GeminiJudge, Map
+from lightsuit.judge import Busy, ChatJudge, GeminiJudge, LocalJudge, Map
 from lightsuit.pairs import COLUMNS, deal_board, deal_one
 
 ONE = "The first line is a card. Click the other card that belongs with it."
@@ -63,7 +63,11 @@ def boards(judge, rng) -> float:
 
 def squares(judge, rng) -> float:
     view, field = lit_square(rng)
-    return float(judge.find(SQUARE, view).clicks == [(field,)])
+    if not (choice := judge.find(SQUARE, view)).clicks:
+        return 0.0
+    left, top, width, height = choice.box or view.box(choice.clicks[0][0])
+    x, y, w, h = view.box(field)
+    return float(x < left + width / 2 < x + w and y < top + height / 2 < y + h)
 
 
 def ready(judge) -> str:
@@ -110,6 +114,8 @@ def judge_for(name: str, settings: Settings):
         url = settings.quick_url
     if not url:
         return GeminiJudge(settings.gemini_api_key, model)
+    if url.endswith("/systemone"):
+        return LocalJudge(url, model, settings.quick_key)
     google = "googleapis.com" in url
     return ChatJudge(url, model, settings.gemini_api_key if google else settings.quick_key)
 

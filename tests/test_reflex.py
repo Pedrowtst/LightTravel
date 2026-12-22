@@ -15,7 +15,7 @@ from PIL import Image
 
 from lightsuit.finders import Thing
 from lightsuit import reflex as R
-from lightsuit.judge import Busy, ChatJudge, Choice, GeminiJudge, Map
+from lightsuit.judge import Busy, ChatJudge, Choice, GeminiJudge, LocalJudge, Map, Photo, make_judge
 from lightsuit.screen import Shot
 from lightsuit.vision import Label
 from lightsuit.window_screen import Unseen
@@ -602,6 +602,54 @@ class Judges(unittest.TestCase):
         self.assertEqual(len(self.sent[0]["questions"]["row"]["criteria"]), 8)
         answers["fits"]["noul"] = 0.1
         self.assertEqual(judge.find("r", view), Choice([], 0.9))
+
+    def test_a_question_about_all_of_a_picture(self):
+        answers = {"pick": {"probabilities": {"left": 0.2, "right": 0.8}}}
+        judge = self.web(GeminiJudge("key"), lambda n: httpx.Response(200, json={"answers": answers}))
+        choice = judge.answer("Which way is free?", ["left", "right"], Photo(np.zeros((300, 600, 4), np.uint8)))
+        self.assertEqual(choice, Choice([("right",)], 0.8, "left"))
+        self.assertEqual(list(self.sent[0]["questions"]["pick"]["criteria"]), ["left", "right"])
+        with Image.open(io.BytesIO(base64.b64decode(self.sent[0]["input"][1]["data"]))) as picture:
+            self.assertEqual(picture.size, (512, 256), "without a ruler around it")
+
+    def test_a_decision_model_on_this_computer(self):
+        """It says by itself where a thing is, as far from the left and the top as the picture is wide and high."""
+        place = {"left": 0.25, "right": 0.5, "top": 0.5, "bottom": 0.75}
+        answers = {"where": {"found": 0.9, "box": place}}
+        judge = self.web(
+            LocalJudge("http://127.0.0.1:8080/v1/systemone"), lambda n: httpx.Response(200, json={"answers": answers})
+        )
+        view = Map(np.zeros((300, 600, 4), np.uint8))
+        choice = judge.find("Click the red door.", view)
+        self.assertEqual((choice.box, choice.sure), ((150, 150, 150, 75), 0.9))
+        self.assertIn("Click the red door.", self.sent[0]["questions"]["where"]["instructions"])
+        self.assertTrue(self.sent[0]["images"][0].startswith("data:image/jpeg;base64,"))
+        answers["where"] = {"found": 0.1, "box": None}
+        self.assertEqual(judge.find("r", view), Choice([], 0.9))
+
+    def test_one_that_knows_no_places_gets_a_ruler(self):
+        answers = {
+            "fits": {"noul": 0.97}, "column": {"probabilities": {"C": 1.0}}, "row": {"probabilities": {"2": 1.0}},
+        }  # fmt: skip
+
+        def reply(_):
+            asked = self.sent[-1]["questions"]
+            return httpx.Response(400) if "where" in asked else httpx.Response(200, json={"answers": answers})
+
+        judge = self.web(LocalJudge("http://127.0.0.1:8080/v1/systemone", "d3"), reply)
+        view = Map(np.zeros((300, 600, 4), np.uint8))
+        self.assertEqual([judge.find("r", view).clicks for _ in range(2)], [[("C2",)]] * 2)
+        self.assertEqual(["where" in sent["questions"] for sent in self.sent], [True, False, False])
+        self.assertEqual(self.sent[0]["model"], "d3")
+
+    def test_the_address_says_which_kind_it_is(self):
+        def made(url="", key=""):
+            return type(make_judge(Mock(quick_url=url, quick_model="m", quick_key="", gemini_api_key=key)))
+
+        self.assertIs(made("http://127.0.0.1:8080/v1/systemone", "key"), LocalJudge)
+        self.assertIs(made("http://127.0.0.1:11434/v1", "key"), ChatJudge)
+        self.assertIs(made(key="key"), GeminiJudge)
+        self.assertIs(made(), type(None))
 
     def test_gemini_asks_for_a_pause(self):
         text = {"error": {"message": "Rate limit exceeded. Please retry in 7s or upgrade."}}
