@@ -27,11 +27,12 @@ from typing import Any
 from .app_launcher import _norm, open_app_or_url
 from .audit import AuditLog
 from .awake import Awake
+from .finders import color_finder, image_finder
 from .grounder import same_spot
 from .hands import Hands, Late, Unreachable, caret_of
 from .interaction import blocked, sensitive
 from .judge import Judge
-from .reflex import Eye, Refused, by_look, by_rule, color_finder, image_finder, on_sight
+from .reflex import Eye, Refused, by_look, by_rule, on_sight
 from .screen import Screen, Shot, edge_density, settled
 from .takeover import HumanWatch
 from .uia import Control, Reader

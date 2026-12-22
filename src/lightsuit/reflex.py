@@ -22,12 +22,14 @@ from functools import partial
 import httpx
 import numpy as np
 
+from .finders import Finder
 from .judge import Busy, Choice, Judge, Map
 from .screen import Shot
 from .vision import Item, phrases, read_labels
 from .win_control import frame_of
 from .window_screen import Unseen, WindowScreen
 
+NEXT_S = 0.05  # how long a click may take to show, before the next thing in sight gets its own
 SURE = 0.6  # below this the model hesitates between two things
 PATIENCE_S = 0.9  # a reply this late is probably lost, so the question is asked once more
 PATIENCE_LOOK_S = 1.6  # the same for a picture, which takes the model longer
@@ -144,10 +146,10 @@ def lay_out(found: list[Item]) -> tuple[dict[str, Item], str]:
 
 
 def on_sight(
-    eye: Eye, find, act, stop: threading.Event, times: int, seconds: float
-) -> Run:
-    """React each time find() sees something in a new image."""
-    run, start, handled = Run(), time.perf_counter(), None
+    eye: Eye, find: Finder, act, stop: threading.Event, times: int, seconds: float
+) -> Run:  # fmt: skip
+    """React to everything that find() sees, once for each time it appears."""
+    run, start, done = Run(), time.perf_counter(), []
     over = lambda: (  # noqa: E731
         stop.is_set() or run.clicks >= times or time.perf_counter() - start > seconds
     )
@@ -155,19 +157,21 @@ def on_sight(
         if eye.theirs():
             eye.wait(lambda: over() or not eye.theirs())
             continue
-        spot = find(eye.image)
-        # Something that stays in place has been dealt with already.
-        if spot and not (handled and math.dist(handled, spot) < 6):
-            try:
-                if not act(*eye.spot(*spot)):
-                    continue  # too late for this one, so look again
-            except Refused as no:
-                run.trouble = str(no)
-                break
-            run.delays.append(eye.since(eye.appeared))
-            run.clicks += 1
-        handled = spot
-        eye.wait(over)
+        thing, done = find(eye.image, done)
+        if not thing:
+            eye.wait(over)
+            continue
+        try:
+            if not act(*eye.spot(*thing.spot)):
+                continue  # too late for this one, so look again
+        except Refused as no:
+            run.trouble = str(no)
+            break
+        run.delays.append(eye.since(eye.appeared))
+        run.clicks += 1
+        thing.clicked = time.perf_counter()
+        done.append(thing)
+        eye.wait(lambda: over() or time.perf_counter() - thing.clicked > NEXT_S)
     run.trouble = run.trouble or eye.gone
     run.seconds = time.perf_counter() - start
     return run
@@ -445,51 +449,3 @@ def _first(replies: list[Future]) -> Future | None:
     done = [r for r in replies if r.done()]
     good = [r for r in done if r.exception() is None]
     return good[0] if good else done[0] if len(done) == len(replies) else None
-
-
-def color_finder(rgb: tuple[int, int, int], tolerance: int = 26):
-    """The middle of the first patch of a colour."""
-    want = np.array(rgb[::-1], np.int16)
-
-    def find(px: np.ndarray) -> tuple[int, int] | None:
-        step = 2 if px.shape[0] * px.shape[1] < 1_000_000 else 3
-        near = np.abs(px[::step, ::step, :3].astype(np.int16) - want) < tolerance
-        ys, xs = np.nonzero(near.all(axis=2))
-        if len(ys) < 6:
-            return None
-        patch = (ys - ys[0] < 90 // step) & (np.abs(xs - xs[0]) < 90 // step)
-        return int(xs[patch].mean() * step), int(ys[patch].mean() * step)
-
-    return find
-
-
-def image_finder(sample: np.ndarray, threshold: float = 0.90):
-    """The middle of the best match for a small picture, by normalized correlation."""
-    gray = lambda px: px[..., :3].astype(np.float32) @ (0.114, 0.587, 0.299)  # noqa: E731
-    want = gray(sample)
-    want = want - want.mean()
-    power, (h, w) = float((want**2).sum()), want.shape
-    if power < 10 * h * w:
-        raise ValueError("That area is one flat colour. React to the colour instead.")
-    kernel: dict[tuple[int, int], np.ndarray] = {}
-
-    def find(px: np.ndarray) -> tuple[int, int] | None:
-        image = gray(px)
-        if image.shape[0] < h or image.shape[1] < w:
-            return None
-        shape = image.shape
-        if shape not in kernel:
-            kernel[shape] = np.conj(np.fft.rfft2(want, shape))
-        score = np.fft.irfft2(np.fft.rfft2(image) * kernel[shape], shape)
-        sums = np.pad(image, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
-        squares = np.pad(image**2, ((1, 0), (1, 0))).astype(np.float64).cumsum(0).cumsum(1)
-
-        def box(table):
-            return table[h:, w:] - table[:-h, w:] - table[h:, :-w] + table[:-h, :-w]
-
-        spread = np.maximum(box(squares) - box(sums) ** 2 / (h * w), 1.0)
-        score = score[: spread.shape[0], : spread.shape[1]] / np.sqrt(spread * power)
-        y, x = np.unravel_index(int(score.argmax()), score.shape)
-        return (int(x) + w // 2, int(y) + h // 2) if score[y, x] >= threshold else None
-
-    return find

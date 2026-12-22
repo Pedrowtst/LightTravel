@@ -13,6 +13,7 @@ import httpx
 import numpy as np
 from PIL import Image
 
+from lightsuit.finders import Thing
 from lightsuit import reflex as R
 from lightsuit.judge import Busy, ChatJudge, Choice, GeminiJudge, Map
 from lightsuit.screen import Shot
@@ -466,7 +467,12 @@ class OnSight(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def run_on(self, screen, act, times=3, seconds=0.4, theirs=lambda: False):
-        find = lambda px: (20, 10) if px[0, 0, 0] == 9 else None
+        blue = Thing(10, 5, 20, 10, (20, 10))
+
+        def find(px, done):
+            there = [blue] if px[0, 0, 0] == 9 else []
+            return (None if done or not there else blue), done if there else []
+
         eye = R.Eye(screen, (0, 0, 300, 100), theirs)
         return R.on_sight(eye, find, act, threading.Event(), times, seconds)
 
@@ -483,6 +489,15 @@ class OnSight(unittest.TestCase):
         self.assertEqual(clicks, [(20, 10)] * 3)
         clicks.clear()
         self.assertEqual(self.run_on(FakeWindow(9), lambda x, y: clicks.append(1) or True).clicks, 1, "it stays")
+
+    def test_the_next_thing_does_not_wait_for_a_change(self):
+        things, clicks = [Thing(x, 5, 20, 10, (x + 10, 10)) for x in (10, 60, 90)], []
+        find = lambda px, done: (next((t for t in things if t not in done), None), done)
+        run = R.on_sight(
+            R.Eye(FakeWindow(9), (0, 0, 300, 100)), find, lambda x, y: clicks.append(x) or True,
+            threading.Event(), 9, 0.4,
+        )  # fmt: skip
+        self.assertEqual((run.clicks, clicks), (3, [20, 70, 100]))
 
     def test_a_refusal_ends_it_and_says_why(self):
         def act(x, y):
@@ -514,24 +529,6 @@ class LayOut(unittest.TestCase):
         long = R.Item("text", "2\u202f310,00\u00a0EUR " + "x" * 88 + " y", 0, 0, 40, 10)
         names, _ = R.lay_out([long])
         self.assertEqual(list(names), ["2 310,00 EUR " + "x" * 87])
-
-
-class Finders(unittest.TestCase):
-    def test_finds_a_colour(self):
-        px = np.full((300, 400, 4), 20, np.uint8)
-        self.assertIsNone(R.color_finder((51, 153, 255))(px))
-        px[100:130, 200:230, :3] = (255, 153, 51)
-        x, y = R.color_finder((51, 153, 255))(px)
-        self.assertTrue(abs(x - 215) < 3 and abs(y - 115) < 3)
-
-    def test_finds_a_picture(self):
-        rng = np.random.default_rng(4)
-        px = rng.integers(0, 90, (240, 320, 4), np.uint8)
-        icon = rng.integers(0, 255, (24, 30, 4), np.uint8)
-        find = R.image_finder(icon)
-        self.assertIsNone(find(px))
-        px[150:174, 60:90] = icon
-        self.assertEqual(find(px), (75, 162))
 
 
 class Judges(unittest.TestCase):
