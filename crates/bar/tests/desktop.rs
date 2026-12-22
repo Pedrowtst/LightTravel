@@ -450,6 +450,9 @@ fn what_is_typed_arrives() {
                 unsafe { PostMessageW(Some(bar.window), WM_KEYDOWN, WPARAM(key.0 as usize), LPARAM(scan as isize)) }
                     .unwrap();
             }
+            // Whoever works on this computer may have Caps Lock on.
+            let capital = unsafe { GetKeyState(VK_CAPITAL.0 as i32) } & 1 == 1;
+            let letter = if capital { letter.to_uppercase() } else { letter.into() };
             bar.holds(&format!("um dois três {letter}"));
         }
         bar.key_with(VK_CONTROL, VK_A);
