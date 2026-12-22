@@ -51,6 +51,7 @@ from .win_control import (
     is_locked,
     is_open,
     is_shell,
+    is_start_menu,
     is_terminal,
     is_visible_at,
     list_top_windows,
@@ -1351,6 +1352,8 @@ class Desk:
         window = session.window or front_app()
         if not window:
             raise Halt("There is no window that could get it. Use open to start an app or a website.")
+        if is_start_menu(window):
+            raise Halt("Lightsuit does not type into the Start menu. To start an app, use open with its name.")
         if not session.sure:
             raise Halt("You have not seen any window yet. Look first.")
         if self.watch.since_used(window) < time.monotonic() - session.sure:

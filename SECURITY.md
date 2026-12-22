@@ -13,7 +13,8 @@ These are the promises that count. If you can break one of them, it is a hole:
 
 - No AI can press **Allow** through Lightsuit, or change what you have allowed.
 - An AI gets no picture of a window that it was not told to work in, apart from the whole screen when it asks for that openly.
-- It cannot reach a terminal, the Run box, or start a script or a program file.
+- It cannot use a terminal or the Run box, or type into the Start menu. It opens nothing whose name says that it is
+  a script or a program file.
 - A small program that an AI writes for a reflex sees and uses one window only. It presses no key that its card did
   not name, and has no way to files, to the internet or to other programs.
 - Nothing is clicked or typed after you have stopped it, or while the bar is gone.
@@ -24,6 +25,8 @@ These limits are known:
 
 - A program that already runs under your name can do whatever you can do. Lightsuit cannot protect you from it.
 - Risky buttons are recognised by their words, in English and Portuguese. It can miss one.
+- A name does not always say that something is a program. Windows hides the .exe at the end of a file name, and a browser
+  only says "Open file". Such a click can start a program.
 - Text on a website or in a mail may try to give an AI orders. Lightsuit warns the AI, and no AI is safe from it.
 
 Only the newest version gets repairs. Lightsuit offers it to you by itself.

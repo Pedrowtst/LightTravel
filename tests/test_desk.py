@@ -861,6 +861,10 @@ class Beside(Shared):
         self.hands.type.assert_not_called()
 
     async def test_the_start_menu_is_not_a_way_to_start_apps(self):
+        with patch.object(D, "is_start_menu", return_value=True):  # opened with the mouse
+            await self.look()
+            for step in ({"do": "type", "text": "paint"}, {"do": "press", "keys": "down"}):
+                self.assertIn("does not type into the Start menu. To start an app, use open", await self.act(step))
         await self.look(window="form")
         for keys in ("win", "win+s", "win+q", "ctrl+esc", "Ctrl + Escape", "windows"):
             with self.subTest(keys):

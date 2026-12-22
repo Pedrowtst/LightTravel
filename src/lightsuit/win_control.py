@@ -321,6 +321,11 @@ def is_shell(window: int) -> bool:
     return class_of(window) in _SHELL
 
 
+def is_start_menu(window: int) -> bool:
+    """The Start menu or its search, where whatever is typed can be started."""
+    return class_of(window) == "Windows.UI.Core.CoreWindow"
+
+
 def is_terminal(window: int, by_title: bool = False) -> bool:
     """Whether what is typed there can run as a command. A title only hints at it."""
     if not window or class_of(window) in _CONSOLES:

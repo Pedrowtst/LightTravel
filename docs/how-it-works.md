@@ -177,7 +177,8 @@ During films, games and presentations in full screen, nothing of it shows, and q
 - Nothing happens before you press **Allow**. Lightsuit knows real clicks from its own, so an AI cannot press it.
 - Holding **Esc**, or pressing it four times quickly, stops the AI. So does **Stop** in the bar.
 - If the bar goes away for any reason, the AI loses its hands: what nobody can see must not happen.
-- Terminals, the Run box, scripts and program files are out of reach.
+- Terminals, the Run box and typing into the Start menu are out of reach, and so is every script or program file
+  that can be recognised by its name.
 - After a "no", the AI is told not to try it another way.
 
 ## Updates
