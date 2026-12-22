@@ -5,7 +5,7 @@ import os
 
 from .credit import AUTHOR, check
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __author__ = AUTHOR
 check()
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # or numpy sets 500 MB aside for large matrices
