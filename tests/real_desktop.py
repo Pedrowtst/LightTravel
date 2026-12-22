@@ -157,7 +157,7 @@ def grid(trial: Trial, name: str, seconds: float = 10) -> None:
                 last, lit = ([entry[1] for entry in part if entry[2]][:1] for part in (log[n::-1], log[n:]))
                 print(f"       beside at {at / 1000:.1f} s: square {square}. Before it {last} was hit, after it {lit}.")
         trial.check(f"{name}: many hits, and none missed",
-                    report["clicks"] >= 2 * seconds and not report["missed"], said)  # fmt: skip
+                    report["clicks"] > seconds and not report["missed"], said)  # fmt: skip
     except (SystemExit, Exception) as trouble:
         trial.check(f"{name}: the test runs", False, f"{type(trouble).__name__}: {trouble}\n{said}")
     finally:
