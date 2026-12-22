@@ -29,6 +29,7 @@ from .awake import rescue
 from .config import Settings
 from .connect import Connections
 from .desk import Desk, Halt, Session
+from .guard import limit_memory
 from .judge import make_judge
 from .link import PIPE, host_key
 from .overlay import ScreenOverlay
@@ -236,6 +237,7 @@ def main() -> None:
         filename=logs / "host.log", level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )  # fmt: skip
+    limit_memory()
     try:
         asyncio.run(serve())
     except PermissionError:

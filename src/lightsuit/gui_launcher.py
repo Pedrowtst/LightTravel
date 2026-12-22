@@ -20,6 +20,7 @@ from rich.console import Console
 
 from . import __version__
 from .config import Settings
+from .guard import limit_memory
 from .overlay import ScreenOverlay, _set_windows_app_id
 from .place import DATA, PROGRAM
 from .update import DOOR, make_room, order
@@ -179,6 +180,7 @@ async def _talk(settings: Settings, console: Console, overlay: ScreenOverlay, ev
 def main() -> None:
     """Windowless GUI entrypoint invoked by Desktop / Start Menu shortcuts."""
     _set_windows_app_id()
+    limit_memory()
     settings = Settings.load()
     settings.logs_dir.mkdir(parents=True, exist_ok=True)
     os.chdir(DATA)

@@ -1,6 +1,8 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 """Programs that an AI writes for one window: what they see, what they may do, and how they end."""
 
+import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -744,6 +746,44 @@ for key in way + " ":
 press(" ")
 """
         self.assertEqual(sorted(keys_in(Script(text))), [" ", "a", "d", "s", "w"])
+
+
+class WhatWindowsWatchesOver(unittest.TestCase):
+    """Each in a process of its own, which ends or gets no more memory."""
+
+    def run_alone(self, code: str) -> tuple[int, str, float]:
+        began = time.monotonic()
+        done = subprocess.run(
+            [sys.executable, "-X", "utf8", "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=120,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )  # fmt: skip
+        return done.returncode, done.stdout.strip() + done.stderr.strip()[-300:], time.monotonic() - began
+
+    def test_a_step_that_never_ends_ends_the_process(self):
+        never = "print('begun', flush=True); round(15, -10 ** 10); print('over')"
+        code, said, took = self.run_alone(f"from lightsuit.guard import Alarm\nwith Alarm(1.5): {never}")
+        self.assertEqual(said, "begun")
+        self.assertNotEqual(code, 0)
+        self.assertLess(took, 60)
+
+    def test_a_long_run_with_many_steps_is_fine(self):
+        busy = "end = time.monotonic() + 2\n    while time.monotonic() < end: sum(range(1000))"
+        self.assertEqual(self.run_alone(f"import time\nfrom lightsuit.guard import Alarm\nwith Alarm(1):\n    {busy}\nprint('over')")[:2], (0, "over"))
+
+    def test_too_much_memory_is_an_error_and_not_the_end_of_the_computer(self):
+        code, said, _ = self.run_alone("""
+import subprocess, sys
+from collections import deque
+from lightsuit.guard import limit_memory
+limit_memory(200_000_000)
+try:
+    deque([1]) * 10 ** 18
+except (MemoryError, SystemError):
+    print("refused", end=", ")
+app = "print(len(bytearray(300_000_000)))"
+print(subprocess.run([sys._base_executable, "-c", app], capture_output=True, text=True).stdout.strip())
+""")
+        self.assertEqual((code, said), (0, "refused, 300000000"), "and an app that Lightsuit opens may have more")
 
 
 if __name__ == "__main__":

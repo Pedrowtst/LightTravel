@@ -24,6 +24,7 @@ import numpy as np
 from .explore import Moved, Steps, Watcher, in_both, what_changed, what_moved
 from .fast_input import key_codes
 from .finders import Patch, color_mask, likeness, nearest_color, patches, same_colors
+from .guard import Alarm
 from .hands import Hands, Late, Unreachable, way_along
 from .interaction import blocked, sensitive
 from .judge import Choice, Judge, Map, Photo
@@ -130,7 +131,7 @@ class World:
         words |= size | {"print": self.note, "time": clock, "memory": memory}
         self._rest = script.rest
         try:
-            with self._words:
+            with self._words, Alarm():
                 script.run(words, self._over)
         except Trouble as no:
             self.run.trouble = str(no)

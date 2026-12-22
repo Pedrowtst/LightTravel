@@ -474,6 +474,8 @@ class UI(unittest.TestCase):
         bar._changed_at -= 1
         bar.allow.click()
         self.assertEqual((bar.view, len(events)), ("hidden", 2))
+        bar.show_apps(apps[:1])  # the others have been removed from the computer
+        self.assertEqual([b.isVisibleTo(bar) for b in bar.app_buttons], [True, False, False])
         bar.deleteLater()
 
     @patch("lightsuit.hud.Bar._own_click", return_value=False)
@@ -505,6 +507,10 @@ class UI(unittest.TestCase):
         self.assertEqual((bar.view, bar.allow.text()), ("news", "Done"))
         bar.set_drive(Drive("Claude", "ask", [], 0, "Let Claude use this computer?", id="1"))
         self.assertEqual((bar.view, bar.allow.text(), bar.deny.text()), ("ask", "Allow", "Not now"))
+        bar.show_news("new", "0.6.0")  # while the AI waits: "Update" must never stand on a button that says yes to it
+        self.assertEqual((bar.view, bar.allow.text(), bar.deny.text()), ("ask", "Allow", "Not now"))
+        bar.set_drive(Drive())
+        self.assertEqual((bar.view, bar.allow.text(), bar.deny.text()), ("news", "Update", "Not now"))
         bar.deleteLater()
 
     def test_words_stay_readable_where_a_card_lies_half_over_white(self):
@@ -685,6 +691,26 @@ class Dispatch(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotIn("confidential", history)
         self.assertNotIn("Send", history)
+
+    async def test_lightsuits_own_buttons_are_out_of_reach(self):
+        """NVIDIA's controllers can press any control by its name. Allow must never be one of them."""
+        allow = {"node": {"name": {"value": "Allow"}, "actions": ["invoke"], "ref": "allow"}}
+        bar, page = ({"root_id": t, "title": t, "capabilities": ["semantic_observe"]} for t in ("Lightsuit", "Lightsuit - GitHub"))
+        self.d.noca = noca = MagicMock(
+            list_windows=AsyncMock(return_value=[bar]), semantic_action=AsyncMock(return_value={}),
+            semantic_snapshot=AsyncMock(return_value={"header": {"state_id": "1"}}),
+            semantic_search=AsyncMock(return_value={"matches": [allow]}),
+        )  # fmt: skip
+        press = {"element_query": "Allow", "action": "invoke"}
+        for tool, args in (("ui_action", press), ("inspect_ui_elements", {"query": "Allow"})):
+            with patch("lightsuit.tools.is_ours", return_value=True):  # it is in front
+                self.assertFalse((await self.d.execute(tool, args))["ok"])
+            self.assertFalse((await self.d.execute(tool, args | {"window_title": "Lightsuit"}))["ok"])
+        noca.semantic_action.assert_not_called()
+        noca.list_windows.return_value = [bar, page]
+        with patch("lightsuit.tools.is_ours", return_value=False):
+            await self.d.execute("ui_action", press | {"window_title": "Lightsuit"})
+        self.assertEqual(noca.semantic_snapshot.call_args.kwargs, {"root_id": "Lightsuit - GitHub"})
 
     async def test_foreground_change_invalidates_review(self):
         self.d._dispatch = AsyncMock()

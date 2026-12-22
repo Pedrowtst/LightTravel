@@ -111,10 +111,10 @@ def _fit(value: Any) -> Any:
 
 def _times(a: Any, b: Any) -> Any:
     for long, often in ((a, b), (b, a)):
-        if isinstance(long, (str, list, tuple)) and isinstance(often, int):
+        if isinstance(long, (str, list, tuple, deque)) and isinstance(often, int):
             if len(long) * often > MOST:
                 raise ValueError(f"that would be longer than {MOST}")
-            if any(isinstance(one, (list, dict, set, deque)) for one in long[:1]):
+            if any(isinstance(one, (list, dict, set, deque)) for one in itertools.islice(long, 1)):
                 raise ValueError("that would be one list many times. Write [[0] * 8 for _ in range(8)]")
     return _fit(a * b)
 
@@ -129,6 +129,11 @@ def _shift(a: Any, b: Any) -> Any:
     if b > 100:
         raise ValueError("that number is too large")
     return _fit(a << b)
+
+
+def _round(number: Any, ndigits: int | None = None) -> Any:
+    """With millions of digits, Python would be busy for years. No number has more than 400."""
+    return round(number) if ndigits is None else round(number, max(-400, min(ndigits, 400)))
 
 
 def _rest(a: Any, b: Any) -> Any:
@@ -188,7 +193,8 @@ def _all_of(them: Callable) -> Callable:
 
 def numbers(text: str) -> list[float]:
     """The numbers in a text, such as 1200 in "Score: 1,200"."""
-    found = re.findall(r"-?\d+(?:\.\d+)?", re.sub(r"(?<=\d)[, ](?=\d{3}(?!\d))", "", str(text)))
+    text = in_words(text) if isinstance(text, (list, tuple, dict, set, frozenset, deque)) else str(text)
+    found = re.findall(r"-?\d+(?:\.\d+)?", re.sub(r"(?<=\d)[, ](?=\d{3}(?!\d))", "", text))
     return [float(n) if "." in n else int(n) for n in found]
 
 
@@ -240,7 +246,7 @@ WORDS: dict[str, Any] = {
     "map": lambda what, *values: list(map(what, *values)), "pow": _power,
     "filter": lambda what, values: [v for v in values if (what(v) if what else v)],
     "max": max, "min": min, "next": _next, "ord": ord, "range": _range,
-    "reversed": lambda v: list(v)[::-1], "round": round, "set": _set, "frozenset": _frozen, "sorted": sorted,
+    "reversed": lambda v: list(v)[::-1], "round": _round, "set": _set, "frozenset": _frozen, "sorted": sorted,
     "str": in_words, "sum": _sum, "tuple": tuple, "zip": lambda *values: list(zip(*values)),
     "deque": deque, "distance": distance, "numbers": numbers,
     **{name: value for name, value in MATH.items() if name not in {"log", "exp", "dist"}},
@@ -406,7 +412,10 @@ class Script:
         self._shared: list[set[str]] = []  # what the functions being read have declared as global
         self._left, self._over = STEPS, lambda: False
         self._all: Frame = {}
-        self._body = self._block(tree.body)
+        try:
+            self._body = self._block(tree.body)
+        except RecursionError:
+            raise Trouble(0, "The script is nested too deeply.") from None
 
     def check(self, words: Iterable[str]) -> None:
         """Find a name that nothing makes now, and not only when its line is reached."""
@@ -963,6 +972,8 @@ def _no_part(value: Any, name: str) -> str:
 
 
 def _reason(no: Exception) -> str:
+    if isinstance(no, (MemoryError, SystemError)):  # some parts of Python forget to say which error it was
+        return "there is not enough memory for that."
     text = in_words(no.args[0]) if no.args else type(no).__name__
     text = f"there is no “{text}” in it" if isinstance(no, KeyError) else text
     return text if text.endswith("?") else text.rstrip(".") + "."
