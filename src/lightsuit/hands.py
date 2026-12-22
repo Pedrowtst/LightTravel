@@ -54,12 +54,13 @@ REST_S = 0.4  # this long without moving, the person's mouse may be borrowed for
 BUSY_S = 10.0  # this long after their last click or key, they still work in that window
 TYPING_S = 3.0  # this long after a key, nothing may come between the person and what they type in
 PATIENCE_S = 20.0  # how long to wait for the person before telling the AI
+STUCK_S = 15.0  # how long an app may be too busy to answer, as many are while they start
 
 _TAKES_MESSAGES = re.compile(
-    r"Chrome_|Qt\d|WindowsForms10\.|RichEdit|RICHEDIT|Scintilla|#32770$"
+    r"Chrome_|Mozilla|Qt\d|WindowsForms10\.|RichEdit|RICHEDIT|Scintilla|#32770$"
     r"|(Button|Edit|Static|ListBox|ComboBox|ComboLBox|Sys\w+32|msctls_\w+|ToolbarWindow32)$"
 )
-_ONE_PIECE = re.compile(r"Chrome_|Qt\d")  # one window for all its controls, keyboard included
+_ONE_PIECE = re.compile(r"Chrome_|Mozilla|Qt\d")  # one window for all its controls, keyboard included
 _EDITOR = re.compile(r"^Edit$|RichEdit|Scintilla", re.I)
 _IGNORES_MESSAGES = re.compile(r"Tk")  # its controls only borrow the names of the classic ones
 _MOUSE = {"left": (0x201, 0x202, 0x203, 1), "right": (0x204, 0x205, 0x206, 2),
@@ -70,7 +71,7 @@ _SIDES = {0x10: 0xA0, 0x11: 0xA2}  # shift and ctrl, and their left keys
 _MODIFIERS = {0x10, 0x11, 0x12, 0x5B, 0x5C, *range(0xA0, 0xA6)}
 _WINDOWS_KEYS = {0x5B, 0x5C}
 _CLASS_STYLE, _DOUBLE_CLICKS = -26, 0x8
-_DENIED, _GIVE_UP_IF_HUNG = 5, 2
+_DENIED, _TIMED_OUT = 5, 1460
 _BUSY = "The person is typing or holding a mouse button. Try again in a moment."
 
 _user32 = C.WinDLL("user32", use_last_error=True)
@@ -185,9 +186,13 @@ def _pair(low: int, high: int) -> int:
 
 def _taken(window: int, messages: int = 0) -> None:
     """Wait until the app has worked off what was posted. It answers between two messages."""
+    end = time.monotonic() + STUCK_S
     for i in range(messages + 4):
-        if not _user32.SendMessageTimeoutW(window, 0, 0, 0, _GIVE_UP_IF_HUNG, 3000, None):
-            raise Unreachable("That app does not respond right now.")
+        while not _user32.SendMessageTimeoutW(window, 0, 0, 0, 0, 500, None):
+            if C.get_last_error() != _TIMED_OUT:
+                raise Unreachable("That window is gone or does not respond.")
+            if time.monotonic() > end:
+                raise Unreachable("That app does not respond right now.")
         if i >= messages:
             time.sleep(0.004)
 
@@ -298,8 +303,8 @@ class Hands:
         if field and self.controls.write(*field, text):
             return "control"
         focus = 0 if field else _typing_in(window)
-        # Qt puts a character together from two halves, such as an emoji, only while in front.
-        halves = class_of(focus).startswith("Qt") and max(text, default="") > "\uffff"
+        # These two put a character together from two halves, such as an emoji, only while in front.
+        halves = class_of(focus).startswith(("Qt", "Mozilla")) and max(text, default="") > "\uffff"
         if focus and takes_messages(focus) and not halves:
             for part in re.split(r"([\n\t])", text):
                 self._own_keys(focus, self._wait)

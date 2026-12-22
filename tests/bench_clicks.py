@@ -68,6 +68,13 @@ RULES = {
 REST_S = 60.0
 PAGE = Path(__file__).parents[1] / "docs" / "grid.html"
 LINES = 0x2C, 0x3D, 0x5E  # the colour of the grid's lines
+FIREFOX = """\
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.preonboarding.enabled", false);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("termsofuse.bypassNotification", true);
+"""  # straight to the page and nothing sent, as in the tests of its makers
 
 
 class App:
@@ -154,12 +161,13 @@ def hide(window: int) -> None:
 class Page:
     """The grid test in a browser of its own, which reports here when its time is over."""
 
-    def __init__(self, seconds: float, unseen: bool) -> None:
+    def __init__(self, seconds: float, unseen: bool, program: str = "", page: bytes = b"") -> None:
+        page = page or PAGE.read_bytes()
         self.reports = reports = queue.Queue()
 
         class Serve(BaseHTTPRequestHandler):
             def do_GET(self):
-                self.answer(200, PAGE.read_bytes())
+                self.answer(200, page)
 
             def do_POST(self):
                 reports.put(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -179,18 +187,28 @@ class Page:
         here = f"http://127.0.0.1:{self.server.server_address[1]}/"
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         beyond = 200 + sum(ctypes.windll.user32.GetSystemMetrics(i) for i in (76, 78))
+        address = f"{here}?seconds={seconds:g}&report={here}"
         flags = [
-            f"--app={here}?seconds={seconds:g}&report={here}", f"--user-data-dir={self.folder.name}",
+            f"--app={address}", f"--user-data-dir={self.folder.name}",
             "--no-first-run", "--no-default-browser-check", "--window-size=700,860",
             f"--window-position={beyond if unseen else 80},60",
         ]  # fmt: skip
         if unseen:
             flags += ["--disable-features=CalculateNativeWinOcclusion"]
+        if "firefox" in program.lower():
+            Path(self.folder.name, "user.js").write_text(FIREFOX)
+            flags = [
+                "-no-remote", "-profile", self.folder.name, "-width", "820", "-height", "940",
+                "-new-window", address,
+            ]  # fmt: skip
         shown_not_active = subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4)
-        self.process = subprocess.Popen([browser(), *flags], startupinfo=shown_not_active)
+        self.process = subprocess.Popen(
+            [program or browser(), *flags], startupinfo=shown_not_active
+        )
 
     def close(self) -> None:
-        for window in (w for w in open_windows() if title_of(w) == "Grid test"):
+        titles = "Grid test", "Grid test — Mozilla Firefox"
+        for window in (w for w in open_windows() if title_of(w) in titles):
             ctypes.windll.user32.PostMessageW(window, 0x10, 0, 0)  # as with its close button
         try:
             self.process.wait(8)
