@@ -213,11 +213,13 @@ fn mere_words(everything: &[Node]) -> HashSet<*const Expr> {
     found.into_iter().map(Rc::as_ptr).collect()
 }
 
+type Beginning = (Vec<String>, Option<(u32, Text)>);
+
 /// The functions that nothing calls, and the one that it has to begin with.
 ///
 /// Many models put everything into def run() and leave it at that, as if somebody else would call it. When a script
 /// does nothing but define, that is what it means, so the call is added.
-fn beginning(tree: &[Stmt], everything: &[Node]) -> Result<(Vec<String>, Option<(u32, Text)>), Wrong> {
+fn beginning(tree: &[Stmt], everything: &[Node]) -> Result<Beginning, Wrong> {
     let reads = |nodes: &[Node], wanted: &Text| {
         nodes.iter().filter(|node| matches!(node, Node::Expr(e) if matches!(&e.kind, Kind::Name(name, false) if name == wanted))).count()
     };

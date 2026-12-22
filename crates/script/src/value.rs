@@ -378,6 +378,7 @@ impl Value {
         }
     }
 
+    #[allow(clippy::len_without_is_empty)] // most of them have no length at all
     pub fn len(&self) -> Option<usize> {
         Some(match self {
             Value::Str(text) => text.len(),

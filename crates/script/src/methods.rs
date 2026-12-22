@@ -108,7 +108,7 @@ fn strip(holder: &Value, given: &[Value], left: bool, right: bool) -> Outcome {
 
 fn is_all(holder: &Value, fits: fn(char) -> bool) -> Outcome {
     let holder = text(holder)?;
-    Ok(Value::Bool(holder.len() > 0 && holder.chars().all(fits)))
+    Ok(Value::Bool(!holder.is_empty() && holder.chars().all(fits)))
 }
 
 /// Each word with a large letter first.

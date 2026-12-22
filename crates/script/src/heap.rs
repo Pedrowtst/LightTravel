@@ -215,7 +215,7 @@ pub fn is_too_much<'a>(values: impl Iterator<Item = &'a Value>, frames: impl Ite
     let (mut next, mut known, mut all): (Vec<Node>, HashSet<usize>, usize) = (frames.map(Node::Frame).collect(), HashSet::new(), 0);
     let see = |value: &Value, next: &mut Vec<Node>| {
         if let Value::Str(text) = value {
-            return 1 + text.as_bytes().len() / 16 / Rc::strong_count(text);
+            return 1 + text.len() / 16 / Rc::strong_count(text);
         }
         if value.is_box() {
             next.push(Node::Value(value.clone()));
