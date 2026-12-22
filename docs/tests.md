@@ -167,8 +167,8 @@ ones marked with a star got 10, 1 and 5.
 | `gemini-3.1-flash-lite` * | 80 %, 494 ms | 100 %, 587 ms | 100 %, 689 ms |
 | `gemini-3.5-flash-lite` * | no answer within 8 s | no answer within 8 s | 100 %, 3,517 ms |
 
-The times are the middle ones. `gemini-3.8-flash`, `gemini-4-helium`, `gemini-4-hydrogen` and `gemini-4-neon`
-were too busy to answer on the free plan that evening.
+The times are the middle ones. `gemini-3.8-flash`, `gemini-4-helium` and `gemini-4-hydrogen` were too busy to answer on
+the free plan that evening, and `gemini-4-neon` is not part of it.
 
 In earlier, smaller tests on an RTX 3060 with 6 GB, `qwen3:4b` got at best 72 % of the cards right. `qwen3.5:4b`
 found 12 of 16 squares, in 0.7 s each. Neither is good enough for this job.
