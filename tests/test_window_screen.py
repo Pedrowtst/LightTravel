@@ -69,6 +69,67 @@ CODE = """
 """
 
 
+# Settings and others live in a frame of Windows, and move in when it is already on the screen.
+MOVES_IN = """
+    import ctypes, queue, threading, time
+    from ctypes import wintypes
+    from lightsuit import window_screen as W
+    from lightsuit.fast_input import ensure_dpi_aware
+
+    ensure_dpi_aware()
+    user32, opened, wanted = ctypes.windll.user32, queue.Queue(), []
+    popup, visible, inside = 0x80000000, 0x10000000, 0x40000000
+    no_activation, no_taskbar_button = 0x08000000, 0x80
+    app = "Windows.UI.Core.CoreWindow"
+
+    @ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+    def answer(window, message, w, l):
+        return user32.DefWindowProcW(window, message, w, l)
+
+    class Kind(ctypes.Structure):
+        _fields_ = [("style", wintypes.UINT), ("answer", type(answer)), ("a", ctypes.c_int), ("b", ctypes.c_int)]
+        _fields_ += [(name, ctypes.c_void_p) for name in ("program", "icon", "cursor", "paint")]
+        _fields_ += [("menu", wintypes.LPCWSTR), ("name", wintypes.LPCWSTR)]
+
+    user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.DefWindowProcW.restype = ctypes.c_ssize_t
+    ctypes.windll.gdi32.GetStockObject.restype = ctypes.c_void_p
+
+    def live():
+        make, white = user32.CreateWindowExW, ctypes.windll.gdi32.GetStockObject(0)
+        kind = Kind(answer=answer, paint=white, name=app)
+        user32.RegisterClassW(ctypes.byref(kind))
+        frame = make(no_activation | no_taskbar_button, "STATIC", "A frame", popup | visible, 9000, 100, 200, 120, *[None] * 4)
+        opened.put(frame)
+        message = wintypes.MSG()
+        while True:
+            while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+                user32.DispatchMessageW(ctypes.byref(message))
+            if wanted:
+                wanted.clear()
+                opened.put(make(0, app, "The app", inside | visible, 0, 0, 200, 120, frame, *[None] * 3))
+            time.sleep(0.002)
+
+    recordings, begin = [], W.WindowScreen._open
+    W.WindowScreen._open = lambda eye: recordings.append(begin(eye))
+    threading.Thread(target=live, daemon=True).start()
+    try:
+        eye = W.WindowScreen(opened.get())
+    except OSError as no:
+        raise SystemExit(f"no graphics here: {no}")
+    before, seen = eye.grab(), eye._frames
+    wanted.append(1)
+    print("moved in", bool(opened.get()))
+    while eye.watch((0, 0, 9, 9), eye._frames):
+        pass
+    after = eye.grab()
+    print("seen", (after.width, after.height), after.frame_id != before.frame_id, eye._frames > seen)
+    eye.grab()
+    print("recordings", len(recordings))
+    eye.close()
+"""
+
+
 # Many versions of Windows do not record dialogs. Here none does, so that this runs on all of them.
 DIALOG = """
     import ctypes, queue, threading
@@ -157,6 +218,18 @@ class OneWindow(unittest.TestCase):
             "fits True", "words True opaque True", "same True None", "news True True",
             "awake True False", "“Save as” has become smaller.", "“Save as” was closed.",
             "closed None",
+        ])  # fmt: skip
+
+    def test_an_app_that_moves_into_its_frame_later_is_seen(self):
+        done = subprocess.run(
+            [sys.executable, "-X", "utf8", "-c", textwrap.dedent(MOVES_IN)],
+            capture_output=True, encoding="utf-8", timeout=60,
+        )  # fmt: skip
+        if "no graphics here" in done.stderr:
+            self.skipTest(done.stderr.strip())
+        self.assertEqual(done.returncode, 0, done.stderr[-1500:])
+        self.assertEqual(done.stdout.splitlines(), [
+            "moved in True", "seen (200, 120) True True", "recordings 2",
         ])  # fmt: skip
 
     def test_an_open_menu_lies_over_the_picture(self):

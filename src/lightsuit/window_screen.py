@@ -36,7 +36,7 @@ from .screen import (
     _TextureDesc,
     _unmap,
 )
-from .win_control import frame_of, menus_of, title_of, why_unseen
+from .win_control import app_inside, frame_of, menus_of, title_of, why_unseen
 
 log = logging.getLogger(__name__)
 
@@ -177,6 +177,7 @@ class WindowScreen:
 
     def __init__(self, window: int) -> None:
         self.window, self.title, self._gpu = window, title_of(window), prepare()
+        self._inside = app_inside(window)
         self._check()
         self._first = threading.Event()
         self._staging = self._pool = self._session = None
@@ -326,7 +327,7 @@ class WindowScreen:
         if self._prints:
             time.sleep(max(0.0, self._print_at - time.perf_counter()))
             self._print()
-        if self._frames == seen:
+        if self._frames == seen or not self._first.is_set():
             self._check()
             return None
         with self._gpu.lock:
@@ -338,6 +339,10 @@ class WindowScreen:
         if why := why_unseen(self.window):
             raise Unseen(f"“{self.title}” {why}.")
         self.title = title_of(self.window) or self.title
+        if (inside := app_inside(self.window)) != self._inside:
+            self._inside = inside  # what was recorded until now stays a frame with a start picture
+            self._end()
+            self._open()
 
     def _pixels(self, area: tuple[int, int, int, int]) -> bytes:
         left, top, right, bottom = area
@@ -359,10 +364,15 @@ class WindowScreen:
             _unmap(context, self._staging, 0)
 
     def close(self) -> None:
+        self._closed = True
+        self._end()
+
+    def _end(self) -> None:
+        self._first.clear()
         with self._gpu.lock:
             pool, session, staging = self._pool, self._session, self._staging
             self._pool = self._session = self._staging = self._printed = None
-            self._closed = True
+            self._room = (0, 0)
         for part in (session, pool):
             if part:
                 _shut(part)

@@ -51,6 +51,7 @@ for _name, _takes, _gives in (
     ("GetAncestor", [wintypes.HWND, wintypes.UINT], wintypes.HWND),
     ("GetWindow", [wintypes.HWND, wintypes.UINT], wintypes.HWND),
     ("GetTopWindow", [wintypes.HWND], wintypes.HWND),
+    ("FindWindowExW", [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR], wintypes.HWND),
     ("GetForegroundWindow", [], wintypes.HWND),
     ("GetWindowRect", [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], wintypes.BOOL),
     ("IsWindow", [wintypes.HWND], wintypes.BOOL),
@@ -300,6 +301,11 @@ def frame_of(window: int) -> Area:
     if _dwmapi.DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(r), 16):
         return outline_of(window)
     return r.left, r.top, r.right, r.bottom
+
+
+def app_inside(window: int) -> int:
+    """The app in a window that Windows itself frames, such as Settings. It moves in late."""
+    return _user32.FindWindowExW(window, None, "Windows.UI.Core.CoreWindow", None) or 0
 
 
 def why_unseen(window: int) -> str:
