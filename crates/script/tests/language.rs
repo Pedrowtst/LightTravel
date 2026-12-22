@@ -170,6 +170,7 @@ fn lists_dicts_and_sets() {
 
 #[test]
 fn sets_keep_the_order_in_which_things_came() {
+    notes("seen = {frozenset([1, 2])}\nnote({2, 1} in seen, {3} in seen)", &["True False"]);
     notes("s = {'pear', 'fig', 'date'}\ns.add('kiwi')\ns.discard('fig')\ns.add('fig')\nnote([x for x in s], s.pop())", &["['pear', 'date', 'kiwi', 'fig'] fig"]);
 }
 

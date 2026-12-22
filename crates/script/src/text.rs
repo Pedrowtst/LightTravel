@@ -1,6 +1,8 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! How values are written: in notes, in messages, and as f"{x:.2f}" asks for it.
 
+use std::fmt::Write;
+
 use crate::compare::{sorted, work};
 use crate::fault::{Fault, said};
 use crate::value::*;
@@ -59,10 +61,16 @@ fn short(number: f64) -> String {
 
 /// Any value as a short text.
 pub fn in_words(value: &Value) -> String {
+    let mut out = String::new();
+    add_in_words(value, &mut out);
+    out
+}
+
+/// The same at the end of a text.
+pub fn add_in_words(value: &Value, out: &mut String) {
     match value {
-        Value::Str(text) => text.to_string(),
-        Value::Float(number) => short(*number),
-        _ => SHORT.show(value),
+        Value::Str(text) => out.push_str(text),
+        _ => SHORT.add(value, SHORT.levels, out),
     }
 }
 
@@ -91,7 +99,6 @@ impl Limits {
     fn show(&self, value: &Value) -> String {
         let mut out = String::new();
         self.add(value, self.levels, &mut out);
-        let _ = work(out.len()); // which can be a lot for a small list that holds another one many times
         out
     }
 
@@ -99,7 +106,7 @@ impl Limits {
         match value {
             Value::None | Value::Unset => out.push_str("None"),
             Value::Bool(truth) => out.push_str(if *truth { "True" } else { "False" }),
-            Value::Int(number) => out.push_str(&number.to_string()),
+            Value::Int(number) => drop(write!(out, "{number}")),
             Value::Float(number) => out.push_str(&short(*number)),
             Value::Str(text) => {
                 let whole = quoted(text.part(0, text.len().min(self.text)));
@@ -148,6 +155,7 @@ impl Limits {
     fn rows<const N: usize>(
         &self, items: impl Iterator<Item = [Value; N]>, many: usize, level: usize, ends: [&str; 2], most: usize, out: &mut String,
     ) {
+        let _ = work(many.min(most)); // which can be a lot for a small list that holds another one many times
         out.push_str(ends[0]);
         if level == 0 && many > 0 {
             out.push_str("...");
@@ -249,6 +257,9 @@ impl Form {
     /// Puts the sign, the commas and the zeros where they belong.
     fn number(&self, minus: bool, text: String) -> String {
         let sign = if minus { "-" } else if self.plus { "+" } else { "" };
+        if self.width == 0 && !self.comma {
+            return if sign.is_empty() { text } else { [sign, &text].concat() };
+        }
         let end = text.find(['.', 'e', '%']).filter(|_| self.kind != Some('x')).unwrap_or(text.len());
         let (whole, rest) = text.split_at(end);
         let mut whole = whole.to_string();

@@ -455,12 +455,18 @@ pub fn fill(map: &mut Map, from: &Value) -> Result<(), Fault> {
 }
 
 fn extreme(machine: &mut Machine, better: Compare, args: Args) -> Outcome {
-    let all = if args.given.len() > 1 { args.given.to_vec() } else { all_of(&args.given[0])? };
+    let row;
+    let all = if args.given.len() > 1 {
+        args.given
+    } else {
+        row = all_of(&args.given[0])?;
+        &row[..]
+    };
     let ranks = match args.get(ANY, "key") {
         None | Some(Value::None) => None,
-        Some(key) => Some(machine.call_with_each(key, all.iter().map(|one| vec![one.clone()]))?),
+        Some(key) => Some(machine.call_with_each(key, all.iter().map(std::slice::from_ref))?),
     };
-    let (ranks, mut best) = (ranks.as_ref().unwrap_or(&all), 0);
+    let (ranks, mut best) = (ranks.as_deref().unwrap_or(all), 0);
     for at in 1..ranks.len() {
         if in_order(&ranks[at], better, &ranks[best])? {
             best = at;
@@ -484,7 +490,7 @@ pub fn sort(machine: &mut Machine, items: Vec<Value>, key: Option<&Value>, back:
     let back = back.is_some_and(Value::is_true);
     let order = match key {
         None | Some(Value::None) => sequence(&items, back)?,
-        Some(key) => sequence(&machine.call_with_each(key, items.iter().map(|one| vec![one.clone()]))?, back)?,
+        Some(key) => sequence(&machine.call_with_each(key, items.iter().map(std::slice::from_ref))?, back)?,
     };
     Ok(order.into_iter().map(|at| items[at].clone()).collect())
 }

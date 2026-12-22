@@ -1,6 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What a value can do, such as text.split() or list.append(). What does not stand here, no value can do.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -13,8 +14,10 @@ use crate::value::*;
 use crate::walk::iter;
 use crate::words::{ANY, Outcome, Word, all_of, fill, sequence, set_of, sort, word};
 
-/// What the kind of a value can do, by the number of the name. The compiler of a script asks for the number once.
-pub fn find(value: &Value, number: usize) -> Option<&'static Word> {
+/// What one name means for each kind of value.
+pub type Row = [Option<&'static Word>; 8];
+
+pub fn find(value: &Value, row: Option<&'static Row>) -> Option<&'static Word> {
     let kind = match value {
         Value::Str(_) => 0,
         Value::List(_) => 1,
@@ -25,27 +28,21 @@ pub fn find(value: &Value, number: usize) -> Option<&'static Word> {
         Value::Deque(_) => 7,
         _ => return None,
     };
-    table().1[kind].get(number).copied().flatten()
+    row?[kind]
 }
 
-pub fn number(name: &str) -> Option<usize> {
-    table().0.iter().position(|known| *known == name)
-}
-
-type Kinds = Vec<Vec<Option<&'static Word>>>;
-
-fn table() -> &'static (Vec<&'static str>, Kinds) {
-    static TABLE: OnceLock<(Vec<&str>, Kinds)> = OnceLock::new();
-    TABLE.get_or_init(|| {
+/// The compiler of a script asks once for each name.
+pub fn named(name: &str) -> Option<&'static Row> {
+    static ROWS: OnceLock<HashMap<&str, Row>> = OnceLock::new();
+    let rows = ROWS.get_or_init(|| {
         let kinds: [&[&'static [Word]]; 8] = [&[STR], &[LIST], &[ROW], &[DICT], &[DICT, COUNTER], &[SET, ALGEBRA], &[ALGEBRA], &[DEQUE]];
-        let kinds = kinds.map(|parts| parts.iter().copied().flatten().collect::<Vec<&'static Word>>());
-        let mut names: Vec<&str> = kinds.iter().flatten().map(|word| word.name).collect();
-        names.sort_unstable();
-        names.dedup();
-        let row = |words: &Vec<&'static Word>| names.iter().map(|name| words.iter().find(|word| word.name == *name).copied()).collect();
-        let kinds = kinds.iter().map(row).collect();
-        (names, kinds)
-    })
+        let mut rows: HashMap<&str, Row> = HashMap::new();
+        for (kind, parts) in kinds.iter().enumerate() {
+            parts.iter().copied().flatten().for_each(|word| rows.entry(word.name).or_default()[kind] = Some(word));
+        }
+        rows
+    });
+    rows.get(name)
 }
 
 /// Only values of the right kind get to the words below, as find() has looked for it.

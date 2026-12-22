@@ -148,7 +148,8 @@ fn floor_and_rest(x: f64, y: f64) -> (f64, f64) {
     } else if (rest < 0.0) != (y < 0.0) {
         rest += y;
     }
-    (((x - rest) / y).round(), rest)
+    let often = ((x - rest) / y).round();
+    (if often == 0.0 { 0f64.copysign(x / y) } else { often }, rest)
 }
 
 fn add(a: &Value, b: &Value) -> Result<Value, Fault> {

@@ -5,7 +5,7 @@
 //! for names are simpler than Python's own: a name is looked for in the call, then in what is around it, and a name
 //! that has no value yet is passed over.
 
-use crate::methods;
+use crate::methods::{self, Row};
 use crate::text::Form;
 use crate::tree::*;
 use crate::value::Value;
@@ -46,6 +46,8 @@ pub enum Op {
     CompareAnd(Compare, u32),
     Jump(u32),
     JumpIf(bool, u32),
+    /// Two values that do not compare like that.
+    JumpUnless(Compare, u32),
     /// Keeps the value when it jumps.
     JumpWith(bool, u32),
     Walk,
@@ -80,8 +82,8 @@ pub enum Op {
     /// The same with the values in a list.
     CallAll(u16),
     CallMethodAll(u16),
-    Format(u32),
-    Join(u32),
+    /// Several values as one text, each in its form. The first number says which forms.
+    Join(u32, u32),
     Define(u32),
     Import(u32),
     Return,
@@ -127,9 +129,9 @@ pub struct Code {
     pub consts: Vec<Value>,
     pub names: Vec<Name>,
     pub protos: Vec<Proto>,
-    pub forms: Vec<Option<Form>>,
+    pub forms: Vec<Option<Form>>, // of values in f-strings, one after the other
     pub texts: Vec<Text>,     // of attributes and named values
-    pub methods: Vec<usize>,  // the number of a method for each of texts
+    pub methods: Vec<Option<&'static Row>>, // what each of texts means as a method
     pub named: Vec<Vec<u32>>, // the names of named values, as numbers of texts
     pub imports: Vec<(Text, Text)>, // a part and its module
     pub globals: Vec<Text>,
@@ -209,7 +211,7 @@ impl<'a> Compiler<'a> {
 
     /// Lets a jump that was written before lead to this step.
     fn land_at(&mut self, at: usize, here: u32) {
-        if let Op::Jump(to) | Op::JumpIf(_, to) | Op::JumpWith(_, to) | Op::Next(to) | Op::CompareAnd(_, to) = &mut self.code.ops[at] {
+        if let Op::Jump(to) | Op::JumpIf(_, to) | Op::JumpUnless(_, to) | Op::JumpWith(_, to) | Op::Next(to) | Op::CompareAnd(_, to) = &mut self.code.ops[at] {
             *to = here;
         }
     }
@@ -229,7 +231,7 @@ impl<'a> Compiler<'a> {
             return at as u32;
         }
         self.code.texts.push(text.clone());
-        self.code.methods.push(methods::number(text).unwrap_or(usize::MAX));
+        self.code.methods.push(methods::named(text));
         self.code.texts.len() as u32 - 1
     }
 
@@ -603,6 +605,11 @@ impl<'a> Compiler<'a> {
                 self.expr(inner);
                 vec![self.op(Op::JumpIf(true, NOWHERE))]
             }
+            Kind::Compare(left, others) if others.len() == 1 => {
+                self.expr(left);
+                self.expr(&others[0].1);
+                vec![self.op(Op::JumpUnless(others[0].0, NOWHERE))]
+            }
             _ => {
                 self.expr(test);
                 vec![self.op(Op::JumpIf(false, NOWHERE))]
@@ -802,15 +809,17 @@ impl<'a> Compiler<'a> {
                 self.op(Op::ToDict);
             }
             Kind::Joined(parts) => {
-                parts.iter().for_each(|part| self.expr(part));
-                self.op(Op::Join(parts.len() as u32));
+                let mut forms = Vec::new();
+                for part in parts {
+                    let (value, form) = if let Kind::Formatted(value, form) = &part.kind { (value, Some(*form)) } else { (part, None) };
+                    self.expr(value);
+                    forms.push(form.filter(|form| *form != Form::default()));
+                }
+                let first = self.code.forms.len() as u32;
+                self.code.forms.append(&mut forms);
+                self.op(Op::Join(first, parts.len() as u32));
             }
-            Kind::Formatted(value, form) => {
-                self.expr(value);
-                self.code.forms.push(Some(*form).filter(|form| *form != Form::default()));
-                self.op(Op::Format(self.code.forms.len() as u32 - 1));
-            }
-            Kind::Starred(_) => {} // the parser lets it stand only where it was seen above
+            Kind::Formatted(..) | Kind::Starred(_) => {} // the parser lets them stand only where they were seen above
         }
     }
 

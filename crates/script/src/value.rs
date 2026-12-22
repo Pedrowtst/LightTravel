@@ -290,6 +290,16 @@ impl Value {
         Value::Thing(Rc::new(Box::new(thing)))
     }
 
+    /// The same as clone(), but numbers do not have to look for what they are.
+    #[inline(always)]
+    pub fn copy(&self) -> Value {
+        match self {
+            Value::Int(number) => Value::Int(*number),
+            Value::Float(number) => Value::Float(*number),
+            _ => self.clone(),
+        }
+    }
+
     pub fn as_str(&self) -> Option<&str> {
         if let Value::Str(text) = self { Some(text) } else { None }
     }

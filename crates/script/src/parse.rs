@@ -344,7 +344,7 @@ impl<'a> Parser<'a> {
             T::Import => Ok(Do::Import(self.aliases(true)?)),
             T::From => {
                 while self.take(T::Dot) || self.take(T::Ellipsis) {}
-                let module = if self.is(T::Import) { "".into() } else { self.dotted()? };
+                let module = if self.is(T::Import) && self.at > start + 1 { "".into() } else { self.dotted()? };
                 self.need(T::Import)?;
                 let many = self.take(T::LParen);
                 let names = if self.take(T::Star) { vec![("*".into(), "*".into())] } else { self.aliases(false)? };

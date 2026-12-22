@@ -9,12 +9,13 @@ use crate::heap::put_into;
 use crate::number::fit;
 use crate::text::in_words;
 use crate::value::*;
-use crate::words::letter;
+use crate::words::{letter, set_of};
 
 /// One part after the other.
 pub enum Walk {
     Items(std::vec::IntoIter<Value>),
-    Range(Range, usize),
+    /// The next number, how far it is to the one after it, and how many are left.
+    Range(i64, i64, usize),
     /// A text or a row of values, and where it is in there.
     Row(Value, usize),
     /// Of which next() takes away one by one, and which several can share.
@@ -28,9 +29,11 @@ impl Iterator for Walk {
     fn next(&mut self) -> Option<Value> {
         match self {
             Walk::Items(items) => items.next(),
-            Walk::Range(range, at) => {
-                *at += 1;
-                (*at <= range.len()).then(|| Value::Int(range.at(*at - 1)))
+            Walk::Range(next, step, left) => {
+                *left = left.checked_sub(1)?;
+                let number = *next;
+                *next += *step;
+                Some(Value::Int(number))
             }
             Walk::Row(row, at) => {
                 *at += 1;
@@ -74,7 +77,7 @@ pub fn values(value: &Value) -> Result<Walk, Fault> {
 pub fn iter(value: &Value) -> Result<Walk, Fault> {
     work(value.len().unwrap_or(0))?;
     let keys: Vec<Value> = match value {
-        Value::Range(range) => return Ok(Walk::Range(**range, 0)),
+        Value::Range(range) => return Ok(Walk::Range(range.start, range.step, range.len())),
         Value::Iter(iter) => return Ok(Walk::Iter(iter.clone())),
         Value::List(_) | Value::Pair(..) | Value::Tuple(_) | Value::Str(_) | Value::Deque(_) => return Ok(Walk::Row(value.clone(), 0)),
         Value::Dict(dict) => dict.map.borrow().keys().cloned().collect(),
@@ -196,6 +199,9 @@ pub fn contains(holder: &Value, value: &Value) -> Result<bool, Fault> {
         Ok(false)
     };
     match holder {
+        Value::Set(_) | Value::Frozen(_) if matches!(value, Value::Set(_)) => {
+            contains(holder, &Value::frozen(set_of(value)?)) // which can be in there, as a set itself cannot
+        }
         Value::Dict(dict) => dict.map.borrow().has(value),
         Value::Set(set) => set.map.borrow().has(value),
         Value::Frozen(set) => set.map.has(value),

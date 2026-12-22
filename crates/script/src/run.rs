@@ -18,7 +18,7 @@ use crate::methods;
 use crate::near::nearest;
 use crate::number::{MOST, fit, fit_long, is_small, one, two};
 use crate::table::Map;
-use crate::text::in_words;
+use crate::text::add_in_words;
 use crate::tree::{Compare, One, Two};
 use crate::value::*;
 use crate::walk::{self, Walk, values};
@@ -98,6 +98,7 @@ pub struct Machine<'w> {
     found: Vec<Value>, // the word for each name in the code, if there is one
     stack: Vec<Value>,
     held: Vec<Value>, // what a word is still collecting, such as map()
+    text: String,     // of an f-string that is being put together
     calls: Vec<Call>,
     tries: Vec<Try>,
     walks: Vec<Walk>,
@@ -126,8 +127,8 @@ impl<'w> Machine<'w> {
         let (globals, slots) = (vec![Value::Unset; code.globals.len()], code.slots as usize);
         rest();
         Machine {
-            world, code, globals, found, words, order: Vec::new(), stack: vec![Value::Unset; slots], held: Vec::new(), calls: Vec::new(), tries: Vec::new(),
-            walks: Vec::new(), frame: None, base: 0, line: 0, made: 0, steps: Steps::new(), at_break: 0, broke: 0, chance: Chance::new(),
+            world, code, globals, found, words, order: Vec::new(), stack: vec![Value::Unset; slots], held: Vec::new(), text: String::new(), calls: Vec::new(),
+            tries: Vec::new(), walks: Vec::new(), frame: None, base: 0, line: 0, made: 0, steps: Steps::new(), at_break: 0, broke: 0, chance: Chance::new(),
             bottom: stack_now(),
         }
     }
@@ -169,10 +170,10 @@ impl<'w> Machine<'w> {
     }
 
     /// What it gives for each of these rows of values.
-    pub fn call_with_each(&mut self, what: &Value, mut rows: impl Iterator<Item = Vec<Value>>) -> Result<Vec<Value>, Fault> {
+    pub fn call_with_each<X: AsRef<[Value]>>(&mut self, what: &Value, mut rows: impl Iterator<Item = X>) -> Result<Vec<Value>, Fault> {
         let from = self.held.len();
         let done = rows.try_for_each(|row| {
-            let value = self.call(what, &row)?;
+            let value = self.call(what, row.as_ref())?;
             self.held.push(value);
             Ok(())
         });
@@ -427,7 +428,7 @@ impl<'w> Machine<'w> {
 
     #[inline(always)]
     fn pop(&mut self) -> Value {
-        self.stack.pop().unwrap_or(Value::None)
+        self.stack.pop().expect("the compiler puts a value there for each one that is taken")
     }
 
     #[inline(always)]
@@ -454,11 +455,11 @@ impl<'w> Machine<'w> {
                 Op::Tick(line) => self.tick(line)?,
                 Op::Line(line) => self.line = line,
                 Op::Slot(slot, name) => {
-                    let value = self.stack[self.base + slot as usize].clone();
+                    let value = self.stack[self.base + slot as usize].copy();
                     self.push_name(value, name)?;
                 }
                 Op::Global(slot, name) => {
-                    let value = self.globals[slot as usize].clone();
+                    let value = self.globals[slot as usize].copy();
                     self.push_name(value, name)?;
                 }
                 Op::Seen(up, slot, name) => {
@@ -469,7 +470,7 @@ impl<'w> Machine<'w> {
                     let value = self.found[name as usize].clone();
                     self.push_name(value, name)?;
                 }
-                Op::Const(number) => self.stack.push(code.consts[number as usize].clone()),
+                Op::Const(number) => self.stack.push(code.consts[number as usize].copy()),
                 Op::StoreSlot(slot) => {
                     let value = self.pop();
                     let place = self.base + slot as usize;
@@ -507,28 +508,17 @@ impl<'w> Machine<'w> {
                     self.stack.push(value);
                 }
                 Op::Two(how) => {
-                    let (b, a) = (self.pop(), self.pop());
-                    let small = |number: Option<i64>| number.filter(|number| is_small(*number)).map(Value::Int);
-                    let quick = match (how, &a, &b) {
-                        (Two::Add, Value::Int(x), Value::Int(y)) => small(x.checked_add(*y)),
-                        (Two::Sub, Value::Int(x), Value::Int(y)) => small(x.checked_sub(*y)),
-                        (Two::Mult, Value::Int(x), Value::Int(y)) => small(x.checked_mul(*y)),
-                        (Two::Add, Value::Float(x), Value::Float(y)) => Some(Value::Float(x + y)),
-                        (Two::Sub, Value::Float(x), Value::Float(y)) => Some(Value::Float(x - y)),
-                        (Two::Mult, Value::Float(x), Value::Float(y)) => Some(Value::Float(x * y)),
-                        _ => None,
-                    };
-                    let value = match quick {
-                        Some(value) => value,
-                        None => {
-                            let value = two(how, &a, &b)?;
-                            if value.len().is_some() {
-                                self.check(&value)?;
-                            }
-                            value
-                        }
-                    };
-                    self.stack.push(value);
+                    let b = self.pop();
+                    let place = self.stack.len() - 1;
+                    let a = &mut self.stack[place];
+                    if work_out(how, a, &b) {
+                        continue;
+                    }
+                    let value = two(how, a, &b)?;
+                    if value.len().is_some() {
+                        self.check(&value)?;
+                    }
+                    self.stack[place] = value;
                 }
                 Op::One(how) => {
                     let value = self.pop();
@@ -555,6 +545,16 @@ impl<'w> Machine<'w> {
                 Op::Jump(to) => at = to as usize,
                 Op::JumpIf(truth, to) => {
                     if self.pop().is_true() == truth {
+                        at = to as usize;
+                    }
+                }
+                Op::JumpUnless(how, to) => {
+                    let (b, a) = (self.pop(), self.pop());
+                    let holds = compare(&a, how, &b)?;
+                    if a.is_box() || b.is_box() {
+                        self.check(&Value::None)?;
+                    }
+                    if !holds {
                         at = to as usize;
                     }
                 }
@@ -748,21 +748,21 @@ impl<'w> Machine<'w> {
                     let (key, holder) = (self.pop(), self.pop());
                     walk::delete(&holder, &key)?;
                 }
-                Op::Format(form) => {
-                    let value = self.pop();
-                    let text = match &code.forms[form as usize] {
-                        Some(form) if value.is_number() || matches!(value, Value::Str(_)) => form.of(&value)?,
-                        _ => in_words(&value),
-                    };
-                    self.made += text.len();
-                    self.stack.push(Value::text(text));
-                }
-                Op::Join(many) => {
+                Op::Join(first, many) => {
                     let from = self.stack.len() - many as usize;
-                    let parts = self.stack.split_off(from);
-                    fit_long(parts.iter().filter_map(Value::len).sum())?;
-                    let text = Value::text(parts.iter().filter_map(Value::as_str).collect::<String>());
+                    self.text.clear();
+                    for (value, form) in self.stack[from..].iter().zip(&code.forms[first as usize..]) {
+                        match form {
+                            Some(form) if value.is_number() || matches!(value, Value::Str(_)) => self.text.push_str(&form.of(value)?),
+                            _ => add_in_words(value, &mut self.text),
+                        }
+                        if self.text.len() > 4 * MOST {
+                            fit_long(self.text.len())?; // no letter takes more than four bytes
+                        }
+                    }
+                    let text = Value::text(&*self.text);
                     self.check(&text)?;
+                    self.stack.truncate(from);
                     self.stack.push(text);
                 }
                 Op::Define(which) => {
@@ -898,6 +898,36 @@ fn no_part(holder: &Value, name: &str) -> Fault {
     let kind = holder.kind().to_lowercase();
     let article = if kind.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
     Fault::new(format!("{article} {kind} has no “{name}” here"))
+}
+
+/// Two numbers, in the place of the first one. False when it is not that easy.
+#[inline(always)]
+fn work_out(how: Two, a: &mut Value, b: &Value) -> bool {
+    let result = match (&*a, b) {
+        (Value::Int(x), Value::Int(y)) => {
+            let number = match how {
+                Two::Add => x.checked_add(*y),
+                Two::Sub => x.checked_sub(*y),
+                Two::Mult => x.checked_mul(*y),
+                Two::Mod if *y > 0 => Some(x.rem_euclid(*y)),
+                Two::FloorDiv if *y > 0 => Some(x.div_euclid(*y)),
+                _ => return false,
+            };
+            match number {
+                Some(number) if is_small(number) => Value::Int(number),
+                _ => return false,
+            }
+        }
+        (Value::Float(x), Value::Float(y)) => match how {
+            Two::Add => Value::Float(x + y),
+            Two::Sub => Value::Float(x - y),
+            Two::Mult => Value::Float(x * y),
+            _ => return false,
+        },
+        _ => return false,
+    };
+    *a = result;
+    true
 }
 
 #[inline(always)]
