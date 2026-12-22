@@ -115,7 +115,7 @@ fn answer(line: &str, all: &[Kept]) -> String {
         "spot" => format!("{}", same_spot(q.picture(), (q.number(), q.number()), q.picture(), (q.number(), q.number()))),
         "like" => {
             let (sample, least, picture) = (q.part(), q.number(), q.picture());
-            let Some(look) = Likeness::new(sample) else { return "flat".into() };
+            let Some(mut look) = Likeness::new(sample) else { return "flat".into() };
             let same = SameColors::new(sample);
             let one = |p: &Place| format!("{} {} {:?} {}", p.x, p.y, p.score, same.at(picture, p.x, p.y));
             look.places(picture, least).iter().map(one).collect::<Vec<_>>().join("; ")
@@ -126,15 +126,15 @@ fn answer(line: &str, all: &[Kept]) -> String {
         }
         "image" => {
             let (sample, threshold) = (q.part(), q.number());
-            let Some(finder) = ImageFinder::new(sample, threshold) else { return "flat".into() };
+            let Some(mut finder) = ImageFinder::new(sample, threshold) else { return "flat".into() };
             clicks(|picture, done, _| finder.find(picture, done), &mut q)
         }
         other => panic!("{other} is not known"),
     }
 }
 
-/// Without what is done only once for each finder.
-fn how_long(line: &str, all: &[Kept], times: usize) -> f64 {
+/// The median and the quickest, without what is done only once for each finder.
+fn how_long(line: &str, all: &[Kept], times: usize) -> (f64, f64) {
     let mut q = Question { parts: line.split_whitespace(), all };
     let mut run: Box<dyn FnMut()> = match q.parts.next().expect("a question") {
         "find" => {
@@ -142,11 +142,11 @@ fn how_long(line: &str, all: &[Kept], times: usize) -> f64 {
             Box::new(move || drop(black_box(finder.find(picture, &mut Vec::new(), 0.0))))
         }
         "image" => {
-            let (finder, picture) = (ImageFinder::new(q.part(), q.number()).expect("no flat colour"), q.picture());
+            let (mut finder, picture) = (ImageFinder::new(q.part(), q.number()).expect("no flat colour"), q.picture());
             Box::new(move || drop(black_box(finder.find(picture, &mut Vec::new()))))
         }
         "like" => {
-            let (finder, least, picture) = (Likeness::new(q.part()).expect("no flat colour"), q.number(), q.picture());
+            let (mut finder, least, picture) = (Likeness::new(q.part()).expect("no flat colour"), q.number(), q.picture());
             Box::new(move || drop(black_box(finder.places(picture, least))))
         }
         "mask" => {
@@ -164,7 +164,7 @@ fn how_long(line: &str, all: &[Kept], times: usize) -> f64 {
         })
         .collect();
     took.sort_by(f64::total_cmp);
-    took[times / 2]
+    (took[times / 2], took[0])
 }
 
 fn main() {
@@ -182,7 +182,10 @@ fn main() {
     std::io::stdin().read_to_string(&mut questions).expect("questions");
     for line in questions.lines() {
         match times {
-            Some(times) => println!("{}", how_long(line, &all, times)),
+            Some(times) => {
+                let (median, quickest) = how_long(line, &all, times);
+                println!("{median} {quickest}");
+            }
             None => println!("{}", answer(line, &all)),
         }
     }

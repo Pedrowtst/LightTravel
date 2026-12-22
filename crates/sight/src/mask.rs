@@ -4,7 +4,7 @@
 //! Each row is a few runs of cells that belong together. Runs that touch in the next row belong together, too, also
 //! across a corner. That is far less to go through than all pixels.
 
-use crate::picture::{Picture, Rgb};
+use crate::picture::{Picture, Pixel, Rgb, number};
 
 /// A picture of true and false, as 1 and 0.
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -45,13 +45,18 @@ impl ColorMask {
     /// One for each pixel, or for every second or third one of every second or third row.
     pub fn look(&self, picture: Picture, step: usize, mask: &mut Mask) {
         mask.empty(picture.width.div_ceil(step), picture.height.div_ceil(step));
-        let ([b, g, r], [db, dg, dr]) = (self.least, self.room);
-        let near = |p: &[u8]| u8::from(p[0].wrapping_sub(b) <= db) & u8::from(p[1].wrapping_sub(g) <= dg) & u8::from(p[2].wrapping_sub(r) <= dr);
-        for (cells, row) in mask.cells.chunks_exact_mut(mask.width.max(1)).zip(picture.thin(step)) {
+        let ([b, g, r], [db, dg, dr]) = (self.least.map(i32::from), self.room.map(i32::from));
+        let near = |pixel: &Pixel| {
+            // All three channels at once, in a way that the compiler can do for several pixels at a time.
+            let pixel = number(pixel);
+            let (blue, green, red) = ((pixel & 255) - b, (pixel >> 8 & 255) - g, (pixel >> 16) - r);
+            u8::from((blue | green | red | (db - blue) | (dg - green) | (dr - red)) >= 0)
+        };
+        for (cells, row) in mask.cells.chunks_exact_mut(mask.width.max(1)).zip(picture.rows().step_by(step)) {
             if step == 1 {
-                cells.iter_mut().zip(row.chunks_exact(4)).for_each(|(cell, pixel)| *cell = near(pixel));
+                cells.iter_mut().zip(row).for_each(|(cell, pixel)| *cell = near(pixel));
             } else {
-                cells.iter_mut().zip(row.chunks_exact(4).step_by(step)).for_each(|(cell, pixel)| *cell = near(pixel));
+                cells.iter_mut().zip(row.chunks(step)).for_each(|(cell, pixels)| *cell = near(&pixels[0]));
             }
         }
     }
@@ -59,15 +64,23 @@ impl ColorMask {
 
 /// Where one picture was not like the next, at half their size. Those of another size than the last one do not count.
 pub fn changed(pictures: &[Picture], more: u8) -> Mask {
-    let mut there = Mask::default();
+    let (mut there, more) = (Mask::default(), i32::from(more));
     let Some(last) = pictures.last() else { return there };
     there.empty(last.width.div_ceil(2), last.height.div_ceil(2));
     let alike: Vec<&Picture> = pictures.iter().filter(|p| (p.width, p.height) == (last.width, last.height)).collect();
     for both in alike.windows(2) {
-        for ((cells, before), after) in there.cells.chunks_exact_mut(there.width.max(1)).zip(both[0].thin(2)).zip(both[1].thin(2)) {
-            let pixels = before.chunks_exact(4).step_by(2).zip(after.chunks_exact(4).step_by(2));
-            for (cell, (a, b)) in cells.iter_mut().zip(pixels) {
-                *cell |= u8::from(a[0].abs_diff(b[0]) > more) | u8::from(a[1].abs_diff(b[1]) > more) | u8::from(a[2].abs_diff(b[2]) > more);
+        let rows = both[0].rows().step_by(2).zip(both[1].rows().step_by(2));
+        for (cells, (before, after)) in there.cells.chunks_exact_mut(there.width.max(1)).zip(rows) {
+            // Most of a picture is the same as before, so it looks at many pixels at once.
+            for ((cells, before), after) in cells.chunks_mut(16).zip(before.chunks(32)).zip(after.chunks(32)) {
+                if before != after {
+                    for (cell, (a, b)) in cells.iter_mut().zip(before.chunks(2).zip(after.chunks(2))) {
+                        let (a, b) = (number(&a[0]), number(&b[0]));
+                        let [blue, green, red] = [0, 8, 16].map(|channel| (a >> channel & 255) - (b >> channel & 255));
+                        let too_far = (more - blue) | (more + blue) | (more - green) | (more + green) | (more - red) | (more + red);
+                        *cell |= u8::from(too_far < 0);
+                    }
+                }
             }
         }
     }

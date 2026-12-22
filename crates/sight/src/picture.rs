@@ -1,22 +1,25 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A picture, the colour of a place in it, and whether two places look the same.
 
-/// Rows of pixels, each blue, green, red and one byte that does not count. It can be a part of a larger picture.
+/// Blue, green, red, and one byte that does not count.
+pub type Pixel = [u8; 4];
+
+/// Rows of pixels. It can be a part of a larger picture.
 #[derive(Clone, Copy)]
 pub struct Picture<'a> {
-    pixels: &'a [u8],
+    pixels: &'a [Pixel],
     pub width: usize,
     pub height: usize,
-    row: usize, // bytes from the beginning of one row to that of the next
+    row: usize, // pixels from the beginning of one row to that of the next
 }
 
 pub type Rgb = (u8, u8, u8);
 
 impl<'a> Picture<'a> {
-    /// All pixels, row by row.
+    /// All pixels, row by row, as four bytes each.
     pub fn new(pixels: &'a [u8], width: usize, height: usize) -> Self {
         assert_eq!(pixels.len(), width * height * 4, "four bytes for each pixel");
-        Picture { pixels, width, height, row: width * 4 }
+        Picture { pixels: pixels.as_chunks().0, width, height, row: width }
     }
 
     /// The part from left and top up to right and bottom, as far as there is one.
@@ -24,34 +27,39 @@ impl<'a> Picture<'a> {
         let (right, bottom) = (right.min(self.width), bottom.min(self.height));
         let (left, top) = (left.min(right), top.min(bottom));
         let (width, height) = (right - left, bottom - top);
-        let pixels = if width * height == 0 { &[] } else { &self.pixels[top * self.row + left * 4..(bottom - 1) * self.row + right * 4] };
+        let pixels = if width * height == 0 { &[] } else { &self.pixels[top * self.row + left..(bottom - 1) * self.row + right] };
         Picture { pixels, width, height, row: self.row }
     }
 
-    pub fn row(&self, y: usize) -> &'a [u8] {
-        let start = y * self.row;
-        &self.pixels[start..start + self.width * 4]
+    pub fn row(&self, y: usize) -> &'a [Pixel] {
+        &self.pixels[y * self.row..y * self.row + self.width]
     }
 
-    pub fn rows(&self) -> impl Iterator<Item = &'a [u8]> + use<'a> {
+    pub fn rows(&self) -> impl Iterator<Item = &'a [Pixel]> + use<'a> {
         let picture = *self;
         (0..self.height).map(move |y| picture.row(y))
     }
 
-    /// Every second pixel of every second row, or every third.
-    pub fn thin(&self, step: usize) -> impl Iterator<Item = &'a [u8]> + use<'a> {
-        self.rows().step_by(step)
+    /// Every pixel, row by row.
+    pub fn all(&self) -> impl Iterator<Item = &'a Pixel> + use<'a> {
+        self.rows().flatten()
     }
 
     pub fn color(&self, x: usize, y: usize) -> Rgb {
-        let pixel = &self.row(y)[x * 4..x * 4 + 3];
-        (pixel[2], pixel[1], pixel[0])
+        let [b, g, r, _] = self.row(y)[x];
+        (r, g, b)
     }
 
-    /// All its pixels without gaps between the rows.
+    /// All its bytes without gaps between the rows.
     pub fn copy(&self) -> Vec<u8> {
-        self.rows().flatten().copied().collect()
+        self.rows().flat_map(<[Pixel]>::as_flattened).copied().collect()
     }
+}
+
+/// A pixel as one number, without the byte that does not count.
+#[inline(always)]
+pub(crate) fn number(pixel: &Pixel) -> i32 {
+    i32::from_le_bytes(*pixel) & 0xFF_FFFF
 }
 
 /// Such as "#1f7ae0".
@@ -64,9 +72,10 @@ pub fn apart(a: Rgb, b: Rgb) -> u8 {
     a.0.abs_diff(b.0).max(a.1.abs_diff(b.1)).max(a.2.abs_diff(b.2))
 }
 
-/// How light each pixel of a row is, from 0 to 255.
-fn light(row: &[u8], step: usize) -> impl Iterator<Item = u8> {
-    row.chunks_exact(4).step_by(step).map(|p| ((u32::from(p[2]) * 19595 + u32::from(p[1]) * 38470 + u32::from(p[0]) * 7471 + 0x8000) >> 16) as u8)
+/// How light a pixel is, from 0 to 255.
+fn light(pixel: &Pixel) -> [u8; 1] {
+    let pixel = number(pixel);
+    [(((pixel >> 16) * 19595 + (pixel >> 8 & 255) * 38470 + (pixel & 255) * 7471 + 0x8000) >> 16) as u8]
 }
 
 /// Whether two pictures show the same thing around a place, wherever it is in each.
@@ -79,16 +88,13 @@ pub fn same_spot(before: Picture, spot: (f64, f64), after: Picture, to: (f64, f6
     if left + right < 8 || up + down < 8 || left.min(right).min(up).min(down) < 0 {
         return false;
     }
-    let around = |picture: Picture, x: i64, y: i64| {
-        let part = picture.part((x - left) as usize, (y - up) as usize, (x + right) as usize, (y + down) as usize);
-        part.rows().flat_map(|row| row.chunks_exact(4)).map(|p| [p[0], p[1], p[2]]).collect::<Vec<_>>()
-    };
-    let (old, new) = (around(before, x, y), around(after, to_x, to_y));
-    let mut apart = [0u32; 3];
-    for (a, b) in old.iter().zip(&new) {
-        (0..3).for_each(|channel| apart[channel] += u32::from(a[channel].abs_diff(b[channel])));
+    let around = |x: i64, y: i64| [x - left, y - up, x + right, y + down].map(|side| side as usize);
+    let [old, new] = [(before, around(x, y)), (after, around(to_x, to_y))].map(|(picture, [left, top, right, bottom])| picture.part(left, top, right, bottom));
+    let mut apart = [0; 3];
+    for (a, b) in old.all().zip(new.all()) {
+        (0..3).for_each(|channel| apart[channel] += usize::from(a[channel].abs_diff(b[channel])));
     }
-    apart.iter().all(|sum| *sum < 10 * old.len() as u32)
+    apart.iter().all(|sum| *sum < 10 * old.width * old.height)
 }
 
 // --- smaller pictures ------------------------------------------------------------------------------------------------
@@ -102,28 +108,46 @@ enum Way {
 
 const ONE: i32 = 1 << 22; // the shares of the old pixels in a new one are whole numbers of this
 
-/// For each new pixel, where the old ones begin that make it, and the share of each. The rounding is that of Pillow,
-/// which the Python version uses, so that both see the same.
-fn shares(old: usize, new: usize, way: Way) -> Vec<(usize, Vec<i32>)> {
-    let scale = old as f64 / new as f64;
-    let wide = scale.max(1.0);
-    let reach = wide * if way == Way::Average { 0.5 } else { 1.0 };
-    let make = |place: usize| {
-        let middle = (place as f64 + 0.5) * scale;
-        let first = (middle - reach + 0.5).max(0.0) as usize;
-        let last = ((middle + reach + 0.5) as usize).min(old);
-        let weight = |at: usize| {
-            let far = (at as f64 - middle + 0.5) * (1.0 / wide);
-            match way {
-                Way::Average => f64::from(u8::from(far > -0.5 && far <= 0.5)),
-                Way::Soft => (1.0 - far.abs()).max(0.0),
+/// For each new pixel, where the old ones begin that make it, and the share of each.
+struct Shares {
+    first: Vec<usize>,
+    all: Vec<i32>, // as many for each of them, the last ones can be nothing
+    many: usize,
+}
+
+impl Shares {
+    /// The rounding is that of Pillow, which the Python version uses, so that both see the same.
+    fn new(old: usize, new: usize, way: Way) -> Shares {
+        let scale = old as f64 / new as f64;
+        let wide = scale.max(1.0);
+        let reach = wide * if way == Way::Average { 0.5 } else { 1.0 };
+        let many = (reach.ceil() as usize * 2 + 1).min(old);
+        let mut shares = Shares { first: Vec::with_capacity(new), all: vec![0; new * many], many };
+        for (place, all) in shares.all.chunks_exact_mut(many).enumerate() {
+            let middle = (place as f64 + 0.5) * scale;
+            let first = (middle - reach + 0.5).max(0.0) as usize;
+            let last = ((middle + reach + 0.5) as usize).min(old);
+            let weight = |at: usize| {
+                let far = (at as f64 - middle + 0.5) * (1.0 / wide);
+                match way {
+                    Way::Average => f64::from(u8::from(far > -0.5 && far <= 0.5)),
+                    Way::Soft => (1.0 - far.abs()).max(0.0),
+                }
+            };
+            let sum: f64 = (first..last).map(weight).sum();
+            let first = first.min(old - many); // so that there are always as many
+            shares.first.push(first);
+            for (at, share) in (first..last).zip(all) {
+                let weight = if at < (middle - reach + 0.5).max(0.0) as usize { 0.0 } else { weight(at) };
+                *share = (0.5 + weight / sum * f64::from(ONE)) as i32;
             }
-        };
-        let weights: Vec<f64> = (first..last).map(weight).collect();
-        let all: f64 = weights.iter().sum();
-        (first, weights.iter().map(|weight| (0.5 + weight / all * f64::from(ONE)) as i32).collect())
-    };
-    (0..new).map(make).collect()
+        }
+        shares
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (usize, &[i32])> {
+        self.first.iter().copied().zip(self.all.chunks_exact(self.many))
+    }
 }
 
 /// A picture of which each pixel is N bytes, in another size.
@@ -139,10 +163,12 @@ fn resize<const N: usize>(pixels: Vec<[u8; N]>, from: (usize, usize), to: (usize
     }
 }
 
+#[inline(always)]
 fn add<const N: usize>(sum: &mut [i32; N], share: i32, pixel: &[u8; N]) {
     (0..N).for_each(|channel| sum[channel] += share * i32::from(pixel[channel]));
 }
 
+#[inline(always)]
 fn done<const N: usize>(sum: [i32; N]) -> [u8; N] {
     sum.map(|channel| (channel >> 22).clamp(0, 255) as u8)
 }
@@ -151,14 +177,14 @@ fn resize_across<const N: usize>(pixels: Vec<[u8; N]>, old: usize, new: usize, w
     if old == new {
         return pixels;
     }
-    let shares = shares(old, new, way);
+    let shares = Shares::new(old, new, way);
     let mut made = Vec::with_capacity(pixels.len() / old * new);
     for row in pixels.chunks_exact(old) {
-        for (first, all) in &shares {
+        made.extend(shares.iter().map(|(first, all)| {
             let mut sum = [ONE / 2; N];
-            all.iter().zip(&row[*first..]).for_each(|(share, pixel)| add(&mut sum, *share, pixel));
-            made.push(done(sum));
-        }
+            all.iter().zip(&row[first..first + shares.many]).for_each(|(share, pixel)| add(&mut sum, *share, pixel));
+            done(sum)
+        }));
     }
     made
 }
@@ -169,7 +195,7 @@ fn resize_down<const N: usize>(pixels: Vec<[u8; N]>, wide: usize, old: usize, ne
     }
     let mut made = Vec::with_capacity(wide * new);
     let mut sums = vec![[0; N]; wide];
-    for (first, all) in shares(old, new, way) {
+    for (first, all) in Shares::new(old, new, way).iter() {
         sums.fill([ONE / 2; N]);
         for (share, row) in all.iter().zip(pixels[first * wide..].chunks_exact(wide)) {
             sums.iter_mut().zip(row).for_each(|(sum, pixel)| add(sum, *share, pixel));
@@ -182,8 +208,9 @@ fn resize_down<const N: usize>(pixels: Vec<[u8; N]>, wide: usize, old: usize, ne
 /// 96x54 pixels, each as light as it is, from 0 to 1. Enough to see whether anything changes.
 pub fn thumbnail(picture: Picture) -> Vec<f32> {
     let step = (picture.width / 480).max(1);
-    let small: Vec<[u8; 1]> = picture.thin(step).flat_map(|row| light(row, step)).map(|light| [light]).collect();
     let size = (picture.width.div_ceil(step), picture.height.div_ceil(step));
+    let mut small: Vec<[u8; 1]> = Vec::with_capacity(size.0 * size.1);
+    picture.rows().step_by(step).for_each(|row| small.extend(row.chunks(step).map(|some| light(&some[0]))));
     resize(small, size, (96, 54), Way::Average).iter().map(|[light]| f32::from(*light) / 255.0).collect()
 }
 
@@ -197,13 +224,14 @@ pub fn edge_density(picture: Picture, most_wide: usize) -> Vec<u8> {
     const WIDE: usize = 384;
     const HIGH: usize = 216;
     let mut size = (picture.width, picture.height);
-    let mut colors: Vec<[u8; 3]> = picture.rows().flat_map(|row| row.chunks_exact(4)).map(|p| [p[0], p[1], p[2]]).collect();
+    let mut colors: Vec<Pixel> = Vec::with_capacity(size.0 * size.1);
+    picture.rows().for_each(|row| colors.extend_from_slice(row));
     if size.0 > most_wide {
         let high = (size.1 as f64 * (most_wide as f64 / size.0 as f64)) as usize;
         colors = resize(colors, size, (most_wide, high.max(1)), Way::Soft);
         size = (most_wide, high.max(1));
     }
-    let gray: Vec<[u8; 1]> = colors.iter().flat_map(|[b, g, r]| light(&[*b, *g, *r, 0], 1).map(|light| [light]).collect::<Vec<_>>()).collect();
+    let gray: Vec<[u8; 1]> = colors.iter().map(light).collect();
     let gray = resize(gray, size, (WIDE, HIGH), Way::Soft);
     let at = |x: usize, y: usize| i32::from(gray[y * WIDE + x][0]);
     let edge = |x: usize, y: usize| {

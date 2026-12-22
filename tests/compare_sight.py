@@ -357,12 +357,12 @@ def speed(times: int) -> None:
         "the nearest colour": f"nearest 0 {blue} 12", "what changed between two pictures": "changed 24 0 2", "whether anything changed": "thumbnail 0",
         "where text and edges are": "density 0 1280",
     }  # fmt: skip
-    rust = map(float, by_rust(list(lines.values()), all_, times))
-    print(f"{'1920 x 1080, median of ' + str(times):44}{'Python':>11}{'Rust':>12}")
-    for (name, line), quick in zip(lines.items(), rust, strict=True):
+    print(f"{'1920 x 1080, median of ' + str(times):44}{'Python':>11}{'Rust':>12}{'':8}{'the quickest of them':>28}")
+    for name, line in lines.items():
         slow = sorted(how_long(line, all_) for _ in range(max(times // 3, 3)))
-        slow = slow[len(slow) // 2]
-        print(f"{name:44}{slow * 1e3:8.2f} ms{quick * 1e3:9.3f} ms{slow / quick:7.0f}x", flush=True)
+        a, b = slow[len(slow) // 2], slow[0]
+        c, d = map(float, by_rust([line], all_, times)[0].split())
+        print(f"{name:44}{a * 1e3:8.2f} ms{c * 1e3:9.3f} ms{a / c:7.0f}x{b * 1e3:12.2f} ms{d * 1e3:9.3f} ms", flush=True)
 
 
 _ready: dict = {}

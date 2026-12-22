@@ -13,4 +13,4 @@ pub use colors::{made_of, main_colors, nearest_color};
 pub use find::{ColorFinder, Thing};
 pub use like::{ImageFinder, Likeness, Place, SameColors};
 pub use mask::{ColorMask, Mask, Patch, changed, patches};
-pub use picture::{Picture, Rgb, apart, differ, edge_density, name, same_spot, thumbnail};
+pub use picture::{Picture, Pixel, Rgb, apart, differ, edge_density, name, same_spot, thumbnail};

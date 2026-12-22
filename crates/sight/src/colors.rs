@@ -2,7 +2,7 @@
 //! The colours that a picture is made of.
 
 use crate::mask::{Patch, Runs};
-use crate::picture::{Picture, Rgb, apart};
+use crate::picture::{Picture, Pixel, Rgb, apart, number};
 
 const FAR: u8 = 90; // of 255, and a colour is not one that an AI has only guessed a little wrong
 const SHADE: u8 = 14; // closer than this, nobody would tell two apart
@@ -78,20 +78,17 @@ fn rgb(color: u32) -> Rgb {
     ((color >> 16) as u8, (color >> 8) as u8, color as u8)
 }
 
-fn number(pixel: &[u8]) -> u32 {
-    u32::from_le_bytes([pixel[0], pixel[1], pixel[2], 0])
-}
-
-/// Goes through the runs of equal pixels in a row: the first of each, where it begins, and where it ends.
-fn equal_runs(row: &[u8], mut run: impl FnMut(u32, usize, usize)) {
+/// Goes through the runs of equal pixels in a row: the colour of each, where it begins, and where it ends.
+fn equal_runs(row: &[Pixel], mut run: impl FnMut(u32, usize, usize)) {
     let mut start = 0;
     while start < row.len() {
-        let pixel: [u8; 4] = row[start..start + 4].try_into().unwrap_or_default();
-        let eight: [u8; 32] = std::array::from_fn(|i| pixel[i % 4]);
-        let mut end = start + 4;
-        end += 32 * row[end..].chunks_exact(32).take_while(|many| **many == eight).count();
-        end += 4 * row[end..].chunks_exact(4).take_while(|one| **one == pixel).count();
-        run(number(&pixel), start / 4, end / 4);
+        let pixel = row[start];
+        let mut end = start + 1;
+        if row.get(end) == Some(&pixel) {
+            end += 8 * row[end..].as_chunks::<8>().0.iter().take_while(|many| **many == [pixel; 8]).count();
+            end += row[end..].iter().take_while(|one| **one == pixel).count();
+        }
+        run(number(&pixel) as u32, start, end);
         start = end;
     }
 }
@@ -142,10 +139,13 @@ pub fn made_of(picture: Picture, near: u8, least: f64) -> Vec<(Rgb, Vec<Patch>)>
 /// pixel of every second row.
 pub fn nearest_color(picture: Picture, wanted: Rgb, least: u32) -> Option<Rgb> {
     let mut colors = Colors::new();
-    for row in picture.thin(2) {
-        for pixel in row.chunks_exact(4).step_by(2) {
-            colors.add(number(pixel), 1);
-        }
+    let mut thin = Vec::with_capacity(picture.width.div_ceil(2));
+    for row in picture.rows().step_by(2) {
+        thin.clear();
+        thin.extend(row.chunks(2).map(|both| both[0]));
+        equal_runs(&thin, |color, start, end| {
+            colors.add(color, (end - start) as u32);
+        });
     }
     let enough = colors.all.iter().filter(|(_, often)| *often >= least);
     let (away, best) = enough.map(|(color, _)| (apart(rgb(*color), wanted), *color)).min()?;
