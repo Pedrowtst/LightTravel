@@ -123,7 +123,10 @@ impl Limits {
                 self.row(items, level, ["(", if items.len() == 1 && level > 0 { ",)" } else { ")" }], self.tuple, out);
             }
             Value::List(list) => self.row(&list.items.borrow(), level, ["[", "]"], self.list, out),
-            Value::Deque(deque) => self.row(deque.items.borrow_mut().make_contiguous(), level, ["deque([", "])"], self.list, out),
+            Value::Deque(deque) => {
+                let items = deque.items.borrow();
+                self.rows(items.iter().map(|item| [item.clone()]), items.len(), level, ["deque([", "])"], self.list, out);
+            }
             Value::Set(set) if !set.map.borrow().is_empty() => self.row(&in_order(set.map.borrow().keys()), level, ["{", "}"], self.list, out),
             Value::Set(_) => out.push_str("set()"),
             Value::Frozen(set) if !set.map.is_empty() => self.row(&in_order(set.map.keys()), level, ["frozenset({", "})"], self.frozen, out),

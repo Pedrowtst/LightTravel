@@ -311,27 +311,30 @@ static CHANCE: &[Word] = &[
 
 static QUEUES: &[Word] = &[
     word("heappush", "heap, item", 2, 2, |_, _, args| {
-        let list = heap(args)?;
         crate::heap::put_into(&args.given[0], &args.given[1]);
-        list.items.borrow_mut().push(args.given[1].clone());
-        let last = list.items.borrow().len() - 1;
-        bring_up(&mut list.items.borrow_mut(), 0, last)?;
-        Ok(Value::None)
+        in_heap(args, |items| {
+            let last = items.len();
+            items.push(args.given[1].clone());
+            bring_up(items, 0, last)?;
+            Ok(Value::None)
+        })
     }),
     word("heappop", "heap", 1, 1, |_, _, args| {
-        let mut items = heap(args)?.items.borrow_mut();
-        let last = items.pop().ok_or_else(|| Fault::new("index out of range"))?;
-        if items.is_empty() {
-            return Ok(last);
-        }
-        let first = std::mem::replace(&mut items[0], last);
-        let_down(&mut items, 0)?;
-        Ok(first)
+        in_heap(args, |items| {
+            let last = items.pop().ok_or_else(|| Fault::new("index out of range"))?;
+            if items.is_empty() {
+                return Ok(last);
+            }
+            let first = std::mem::replace(&mut items[0], last);
+            let_down(items, 0)?;
+            Ok(first)
+        })
     }),
     word("heapify", "heap", 1, 1, |_, _, args| {
-        let mut items = heap(args)?.items.borrow_mut();
-        (0..items.len() / 2).rev().try_for_each(|at| let_down(&mut items, at))?;
-        Ok(Value::None)
+        in_heap(args, |items| {
+            (0..items.len() / 2).rev().try_for_each(|at| let_down(items, at))?;
+            Ok(Value::None)
+        })
     }),
     word("nsmallest", "n, iterable, key", 2, 3, |machine, _, args| few(machine, args, false)),
     word("nlargest", "n, iterable, key", 2, 3, |machine, _, args| few(machine, args, true)),
@@ -519,8 +522,14 @@ fn turn(args: Args, how: fn(f64) -> f64) -> Outcome {
 
 // --- a heap in a list -------------------------------------------------------------------------------------------------
 
-fn heap<'a>(args: Args<'a>) -> Result<&'a Rc<List>, Fault> {
-    if let Value::List(list) = &args.given[0] { Ok(list) } else { said(format!("a heap must be list, not {}", args.given[0].kind())) }
+/// Works on what is in the list. Meanwhile the list itself is empty, because a heap can hold itself, and to compare
+/// the values is to look into them.
+fn in_heap(args: Args, work: impl FnOnce(&mut Vec<Value>) -> Outcome) -> Outcome {
+    let Value::List(list) = &args.given[0] else { return said(format!("a heap must be list, not {}", args.given[0].kind())) };
+    let mut items = list.items.take();
+    let result = work(&mut items);
+    list.items.replace(items);
+    result
 }
 
 /// Exchanges the value with the one above it, as long as it is smaller.

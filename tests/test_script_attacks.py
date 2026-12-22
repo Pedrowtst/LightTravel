@@ -7,10 +7,12 @@ Each runs in a process of its own, with at most 1 GB of memory. What they say do
 process ends by itself, in good time and without an error.
 """
 
+import collections
 import subprocess
 import time
 import unittest
 
+from lightsuit.script import _METHODS, WORDS
 from locked_in import built, let_go, lock_in
 
 LIMIT_S = 20  # they take far less, but a busy computer is no fault
@@ -284,6 +286,36 @@ DOUBLING = {
 }
 
 
+# Values that hold themselves. Whatever looks into one while it is being changed finds it a second time.
+ROUND = {
+    "list": "x = [3, 1]\n  x.append(x)\n  x.append([x])", "only itself": "x = []\n  x += [x, x, x]", "tuples": "x = [(1, 2)]\n  x.append((x, x))",
+    "dict": "x = {1: 2}\n  x['a'] = x\n  x[2] = [x]", "deque": "x = deque([1])\n  x.append(x)\n  x.appendleft([x])", "Counter": "x = Counter('ab')\n  x['a'] = x",
+}  # fmt: skip
+USES = """
+f"{x}" ; f"{x:>9}{x}" ; str(x) + str([x]) ; x + x ; x * 2 ; x == [x] ; [x] == [x] ; x < x ; x < [x] ; [x] >= [x] ; x != x ; (x,) == (x,)
+x in x ; [x] in x ; x[x] ; x[0:9] ; x[0] ; x[1] ; x['a'] ; {x: 1} ; {1: x} == {1: x} ; {(x,)} ; x | x ; [a for a in x] ; {1: a for a in x}
+x[0:1] = x ; x[::2] = x ; x[0] = x ; x[1] = x ; x['a'] = x ; x += x ; x *= 2 ; x |= x ; x[0] += x ; del x[0] ; del x[1:] ; a, *b = x ; a, b, c = x
+for a in x: x.clear() ; for a in x: x[0] = a ; [x, *x] ; small(*x) ; x = [x, x] ; memory[1] = x ; memory[2] = memory ; f"{memory}"
+""".replace("\n", " ; ").strip(" ;").split(" ; ")
+
+
+def around() -> dict[str, str]:
+    """Every word and everything that a value can do, with such values, about 150 of them in each program."""
+    words = [name for name, word in WORDS.items() if callable(word)]
+    words += [f"{m}.{n}" for m in ("math", "heapq", "itertools", "collections") for n, word in WORDS[m].items() if callable(word)]
+    given = ("x", "x, x", "x, [x]", "1, x", "x, 1", "x, x, x", "[x, x]", "lambda a: x, x", "x, key=lambda a: x")
+    programs = {}
+    for name, value in ROUND.items():
+        uses = USES + [f"{word}({some})" for word in words for some in given]
+        methods = _METHODS[collections.deque if name == "deque" else dict if name in ("dict", "Counter") else list]
+        uses += [f"x.{method}({some})" for method in methods for some in ("", *given)]
+        for at in range(0, len(uses), 150):
+            head = f"from collections import deque, Counter, defaultdict\nimport collections, heapq, itertools, math\ndef new():\n  {value}\n  return x\n"
+            tries = [f"x = new()\ntry:\n  {use}\nexcept Exception: pass\n" for use in uses[at : at + 150]]
+            programs[f"{name} that holds itself, {at}"] = head + "".join(tries) + "note('all of them')"
+    return programs
+
+
 class Attacks(unittest.TestCase):
     def test_no_program_crashes_hangs_or_fills_the_memory(self):
         said = built("lightsuit-script", "examples/said.exe")
@@ -292,7 +324,13 @@ class Attacks(unittest.TestCase):
                 with self.subTest(name):
                     self.run_alone(said, program)
 
-    def run_alone(self, said, program: str) -> None:
+    def test_values_that_hold_themselves(self):
+        said = built("lightsuit-script", "examples/said.exe")
+        for name, program in around().items():
+            with self.subTest(name):
+                self.assertIn(b"all of them", self.run_alone(said, program), "it did not come to its end")
+
+    def run_alone(self, said, program: str) -> bytes:
         process = subprocess.Popen(
             [said], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW
         )
@@ -307,6 +345,7 @@ class Attacks(unittest.TestCase):
             let_go(job)
         self.assertEqual((process.returncode, wrong), (0, b""))
         self.assertTrue(out.endswith(b"\0"), "it has said nothing in the end")
+        return out
 
 
 if __name__ == "__main__":

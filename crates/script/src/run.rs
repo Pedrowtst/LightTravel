@@ -18,7 +18,7 @@ use crate::methods;
 use crate::near::nearest;
 use crate::number::{MOST, fit, fit_long, is_small, one, two};
 use crate::table::Map;
-use crate::text::add_in_words;
+use crate::text::{Form, add_in_words, in_words};
 use crate::tree::{Compare, One, Two};
 use crate::value::*;
 use crate::walk::{self, Walk, values};
@@ -748,14 +748,21 @@ impl<'w> Machine<'w> {
                     let (key, holder) = (self.pop(), self.pop());
                     walk::delete(&holder, &key)?;
                 }
-                Op::Join(first, many) => {
+                Op::Write(which) => {
+                    let (form, place) = (code.forms[which as usize], self.stack.len() - 1);
+                    let value = &self.stack[place];
+                    let is_plain = value.is_number() || matches!(value, Value::Str(_));
+                    if !is_plain || form != Form::default() {
+                        let text = Value::text(if is_plain { form.of(value)? } else { in_words(value) });
+                        self.check(&text)?;
+                        self.stack[place] = text;
+                    }
+                }
+                Op::Join(many) => {
                     let from = self.stack.len() - many as usize;
                     self.text.clear();
-                    for (value, form) in self.stack[from..].iter().zip(&code.forms[first as usize..]) {
-                        match form {
-                            Some(form) if value.is_number() || matches!(value, Value::Str(_)) => self.text.push_str(&form.of(value)?),
-                            _ => add_in_words(value, &mut self.text),
-                        }
+                    for value in &self.stack[from..] {
+                        add_in_words(value, &mut self.text);
                         if self.text.len() > 4 * MOST {
                             fit_long(self.text.len())?; // no letter takes more than four bytes
                         }

@@ -2,11 +2,12 @@
 """The small language in Rust does what the one in Python does: the same programs through both, everything compared.
 
     cargo build --release -p lightsuit-script --example said
-    python tests/compare_script.py [programs of each kind] [seed] [programs, words, random or damaged]
+    python tests/compare_script.py [programs of each kind] [seed] [programs, words, values, random or damaged]
 
 Compared are the notes, the messages with their lines, how many steps were left, what the names stand for in the end,
 and what is known about a script before it runs. The programs are those of the tests and the documentation, every word
-with every mix of values, random programs, and programs that were damaged at random.
+with every mix of values, values that change while they are used, random programs, and programs that were damaged at
+random.
 
 Sets keep the order in which things came in Rust, and have none in Python. So they get the same order here. When both
 stop at the same mistake in the same line after the same steps, but name it in other words, that is counted by itself.
@@ -334,6 +335,30 @@ def of_words(pick: random.Random, count: int) -> list[str]:
     return [HEAD + text for text in (all_ if len(all_) <= count else pick.sample(all_, count))]
 
 
+CHANGES = ["q.pop()", "q.append(8)", "q.sort()", "q.clear()", "d.pop('a')", "d.update({'c': 9})", "d['b'].append(1)", "s.add(9)", "s.clear()", "t.popleft()",
+           "up()", "(n := 40)", "(q := [0, 9])", "small(1.0)", "1 / 0", "q[77]"]  # fmt: skip
+SEEN = ["q", "d", "s", "t", "n", "d['b']", "q[0]", "len(q)", "q[:2]", "g(q)", "str(q)"]
+SHAPES = """
+f'{%s} {%s} {%s}' | [%s, %s, %s] | (%s, %s, %s) | {'x': %s, 'y': %s, 'z': %s} | g(%s, %s, %s) | g(%s, %s, c=%s) | g(%s, c=%s, b=%s) | {1: %s, 1: %s, 2: %s}
+[str(%s) + str(%s), %s] | [%s == %s, %s] | [%s, *[%s], %s] | g(*[%s, %s], %s) | [%s if %s else 0, %s] | [%s and %s, %s] | [%s or %s, %s] | [%s, %s][::-1] + [%s]
+""".strip().replace("\n", " | ").split(" | ")
+LOOPS = """
+for x in q: AND | for x in list(d): AND | for x in t: AND | for x in d: AND | for x in s: AND | for i, x in enumerate(q): AND | for x in reversed(q): AND | for x, y in zip(q, t): AND
+for x, y in d.items(): AND | out = [[x, %s] for x in q] | out = {x: str(%s) for x in t} | out = list(map(lambda z: [z, str(%s)], q)) | q += [%s, 1] | n += len(str(%s)) | q[1:2] = [%s, 5]
+q[small(%s and 0)] = 7 | q[len(d) - 2] += len(str(%s)) | q.insert(len(q), %s) | q.extend([%s, 1]) | d.setdefault('z', %s) | del q[len(str(%s)) - 1] | s |= {str(%s)}
+""".strip().replace("AND", "out.append(str(x)); %s; look()").replace("\n", " | ").split(" | ")
+
+
+def of_values(pick: random.Random, count: int) -> list[str]:
+    """Something changes a value while the expression or the loop around it still uses it."""
+    head = "q = [3, 1, 2]\nd = {'a': 1, 'b': [5, 6]}\ns = {4, 5}\nt = deque([7, 8, 9])\nn = 5\nout = []\ndef g(a, b=2, c=3): return f'{a}|{b}|{c}'\n"
+    head += "def up():\n    global n\n    n += 1\n    return n\n"
+    all_ = [loop % change for loop in LOOPS for change in CHANGES]
+    for shape, change, seen in itertools.product(SHAPES, CHANGES, SEEN):
+        all_ += [f"out = {shape % some}" for some in ((change, seen, change), (seen, change, seen), (change, change, seen))]
+    return [HEAD + head + text + "\nnote(out, q, d, s, t, n)" for text in (all_ if len(all_) <= count else pick.sample(all_, count))]
+
+
 class Writer:
     """Writes random programs that use everything the language has, mostly in a way that works."""
 
@@ -588,6 +613,7 @@ def main() -> None:
     for name, make in {
         "Programs of the tests and the documentation": lambda: whole,
         "Words with all kinds of values": lambda: of_words(pick, count),
+        "Values that change meanwhile": lambda: of_values(pick, count),
         "Random programs": lambda: [write.program() for _ in range(count)],
         "Damaged programs": lambda: damaged(pick, count, whole),
     }.items():

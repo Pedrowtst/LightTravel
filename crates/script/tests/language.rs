@@ -156,6 +156,8 @@ fn texts_and_their_forms() {
     notes(r#"note("a,b,,c".split(","), " a  b ".split(), "a b c".split(maxsplit=1), "x".join(["1", "2"]), "éa"[0], "abc"[::-1])"#, &["['a', 'b', '', 'c'] ['a', 'b'] ['a', 'b c'] 1x2 é cba"]);
     notes(r#"note(f"{3.14159:.2f}|{42:>6}|{42:<6}|{42:^6}|{7:03d}|{1234567:,}|{0.256:.1%}|{255:x}|{-3:+}|{2.0}|{'ab':>4}|{1e10:g}")"#, &["3.14|    42|42    |  42  |007|1,234,567|25.6%|ff|-3|2|  ab|1e+10"]);
     notes(r#"note(f"{1 + 1=} {'a' + "b"} {{}} {[1, 'x']}", "%", 'it\'s', "\x41\u00e9\n".strip())"#, &["1 + 1=2 ab {} [1, 'x'] % it's Aé"]);
+    notes(r#"q = [1, 2]
+note(f"{q} {q.pop()} {q}")"#, &["[1, 2] 2 [1]"]); // the pop comes after the first one was written down
     notes(r#"note("Hello World".title().swapcase() if False else "hello world".title(), "abc".find("c"), "abcabc".rfind("b"), "a-b-c".partition("-"), "aXbX".replace("X", "."))"#, &["Hello World 2 4 ('a', '-', 'b-c') a.b."]);
 }
 
@@ -287,6 +289,12 @@ fn it_cannot_keep_too_much() {
     fails("a = [0] * 20000\nx = sorted(range(20000), key=lambda i: a[:])", "Line 2: it keeps far too much in its lists.");
     fails("def f(n): return f(n + 1)\nf(0)", "Line 1: a function calls itself too many times.");
     notes("def f(n): return n and f(n - 1)\nnote(f(5000))", &["0"]);
+}
+
+#[test]
+fn values_that_hold_themselves() {
+    notes("from collections import deque\nt = deque([1])\nt.append(t)\nnote(t)", &["deque([1, deque([1, deque([1, deque([1, deque([...])])])])])"]);
+    notes("import heapq\nh = [[]]\nheapq.heappush(h, h)\nheapq.heappush(h, h)\nheapq.heapify(h)\nnote(len(h))", &["3"]);
 }
 
 #[test]

@@ -82,8 +82,10 @@ pub enum Op {
     /// The same with the values in a list.
     CallAll(u16),
     CallMethodAll(u16),
-    /// Several values as one text, each in its form. The first number says which forms.
-    Join(u32, u32),
+    /// A value in a text, in one of forms. That happens at once, because what comes after it can change the value.
+    Write(u32),
+    /// So many values as one text.
+    Join(u32),
     Define(u32),
     Import(u32),
     Return,
@@ -129,7 +131,7 @@ pub struct Code {
     pub consts: Vec<Value>,
     pub names: Vec<Name>,
     pub protos: Vec<Proto>,
-    pub forms: Vec<Option<Form>>, // of values in f-strings, one after the other
+    pub forms: Vec<Form>, // of values in f-strings
     pub texts: Vec<Text>,     // of attributes and named values
     pub methods: Vec<Option<&'static Row>>, // what each of texts means as a method
     pub named: Vec<Vec<u32>>, // the names of named values, as numbers of texts
@@ -809,15 +811,16 @@ impl<'a> Compiler<'a> {
                 self.op(Op::ToDict);
             }
             Kind::Joined(parts) => {
-                let mut forms = Vec::new();
                 for part in parts {
-                    let (value, form) = if let Kind::Formatted(value, form) = &part.kind { (value, Some(*form)) } else { (part, None) };
-                    self.expr(value);
-                    forms.push(form.filter(|form| *form != Form::default()));
+                    if let Kind::Formatted(value, form) = &part.kind {
+                        self.expr(value);
+                        self.op(Op::Write(self.code.forms.len() as u32));
+                        self.code.forms.push(*form);
+                    } else {
+                        self.expr(part);
+                    }
                 }
-                let first = self.code.forms.len() as u32;
-                self.code.forms.append(&mut forms);
-                self.op(Op::Join(first, parts.len() as u32));
+                self.op(Op::Join(parts.len() as u32));
             }
             Kind::Formatted(..) | Kind::Starred(_) => {} // the parser lets them stand only where they were seen above
         }
