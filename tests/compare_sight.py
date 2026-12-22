@@ -29,8 +29,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(ROOT / "src"))
 
-from lightsuit import finders  # noqa: E402
+from lightsuit import explore, finders, screen  # noqa: E402
 from lightsuit.screen import Shot, edge_density, same_spot  # noqa: E402
+from lightsuit.vision import Item  # noqa: E402
 
 NEAR = 1e-6
 BLUE, RED, GREEN = (51, 153, 255), (220, 40, 40), (60, 200, 90)
@@ -124,6 +125,27 @@ def moving(pick: random.Random, size: tuple[int, int], color, frames: int) -> li
     return pictures
 
 
+def a_scene(pick: random.Random, size: tuple[int, int], frames: int) -> list[Image.Image]:
+    """A game: figures that move by themselves or from one picture on, some that come or go, and a score."""
+    ground = Image.new("RGB", size, pick.choice(["#101418", "#f0f0f0", "#204060"])) if pick.random() < 0.7 else a_ground(pick, size)
+    figures = [
+        (pick.randrange(size[0]), pick.randrange(size[1]), *pick.choice([(24, 24), (60, 14), (40, 70), (120, 40), (9, 9)]), some_color(pick),
+         pick.choice([0, 0, 2, 9, -14, 40]), pick.choice([0, 0, 3, -8, 25]), pick.randrange(frames), pick.choice([0, 0, 0, 2]), pick.choice([99, 99, 99, 3]))
+        for _ in range(pick.randint(2, 9))
+    ]  # fmt: skip
+    pictures = []
+    for frame in range(frames):
+        draw = ImageDraw.Draw(image := ground.copy())
+        for x, y, w, h, color, dx, dy, begins, comes, goes in figures:
+            if comes <= frame < goes:
+                x, y = x + dx * max(frame - begins, 0), y + dy * max(frame - begins, 0)
+                draw.rectangle((x, y, x + w, y + h), fill=color)
+                draw.ellipse((x + 2, y + 2, x + 6, y + 6), fill="#ffffff")
+        draw.text((8, 4), f"Score: {frame // 2 * 10}", "#ffcc00", fonts(16))
+        pictures.append(image)
+    return pictures
+
+
 # --- the same questions to Python -----------------------------------------------------------------------------------
 
 
@@ -154,6 +176,39 @@ def a_mask(q, all_) -> np.ndarray:
     px, rgb = all_[q.whole()], q.color()
     tolerance, step = q.whole(), q.whole()
     return finders.color_mask(rgb, tolerance)(px, step)
+
+
+def change(moved, gone, new) -> str:
+    went = ", ".join(f"{t.color} {t.size} {t.by} {shown([t.was])} -> {shown([t.now])}" for t in moved)
+    others = (", ".join(f"{color} {shown([p])}" for color, p in there) for there in (gone, new))
+    return "moved {}; gone {}; new {}".format(went, *others)
+
+
+def there(x: float, y: float) -> tuple[float, float]:
+    return 2 * x + 1, 2 * y + 1
+
+
+def read(px: np.ndarray) -> list[Item]:
+    high, wide = px.shape[:2]
+    return [Item("text", "Score", 0, 0, wide / 4, high / 8), Item("text", str(int(px[..., 1].sum(dtype=np.int64)) % 7), wide / 2, high / 2, wide / 4, high / 8)]
+
+
+def until_settled(q, all_) -> str:
+    """How often it has looked until it had enough, with a clock and a screen of our own."""
+    limit, first = q.number(), q.whole()
+    looks = [(q.whole(), q.whole() == 1, q.number(), q.number(), q.number()) for _ in range(len(q.parts) // 5)]
+    now = iter([0.0, *(time for look in looks for time in look[2:])])
+    answers, pictures, seen = iter([look[1] for look in looks]), iter([look[0] for look in looks]), []
+    a_shot = lambda n: Shot(all_[n].tobytes(), all_[n].shape[1], all_[n].shape[0], frame_id=n)  # noqa: E731
+    grab = lambda: (seen.append(1), a_shot(next(pictures)))[1]  # noqa: E731
+    usual, screen.time = screen.time, types.SimpleNamespace(monotonic=lambda: next(now), sleep=lambda s: None)
+    try:
+        screen.settled(types.SimpleNamespace(grab=grab), a_shot(first), limit, lambda: next(answers))
+    except StopIteration:
+        return "never"
+    finally:
+        screen.time = usual
+    return str(len(seen))
 
 
 def clicks(find, q, all_) -> str:
@@ -228,6 +283,27 @@ def by_python(line: str, all_: list[np.ndarray]) -> str:
                 return ""
             same, (rows, columns) = finders.same_colors(sample), np.nonzero(score >= least)
             return "; ".join(f"{x} {y} {float(score[y, x])!r} {str(bool(same(px, x, y))).lower()}" for y, x in zip(rows.tolist(), columns.tolist()))
+        case "apart":
+            watch, before, after = explore.Watcher(q.number()), all_[q.whole()][::2, ::2], all_[q.whole()][::2, ::2]
+            found = watch.apart(before, after)
+            return f"{change(*found)} = {explore.what_changed(watch, *found, there)}"
+        case "effect":
+            watch, quiet, during = explore.Watcher(q.number()), q.number(), q.number()
+            a, b, c, d = (all_[q.whole()][::2, ::2] for _ in range(4))
+            once, again = watch.effect([a, b, c], quiet, during), watch.effect([b, c, d], quiet, during)
+            both, by_itself = explore.in_both(once[0], again[0]), watch.rest(c, d)
+            told = explore.what_moved(both, most=2), explore.what_moved(by_itself, during, there)
+            doubts = " ".join(str(watch.doubtful(moved)).lower() for moved in (once[0], both))
+            return f"{change(*once)} | {change(*again)} | {doubts} | {' | '.join(told)}"
+        case "steps":
+            watch, steps = explore.Watcher(q.number()), explore.Steps((q.whole(), q.whole(), q.whole(), q.whole()))
+            while q.parts:
+                what, px = q.parts.pop(0), all_[q.whole()]
+                steps.rest(px) if what == "rest" else steps.add(what, px)
+            lines = steps.tell(watch, lambda watch, *found: explore.what_changed(watch, *found, there), read)
+            return f"{str(not steps).lower()} {str(steps.waiting).lower()} {' / '.join(lines)}"
+        case "settle":
+            return until_settled(q, all_)
         case "find":
             return clicks(finders.color_finder(q.color(), q.whole()), q, all_)
         case "image":
@@ -250,6 +326,9 @@ def by_rust(lines: list[str], all_: list[np.ndarray], *times: int) -> list[str]:
 
 
 def alike(line: str, python: str, rust: str) -> bool:
+    if line.startswith("settle"):  # Rust goes on answering after it had enough
+        said = rust.split()
+        return python == (str(said.index("true") + 1) if "true" in said else "never")
     if python == rust or not line.startswith("like") or "flat" in (python, rust):
         return python == rust
     least = Question(line).parts[5]
@@ -319,6 +398,24 @@ def ask_about(seed: int) -> tuple[list[np.ndarray], list[str]]:
         for n in first[:3]:
             part = part_with_something(pick, all_[n], pick.randint(8, 50), pick.randint(8, 50))
             lines.append(f"image {n} {part} {pick.choice([0.6, 0.8, 0.9])} {' '.join(times)}")
+    for size in pick.sample(SIZES[6:], 2):
+        first = [add(image) for image in a_scene(pick, size, 6)]
+        for _ in range(3):
+            a, b = pick.sample(first, 2)
+            lines.append(f"apart {pick.choice([0.5, 1, 1.25, 2])} {a} {b}")
+        lines.append(f"effect {pick.choice([1, 1.5])} 0.25 {pick.choice([0.25, 0.35])} {' '.join(map(str, first[:4]))}")
+        lines.append(f"effect 1 0.25 0.25 {' '.join(map(str, first[2:6]))}")
+        area = pick.choice([(0, 0, 1 << 15, 1 << 15), (10, 7, size[0] - 30, size[1] - 1)])
+        doing = [f"{pick.choice(['left', 'right', 'rest', 'rest', 'click'])} {n}" for n in sorted(pick.choices(first, k=9))]
+        lines.append(f"steps {pick.choice([1, 1.5])} {' '.join(map(str, area))} left {first[0]} {' '.join(doing)} rest {first[-1]}")
+        lines.append(f"steps 1 {' '.join(map(str, area))} " + " ".join(f"{key} {n} rest {n + 1}" for key, n in zip(("left", "right", "left", "up"), first)))
+        now, looks = 0.0, []
+        for _ in range(30):
+            asked = now + 0.03
+            known = asked + pick.choice([0.001, 0.001, 0.05])
+            now = known + pick.choice([0.004, 0.02])
+            looks.append(f"{pick.choice(first) if pick.random() < 0.3 else first[-1]} {int(pick.random() < 0.9)} {asked:.4f} {known:.4f} {now:.4f}")
+        lines.append(f"settle {pick.choice([0.5, 1.6])} {first[0]} {' '.join(looks)}")
     return all_, lines
 
 
@@ -331,9 +428,9 @@ def compare(seeds: int) -> None:
             if not alike(line, python := by_python(line, all_), rust):
                 different += 1
                 if different <= 12:
-                    size = "x".join(map(str, all_[int(line.split()[2 if line.startswith("changed") else 1])].shape[1::-1]))
+                    size = "x".join(map(str, all_[-1].shape[1::-1]))
                     at = next((i for i, (a, b) in enumerate(zip(python, rust)) if a != b), min(len(python), len(rust)))
-                    print(f"  seed {seed}, {size}: {line[:150]}\n    Python  {python[max(at - 60, 0) : at + 90]}\n    Rust    {rust[max(at - 60, 0) : at + 90]}")
+                    print(f"  seed {seed}, the last picture {size}: {line[:150]}\n    Python  {python[max(at - 60, 0) : at + 90]}\n    Rust    {rust[max(at - 60, 0) : at + 90]}")
         print(f"{asked} questions about the pictures of {seed + 1} seeds, {different} different answers", flush=True)
     sys.exit(bool(different))
 
@@ -346,7 +443,7 @@ def speed(times: int) -> None:
     game = a_game(pick, size, 90)
     ImageDraw.Draw(game).ellipse((900, 500, 960, 560), fill=BLUE)
     window = a_window(pick, size)
-    all_ = [as_pixels(game), as_pixels(window), as_pixels(a_game(pick, size, 90))]
+    all_ = [as_pixels(game), as_pixels(window), as_pixels(a_game(pick, size, 90)), *map(as_pixels, a_scene(pick, size, 5)[-2:])]
     blue, word = "51 153 255", part_with_something(pick, all_[1], 70, 20)
     lines = {
         "a colour, every pixel": f"mask 0 {blue} 26 1", "a colour, every third pixel": f"mask 0 {blue} 26 3", "the next thing of a colour": f"find {blue} 26 0 0",
@@ -355,7 +452,7 @@ def speed(times: int) -> None:
         "all that is like it (0.5), in a game": "like 0 898 498 958 558 0.5 0", "all that is like it (0.5), in text": f"like 1 {word} 0.5 1",
         "main colours": "main 0 12", "main colours and their patches": "made 0 16 20", "the same in a page of text": "made 1 16 20",
         "the nearest colour": f"nearest 0 {blue} 12", "what changed between two pictures": "changed 24 0 2", "whether anything changed": "thumbnail 0",
-        "where text and edges are": "density 0 1280",
+        "where text and edges are": "density 0 1280", "what moved between two pictures": "apart 1 3 4",
     }  # fmt: skip
     print(f"{'1920 x 1080, median of ' + str(times):44}{'Python':>11}{'Rust':>12}{'':8}{'the quickest of them':>28}")
     for name, line in lines.items():
@@ -399,6 +496,9 @@ def how_long(line: str, all_: list[np.ndarray]) -> float:
                 _ready[line] = lambda: finders.nearest_color(px, BLUE)
             case "changed":
                 _ready[line] = lambda: finders.changed([all_[0], all_[2]])
+            case "apart":
+                before, after = all_[3][::2, ::2], all_[4][::2, ::2]
+                _ready[line] = lambda: explore.Watcher(1).apart(before, after)
             case "thumbnail":
                 one = shot(px)
                 _ready[line] = lambda: one.thumbnail()

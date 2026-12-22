@@ -50,9 +50,34 @@ impl<'a> Picture<'a> {
         (r, g, b)
     }
 
-    /// All its bytes without gaps between the rows.
-    pub fn copy(&self) -> Vec<u8> {
-        self.rows().flat_map(<[Pixel]>::as_flattened).copied().collect()
+}
+
+/// A picture that has its own pixels.
+pub struct Image {
+    pixels: Vec<u8>,
+    pub width: usize,
+    pub height: usize,
+}
+
+impl Image {
+    /// All pixels, row by row, as four bytes each.
+    pub fn new(pixels: Vec<u8>, width: usize, height: usize) -> Self {
+        assert_eq!(pixels.len(), width * height * 4, "four bytes for each pixel");
+        Image { pixels, width, height }
+    }
+
+    pub fn of(picture: Picture) -> Self {
+        Image::new(picture.rows().flat_map(<[Pixel]>::as_flattened).copied().collect(), picture.width, picture.height)
+    }
+
+    /// Every second pixel of every second row.
+    pub fn half_of(picture: Picture) -> Self {
+        let pixels = picture.rows().step_by(2).flat_map(|row| row.chunks(2)).flat_map(|both| both[0]).collect();
+        Image::new(pixels, picture.width.div_ceil(2), picture.height.div_ceil(2))
+    }
+
+    pub fn view(&self) -> Picture<'_> {
+        Picture::new(&self.pixels, self.width, self.height)
     }
 }
 
@@ -163,14 +188,39 @@ fn resize<const N: usize>(pixels: Vec<[u8; N]>, from: (usize, usize), to: (usize
     }
 }
 
-#[inline(always)]
-fn add<const N: usize>(sum: &mut [i32; N], share: i32, pixel: &[u8; N]) {
-    (0..N).for_each(|channel| sum[channel] += share * i32::from(pixel[channel]));
+/// A sum of pixels, each with its share. A share has 23 bits, which the usual wide instructions cannot multiply. So it is
+/// cut into two halves, and both sums are put together at the end.
+#[derive(Clone, Copy)]
+struct Sum<const N: usize>([i32; N], [i32; N]);
+
+const HALF: u32 = 11; // bits
+
+impl<const N: usize> Sum<N> {
+    #[inline(always)]
+    fn add(&mut self, share: i32, pixel: &[u8; N]) {
+        let (upper, lower) = (i32::from((share >> HALF) as i16), i32::from((share & ((1 << HALF) - 1)) as i16));
+        (0..N).for_each(|channel| self.0[channel] += upper * i32::from(pixel[channel]));
+        (0..N).for_each(|channel| self.1[channel] += lower * i32::from(pixel[channel]));
+    }
+
+    #[inline(always)]
+    fn done(&self) -> [u8; N] {
+        std::array::from_fn(|channel| (((self.0[channel] << HALF) + self.1[channel] + ONE / 2) >> 22).clamp(0, 255) as u8)
+    }
 }
 
-#[inline(always)]
-fn done<const N: usize>(sum: [i32; N]) -> [u8; N] {
-    sum.map(|channel| (channel >> 22).clamp(0, 255) as u8)
+/// Does something for bands of rows, each in a thread of its own, when there is enough of it.
+fn in_bands<const N: usize>(made: &mut [[u8; N]], wide: usize, work: impl Fn(usize, &mut [[u8; N]]) + Sync) {
+    let rows = made.len() / wide;
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(8).min(made.len() / 100_000 + 1);
+    let each = rows.div_ceil(threads).max(1);
+    let mut bands = made.chunks_mut(each * wide).enumerate();
+    let own = bands.next();
+    std::thread::scope(|scope| {
+        let work = &work;
+        bands.for_each(|(n, band)| drop(scope.spawn(move || work(n * each, band))));
+        own.into_iter().for_each(|(n, band)| work(n * each, band));
+    });
 }
 
 fn resize_across<const N: usize>(pixels: Vec<[u8; N]>, old: usize, new: usize, way: Way) -> Vec<[u8; N]> {
@@ -178,14 +228,16 @@ fn resize_across<const N: usize>(pixels: Vec<[u8; N]>, old: usize, new: usize, w
         return pixels;
     }
     let shares = Shares::new(old, new, way);
-    let mut made = Vec::with_capacity(pixels.len() / old * new);
-    for row in pixels.chunks_exact(old) {
-        made.extend(shares.iter().map(|(first, all)| {
-            let mut sum = [ONE / 2; N];
-            all.iter().zip(&row[first..first + shares.many]).for_each(|(share, pixel)| add(&mut sum, *share, pixel));
-            done(sum)
-        }));
-    }
+    let mut made = vec![[0; N]; pixels.len() / old * new];
+    in_bands(&mut made, new, |first_row, band| {
+        for (made, row) in band.chunks_exact_mut(new).zip(pixels[first_row * old..].chunks_exact(old)) {
+            for (made, (first, all)) in made.iter_mut().zip(shares.iter()) {
+                let mut sum = Sum([0; N], [0; N]);
+                all.iter().zip(&row[first..first + shares.many]).for_each(|(share, pixel)| sum.add(*share, pixel));
+                *made = sum.done();
+            }
+        }
+    });
     made
 }
 
@@ -193,15 +245,18 @@ fn resize_down<const N: usize>(pixels: Vec<[u8; N]>, wide: usize, old: usize, ne
     if old == new {
         return pixels;
     }
-    let mut made = Vec::with_capacity(wide * new);
-    let mut sums = vec![[0; N]; wide];
-    for (first, all) in Shares::new(old, new, way).iter() {
-        sums.fill([ONE / 2; N]);
-        for (share, row) in all.iter().zip(pixels[first * wide..].chunks_exact(wide)) {
-            sums.iter_mut().zip(row).for_each(|(sum, pixel)| add(sum, *share, pixel));
+    let shares = Shares::new(old, new, way);
+    let mut made = vec![[0; N]; wide * new];
+    in_bands(&mut made, wide, |first_row, band| {
+        let mut sums = vec![Sum([0; N], [0; N]); wide];
+        for (made, (first, all)) in band.chunks_exact_mut(wide).zip(shares.iter().skip(first_row)) {
+            sums.fill(Sum([0; N], [0; N]));
+            for (share, row) in all.iter().zip(pixels[first * wide..].chunks_exact(wide)) {
+                sums.iter_mut().zip(row).for_each(|(sum, pixel)| sum.add(*share, pixel));
+            }
+            made.iter_mut().zip(&sums).for_each(|(made, sum)| *made = sum.done());
         }
-        made.extend(sums.iter().map(|sum| done(*sum)));
-    }
+    });
     made
 }
 
@@ -215,8 +270,8 @@ pub fn thumbnail(picture: Picture) -> Vec<f32> {
 }
 
 /// How much two of them differ on average.
-pub fn differ(a: &[f32], b: &[f32]) -> f32 {
-    a.iter().zip(b).map(|(a, b)| (a - b).abs()).sum::<f32>() / a.len().max(1) as f32
+pub fn differ(a: &[f32], b: &[f32]) -> f64 {
+    a.iter().zip(b).map(|(a, b)| f64::from((a - b).abs())).sum::<f64>() / a.len().max(1) as f64
 }
 
 /// 96x54 numbers from 0 to 255: where a picture is full of text and edges. It is made most_wide pixels wide first.
