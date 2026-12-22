@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -374,6 +375,49 @@ class Beside(Shared):
         page = Window(8, "Page", (0, 0, 640, 340), 7, app="chrome")
         self.hands.click.side_effect = lambda *_: self.desktop.open(page)
         self.assertIn("“Page”, the window you work in", await self.act({"do": "click", "target": "Save"}))
+
+    async def test_a_window_that_a_click_brings_forward_is_followed(self):
+        """Such as a link that opens in a browser that was there already."""
+        self.hands.click.side_effect = lambda *_: self.desktop.raise_(2)
+        self.assertIn("“Chat”, the window you work in", await self.act({"do": "click", "target": "Save"}))
+
+    async def test_a_window_that_only_comes_forward_as_another_one_goes_is_not_followed(self):
+        """Windows brings the next one to the front when one closes or is minimized."""
+        settings = Window(9, "Settings", (0, 0, 640, 340), 9)
+
+        def closes(*_):
+            self.desktop.close(9)
+            self.desktop.raise_(2)
+
+        def closes_behind(*_):  # late, when the form is in front already
+            self.desktop.windows.remove(settings)
+            self.desktop.raise_(2)
+
+        def shrinks(*_):
+            settings.minimized = True
+            self.desktop.raise_(2)
+
+        for happens, in_front in (closes, 9), (closes_behind, 1), (shrinks, 9):
+            self.desktop.open(settings)
+            await self.look(window="form")
+            self.desktop.raise_(in_front)
+            self.hands.click.side_effect = happens
+            text = await self.act({"do": "click", "x": 30, "y": 18})
+            self.assertIn("“Form”, the window you work in", text, happens.__name__)
+
+    async def test_what_opens_is_not_mixed_up_with_what_comes_forward_as_another_one_goes(self):
+        notes = Window(7, "Notes", (50, 50, 350, 250), 7)
+        self.desktop.open(Window(9, "Settings", (0, 0, 640, 340), 9))
+        await self.look(window="form")
+
+        def opens(*_):
+            self.desktop.close(9)
+            self.desktop.raise_(2)
+            threading.Timer(0.2, self.desktop.open, [notes]).start()
+            return {"ok": True}
+
+        with patch.object(D, "open_app_or_url", opens):
+            self.assertIn("“Notes”, the window you work in", await self.act({"do": "open", "target": "notes"}))
 
     async def test_keys_never_go_where_the_person_has_been_since(self):
         await self.look(window="form")

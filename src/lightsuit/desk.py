@@ -724,19 +724,29 @@ class Desk:
         """Keep up with the windows: into a dialog that opened, and back when it closes."""
         window, now, front = session.window, open_windows(), front_window()
         new = [w for w in now if w not in self._were_open]
+        moved = self._came_forward(front, now)
         following = dialog_of(window, now, new) if window else 0
         # Any other new window could be the person's own doing, or nobody's.
         since = time.monotonic() - self._began
         if not following and since < SOON_S and self.watch.last_used()[1] > since:
             same = [w for w in new if window and program_of(w) == session.program]
-            moved = front not in (self._front, window) and front in now
-            following = same[0] if same else front if moved else 0
+            following = same[0] if same else front if moved and front != window else 0
         if following:
             session.work_in(following)
         elif window and why_unseen(window) == "was closed":
             session.work_in(session.root if session.root in now else 0)
         self._were_open.update(new)
         self._front = front
+
+    def _came_forward(self, front: int, now: list[int]) -> bool:
+        """Whether something has brought this window to the front since the last _mark().
+
+        Windows does that too, with any window, when another one closes or is minimized.
+        """
+        if front == self._front or front not in now:
+            return False
+        one_went = why_unseen(self._front) or not self._were_open <= set(now)
+        return front not in self._were_open or not one_went
 
     def _find_window(self, title: str) -> dict[str, Any]:
         """The open window that a title or an app's name means."""
@@ -1106,7 +1116,7 @@ class Desk:
         now, front = open_windows(), front_window()
         if new := [w for w in now if w not in titles]:
             return new[0]
-        if front != self._front and front in now:
+        if self._came_forward(front, now):
             return front
         # A page can open as a tab in a browser that stays in the background.
         turned = {w for w in now if title_of(w) != titles[w]}
