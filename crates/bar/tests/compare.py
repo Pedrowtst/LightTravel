@@ -74,7 +74,7 @@ SCENES = {  # name: (the part to show, for a bar one can talk to, what happens)
     "review-long": (TOP, False, [drive("review", question="Type “Prezada Marina, segue o relatório do terceiro trimestre, com os números da página 4”?", detail="Sem título - Bloco de notas", id="1")]),
     "approval": (TOP, True, [dict(cmd="approval_request", id="1", summary="Open Notepad?")]),
     "apps": (TOP, False, [APPS]),
-    "key": (TOP, False, [APPS, dict(press=0)]),
+    "key": (TOP, False, [APPS, dict(open_key=True)]),
     "paused": (TOP, False, [drive("paused")]),
     "trouble": (TOP, True, [dict(cmd="status", state="ERROR", detail="Lightsuit lost its connection")]),
     "news": (TOP, False, [dict(cmd="news", state="new", version="0.6.0", note="")]),
@@ -112,6 +112,7 @@ class Python:
     def __init__(self, assistant: bool) -> None:
         self.studio = Studio(W, H, K, assistant)
         self.bar = self.studio.bar
+        self.bar.veil.setOpacity(1)  # its very first view would wait for a clock that is not running
         self.canvas = _load_pyside_widgets()[1](QRect(0, 0, round(W / K), round(H / K)), self.studio)
         self.canvas.attach_hud(self.bar)
         self.canvas.setAttribute(Qt.WA_DontShowOnScreen)
@@ -126,7 +127,7 @@ class Python:
                 bar._sync()
             case "type":
                 bar.input.setText(c["type"])
-            case "press":
+            case "open_key":
                 bar.open_card("key")
             case "status":
                 bar.set_status(c["state"], c.get("detail", ""))
@@ -184,12 +185,9 @@ def main() -> None:
             for command in commands:
                 one.do(command)
             one.picture(desk, f"{name}-{kind}")
-            rust = [c for c in commands if "press" not in c]
-            if len(rust) < len(commands):  # the key card
-                rust += [dict(cmd="apps", note="", apps=[dict(key="voice", name="v", on=False)]), dict(press=0)]
             scenes.append(dict(
                 name=f"{name}-{kind}", desk=f"{kind}.bgra", assistant=assistant, seconds=1.0 if name == "done" else 5.0,
-                commands=[dict(light=kind == "light"), *rust, dict(light=kind == "light")],
+                commands=[dict(light=kind == "light"), *commands, dict(light=kind == "light")],
             ))  # fmt: skip
     (OUT / "scenes.json").write_text(json.dumps(dict(width=W, height=H, scale=K, scenes=scenes)), encoding="utf-8")
     target = Path(os.environ.get("CARGO_TARGET_DIR") or ROOT.parent / "target")

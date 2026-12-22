@@ -14,6 +14,7 @@ use lightsuit_bar::ink::Ink;
 use lightsuit_bar::screen::{Card, Screen};
 use lightsuit_bar::show::hear;
 use lightsuit_bar::surface::Studio;
+use lightsuit_bar::talk::App;
 use lightsuit_bar::text::Fonts;
 use lightsuit_bar::{paint, picture};
 use serde_json::Value;
@@ -52,7 +53,9 @@ fn main() {
         studio.glass.set_desk_pixels(&desk);
         for command in scene["commands"].as_array().unwrap() {
             let at = |v: &Value| (v[0].as_f64().unwrap(), v[1].as_f64().unwrap());
-            if let Some(seconds) = command.get("wait") {
+            if command.get("cmd").is_some() {
+                hear(serde_json::from_value(command.clone()).unwrap(), &mut bar, &mut ink);
+            } else if let Some(seconds) = command.get("wait") {
                 step(&mut bar, &mut ink, seconds.as_f64().unwrap());
             } else if let Some(place) = command.get("point") {
                 bar.input(Input::Move(at(place)));
@@ -64,13 +67,15 @@ fn main() {
             } else if let Some(light) = command.get("light") {
                 bar.stage.tone(|_| Some(light.as_bool().unwrap() as u8 as f64));
                 bar.light = bar.stage.bar.light;
-            } else if command.get("press").is_some() {
+            } else if command.get("open_key").is_some() {
+                let voice = App { key: "voice".into(), name: "Talk to it yourself".into(), on: false };
+                bar.show_apps(vec![voice], String::new());
                 bar.click(Control::App(0));
                 (bar.active, bar.focus) = (false, None); // the Python one has no window here
             } else if command.get("write").is_some() {
                 (bar.active, bar.focus) = (true, Some(Control::Field));
             } else {
-                hear(serde_json::from_value(command.clone()).unwrap(), &mut bar, &mut ink);
+                panic!("{command}");
             }
         }
         step(&mut bar, &mut ink, scene["seconds"].as_f64().unwrap());
