@@ -11,7 +11,7 @@ small project without paid staff, so please allow some days for an answer.
 
 These are the promises that count. If you can break one of them, it is a hole:
 
-- No AI can press **Allow** or change what you have allowed.
+- No AI can press **Allow** through Lightsuit, or change what you have allowed.
 - An AI gets no picture of a window that it was not told to work in, apart from the whole screen when it asks for that openly.
 - It cannot reach a terminal, the Run box, or start a script or a program file.
 - Nothing is clicked or typed after you have stopped it, or while the bar is gone.

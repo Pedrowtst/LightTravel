@@ -54,7 +54,7 @@ You need Windows 11, or Windows 10 from May 2020 or later, on a computer with an
 <table>
 <tr>
 <td width="50%"><img src="docs/pictures/permission.webp" alt="A glass card asks: Let Claude use this computer?"><br>
-<b>It asks before it starts.</b> Nothing happens until you press Allow, and no AI can press that button.</td>
+<b>It asks before it starts.</b> Nothing happens until you press Allow, and Lightsuit never lets an AI press that button.</td>
 <td width="50%"><img src="docs/pictures/plan.webp" alt="A list of steps, some of them done, beside a mail that is being written"><br>
 <b>You see every step.</b> The light in the window is the AI's own cursor. Hold Esc and it stops.</td>
 </tr>
