@@ -1,20 +1,20 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Memory. A value goes when nobody holds it any more. Two things need help with that.
+//! Memory. A value goes when nobody holds it any more. Three things need help with that.
 //!
 //! Lists in lists in lists would be taken apart one inside the other, and a script could use up Rust's own stack like
-//! that. And values that hold each other in a circle would stay for good: a def inside a def is one already, because
-//! the names of the outer one hold the inner one, which can see those names. So from time to time somebody has to look
-//! for circles that nothing else leads to.
+//! that. Values that hold each other in a circle would stay for good: a def inside a def is one already, because the
+//! names of the outer one hold the inner one, which can see those names. And a script could simply keep too much.
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 
 use crate::value::*;
 
 const DEEP: u32 = 40; // containers that are taken apart one inside the other
 const FIRST_LOOK: usize = 256; // suspects until it looks for circles
+pub const TOO_MUCH: usize = 10_000_000; // values that a script may keep, as many as 500 full lists. Each takes 16 bytes
 
 thread_local! {
     static DEPTH: Cell<u32> = const { Cell::new(0) };
@@ -86,7 +86,7 @@ pub fn is_due() -> bool {
     SUSPECTS.with_borrow(Vec::len) > ENOUGH.get()
 }
 
-/// One thing in memory, held while it is looked at.
+/// One thing in memory that can hold others, held itself while it is looked at.
 enum Node {
     Value(Value),
     Frame(Rc<Frame>),
@@ -117,15 +117,8 @@ impl Node {
         }
     }
 
-    /// Everything it holds through which a circle can go. None while somebody is changing it.
-    fn inside(&self) -> Option<Vec<Node>> {
-        let mut found = Vec::new();
-        let mut value = |value: &Value| {
-            if leads_on(value) {
-                found.push(Node::Value(value.clone()));
-            }
-        };
-        let mut around = &None;
+    /// Shows everything that it holds, and says what is around it. None while somebody is changing it.
+    fn inside(&self, value: &mut dyn FnMut(&Value)) -> Option<Option<Rc<Frame>>> {
         match self {
             Node::Value(Value::List(it)) => it.items.try_borrow().ok()?.iter().for_each(value),
             Node::Value(Value::Deque(it)) => it.items.try_borrow().ok()?.iter().for_each(value),
@@ -133,7 +126,7 @@ impl Node {
                 if let DictKind::Default(make) = &it.kind {
                     value(make);
                 }
-                it.map.try_borrow().ok()?.iter().for_each(|(key, one)| [key, one].into_iter().for_each(&mut value));
+                it.map.try_borrow().ok()?.iter().for_each(|(key, one)| [key, one].into_iter().for_each(&mut *value));
             }
             Node::Value(Value::Set(it)) => it.map.try_borrow().ok()?.keys().for_each(value),
             Node::Value(Value::Frozen(it)) => it.map.keys().for_each(value),
@@ -142,16 +135,15 @@ impl Node {
             Node::Value(Value::Iter(it)) => it.0.try_borrow().ok()?.as_slice().iter().for_each(value),
             Node::Value(Value::Function(it)) => {
                 it.presets.iter().for_each(value);
-                around = &it.around;
+                return Some(it.around.clone());
             }
             Node::Value(_) => {}
             Node::Frame(it) => {
                 it.slots.try_borrow().ok()?.iter().for_each(value);
-                around = &it.around;
+                return Some(it.around.clone());
             }
         }
-        found.extend(around.iter().map(|frame| Node::Frame(frame.clone())));
-        Some(found)
+        Some(None)
     }
 
     /// Lets go of all that it holds, as far as it can be changed. That breaks every circle.
@@ -195,10 +187,11 @@ pub fn clean_up() {
     let (mut holds, mut inner, mut stays): (Vec<Vec<usize>>, Vec<usize>, Vec<usize>) = Default::default();
     let mut at = 0;
     while at < nodes.len() {
-        let inside = nodes[at].inside().unwrap_or_else(|| {
-            stays.push(at);
-            Vec::new()
-        });
+        let mut inside = Vec::new();
+        match nodes[at].inside(&mut |value| if leads_on(value) { inside.push(Node::Value(value.clone())) }) {
+            Some(around) => inside.extend(around.map(Node::Frame)),
+            None => stays.push(at),
+        }
         let found: Vec<usize> = inside.into_iter().map(|child| find(child, &mut nodes)).collect();
         inner.resize(nodes.len(), 0);
         found.iter().for_each(|child| inner[*child] += 1);
@@ -215,4 +208,32 @@ pub fn clean_up() {
     let gone: Vec<Box<dyn Any>> = nodes.iter().zip(&is_held).filter(|(_, held)| !**held).filter_map(|(node, _)| node.empty()).collect();
     ENOUGH.set(FIRST_LOOK.max(nodes.len() / 4) + SUSPECTS.with_borrow(Vec::len));
     bury((gone, nodes));
+}
+
+/// Whether all this is too much, with everything that can be reached from it.
+pub fn is_too_much<'a>(values: impl Iterator<Item = &'a Value>, frames: impl Iterator<Item = Rc<Frame>>) -> bool {
+    let (mut next, mut known, mut all): (Vec<Node>, HashSet<usize>, usize) = (frames.map(Node::Frame).collect(), HashSet::new(), 0);
+    let see = |value: &Value, next: &mut Vec<Node>| {
+        if let Value::Str(text) = value {
+            return 1 + text.as_bytes().len() / 16 / Rc::strong_count(text);
+        }
+        if value.is_box() {
+            next.push(Node::Value(value.clone()));
+        }
+        1
+    };
+    values.for_each(|value| all += see(value, &mut next));
+    while let Some(node) = next.pop() {
+        // One that has only one other holder cannot come twice.
+        if all > TOO_MUCH || node.holders() > 2 && !known.insert(node.address()) {
+            continue;
+        }
+        let table = matches!(node, Node::Value(Value::Dict(_) | Value::Set(_) | Value::Frozen(_)));
+        let mut inside = 0;
+        if let Some(Some(around)) = node.inside(&mut |value| inside += see(value, &mut next) + usize::from(table)) {
+            next.push(Node::Frame(around));
+        }
+        all += inside + 6; // for itself
+    }
+    all > TOO_MUCH
 }

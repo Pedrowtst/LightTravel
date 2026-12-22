@@ -17,7 +17,6 @@ from __future__ import annotations
 import collections
 import functools
 import itertools
-import json
 import operator
 import os
 import random
@@ -28,9 +27,12 @@ import unittest
 import warnings
 from pathlib import Path
 
+from locked_in import built, lock_in
+
 ROOT = Path(__file__).resolve().parents[1]
 WORDS = ["note", "print", "small", "look", "thing", "fail", "end", "spots", "echo"]
 
+lock_in()  # as nothing in the Python version stops some of these programs from filling the memory
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 warnings.simplefilter("ignore")
 
@@ -206,8 +208,7 @@ def by_python(source: str) -> str:
 
 
 def by_rust(sources: list[str]) -> list[str]:
-    said = subprocess.run(["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"], cwd=ROOT, capture_output=True)
-    program = Path(json.loads(said.stdout)["target_directory"]) / "release" / "examples" / "said.exe"
+    program = built("lightsuit-script", "examples/said.exe")
     done = subprocess.run([program], input="\0".join(sources).encode("utf-8", "replace"), capture_output=True)
     if done.returncode:
         raise SystemExit(f"It ended with {done.returncode}: {done.stderr.decode(errors='replace')[-2000:]}")

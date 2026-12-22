@@ -11,10 +11,12 @@ use crate::text::in_words;
 use crate::value::*;
 use crate::words::letter;
 
-/// One part after the other. What is in a list is taken at the beginning, because a loop may change the list.
+/// One part after the other.
 pub enum Walk {
     Items(std::vec::IntoIter<Value>),
     Range(Range, usize),
+    /// A text or a row of values, and where it is in there.
+    Row(Value, usize),
     /// Of which next() takes away one by one, and which several can share.
     Iter(Rc<Iter>),
 }
@@ -30,38 +32,56 @@ impl Iterator for Walk {
                 *at += 1;
                 (*at <= range.len()).then(|| Value::Int(range.at(*at - 1)))
             }
+            Walk::Row(row, at) => {
+                *at += 1;
+                match row {
+                    Value::List(list) => list.items.borrow().get(*at - 1).cloned(),
+                    Value::Tuple(items) => items.get(*at - 1).cloned(),
+                    Value::Str(text) => (*at <= text.len()).then(|| letter(text.letter(*at - 1))),
+                    Value::Deque(deque) => deque.items.borrow().get(*at - 1).cloned(),
+                    _ => row.parts().and_then(|parts| parts.get(*at - 1).cloned()),
+                }
+            }
             Walk::Iter(iter) => iter.0.borrow_mut().next(),
         }
     }
 }
 
-/// What a loop of a script goes through.
-pub fn values(value: &Value) -> Result<Walk, Fault> {
-    if let Value::Thing(thing) = value {
-        let (x, y) = thing.place();
-        return Ok(Walk::Items(vec![Value::Float(x), Value::Float(y)].into_iter()));
+impl Walk {
+    /// What it still holds.
+    pub fn left(&self) -> &[Value] {
+        match self {
+            Walk::Items(items) => items.as_slice(),
+            Walk::Row(row, _) => std::slice::from_ref(row),
+            _ => &[],
+        }
     }
-    let row = !matches!(value, Value::Iter(_));
-    iter(value).ok().filter(|_| row).ok_or_else(|| Fault::new(format!("{} is not a list", start(value))))
+}
+
+/// What a loop of a script goes through: what is in a list now, because the loop may change it.
+pub fn values(value: &Value) -> Result<Walk, Fault> {
+    let now = match value {
+        Value::List(list) => list.items.borrow().clone(),
+        Value::Deque(deque) => deque.all(),
+        Value::Thing(thing) => <[f64; 2]>::from(thing.place()).map(Value::Float).into(),
+        Value::Iter(_) => return said(format!("{} is not a list", start(value))),
+        _ => return iter(value).map_err(|_| Fault::new(format!("{} is not a list", start(value)))),
+    };
+    Ok(Walk::Items(now.into_iter()))
 }
 
 /// What a word goes through.
 pub fn iter(value: &Value) -> Result<Walk, Fault> {
-    let items = match value {
+    let keys: Vec<Value> = match value {
         Value::Range(range) => return Ok(Walk::Range(**range, 0)),
         Value::Iter(iter) => return Ok(Walk::Iter(iter.clone())),
-        Value::List(list) => list.items.borrow().clone(),
-        Value::Deque(deque) => deque.all(),
+        Value::List(_) | Value::Pair(..) | Value::Tuple(_) | Value::Str(_) | Value::Deque(_) => return Ok(Walk::Row(value.clone(), 0)),
         Value::Dict(dict) => dict.map.borrow().keys().cloned().collect(),
         Value::Set(set) => set.map.borrow().keys().cloned().collect(),
         Value::Frozen(set) => set.map.keys().cloned().collect(),
-        Value::Str(text) => text.chars().map(letter).collect(),
-        _ => match value.parts() {
-            Some(parts) => parts.to_vec(),
-            None => return said(format!("'{}' object is not iterable", value.kind())),
-        },
+        _ => return said(format!("'{}' object is not iterable", value.kind())),
     };
-    Ok(Walk::Items(items.into_iter()))
+    Ok(Walk::Items(keys.into_iter()))
 }
 
 /// The beginning of a value, for a message.

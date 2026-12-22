@@ -104,7 +104,7 @@ def main() -> None:
 
         asyncio.run_coroutine_threadsafe(serve(), loop).result()
         (scripts := Path(folder, ".venv", "Scripts")).mkdir(parents=True)
-        (rust := scripts / "lightsuit-mcp.exe").write_bytes(built().read_bytes())
+        (rust := scripts / "lightsuit-mcp.exe").write_bytes(built("lightsuit-connector", "lightsuit-mcp.exe").read_bytes())
         python = Path(sys.executable).with_name("pythonw.exe")
         code = f"import pathlib; from lightsuit import link; link.DATA = pathlib.Path({folder!r}); from lightsuit.mcp_server import main; main()"
         both = {"Python": measure([python, "-c", code]), "Rust": measure([rust])}

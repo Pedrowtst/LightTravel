@@ -152,28 +152,15 @@ fn floor_and_rest(x: f64, y: f64) -> (f64, f64) {
 }
 
 fn add(a: &Value, b: &Value) -> Result<Value, Fault> {
-    let sum = |long: usize, other: usize| fit_long(long + other);
+    fit_long(a.len().unwrap_or(0) + b.len().unwrap_or(0))?;
     match (a, b) {
-        (Value::Str(x), Value::Str(y)) => {
-            sum(x.len(), y.len())?;
-            return Ok(Value::text([&***x, &***y].concat()));
-        }
-        (Value::List(x), Value::List(y)) => {
-            let (x, y) = (x.items.borrow(), y.items.borrow());
-            sum(x.len(), y.len())?;
-            return Ok(Value::list([&x[..], &y[..]].concat()));
-        }
-        (Value::Deque(x), Value::Deque(y)) => {
-            let all = x.items.borrow().iter().chain(y.items.borrow().iter()).cloned().collect();
-            return Ok(Value::deque(all, x.most));
-        }
+        (Value::Str(x), Value::Str(y)) => return Ok(Value::text([&***x, &***y].concat())),
+        (Value::List(x), Value::List(y)) => return Ok(Value::list([&x.items.borrow()[..], &y.items.borrow()[..]].concat())),
+        (Value::Deque(x), Value::Deque(y)) => return Ok(Value::deque([x.all(), y.all()].concat().into(), x.most)),
         _ => {}
     }
     match (a.parts(), b.parts(), a) {
-        (Some(x), Some(y), _) => {
-            sum(x.len(), y.len())?;
-            Ok(Value::tuple([&x[..], &y[..]].concat()))
-        }
+        (Some(x), Some(y), _) => Ok(Value::tuple([&x[..], &y[..]].concat())),
         (Some(_), ..) | (.., Value::Str(_) | Value::List(_) | Value::Deque(_)) => {
             said(format!("can only concatenate {0} (not \"{1}\") to {0}", a.kind(), b.kind()))
         }
@@ -182,7 +169,7 @@ fn add(a: &Value, b: &Value) -> Result<Value, Fault> {
 }
 
 fn times(a: &Value, b: &Value) -> Result<Value, Fault> {
-    let is_row = |value: &Value| matches!(value, Value::Str(_) | Value::List(_) | Value::Pair(..) | Value::Tuple(_));
+    let is_row = |value: &Value| matches!(value, Value::Str(_) | Value::List(_) | Value::Pair(..) | Value::Tuple(_) | Value::Deque(_));
     for (row, often) in [(a, b), (b, a)] {
         let Some(times) = often.as_whole().filter(|_| is_row(row)) else { continue };
         let times = times.max(0) as usize;
@@ -198,6 +185,7 @@ fn times(a: &Value, b: &Value) -> Result<Value, Fault> {
         return Ok(match row {
             Value::Str(text) => Value::text(text.repeat(times)),
             Value::List(list) => Value::list(repeated(&list.items.borrow())?),
+            Value::Deque(deque) => Value::deque(repeated(&deque.all())?.into(), deque.most),
             _ => Value::tuple(repeated(row.parts().as_deref().unwrap_or(&[]))?),
         });
     }

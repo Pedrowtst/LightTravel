@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::io::{Read, Write};
 use std::rc::Rc;
+use std::time::Instant;
 
 use lightsuit_script::{Args, End, Fault, Script, Steps, Thing, Value, World, briefly, in_words};
 
@@ -14,6 +15,7 @@ const WORDS: [&str; 9] = ["note", "print", "small", "look", "thing", "fail", "en
 struct Desk {
     said: Vec<String>,
     looks: u32,
+    began: Instant,
 }
 
 struct Spot {
@@ -53,7 +55,7 @@ fn shown(value: &Value) -> String {
 
 impl World for Desk {
     fn over(&mut self) -> Result<bool, Fault> {
-        Ok(false)
+        Ok(self.began.elapsed().as_secs() >= 5)
     }
 
     fn call(&mut self, word: usize, args: Args, steps: &mut Steps) -> Result<Value, Fault> {
@@ -114,7 +116,7 @@ fn everything(source: &str, memory: &RefCell<Value>) -> String {
     words.push(("width".into(), Value::Int(300)));
     words.push(("memory".into(), memory.borrow().clone()));
     words.push(("time".into(), Value::module(vec![("time".into(), Value::word("look", 3)), ("sleep".into(), Value::word("echo", 8))])));
-    let mut desk = Desk { said: Vec::new(), looks: 0 };
+    let mut desk = Desk { said: Vec::new(), looks: 0, began: Instant::now() };
     let run = script.run(words, &mut desk);
     out.append(&mut desk.said);
     out.push(match run.end {

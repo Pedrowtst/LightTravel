@@ -413,7 +413,10 @@ pub fn letter(c: char) -> Value {
 }
 
 pub fn all_of(from: &Value) -> Result<Vec<Value>, Fault> {
-    Ok(iter(from)?.collect())
+    match from {
+        Value::List(list) => Ok(list.items.borrow().clone()),
+        _ => Ok(iter(from)?.collect()),
+    }
 }
 
 /// These values as the table of a set.

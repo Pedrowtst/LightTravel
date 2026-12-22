@@ -28,8 +28,8 @@ pub const STEPS: i64 = 400_000; // between two looks at the screen
 const PAUSE: i64 = 1024; // steps until the host is asked again
 const DEEPEST: usize = 6_000; // calls inside each other
 const OWN_STACK: usize = 400_000; // bytes of Rust's stack for words that call the script back, such as sorted()
-const MADE: usize = 4_000_000; // new values, of 16 bytes each, after which the host is asked
-const WORKED: usize = 3_000_000; // values that were looked at, after which it is asked, too
+const MADE: usize = 4_000_000; // new values, of 16 bytes each, after which it looks at how much there is
+const WORKED: usize = 3_000_000; // values that were looked at, after which the host is asked
 
 /// How many steps are left until the script has to look at the screen again.
 pub struct Steps {
@@ -93,6 +93,7 @@ pub struct Machine<'w> {
     words: Vec<(Rc<str>, Value)>,
     found: Vec<Value>, // the word for each name in the code, if there is one
     stack: Vec<Value>,
+    held: Vec<Value>, // what a word is still collecting, such as map()
     calls: Vec<Call>,
     tries: Vec<Try>,
     walks: Vec<Walk>,
@@ -121,7 +122,7 @@ impl<'w> Machine<'w> {
         let (globals, slots) = (vec![Value::Unset; code.globals.len()], code.slots as usize);
         rest();
         Machine {
-            world, code, globals, found, words, order: Vec::new(), stack: vec![Value::Unset; slots], calls: Vec::new(), tries: Vec::new(),
+            world, code, globals, found, words, order: Vec::new(), stack: vec![Value::Unset; slots], held: Vec::new(), calls: Vec::new(), tries: Vec::new(),
             walks: Vec::new(), frame: None, base: 0, line: 0, made: 0, steps: Steps::new(), at_break: 0, broke: 0, chance: Chance::new(),
             bottom: stack_now(),
         }
@@ -164,8 +165,15 @@ impl<'w> Machine<'w> {
     }
 
     /// What it gives for each of these rows of values.
-    pub fn call_with_each(&mut self, what: &Value, rows: impl Iterator<Item = Vec<Value>>) -> Result<Vec<Value>, Fault> {
-        rows.map(|row| self.call(what, &row)).collect()
+    pub fn call_with_each(&mut self, what: &Value, mut rows: impl Iterator<Item = Vec<Value>>) -> Result<Vec<Value>, Fault> {
+        let from = self.held.len();
+        let done = rows.try_for_each(|row| {
+            let value = self.call(what, &row)?;
+            self.held.push(value);
+            Ok(())
+        });
+        let found = self.held.split_off(from);
+        done.map(|()| found)
     }
 
     /// Goes on until the call with this number has come back.
@@ -299,16 +307,24 @@ impl<'w> Machine<'w> {
 
     /// Carries out a word of the language or of the host with the values on the stack.
     fn word(&mut self, what: &Value, holder: &Value, at: usize, given: usize, named: &[(Rc<str>, Value)]) -> Result<Value, Fault> {
-        // It gets the values where they are. If it calls the script back, that goes on with a stack of its own.
+        // Only one that was given something to call can call the script back, which needs the stack as it is. All the
+        // others get their values where they are.
+        if !named.is_empty() || self.stack[at..at + given].iter().any(Value::is_callable) {
+            let given = self.stack[at..at + given].to_vec();
+            return self.carry_out(what, holder, Args { given: &given, named });
+        }
         let stack = std::mem::take(&mut self.stack);
-        let args = Args { given: &stack[at..at + given], named };
-        let result = match what {
+        let result = self.carry_out(what, holder, Args { given: &stack[at..at + given], named });
+        self.stack = stack;
+        result
+    }
+
+    fn carry_out(&mut self, what: &Value, holder: &Value, args: Args) -> Result<Value, Fault> {
+        match what {
             Value::Word(word) => word.call(self, holder, args),
             Value::Host(word) => self.world.call(word.number, args, &mut self.steps),
             _ => said("that is nothing that can be called"),
-        };
-        self.stack = stack;
-        result
+        }
     }
 
     // --- steps -----------------------------------------------------------------------------------------------------
@@ -327,7 +343,7 @@ impl<'w> Machine<'w> {
             heap::clean_up();
         }
         if left % PAUSE == 0 {
-            self.ask()?;
+            self.look_around()?;
         }
         if left < 0 {
             return Err(Fault::endless(line, "it goes on and on without a look at the screen. Use look() in that loop."));
@@ -335,15 +351,24 @@ impl<'w> Machine<'w> {
         Ok(())
     }
 
-    /// Whether the host wants it to end.
+    /// Whether the host wants it to end, and whether it keeps too much.
     #[cold]
-    fn ask(&mut self) -> Result<(), Fault> {
+    fn look_around(&mut self) -> Result<(), Fault> {
         rest();
-        self.made = 0;
+        if self.made > MADE {
+            self.made = 0;
+            heap::clean_up();
+            let walks = self.walks.iter().flat_map(Walk::left);
+            let values = self.stack.iter().chain(&self.held).chain(&self.globals).chain(walks).chain(self.words.iter().map(|(_, value)| value));
+            let frames = self.calls.iter().flat_map(|call| [&call.frame, &call.around]).chain([&self.frame]);
+            if heap::is_too_much(values, frames.flatten().cloned()) {
+                return Err(Fault::endless(self.line, "it keeps far too much in its lists."));
+            }
+        }
         if self.world.over()? { Err(Fault::over("")) } else { Ok(()) }
     }
 
-    /// Looks at something that was made in one go: that it is not too long, and that the host is asked often enough.
+    /// Looks at something that was made in one go: that it is not too long, and that there is not too much by now.
     #[inline]
     fn check(&mut self, value: &Value) -> Result<(), Fault> {
         match value {
@@ -354,7 +379,7 @@ impl<'w> Machine<'w> {
                 self.made += value.len().unwrap_or(0);
             }
         }
-        if self.made > MADE || worked() > WORKED { self.ask() } else { Ok(()) }
+        if self.made > MADE || worked() > WORKED { self.look_around() } else { Ok(()) }
     }
 
     // --- names -----------------------------------------------------------------------------------------------------
@@ -491,7 +516,9 @@ impl<'w> Machine<'w> {
                         Some(value) => value,
                         None => {
                             let value = two(how, &a, &b)?;
-                            self.made += value.len().unwrap_or(0);
+                            if value.len().is_some() {
+                                self.check(&value)?;
+                            }
                             value
                         }
                     };
@@ -504,8 +531,11 @@ impl<'w> Machine<'w> {
                 }
                 Op::Compare(how) => {
                     let (b, a) = (self.pop(), self.pop());
-                    let holds = compare(&a, how, &b)?;
-                    self.stack.push(Value::Bool(holds));
+                    let holds = Value::Bool(compare(&a, how, &b)?);
+                    if a.is_box() || b.is_box() {
+                        self.check(&holds)?;
+                    }
+                    self.stack.push(holds);
                 }
                 Op::CompareAnd(how, to) => {
                     let (b, a) = (self.pop(), self.pop());
@@ -612,7 +642,7 @@ impl<'w> Machine<'w> {
                         at = self.enter(function, given, &named, at)?;
                         continue;
                     }
-                    let holder = std::mem::replace(&mut self.stack[bottom], Value::None);
+                    let holder = if is_method { self.stack[bottom].clone() } else { Value::None };
                     let value = self.word(&what, &holder, first, given, &named)?;
                     self.stack.truncate(bottom);
                     if let Value::List(_) | Value::Dict(_) | Value::Set(_) | Value::Deque(_) = holder {
@@ -651,9 +681,9 @@ impl<'w> Machine<'w> {
                     values(&value)?.for_each(|value| self.add_to_list(value));
                 }
                 Op::EndList => {
-                    let long = self.stack.last().and_then(Value::len).unwrap_or(0);
-                    self.made += long;
-                    fit_long(long)?;
+                    if let Some(list) = self.stack.last().cloned() {
+                        self.check(&list)?;
+                    }
                 }
                 Op::ToTuple => {
                     let items = self.unpack_list();

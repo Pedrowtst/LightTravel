@@ -11,7 +11,7 @@ use crate::number::{MOST, index, too_long};
 use crate::table::Map;
 use crate::value::*;
 use crate::walk::iter;
-use crate::words::{ANY, Outcome, Word, fill, sequence, set_of, sort, word};
+use crate::words::{ANY, Outcome, Word, all_of, fill, sequence, set_of, sort, word};
 
 /// What the kind of a value can do, by the number of the name. The compiler of a script asks for the number once.
 pub fn find(value: &Value, number: usize) -> Option<&'static Word> {
@@ -255,10 +255,9 @@ static LIST: &[Word] = &[
     COUNT,
     INDEX,
     word("extend", "values", 1, 1, |_, holder, args| {
-        for one in iter(&args.given[0])? {
-            put_into(holder, &one);
-            list(holder)?.items.borrow_mut().push(one);
-        }
+        let more = all_of(&args.given[0])?; // first, as it can be the same list
+        more.iter().for_each(|one| put_into(holder, one));
+        list(holder)?.items.borrow_mut().extend(more);
         Ok(Value::None)
     }),
     word("insert", "place, value", 2, 2, |_, holder, args| {
@@ -441,7 +440,7 @@ static DEQUE: &[Word] = &[
         Ok(Value::None)
     }),
     word("extend", "values", 1, 1, |_, holder, args| {
-        for one in iter(&args.given[0])? {
+        for one in all_of(&args.given[0])? {
             push(holder, one, true)?;
         }
         Ok(Value::None)

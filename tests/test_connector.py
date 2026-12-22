@@ -18,6 +18,8 @@ import time
 import unittest
 from pathlib import Path
 
+from locked_in import built, quietly
+
 from lightsuit import host, link
 
 HERE = Path(__file__).resolve().parent
@@ -37,24 +39,6 @@ UNKIND = (  # these end the connector in Python
     b'{"id":4,"method":"initialize","params":[1]}', b'{"id":7,"method":"\\ud83d"}', b"[" * 100_000,
     b'{"method":"notifications/cancelled","params":"x"}',
 )  # fmt: skip
-
-
-def built() -> Path:
-    """The connector, if somebody has built it."""
-    try:
-        said = quietly("cargo", "metadata", "--no-deps", "--offline", "--format-version", "1", cwd=ROOT)
-        program = Path(json.loads(said)["target_directory"]) / "release" / "lightsuit-mcp.exe"
-        program.stat()
-    except FileNotFoundError:
-        raise unittest.SkipTest("the connector in Rust is not built: cargo build --release -p lightsuit-connector") from None
-    return program
-
-
-def quietly(*command, **how) -> bytes:
-    """Without a black window on the screen of whoever runs the tests."""
-    return subprocess.run(
-        command, check=True, capture_output=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW, **how
-    ).stdout  # fmt: skip
 
 
 class Texts(unittest.TestCase):
@@ -166,7 +150,7 @@ def serve() -> None:
 class Connector(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.built = built()
+        cls.built = built("lightsuit-connector", "lightsuit-mcp.exe")
 
     def setUp(self) -> None:
         # Like an installed Lightsuit, where "current" is a link to the folder of a version.
