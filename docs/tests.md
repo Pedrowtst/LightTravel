@@ -234,8 +234,8 @@ A script sends what an AI app would send. Then it checks the file on the disk, a
 | Chrome, Edge and Firefox | roll a ball to its mark with a program like those that an AI writes |
 | Chrome, Edge and Firefox | carry a card into a box, and never carry one away by accident while drawing |
 
-On 22 December 2026 the three browsers got to 54, 75 and 153 hits in these ten seconds, and none was missed. How many
-there are depends on how busy that machine is, so it only has to be more than a few.
+In nine runs on 22 December 2026, each of the three browsers got between 43 and 285 hits in these ten seconds, and not one
+was missed. How many there are depends on how busy that machine is, so it only has to be more than a few.
 The pictures of what Lightsuit saw are attached to [each run](https://github.com/Pedrowtst/lightsuit/actions).
 
 This machine has already found fifteen faults that the first computer did not show, and all of them are repaired:
