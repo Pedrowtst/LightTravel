@@ -14,6 +14,10 @@ name = "lightsuit-script"
 version = "0.6.0"
 
 [[package]]
+name = "lightsuit-sight"
+version = "0.6.0"
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"

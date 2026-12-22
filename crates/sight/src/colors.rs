@@ -1,0 +1,153 @@
+// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! The colours that a picture is made of.
+
+use crate::mask::{Patch, Runs};
+use crate::picture::{Picture, Rgb, apart};
+
+const FAR: u8 = 90; // of 255, and a colour is not one that an AI has only guessed a little wrong
+const SHADE: u8 = 14; // closer than this, nobody would tell two apart
+const NOTHING: u32 = u32::MAX;
+
+/// How many pixels have each colour.
+struct Colors {
+    all: Vec<(u32, u32)>, // each colour as one number, and how often it is there
+    table: Vec<u32>,      // where in all a colour is, by its own number
+}
+
+impl Colors {
+    fn new() -> Self {
+        Colors { all: Vec::new(), table: vec![NOTHING; 1 << 12] }
+    }
+
+    fn slot(&self, color: u32) -> usize {
+        let mask = self.table.len() - 1;
+        let mut at = (color.wrapping_mul(0x9E37_79B1) >> 8) as usize & mask;
+        while self.table[at] != NOTHING && self.all[self.table[at] as usize].0 != color {
+            at = (at + 1) & mask;
+        }
+        at
+    }
+
+    /// Which one it is.
+    fn add(&mut self, color: u32, often: u32) -> u32 {
+        let slot = self.slot(color);
+        let mut which = self.table[slot];
+        if which != NOTHING {
+            self.all[which as usize].1 += often;
+            return which;
+        }
+        which = self.all.len() as u32;
+        self.table[slot] = which;
+        self.all.push((color, often));
+        if self.all.len() * 2 > self.table.len() {
+            self.table = vec![NOTHING; self.table.len() * 4];
+            for which in 0..self.all.len() {
+                let slot = self.slot(self.all[which].0);
+                self.table[slot] = which as u32;
+            }
+        }
+        which
+    }
+
+    /// Those that fill the most, each with how many pixels have it or one that looks the same.
+    fn main(&self, most: usize, pixels: usize) -> Vec<(Rgb, u32)> {
+        let mut order: Vec<(std::cmp::Reverse<u32>, u32)> = self.all.iter().map(|(color, often)| (std::cmp::Reverse(*often), *color)).collect();
+        if order.len() > 400 {
+            order.select_nth_unstable(400);
+            order.truncate(400);
+        }
+        order.sort_unstable(); // of equal ones, the darker red first
+        let mut found: Vec<(Rgb, u32)> = Vec::new();
+        for (often, color) in order {
+            let color = rgb(color);
+            // The edge of something, or a shade that nobody would tell apart.
+            if let Some(known) = found.iter_mut().find(|(known, _)| apart(*known, color) < SHADE) {
+                known.1 += often.0;
+            } else if found.len() < 3 * most {
+                found.push((color, often.0));
+            }
+        }
+        found.retain(|(_, often)| *often as usize >= (pixels / 5000).max(24));
+        found.sort_by_key(|(_, often)| std::cmp::Reverse(*often));
+        found.truncate(most);
+        found
+    }
+}
+
+fn rgb(color: u32) -> Rgb {
+    ((color >> 16) as u8, (color >> 8) as u8, color as u8)
+}
+
+fn number(pixel: &[u8]) -> u32 {
+    u32::from_le_bytes([pixel[0], pixel[1], pixel[2], 0])
+}
+
+/// Goes through the runs of equal pixels in a row: the first of each, where it begins, and where it ends.
+fn equal_runs(row: &[u8], mut run: impl FnMut(u32, usize, usize)) {
+    let mut start = 0;
+    while start < row.len() {
+        let pixel: [u8; 4] = row[start..start + 4].try_into().unwrap_or_default();
+        let eight: [u8; 32] = std::array::from_fn(|i| pixel[i % 4]);
+        let mut end = start + 4;
+        end += 32 * row[end..].chunks_exact(32).take_while(|many| **many == eight).count();
+        end += 4 * row[end..].chunks_exact(4).take_while(|one| **one == pixel).count();
+        run(number(&pixel), start / 4, end / 4);
+        start = end;
+    }
+}
+
+/// The colours that fill the most of a picture, exactly, each with its share.
+pub fn main_colors(picture: Picture, most: usize) -> Vec<(Rgb, f64)> {
+    let mut colors = Colors::new();
+    picture.rows().for_each(|row| equal_runs(row, |color, start, end| {
+        colors.add(color, (end - start) as u32);
+    }));
+    let pixels = picture.width * picture.height;
+    colors.main(most, pixels).into_iter().map(|(color, often)| (color, f64::from(often) / pixels as f64)).collect()
+}
+
+/// The main colours of a picture and the patches that have them. Each pixel counts for one of them only.
+pub fn made_of(picture: Picture, near: u8, least: f64) -> Vec<(Rgb, Vec<Patch>)> {
+    let (mut colors, mut all, mut rows) = (Colors::new(), Vec::new(), Vec::with_capacity(picture.height));
+    for row in picture.rows() {
+        equal_runs(row, |color, start, end| all.push((colors.add(color, (end - start) as u32), end)));
+        rows.push(all.len());
+    }
+    let main = colors.main(12, picture.width * picture.height);
+    let label = |color: Rgb| {
+        let away = main.iter().enumerate().map(|(i, (main, _))| (apart(*main, color), i)).min();
+        away.filter(|(away, _)| *away <= near).map_or(NOTHING, |(_, i)| i as u32)
+    };
+    let labels: Vec<u32> = colors.all.iter().map(|(color, _)| label(rgb(*color))).collect();
+    let (mut runs, mut from) = (Runs::default(), 0);
+    for row in rows {
+        let mut start = 0;
+        for (color, end) in &all[from..row] {
+            let label = labels[*color as usize];
+            if label != NOTHING {
+                runs.add(start, *end, label);
+            }
+            start = *end;
+        }
+        runs.end_row();
+        from = row;
+    }
+    let found = runs.patches(main.len(), least);
+    main.into_iter().map(|(color, _)| color).zip(found).collect()
+}
+
+/// The exact colour in a picture that comes closest to this one, unless it is far from it.
+///
+/// A colour that only a few pixels have is an edge between two others, and does not count. It looks at every second
+/// pixel of every second row.
+pub fn nearest_color(picture: Picture, wanted: Rgb, least: u32) -> Option<Rgb> {
+    let mut colors = Colors::new();
+    for row in picture.thin(2) {
+        for pixel in row.chunks_exact(4).step_by(2) {
+            colors.add(number(pixel), 1);
+        }
+    }
+    let enough = colors.all.iter().filter(|(_, often)| *often >= least);
+    let (away, best) = enough.map(|(color, _)| (apart(rgb(*color), wanted), *color)).min()?;
+    (away < FAR).then_some(rgb(best))
+}
