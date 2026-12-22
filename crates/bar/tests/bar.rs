@@ -443,3 +443,47 @@ fn the_glass_folds_away_and_falls_back_in() {
     settle(&mut p);
     assert!(p.bar.stage.shapes().is_empty() && !p.bar.stage.step(0.01), "nothing may keep drawing at rest");
 }
+
+/// Screen readers press buttons for a person. Any other program can do the same, so that takes a hand.
+#[test]
+fn no_program_gives_an_ai_more_than_it_has() {
+    let app = |key: &str| App { key: key.into(), name: key.into(), on: false };
+    let review = |bar: &mut Bar| bar.set_drive(drive(State::Review, "Send?"));
+    let list = |bar: &mut Bar| bar.show_apps(vec![app("claude"), app("voice")], String::new());
+    let key = |bar: &mut Bar| {
+        list(bar);
+        bar.press_for_them(Control::App(1)); // which only opens the card for it
+        bar.write("a-key-that-looks-like-one");
+    };
+    let risky: [(&dyn Fn(&mut Bar), Control); 8] = [
+        (&|_| {}, Control::Mic),
+        (&review, Control::Allow),
+        (&review, Control::Always),
+        (&|bar| bar.set_drive(drive(State::Paused, "")), Control::Resume),
+        (&|bar| bar.show_approval("1".into(), "Open?".into()), Control::Allow),
+        (&list, Control::App(0)),
+        (&key, Control::Allow),
+        (&|bar| bar.show_news(News::New, "9.9", ""), Control::Allow),
+    ];
+    for (set, control) in risky {
+        let mut p = Person::new(true);
+        set(&mut p.bar);
+        p.wait(1.0);
+        let view = p.bar.view;
+        p.bar.press_for_them(control);
+        assert_eq!((p.said(), p.bar.view), (vec![], view), "{control:?} in {view:?}");
+        p.bar.point_at(control);
+        assert!(view == View::News || p.bar.focus != Some(control), "a space would press {control:?} in {view:?}");
+        p.click(control);
+        assert!(!p.said().is_empty(), "a hand can press {control:?} in {view:?}");
+    }
+
+    let mut p = Person::new(true);
+    review(&mut p.bar);
+    p.wait(1.0);
+    p.bar.press_for_them(Control::Deny);
+    assert_eq!(p.said(), [Event::DriveAnswer { id: "7".into(), answer: Answer::Deny }]);
+    p.bar.set_drive(drive(State::Working, ""));
+    p.bar.press_for_them(Control::Stop);
+    assert_eq!(p.said(), [Event::DriveStop]);
+}

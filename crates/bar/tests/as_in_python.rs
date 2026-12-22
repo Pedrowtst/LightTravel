@@ -224,3 +224,24 @@ fn notes_find_the_same_room() {
         assert_eq!(ink.marks.len(), list(&case["marks"]).len());
     }
 }
+
+/// The glass is made by the same lines, apart from two things that only save time: what PLAIN leaves out,
+/// and how the numbers get to the graphics card.
+#[test]
+fn the_shader_is_the_same() {
+    let python = include_str!("../../../src/lightsuit/glass.py").replace("\r\n", "\n");
+    let wanted = python.split_once("SHADER = \"\"\"\n").unwrap().1.split_once("\"\"\"").unwrap().0;
+    let (mut lines, mut left_out) = (vec![], false);
+    for line in include_str!("../src/glass.hlsl").lines().skip(2) {
+        match line {
+            "#ifndef PLAIN" => {}
+            "#ifdef PLAIN" => left_out = true,
+            "#else" | "#endif" => left_out = false,
+            _ if left_out => {}
+            _ if line.starts_with("tbuffer Scene : register(t3) {") => lines.push("cbuffer Scene : register(b0) {"),
+            _ => lines.push(line),
+        }
+    }
+    let different = lines.iter().zip(wanted.lines()).find(|(a, b)| *a != b);
+    assert_eq!((different, lines.len()), (None, wanted.lines().count()));
+}
