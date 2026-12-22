@@ -96,6 +96,11 @@ def install(package: Path, place: Path) -> str:
     return version
 
 
+def opens_a_console(program: Path) -> bool:
+    data = program.read_bytes()
+    return data[int.from_bytes(data[0x3C:0x40], "little") + 92] == 3
+
+
 def check(version: str) -> None:
     said = run(PROGRAMS / "lightsuit.exe", "--version")
     assert said == f"Lightsuit {version}", said
@@ -108,6 +113,8 @@ def check(version: str) -> None:
     assert hello["result"]["serverInfo"]["version"] == version, hello
     names = [t["name"] for t in tools["result"]["tools"]]
     assert names == ["look", "act", "react", "show"], names
+    for name in ("pythonw.exe", "lightsuit-gui.exe", "lightsuit-mcp.exe"):
+        assert not opens_a_console(PROGRAMS / name), f"{name} opens a black window"
     if not PORTABLE:
         assert listed() == version, listed()
         assert all(file.is_file() for file in U._shortcuts()), "a shortcut is missing"

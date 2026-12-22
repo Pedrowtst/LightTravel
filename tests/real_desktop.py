@@ -330,7 +330,7 @@ async def main(folder: Path) -> int:
     settings, loop = Settings.load(), asyncio.get_running_loop()
     print(about.setup(settings))
     overlay = ScreenOverlay(True, loop=loop, assistant=False)
-    await asyncio.to_thread(overlay.start, 30)
+    await asyncio.to_thread(overlay.start)
     print(f"The bar is there. The desktop is {overlay.screen_w} x {overlay.screen_h}.")
     desk = D.Desk(overlay, AuditLog(Path(tempfile.mkdtemp()) / "trial.sqlite3"), shared_screen(), None)
     overlay.set_event_handler(desk.on_event, loop)

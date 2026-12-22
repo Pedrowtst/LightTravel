@@ -221,7 +221,7 @@ async def serve() -> None:
     overlay = ScreenOverlay(
         enabled=True, loop=asyncio.get_running_loop(), assistant=False
     )
-    await asyncio.to_thread(overlay.start, 12.0)
+    await asyncio.to_thread(overlay.start)
     try:
         async with desktop(overlay) as (host, _):
             await host.done.wait()

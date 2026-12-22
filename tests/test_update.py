@@ -24,9 +24,11 @@ from lightsuit import update as U
 
 SOURCE = Path(U.__file__).read_text(encoding="utf-8")
 LOADS = "from . import __version__, gui_launcher, host, hud, live_agent, mcp_server, overlay"
-# In place of uv: an empty environment that finds the new version, without its big libraries.
+# In place of uv: an empty environment that finds the new version, without its big libraries. As uv does, it
+# makes a pythonw.exe that opens a black window, unless it is told the exact version of Python.
 UV = """@"{python}" -m venv --without-pip "%~3\\.venv" || exit /b 1
 @echo %~3\\src> "%~3\\.venv\\Lib\\site-packages\\lightsuit.pth"
+@if not "%~4 %~5"=="--python 3.14.5" copy /y "%~3\\.venv\\Scripts\\python.exe" "%~3\\.venv\\Scripts\\pythonw.exe" >nul
 """
 
 
@@ -34,7 +36,7 @@ def package(version: str, starts: bool = True) -> bytes:
     assert LOADS in SOURCE
     code = SOURCE.replace(LOADS, "from . import __version__" + ("" if starts else ", nowhere"))
     files = {
-        "pyproject.toml": "[project]\nname = 'lightsuit'\n", "assets/helmet.png": "",
+        "pyproject.toml": "[project]\nname = 'lightsuit'\n", "assets/helmet.png": "", ".python-version": "3.14.5\n",
         "src/lightsuit/__init__.py": f'__version__ = "{version}"\n', "src/lightsuit/update.py": code,
     }  # fmt: skip
     for module in (link, place):
@@ -138,6 +140,11 @@ class Installed(unittest.TestCase):
         home = self.home
         self.assertEqual(out.strip().split("|"), ["True", str(home), str(home / "data"),
                                                   str(home / "current" / ".venv" / "Scripts" / "x.exe")])  # fmt: skip
+
+    def test_it_opens_no_black_window(self):
+        self.install("1.0")
+        data = self.python().with_name("pythonw.exe").read_bytes()
+        self.assertEqual(data[int.from_bytes(data[0x3C:0x40], "little") + 92], 2, "it is made for a console")
 
     def test_only_one_update_at_a_time(self):
         with U._alone(self.home):

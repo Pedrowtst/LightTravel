@@ -11,6 +11,7 @@ import socket
 import sys
 import threading
 import time
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
@@ -82,7 +83,7 @@ def _show_notice_gui(title: str, message: str) -> None:
     if os.name == "nt":
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(0, message, title, 0x00000040 | 0x00040000)
+        ctypes.windll.user32.MessageBoxW(0, message, title, 0x00000010 | 0x00040000)
 
 
 def _has_key() -> bool:
@@ -115,7 +116,7 @@ async def _run_gui_session(
         calm=updated,
     )  # fmt: skip
     # The bar can be used before the model SDK and the media stack are imported.
-    overlay.start(wait_ready_s=5.0)
+    overlay.start()
     overlay.set_status("READY")
     from .host import desktop
 
@@ -196,16 +197,18 @@ def main() -> None:
     try:
         code = asyncio.run(_run_gui_session(settings, log_fh, door, "--updated" in sys.argv))
         sys.exit(code)
-    except Exception as exc:
-        log_fh.write(f"[FATAL] {type(exc).__name__}\n")
+    except Exception:
+        why = traceback.format_exc()
+        if settings.gemini_api_key:
+            why = why.replace(settings.gemini_api_key, "(the key)")
+        log_fh.write(f"\n{time.strftime('%Y-%m-%d %H:%M:%S')} Lightsuit {__version__} has stopped\n{why}")
         log_fh.flush()
-        try:
+        with contextlib.suppress(Exception):
             _show_notice_gui(
-                "Lightsuit Error",
-                f"Lightsuit could not start ({type(exc).__name__}). Check {log_path}",
+                "Lightsuit",
+                "Lightsuit has stopped. Please open it again.\n\n"
+                f"If that does not help, the end of this file says why:\n{log_path}",
             )
-        except Exception:
-            pass
         sys.exit(1)
     finally:
         with contextlib.suppress(Exception):

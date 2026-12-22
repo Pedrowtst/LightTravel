@@ -3,6 +3,13 @@
 The newest version is always at the same address:
 https://github.com/Pedrowtst/lightsuit/releases/latest
 
+## 0.5.1
+
+- Lightsuit also opens on a computer that is slow or busy, for example right after Windows has started. Before, it gave
+  up when its bar was not there after five seconds. An AI app now waits up to 50 seconds for it, and not only 12.
+- No black window opens beside it any more, neither when you open Lightsuit nor when an AI app starts it.
+- If something does go wrong, the log says what it was.
+
 ## 0.5.0
 
 **An AI can now find its way in things it has never seen**

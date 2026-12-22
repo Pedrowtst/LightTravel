@@ -14,6 +14,7 @@ import secrets
 import subprocess
 import sys
 import time
+from functools import partial
 from multiprocessing import AuthenticationError
 from multiprocessing.connection import Client, Connection
 from pathlib import Path
@@ -34,9 +35,12 @@ def host_key() -> bytes:
     return path.read_bytes()
 
 
-def connect(who: str, wait_s: float = 12.0) -> Connection:
-    """A connection to the host, starting it first when it is not running."""
-    end, started = time.monotonic() + wait_s, False
+def connect(who: str, wait_s: float = 50.0) -> Connection:
+    """A connection to the host, starting it first when it is not running.
+
+    A slow computer gets time for that, but less than the minute after which AI apps give up.
+    """
+    end, host = time.monotonic() + wait_s, None
     while True:
         try:
             pipe = Client(PIPE, "AF_PIPE", authkey=host_key())
@@ -47,25 +51,22 @@ def connect(who: str, wait_s: float = 12.0) -> Connection:
                 "another copy of it is open. Quit that one, or connect this app from its list."
             ) from None
         except FileNotFoundError:
-            if not started:
-                started = True
-                _launch()
-            if time.monotonic() > end:
-                raise TimeoutError("Lightsuit did not start. See logs/host.log.") from None
+            if host is None or host.poll() == 0:  # another host was there, and has just left
+                host = _launch()
+            if host.poll() or time.monotonic() > end:
+                raise RuntimeError("it did not start. See logs/host.log.") from None
             time.sleep(0.1)
 
 
-def _launch() -> None:
+def _launch() -> subprocess.Popen:
     python = Path(sys.executable).with_name("pythonw.exe")
     command = [str(python if python.is_file() else sys.executable), "-m", "lightsuit.host"]
     detached, own_group, leave_job = 0x8, 0x200, 0x01000000
-    for flags in (detached | own_group | leave_job, detached | own_group):
-        try:
-            subprocess.Popen(
-                command, creationflags=flags, close_fds=True, cwd=DATA,
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )  # fmt: skip
-            return
-        except PermissionError:  # the app keeps its helpers in a job
-            continue
+    start = partial(
+        subprocess.Popen, command, close_fds=True, cwd=DATA,
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )  # fmt: skip
+    try:
+        return start(creationflags=detached | own_group | leave_job)
+    except PermissionError:  # the app keeps its helpers in a job
+        return start(creationflags=detached | own_group)
