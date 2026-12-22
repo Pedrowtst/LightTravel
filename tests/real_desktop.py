@@ -314,8 +314,10 @@ def playground(trial: Trial, name: str) -> None:
         trial.check(f"{name}: a key stays down for a second and repeats",
                     held.get("key") == "ArrowLeft" and 0.9 < held["seconds"] < 1.5 and held["again"] > 8, str(keys[:3]))
         trial.check(f"{name}: a program rolls the ball to its mark", abs(log["ball"] - 431) <= 6, f"{log['ball']}\n{said}")
-        noticed = "picked something up" in away  # the first time was by messages, and then it has to put it back
-        trial.check(f"{name}: messages carry nothing away", (log["dropped"], log["carried"]) == (1, 1 + noticed),
+        # The first time was by messages, and then it has to put it back. A slow browser begins only when the line has
+        # ended already, so nobody notices. Windows ends that at once and drops nothing: tried 540 times.
+        noticed = "picked something up" in away
+        trial.check(f"{name}: messages carry nothing away", log["dropped"] == 1 and 1 + noticed <= log["carried"] <= 2,
                     f"dropped {log['dropped']}, carried {log['carried']}\n{away}")  # fmt: skip
         trial.check(f"{name}: a card is carried into its box", log["dropped"] > 0, kept)
     except (SystemExit, Exception) as trouble:
