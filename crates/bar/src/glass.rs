@@ -5,19 +5,15 @@
 //! behind them. Each shape is a lens over that image. Its flat middle stays clear, its curved
 //! edge bends light, and shapes that come close flow together like drops.
 
-use std::cell::Cell;
+use std::cell::OnceCell;
 use std::ffi::c_void;
 use std::mem::size_of;
-use std::sync::{Arc, OnceLock};
-use std::thread;
 
 use windows::Win32::Foundation::RECT;
-use windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+use windows::Win32::Graphics::Direct3D::{D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, D3D_SRV_DIMENSION_BUFFER};
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::{Interface, Result};
-
-use crate::times;
 
 const MAX_SHAPES: usize = 24; // in one go, as in build.rs
 const COARSE: u32 = 6; // a mip where one texel averages 64 by 64 pixels
@@ -115,14 +111,13 @@ pub struct Glass {
     scale: f64,
     vertex: ID3D11VertexShader,
     plain: ID3D11PixelShader,
-    with_light: Arc<OnceLock<Result<ID3D11PixelShader>>>,
-    asked_for_light: Cell<bool>,
+    with_light: OnceCell<Result<ID3D11PixelShader>>, // for the light too, which takes the driver much longer
     scene: ID3D11Buffer,
     sampler: ID3D11SamplerState,
     scissor: ID3D11RasterizerState,
     over: ID3D11BlendState,
     desk: ID3D11Texture2D,
-    pictures: [Option<ID3D11ShaderResourceView>; 3],
+    pictures: [Option<ID3D11ShaderResourceView>; 4], // the desktop, the helmet twice, and the scene
     probe: ID3D11Texture2D,
     small: (u32, u32),
 }
@@ -137,10 +132,22 @@ impl Glass {
             device.CreateVertexShader(include_bytes!(concat!(env!("OUT_DIR"), "/vs")), None, Some(&mut vertex))?;
             let buffer = D3D11_BUFFER_DESC {
                 ByteWidth: size_of::<Scene>() as u32,
-                BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+                BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
                 ..Default::default()
             };
             device.CreateBuffer(&buffer, None, Some(&mut scene))?;
+            let numbers = D3D11_SHADER_RESOURCE_VIEW_DESC {
+                Format: DXGI_FORMAT_R32G32B32A32_FLOAT,
+                ViewDimension: D3D_SRV_DIMENSION_BUFFER,
+                Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 {
+                    Buffer: D3D11_BUFFER_SRV {
+                        Anonymous1: D3D11_BUFFER_SRV_0 { FirstElement: 0 },
+                        Anonymous2: D3D11_BUFFER_SRV_1 { NumElements: size_of::<Scene>() as u32 / 16 },
+                    },
+                },
+            };
+            let mut scene_view = None;
+            device.CreateShaderResourceView(scene.as_ref().unwrap(), Some(&numbers), Some(&mut scene_view))?;
             let sampling = D3D11_SAMPLER_DESC {
                 Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
                 AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
@@ -181,7 +188,7 @@ impl Glass {
             let desk = texture(device, &desc)?;
             let context = device.GetImmediateContext()?;
             let side = side as u32;
-            let mut pictures = [Some(view(device, &desk)?), None, None];
+            let mut pictures = [Some(view(device, &desk)?), None, None, scene_view];
             let lit = include_bytes!(concat!(env!("OUT_DIR"), "/helmet"));
             let empty = include_bytes!(concat!(env!("OUT_DIR"), "/helmet-empty"));
             for (slot, whole) in pictures[1..].iter_mut().zip([lit, empty]) {
@@ -201,7 +208,6 @@ impl Glass {
                 vertex: vertex.unwrap(),
                 plain: pixel_shader(device, include_bytes!(concat!(env!("OUT_DIR"), "/ps-plain")))?,
                 with_light: Default::default(),
-                asked_for_light: Cell::new(false),
                 scene: scene.unwrap(),
                 sampler: sampler.unwrap(),
                 scissor: scissor.unwrap(),
@@ -212,19 +218,6 @@ impl Glass {
                 small,
             })
         }
-    }
-
-    /// Gets the part of the shader ready that draws the live light. The driver needs about 0.15 s to
-    /// translate it, three times as long as for the rest, so that happens beside everything else.
-    pub fn get_light_ready(&self) {
-        if self.asked_for_light.replace(true) {
-            return;
-        }
-        let (device, ready) = (self.device.clone(), self.with_light.clone());
-        thread::spawn(move || {
-            let _ = ready.get_or_init(|| pixel_shader(&device, WITH_LIGHT));
-            times::done("shader of the light");
-        });
     }
 
     /// The desktop behind the glass, from another picture of the same size.
@@ -328,7 +321,6 @@ impl Glass {
             to.OMSetBlendState(&self.over, None, u32::MAX);
             to.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             to.VSSetShader(&self.vertex, None);
-            to.PSSetConstantBuffers(0, Some(&[Some(self.scene.clone())]));
             to.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
             to.PSSetShaderResources(0, Some(&self.pictures));
             for group in groups {
@@ -340,7 +332,7 @@ impl Glass {
                 to.UpdateSubresource(&self.scene, 0, None, (&raw const scene).cast::<c_void>(), 0, 0);
                 to.Draw(3, 0);
             }
-            to.PSSetShaderResources(0, Some(&[None, None, None]));
+            to.PSSetShaderResources(0, Some(&[None, None, None, None]));
             to.OMSetRenderTargets(None, None);
         }
     }

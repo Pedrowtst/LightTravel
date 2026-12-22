@@ -26,7 +26,7 @@ fn main() {
     let all: Value = serde_json::from_slice(&read(folder.join("scenes.json")).unwrap()).unwrap();
     let whole = |name: &str| all[name].as_i64().unwrap() as i32;
     let (w, h, k) = (whole("width"), whole("height"), all["scale"].as_f64().unwrap());
-    let screen = Screen { width: w, height: h, scale: k };
+    let screen = Screen { width: w, height: h, scale: k, hertz: 60 };
     let studio = Studio::new(Card::of(&Screen::main()).unwrap(), screen).unwrap();
     let page =
         texture(&studio.card.device, &picture_of(w as u32, h as u32, D3D11_BIND_RENDER_TARGET.0 as u32)).unwrap();

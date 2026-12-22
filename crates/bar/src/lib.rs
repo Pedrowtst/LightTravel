@@ -69,7 +69,7 @@ pub fn run(
 }
 
 fn run_unseen(options: Options, commands: impl Iterator<Item = Command>, say: impl Fn(Event)) -> Result<()> {
-    let screen = Screen { width: 800, height: 800, scale: 1.0 };
+    let screen = Screen { width: 800, height: 800, scale: 1.0, hertz: 60 };
     let (fonts, start) = (Rc::new(text::Fonts::new()?), Instant::now());
     let mut bar = bar::Bar::new(fonts.clone(), screen.units(), screen.scale, !options.guest);
     let mut ink = ink::Ink::new(fonts, screen.units());

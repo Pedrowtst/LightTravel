@@ -2,7 +2,8 @@
 //! For measuring. With LIGHTSUIT_TIMES set, the bar says on stderr what it has done when, in
 //! milliseconds since Windows has made the process, and how much memory it had of its own by then.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::ProcessStatus::{
@@ -11,9 +12,37 @@ use windows::Win32::System::ProcessStatus::{
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
-pub fn done(what: &str) {
+fn wanted() -> bool {
     static WANTED: OnceLock<bool> = OnceLock::new();
-    if !WANTED.get_or_init(|| std::env::var_os("LIGHTSUIT_TIMES").is_some()) {
+    *WANTED.get_or_init(|| std::env::var_os("LIGHTSUIT_TIMES").is_some())
+}
+
+static PICTURES: Mutex<Vec<f64>> = Mutex::new(vec![]); // how long each took, in milliseconds
+
+/// For every picture that was drawn, from when it was begun.
+pub fn picture(begun: Instant) {
+    if let (true, Ok(mut all)) = (wanted(), PICTURES.lock()) {
+        all.push(begun.elapsed().as_secs_f64() * 1000.0);
+    }
+}
+
+/// How many pictures there were since the last time, and how long they took.
+pub fn pictures() {
+    let mut all = PICTURES.lock().map(|mut all| std::mem::take(&mut *all)).unwrap_or_default();
+    all.sort_by(f64::total_cmp);
+    if let (true, Some(most)) = (wanted(), all.last()) {
+        let at = |share: f64| all[(all.len() as f64 * share) as usize];
+        eprintln!(
+            "{} pictures, median {:.2} ms, 95 % under {:.2} ms, at most {most:.2} ms",
+            all.len(),
+            at(0.5),
+            at(0.95)
+        );
+    }
+}
+
+pub fn done(what: &str) {
+    if !wanted() {
         return;
     }
     let (mut made, mut ended, mut kernel, mut user) = Default::default();

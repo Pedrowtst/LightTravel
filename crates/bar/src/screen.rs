@@ -10,7 +10,9 @@ use windows::Win32::Graphics::Direct3D::*;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
+use windows::Win32::Graphics::Gdi::{
+    DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint,
+};
 use windows::Win32::System::Threading::{CreateEventW, SetEvent};
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
@@ -22,6 +24,7 @@ use crate::times;
 
 const RETRY: Duration = Duration::from_millis(500); // the lock screen and other prompts end the watching for a while
 const LONG: u32 = 500; // milliseconds. Nothing wakes it from waiting for an image, so it looks up now and then
+const NOW_AND_THEN: Duration = Duration::from_millis(100);
 const OURS_FOR: Duration = Duration::from_millis(150); // until our own frame comes back as a change of the desktop
 
 /// The main screen in pixels, and how many of them are one unit of the desktop.
@@ -30,6 +33,7 @@ pub struct Screen {
     pub width: i32,
     pub height: i32,
     pub scale: f64,
+    pub hertz: u32,
 }
 
 /// Every thread has to say so for itself. The others are told the sizes of a screen without a scale.
@@ -50,8 +54,17 @@ impl Screen {
             let monitor = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
             let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut same);
             let (width, height) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-            Screen { width: width.max(1), height: height.max(1), scale: dpi as f64 / 96.0 }
+            let mut mode = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
+            let known = EnumDisplaySettingsW(None, ENUM_CURRENT_SETTINGS, &mut mode).as_bool();
+            let hertz = if known && mode.dmDisplayFrequency > 1 { mode.dmDisplayFrequency } else { 60 };
+            Screen { width: width.max(1), height: height.max(1), scale: dpi as f64 / 96.0, hertz }
         }
+    }
+
+    /// How many pictures of the screen one of ours may last when only a slow light moves in it, so that
+    /// there are at least thirty in a second. Windows allows four.
+    pub fn slowly(&self) -> u32 {
+        (self.hertz / 30).clamp(1, 4)
     }
 
     /// The same in units of the desktop.
@@ -155,13 +168,13 @@ impl Bell {
     }
 }
 
-/// Where the desktop has changed since the last look.
+/// What the desktop has done behind the glass since the last look.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Seen {
     #[default]
     Nothing,
-    Somewhere, // away from the glass, or only by what the glass itself has drawn
-    BehindTheGlass,
+    Perhaps, // the glass itself has drawn there, and that can hide something else
+    Something,
 }
 
 #[derive(Default)]
@@ -284,6 +297,12 @@ fn keep_watching(
     }
 }
 
+/// A part of the desktop that has changed but is not copied yet.
+struct Change {
+    area: RECT,
+    ours: bool,
+}
+
 /// Until nobody wants it any more, or Windows ends it.
 fn watch(
     desk: &Desk,
@@ -293,7 +312,8 @@ fn watch(
     screen: &Screen,
     bell: Bell,
 ) -> Result<()> {
-    let mut first = true;
+    let whole = RECT { left: 0, top: 0, right: screen.width, bottom: screen.height };
+    let (mut first, mut owed, mut copied) = (true, vec![Change { area: whole, ours: false }], Instant::now());
     loop {
         {
             let notes = desk.notes();
@@ -308,41 +328,64 @@ fn watch(
                 Err(why) if why.code() == DXGI_ERROR_WAIT_TIMEOUT => continue,
                 other => other?,
             }
-            let copied = match &frame {
-                // Every change of the pointer comes as a frame too, without an image.
-                Some(frame) if info.LastPresentTime != 0 => {
-                    copy(source, &frame.cast()?, context, image, screen, first).map(Some)
-                }
-                _ => Ok(None),
-            };
-            drop(frame);
-            source.ReleaseFrame()?;
-            let Some(changes) = copied? else { continue };
-            let mut notes = desk.notes();
-            if first {
-                times::done("first image of the desktop");
+        }
+        // Every change of the pointer comes as a frame too, without an image.
+        if let (Some(frame), 1..) = (&frame, info.LastPresentTime) {
+            if !first {
+                let areas = changes(source).unwrap_or(vec![whole]);
+                let notes = desk.notes();
+                owed.extend(areas.into_iter().map(|area| Change { area, ours: notes.is_ours(&area) }));
             }
-            let seen = if first { Seen::BehindTheGlass } else { judge(&changes, &notes) };
-            (first, notes.ready) = (false, true);
-            if seen > notes.seen {
-                notes.seen = seen;
-                if seen == Seen::BehindTheGlass {
+            // Every frame holds the whole desktop. So what changes away from the glass can wait until the
+            // glass gets there, and what the glass itself has drawn is worth a look only now and then.
+            let (news, perhaps) = {
+                let notes = desk.notes();
+                let mut behind = owed.iter().filter(|change| first || notes.is_behind(&change.area)).peekable();
+                let perhaps = behind.peek().is_some() && copied.elapsed() > NOW_AND_THEN;
+                (behind.any(|change| !change.ours), perhaps)
+            };
+            if news || perhaps {
+                copy(&frame.cast()?, owed.drain(..).map(|change| change.area), context, image, screen)?;
+                copied = Instant::now();
+                let mut notes = desk.notes();
+                notes.ready = true;
+                notes.seen = notes.seen.max(if news { Seen::Something } else { Seen::Perhaps });
+                if news {
                     bell.ring();
                 }
+                if std::mem::take(&mut first) {
+                    times::done("first image of the desktop");
+                }
+            } else if owed.len() > 100 {
+                owed = vec![Change { area: whole, ours: false }];
             }
         }
+        drop(frame);
+        unsafe { source.ReleaseFrame()? };
     }
 }
 
-/// Copies what is new, and says where that is.
-unsafe fn copy(
-    source: &IDXGIOutputDuplication,
+/// Where this frame differs from the last one. Nothing if there are too many places.
+fn changes(source: &IDXGIOutputDuplication) -> Option<Vec<RECT>> {
+    let (mut dirty, mut moved) = ([RECT::default(); 64], [DXGI_OUTDUPL_MOVE_RECT::default(); 64]);
+    let (mut some, mut more) = (0, 0);
+    // Safe: Windows writes no more of them than there is room for.
+    unsafe {
+        source.GetFrameDirtyRects(size_of_val(&dirty) as u32, dirty.as_mut_ptr(), &mut some).ok()?;
+        source.GetFrameMoveRects(size_of_val(&moved) as u32, moved.as_mut_ptr(), &mut more).ok()?;
+    }
+    let dirty = dirty[..some as usize / size_of::<RECT>()].iter().copied();
+    let moved = moved[..more as usize / size_of::<DXGI_OUTDUPL_MOVE_RECT>()].iter().map(|m| m.DestinationRect);
+    Some(dirty.chain(moved).collect())
+}
+
+fn copy(
     frame: &ID3D11Texture2D,
+    areas: impl Iterator<Item = RECT>,
     context: &ID3D11DeviceContext,
     image: &Shared,
     screen: &Screen,
-    first: bool,
-) -> Result<Vec<RECT>> {
+) -> Result<()> {
     let mut desc = D3D11_TEXTURE2D_DESC::default();
     unsafe { frame.GetDesc(&mut desc) };
     // A screen that is turned by 90 degrees comes unturned, and copies of another size silently do nothing.
@@ -350,46 +393,33 @@ unsafe fn copy(
     {
         return Err(Error::new(DXGI_ERROR_UNSUPPORTED, "The desktop image does not match the screen"));
     }
-    let whole = RECT { left: 0, top: 0, right: screen.width, bottom: screen.height };
-    let (mut dirty, mut moved) = ([RECT::default(); 64], [DXGI_OUTDUPL_MOVE_RECT::default(); 64]);
-    let (mut some, mut more) = (0, 0);
-    let known = !first
-        && unsafe {
-            source.GetFrameDirtyRects(size_of_val(&dirty) as u32, dirty.as_mut_ptr(), &mut some).is_ok()
-                && source.GetFrameMoveRects(size_of_val(&moved) as u32, moved.as_mut_ptr(), &mut more).is_ok()
-        };
-    let changes = if known {
-        let dirty = dirty[..some as usize / size_of::<RECT>()].iter().copied();
-        let moved = moved[..more as usize / size_of::<DXGI_OUTDUPL_MOVE_RECT>()].iter().map(|m| m.DestinationRect);
-        dirty.chain(moved).collect()
-    } else {
-        vec![whole]
-    };
     image.with(|| {
-        for r in &changes {
-            let part = D3D11_BOX {
-                left: r.left as u32,
-                top: r.top as u32,
-                right: r.right as u32,
-                bottom: r.bottom as u32,
-                front: 0,
-                back: 1,
-            };
-            unsafe { context.CopySubresourceRegion(&image.picture, 0, part.left, part.top, 0, frame, 0, Some(&part)) };
+        for r in areas {
+            let (left, top, right, bottom) = (r.left as u32, r.top as u32, r.right as u32, r.bottom as u32);
+            let part = D3D11_BOX { left, top, right, bottom, front: 0, back: 1 };
+            unsafe { context.CopySubresourceRegion(&image.picture, 0, left, top, 0, frame, 0, Some(&part)) };
         }
     });
-    Ok(changes)
+    Ok(())
 }
 
-fn judge(changes: &[RECT], notes: &Notes) -> Seen {
-    // Windows rounds, and reports one box around everything that was drawn in one go.
-    let same = |a: &RECT, b: &RECT| {
-        [a.left - b.left, a.top - b.top, a.right - b.right, a.bottom - b.bottom].iter().all(|d| d.abs() <= 2)
-    };
-    let ours = |change: &RECT| notes.ours.iter().any(|(area, at)| same(area, change) && at.elapsed() < OURS_FOR);
-    let meet = |a: &RECT, b: &RECT| a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    let behind = |change: &RECT| notes.glass.iter().any(|glass| meet(glass, change));
-    if changes.iter().any(|change| behind(change) && !ours(change)) { Seen::BehindTheGlass } else { Seen::Somewhere }
+impl Notes {
+    /// Windows rounds, and reports one box around everything that was drawn in one go.
+    fn is_ours(&self, change: &RECT) -> bool {
+        self.ours.iter().any(|(area, at)| {
+            let off = [
+                area.left - change.left,
+                area.top - change.top,
+                area.right - change.right,
+                area.bottom - change.bottom,
+            ];
+            at.elapsed() < OURS_FOR && off.iter().all(|d| d.abs() <= 2)
+        })
+    }
+
+    fn is_behind(&self, a: &RECT) -> bool {
+        self.glass.iter().any(|b| a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+    }
 }
 
 #[derive(Clone, Copy)]

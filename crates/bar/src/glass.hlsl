@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 // PLAIN leaves out the live light, which the bar and the cards do not have. Every start waits for that part only.
-cbuffer Scene : register(b0) {
+tbuffer Scene : register(t3) {   // no cbuffer: Intel's driver builds the numbers of one into the shader, over and over while they change
     float2 light; float count; float scale;
     float4 box[MANY];    // centre x, y, half width, half height
     float4 look[MANY];   // corner radius, opacity, brightness (0 dark, 1 light), edge depth

@@ -26,7 +26,7 @@ use crate::ink::Ink;
 use crate::screen::{Bell, Screen, Seen, count_in_pixels};
 use crate::stage::Act;
 use crate::surface::{Scene, Studio, Surface};
-use crate::talk::{Command, Event};
+use crate::talk::{Command, Drive, Event, State};
 use crate::text::Fonts;
 use crate::tray::Tray;
 use crate::window::{self, Windows};
@@ -238,7 +238,10 @@ impl<'a> Show<'a> {
                 self.tray.becomes_assistant();
             }
             match word {
-                Word::Hear(Command::Quit) => return Ok(Next::Over),
+                Word::Hear(Command::Quit) => {
+                    times::pictures();
+                    return Ok(Next::Over);
+                }
                 Word::Hear(Command::Snapshot { path, target }) => self.snapshot(&target, &path),
                 Word::Hear(command) => hear(command, &mut self.bar, &mut self.ink),
                 Word::Say(event) => (self.say)(event),
@@ -406,6 +409,11 @@ impl<'a> Show<'a> {
         self.read_brightness();
         let now = self.bar.now;
         let empty = self.is_empty();
+        if empty && self.moving {
+            // Nobody can see how the rest of it comes to rest.
+            self.moving = (0..999).all(|_| self.bar.stage.step(1.0 / 60.0));
+            self.stale = true;
+        }
         let look = if self.cares() { self.look } else { f64::INFINITY };
         let blink = paint::next_blink(&self.bar, self.stepped); // after the last picture
         let surface = match &mut self.graphics {
@@ -420,7 +428,7 @@ impl<'a> Show<'a> {
             }
             if empty {
                 (self.stale, self.asked_for_desk) = (false, f64::INFINITY);
-                surface.studio.glass.get_light_ready();
+                surface.studio.get_light_ready();
                 return Next::At(look.min(self.bar.due()));
             }
             self.asked_for_desk = self.asked_for_desk.min(now);
@@ -431,7 +439,7 @@ impl<'a> Show<'a> {
         }
         let seen = watch.map_or(Seen::Nothing, |watch| watch.seen());
         let animates = self.moving || self.bar.fading() || self.ink.moving();
-        let reason = self.stale || animates || !self.showing || seen == Seen::BehindTheGlass;
+        let reason = self.stale || animates || !self.showing || seen == Seen::Something;
         if !(reason || now >= blink.min(self.settle)) {
             let probe = match self.probe {
                 Probe { asked: true, .. } => now + 0.01,
@@ -454,11 +462,7 @@ impl<'a> Show<'a> {
         self.stepped = now;
         self.moving = self.bar.stage.step(dt);
         self.ink.tick(&mut self.bar.stage);
-        let fresh = match seen {
-            Seen::Nothing => false,
-            Seen::Somewhere => !self.moving || self.pictures.is_multiple_of(4),
-            Seen::BehindTheGlass => true,
-        };
+        let fresh = seen != Seen::Nothing;
         if let (Some(watch), true) = (watch, fresh) {
             watch.take(|desktop| surface.studio.glass.set_desk(desktop));
         }
@@ -468,6 +472,7 @@ impl<'a> Show<'a> {
             (self.probe.wanted, self.probe.asked) = (false, true);
         }
 
+        let begun = Instant::now();
         let (bar, ink, k) = (&self.bar, &self.ink, self.screen.scale);
         let stage = &bar.stage;
         let mut words = vec![pixels(paint::reach(bar), k)];
@@ -501,7 +506,8 @@ impl<'a> Show<'a> {
         if self.pictures == 0 {
             times::done("first picture");
         }
-        surface.studio.glass.get_light_ready();
+        times::picture(begun);
+        surface.studio.get_light_ready();
         let over = scene.shapes.is_empty() && bar.view == View::Hidden && ink.marks.is_empty() && !self.moving;
         self.windows.show_glass(!over);
         (self.stale, self.our_turn) = (false, changed.is_none());
@@ -559,10 +565,38 @@ fn make(screen: Screen, bell: Bell, wanted: bool) -> Graphics {
     let (give, get) = channel();
     thread::spawn(move || {
         count_in_pixels();
-        let _ = give.send(Studio::on(screen, bell, wanted)); // nobody waits for it when the screen has changed again
+        let made = Studio::on(screen, bell, wanted);
+        if let Ok(studio) = &made {
+            let _ = rehearse(studio);
+            times::done("rehearsal");
+        }
+        let _ = give.send(made); // nobody waits for it any more when the screen has changed again
         bell.ring();
     });
     Graphics::InTheMaking(get)
+}
+
+/// Draws a card once where nobody sees it. Much in a driver only happens when it is first used, and
+/// else it would hold up the first card that an AI needs.
+fn rehearse(studio: &Studio) -> Result<()> {
+    let (screen, card) = (&studio.screen, &studio.card);
+    let mut bar = Bar::new(Rc::new(Fonts::new()?), screen.units(), screen.scale, false);
+    let (question, detail) = ("Let Claude use this computer?".to_owned(), "It can see your screen.".to_owned());
+    bar.set_drive(Drive { state: State::Review, question, detail, ..Default::default() });
+    bar.now += 0.05; // the words are still appearing
+    (0..60).for_each(|_| _ = bar.stage.step(1.0 / 60.0));
+    let kind = picture_of(screen.width as u32, 200, D3D11_BIND_RENDER_TARGET.0 as u32); // enough of the card
+    let page = texture(&card.device, &kind)?;
+    let stage = &bar.stage;
+    studio.glass.set_desk(&page);
+    studio.glass.draw(
+        &target(&card.device, &page)?,
+        &studio.glass.groups(&stage.shapes()),
+        stage.light(),
+        &stage.helmet(),
+    );
+    studio.pen.take(&page)?;
+    studio.pen.draw(|pen| paint::bar(pen, &bar, true))
 }
 
 fn pixels(r: Rect, k: f64) -> RECT {

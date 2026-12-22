@@ -2,6 +2,9 @@
 //! The one picture that lies over the whole screen: the glass first, then the words on it, all drawn
 //! on the graphics card and composed by Windows straight onto the desktop.
 
+use std::cell::Cell;
+use std::thread;
+
 use windows::Win32::Foundation::{HANDLE, HWND, RECT};
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::DirectComposition::*;
@@ -9,9 +12,9 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::{Interface, Result};
 
-use crate::glass::{Glass, Helmet, target};
+use crate::glass::{Glass, Helmet, Shape, picture_of, target, texture};
 use crate::pen::Pen;
-use crate::screen::{Bell, Card, Screen, Watch};
+use crate::screen::{Bell, Card, Screen, Watch, count_in_pixels};
 use crate::stage::Stage;
 use crate::times;
 
@@ -22,6 +25,7 @@ pub struct Studio {
     pub pen: Pen,
     pub screen: Screen,
     pub watch: Option<Watch>, // without it, the desktop behind the glass is black
+    asked_for_light: Cell<bool>,
 }
 
 impl Studio {
@@ -31,7 +35,7 @@ impl Studio {
         times::done("shader and textures of the glass");
         let pen = Pen::new(&card.device, screen.scale)?;
         times::done("Direct2D");
-        Ok(Studio { card, glass, pen, screen, watch: None })
+        Ok(Studio { card, glass, pen, screen, watch: None, asked_for_light: Cell::new(false) })
     }
 
     /// For the real screen. wanted: whether there will be something to show at once.
@@ -41,27 +45,49 @@ impl Studio {
         let watch = Watch::over(&card, &screen, bell, wanted); // it can start while the rest is made
         Ok(Studio { watch, ..Studio::new(card, screen)? })
     }
+
+    /// A driver translates a shader for its chip only when it is first used. For the live light that takes
+    /// 0.2 s, and for that long it would stand still on its first way. The driver keeps the result for
+    /// the whole program, so another small device can do it beforehand, on a thread of its own.
+    pub fn get_light_ready(&self) {
+        if self.asked_for_light.replace(true) {
+            return;
+        }
+        let screen = self.screen;
+        thread::spawn(move || {
+            count_in_pixels();
+            let work = || -> Result<()> {
+                let card = Card::of(&screen)?;
+                let glass = Glass::new(&card.device, 64, 64, 1.0, 8.0)?;
+                let page = texture(&card.device, &picture_of(64, 64, D3D11_BIND_RENDER_TARGET.0 as u32))?;
+                let light = Shape { x: 20.0, y: 20.0, w: 20.0, h: 20.0, pointer: 1.0, ..Default::default() };
+                let helmet = Helmet { x: 0.0, y: 0.0, side: 8.0, opacity: 0.0, lit: 0.0 };
+                glass.draw(&target(&card.device, &page)?, &glass.groups(&[light]), (0.0, 1.0), &helmet);
+                glass.read(&page).map(drop) // which waits until it is drawn
+            };
+            let _ = work(); // then the light has to wait after all
+            times::done("shader of the light");
+        });
+    }
 }
 
 /// What a picture of the glass needs to know.
 pub struct Scene {
-    pub shapes: Vec<crate::glass::Shape>,
+    pub shapes: Vec<Shape>,
     pub light: (f64, f64),
     pub helmet: Helmet,
     pub words: Vec<RECT>, // where there is more than glass
-    pub slow: bool,       // half the frames are plenty
+    pub slow: bool,       // only the light turns, and that slowly
 }
 
 pub struct Surface {
     pub studio: Studio,
-    context: ID3D11DeviceContext1,
     chain: IDXGISwapChain2,
     turn: HANDLE, // rings when Windows is ready for the next picture
     picture: ID3D11Texture2D,
     target: ID3D11RenderTargetView,
-    before: [Vec<RECT>; 2], // what the last two pictures had on them
+    before: Vec<RECT>, // what the last picture had on it
     pictures: u64,
-    clears_parts: bool,
     _composition: (IDCompositionDevice, IDCompositionTarget, IDCompositionVisual),
 }
 
@@ -94,18 +120,13 @@ impl Surface {
             composition.Commit()?;
             let picture: ID3D11Texture2D = chain.GetBuffer(0)?;
             studio.pen.take(&picture)?;
-            let mut can = D3D11_FEATURE_DATA_D3D11_OPTIONS::default();
-            let size = size_of_val(&can) as u32;
-            let asked = device.CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, (&raw mut can).cast(), size);
             Ok(Surface {
-                context: studio.card.context.cast()?,
                 target: target(device, &picture)?,
                 picture,
                 turn: chain.GetFrameLatencyWaitableObject(),
                 chain,
-                before: Default::default(),
+                before: vec![],
                 pictures: 0,
-                clears_parts: asked.is_ok() && can.ClearView.as_bool(),
                 _composition: (composition, place, visual),
                 studio,
             })
@@ -122,8 +143,8 @@ impl Surface {
         self.studio.pen.take(&self.picture)
     }
 
-    /// Only what changes is drawn and handed to Windows, which is a fifth of the work of a whole
-    /// screen. Returns where the glass is, and one box around everything that has changed.
+    /// Windows is told which parts have changed, and then has a fifth of the work of a whole screen.
+    /// Returns where the glass is, and one box around everything that has changed.
     pub fn show(&mut self, scene: &Scene, paint: impl FnOnce(&Pen)) -> Result<(Vec<RECT>, Option<RECT>)> {
         let groups = self.studio.glass.groups(&scene.shapes);
         let glass: Vec<RECT> = groups.iter().map(|g| g.area).collect();
@@ -136,32 +157,27 @@ impl Surface {
         };
         let words = scene.words.iter().map(inside).filter(|r| r.left < r.right && r.top < r.bottom);
         let now: Vec<RECT> = glass.iter().copied().chain(words).collect();
-        let [last, older] = std::mem::take(&mut self.before);
-        let mut changed: Vec<RECT> = now.iter().chain(&last).copied().collect();
-        if self.pictures < 2 {
-            changed = vec![whole]; // Windows wants the first ones whole
+        let mut changed = std::mem::replace(&mut self.before, now.clone());
+        changed.extend(now);
+        let in_parts = self.pictures >= 2; // Windows wants the first ones whole
+        if !in_parts {
+            changed = vec![whole];
         } else if changed.is_empty() {
-            self.before = [now, last];
             return Ok((glass, None));
         }
         unsafe {
-            if self.pictures < 2 || !self.clears_parts {
-                self.context.ClearRenderTargetView(&self.target, &[0.0; 4]);
-            } else {
-                // This picture is the last but one, with everything that was on it.
-                let stale: Vec<RECT> = changed.iter().chain(&older).copied().collect();
-                self.context.ClearView(&self.target, &[0.0; 4], Some(&stale));
-            }
+            // The whole of it: graphics cards have a short way for that, which they do not have for parts.
+            self.studio.card.context.ClearRenderTargetView(&self.target, &[0.0; 4]);
             self.studio.glass.draw(&self.target, &groups, scene.light, &scene.helmet);
             self.studio.pen.draw(paint)?;
             let parts = DXGI_PRESENT_PARAMETERS {
-                DirtyRectsCount: if self.pictures < 2 { 0 } else { changed.len() as u32 },
-                pDirtyRects: if self.pictures < 2 { std::ptr::null_mut() } else { changed.as_mut_ptr() },
+                DirtyRectsCount: if in_parts { changed.len() as u32 } else { 0 },
+                pDirtyRects: if in_parts { changed.as_mut_ptr() } else { std::ptr::null_mut() },
                 ..Default::default()
             };
-            self.chain.Present1(if scene.slow { 2 } else { 1 }, DXGI_PRESENT(0), &parts).ok()?;
+            let every = if scene.slow { self.studio.screen.slowly() } else { 1 };
+            self.chain.Present1(every, DXGI_PRESENT(0), &parts).ok()?;
         }
-        self.before = [now, last];
         self.pictures += 1;
         Ok((glass, Some(around(&changed))))
     }
