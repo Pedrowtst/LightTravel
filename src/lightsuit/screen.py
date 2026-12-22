@@ -69,6 +69,22 @@ class Shot:
             img = img.resize((max_width, new_h), Image.Resampling.BILINEAR)
         return img
 
+    def in_square(self, side: int) -> Image.Image:
+        """At the top left of a grey square, and made smaller if it has to be."""
+        ground = Image.new("RGB", (side, side), "grey")
+        ground.paste(self.image(round(self.width / max(self.width / side, self.height / side, 1.0))))
+        return ground
+
+    @staticmethod
+    def side_by_side(pictures: list[np.ndarray], width: int, gap: int = 8) -> Image.Image:
+        """Several pictures of the same size in one row, each at most this wide."""
+        small = [Shot(p.tobytes(), p.shape[1], p.shape[0]).image(width) for p in pictures]
+        wide, high = small[0].size
+        row = Image.new("RGB", (len(small) * (wide + gap) - gap, high), "white")
+        for i, picture in enumerate(small):
+            row.paste(picture, (i * (wide + gap), 0))
+        return row
+
     def thumbnail(self) -> np.ndarray:
         """96x54 grayscale in 0..1 for change detection. Sampling first keeps it under 1 ms."""
         step = max(1, self.width // 480)

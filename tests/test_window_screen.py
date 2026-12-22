@@ -136,7 +136,7 @@ MOVES_IN = """
 
 # Many versions of Windows do not record dialogs. Here none does, so that this runs on all of them.
 DIALOG = """
-    import ctypes, queue, threading
+    import ctypes, queue, threading, time
     from ctypes import wintypes
     import numpy as np
     from lightsuit import window_screen as W
@@ -164,6 +164,7 @@ DIALOG = """
     W._create_for_window = refuse
     threading.Thread(target=live, daemon=True).start()
     dialog, label = opened.get(), opened.get()
+    time.sleep(0.5)  # Windows gives its frame the last colours a moment later
     try:
         eye = W.WindowScreen(dialog)
     except OSError as no:

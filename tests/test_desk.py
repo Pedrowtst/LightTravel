@@ -2,6 +2,7 @@
 """The shared desktop and its MCP server. No real desktop access and no other app."""
 
 import asyncio
+import base64
 import io
 import json
 import subprocess
@@ -14,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import numpy as np
 from fake_windows import Desktop, Window, WindowPicture
+from PIL import Image
 
 from lightsuit import awake
 from lightsuit import desk as D
@@ -22,7 +24,7 @@ from lightsuit.audit import AuditLog
 from lightsuit.hands import Late
 from lightsuit.mcp_server import TOOLS, Server, app_name
 from lightsuit.screen import Shot
-from lightsuit.uia import Control
+from lightsuit.uia import Control, meant
 
 
 def blank(frame_id=1, shade=30) -> Shot:
@@ -56,6 +58,7 @@ class Names(unittest.TestCase):
     def test_steps_are_described_from_what_they_do(self):
         self.assertEqual(D.describe({"do": "click", "target": "Send"}), "Click “Send”")
         self.assertEqual(D.describe({"do": "press", "keys": "ctrl+s"}), "Press Ctrl + S")
+        self.assertEqual(D.describe({"do": "click", "target": "Fire", "seconds": 2}), "Press “Fire” and hold")
 
 
 FORM = {"Save": (30, 18), "Send": (80, 18), "Name": (50, 48)}
@@ -78,7 +81,7 @@ class Shared(unittest.IsolatedAsyncioTestCase):
         self.opens = {}  # what each app opens
         for name, value in {
             "HumanWatch": MagicMock(), "read_labels": AsyncMock(return_value=[]), "prepare": lambda: None,
-            "WindowScreen": WindowPicture, "settled": lambda source, since: source.grab(),
+            "WindowScreen": WindowPicture, "settled": lambda source, *_: source.grab(),
             "raise_window": self.desktop.raise_, "caret_of": lambda w: None, "SOON_S": 60,
             "open_app_or_url": self._open,
         }.items():  # fmt: skip
@@ -145,6 +148,43 @@ class Plans(Shared):
         self.assertEqual(self.clicked(), [(1, 30, 18)])
         self.hands.press.assert_not_called()
 
+    async def test_a_row_of_keys_tells_what_each_one_did(self):
+        """An AI that only read "Done" made up the rules of a game, and went on guessing."""
+        self.form.controls = {"Fox": (30, 100)}
+
+        def press(window, keys):
+            x, y = self.form.controls["Fox"]
+            if keys == ["right"] and x < 100:
+                self.form.controls["Fox"] = (x + 40, y)
+
+        await self.look(window="form")
+        self.hands.press.side_effect = press
+        right, up = ({"do": "press", "keys": key} for key in ("right", "ArrowUp"))
+        said = await self.act(right, {"do": "wait", "seconds": 0}, up, right, right)
+        self.assertIn(
+            "5. Done: Press Right\nWhat each key did, one after the other:\n"
+            "right: #969696 28x12 went right by 40 to 70,100.\nup: no change.\n"
+            "right: #969696 28x12 went right by 40 to 110,100.\nright: no change.\nScreenshot", said,
+        )  # fmt: skip
+        said = await self.act(right | {"times": 2})
+        self.assertIn("What each key did, one after the other:\nright 2 times: no change.\nScreenshot", said)
+        said = await self.act(*[up] * 6)
+        self.assertIn("\nup: no change, 6 times.\nTo play a game, do not guess more keys. ", said)
+        for others in ([{"do": "type", "text": "7"}], [{"do": "press", "keys": "ctrl+s"}]):
+            said = await self.act(*others, *[right] * (others[0]["do"] == "type"))
+            self.assertNotIn("What each key did", said, "in a form or a table, that would only take time")
+
+    async def test_a_row_of_keys_into_a_window_that_changes_its_size(self):
+        def press(window, keys):
+            left, top, right, bottom = self.form.area
+            self.form.area = left, top, right + 10, bottom
+
+        await self.look(window="form")
+        self.hands.press.side_effect = press
+        said = await self.act(*[{"do": "press", "keys": "x"}] * 3)
+        self.assertIn("3. Done: Press X", said)
+        self.assertNotIn("What each key did", said)
+
     async def test_on_a_calculator_7_is_the_key_7(self):
         """And #7 is the seventh thing in the list, whatever is written on it."""
         self.form.controls = {"9": (30, 18), "C": (80, 18), "2": (30, 48)}
@@ -158,6 +198,22 @@ class Plans(Shared):
         self.opens["calc"] = Window(5, "Calculator", (0, 0, 200, 200), 6, controls={"7": (30, 18), "1": (80, 18)})
         await self.act({"do": "open", "target": "calc"}, {"do": "click", "target": "1"})
         self.assertEqual(self.clicked(), [(5, 80, 18)])
+
+    async def test_the_end_counts_wherever_a_model_writes_it(self):
+        """A small model sent {"finished": true} as the last step of every plan."""
+        click = {"do": "click", "target": "Save"}
+        for steps, more in (([click, {"finished": True, "text": "Saved"}], {}), ([click | {"finished": True}], {}),
+                            ([click], {"finished": True})):  # fmt: skip
+            with self.subTest(steps), patch.object(self.desk, "_finish", wraps=self.desk._finish) as finish:
+                said = await self.act(*steps, **more)
+                self.assertIn("1. Done: Click “Save”", said)
+                self.assertNotIn("Not done", said)
+                finish.assert_called_once_with(done=True)
+        self.assertIn("1. Done", await self.act(click, {"target": "Save", "finished": False}))
+        self.assertEqual(await self.act({"finished": True}), "Finished.")
+        self.assertIn('1. Not done: A step. It has no "do"', await self.act({"target": "Save"}))
+        with self.assertRaisesRegex(D.Halt, "a list of steps such as"):
+            await self.act("click Save")
 
     async def test_sending_asks_and_a_no_is_final(self):
         self.answers = ["deny"]
@@ -256,6 +312,360 @@ class Plans(Shared):
         judge.find.assert_not_called()  # and nothing goes out without a yes
         with self.assertRaisesRegex(D.Halt, "leave out see"):
             await self.desk.call(self.session, "react", {"rule": "Pair them.", "see": True, "pairs": True})
+
+
+class Units(Shared):
+    """Google's models and some others count every picture from 0 to 1000, whatever they are told."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.assertIn("Screenshot 300x200 of “Form”", await self.look(window="form"))
+
+    async def test_a_place_beyond_the_picture(self):
+        told = await self.act({"do": "click", "x": 100, "y": 700})
+        self.assertIn("which was 300 wide and 200 high. You seem to count from 0 to 1000", told)
+        self.assertIn("Screenshot 1000x1000 of “Form”", told)
+        self.hands.click.assert_not_called()
+        self.assertIn("not in the window", await self.act({"do": "click", "x": 700, "y": 18}))
+        self.assertIn("which is 1000 wide and 1000 high", await self.act({"do": "click", "x": 1700, "y": 18}))
+        await self.act({"do": "click", "x": 30, "y": 18})
+        self.assertEqual(self.clicked(), [(1, 30, 18)])
+
+    async def test_only_a_little_beyond_it_proves_nothing(self):
+        for step in {"x": 310, "y": 20}, {"x": 20, "y": 215}, {"x": 20, "y": 4000}, {"x": -5, "y": 700}:
+            told = await self.act({"do": "click", **step})
+            self.assertIn("which is 300 wide and 200 high", told)
+            self.assertIn("Screenshot 300x200", told)
+        self.hands.click.assert_not_called()
+
+    async def test_an_area_beyond_the_picture(self):
+        self.assertIn("closer look", await self.look(area=[0, 0, 1000, 1000]))  # that is all of it
+        self.assertIn("closer look", await self.look(area=[100, 100, 310, 205]))
+        told = await self.look(area=[100, 500, 300, 900])
+        self.assertIn("You seem to count from 0 to 1000", told)
+        self.assertIn("Screenshot 1000x1000 of “Form”", told)
+        self.assertIn("closer look", await self.look(area=[10, 10, 60, 40]))
+
+    async def test_a_line_beyond_the_picture(self):
+        told = await self.act({"do": "drag", "path": [[20, 20], [900, 20]]})
+        self.assertIn("You seem to count from 0 to 1000", told)
+        self.hands.draw.assert_not_called()
+
+    async def test_what_a_program_has_noticed(self):
+        self.answers = ["always"]
+        self.hands.hold.return_value = self.hands.keep.return_value = None
+        for noticed, size in (False, "300x200"), (True, "1000x1000"), (False, "1000x1000"):
+            with patch.object(D.World, "afterwards", lambda w, *_: setattr(w, "thousandths", noticed) or ""):
+                told = (await self.desk.call(self.session, "react", {"program": "look()"}))[0]["text"]
+            self.assertIn(f"Screenshot {size} of “Form”", told)
+
+    def test_both_ways_to_count_give_the_same_place(self):
+        for width, height in (1050, 1102), (1920, 1040), (600, 1800), (640, 480):
+            pixels = np.full((height, width, 4), 255, np.uint8)
+            spot = np.s_[height // 2 : height // 2 + 40, width * 3 // 4 : width * 3 // 4 + 40]
+            pixels[spot] = 0
+            view = D.View(Shot(pixels.tobytes(), width, height), [], "", True, 1, square=True)
+            picture = np.asarray(view.image().convert("L"))
+            self.assertEqual(picture.shape, (1000, 1000))
+            y, x = (round(float(side.mean()) + 0.5) for side in np.where(picture < 60))
+            self.assertAlmostEqual(x * view.scale, width * 3 // 4 + 20, delta=2)
+            self.assertAlmostEqual(y * view.scale, height // 2 + 20, delta=2)
+
+
+class Programs(Shared):
+    """A reflex that the AI writes itself, for one window."""
+
+    async def play(self, program: str, **more) -> str:
+        self.hands.hold.return_value = self.hands.keep.return_value = None
+        return (await self.desk.call(self.session, "react", {"program": program, **more}))[0]["text"]
+
+    def asked(self) -> list[tuple[str, str]]:
+        calls = [c.kwargs for c in self.overlay.drive.call_args_list if c.kwargs.get("question")]
+        return [(c["question"], c["detail"]) for c in calls]
+
+    async def test_the_person_reads_what_it_can_do(self):
+        self.answers = ["deny"] * 3
+        for program in ('# Moves the snake\nfor k in ["left", "up"]: press(k)', "click(30, 18)", "note(1)"):
+            with self.assertRaisesRegex(D.Halt, "said no"):
+                await self.play(program, seconds=20)
+        self.assertEqual(self.asked(), [
+            ("Let Claude act on its own for 20 seconds?", "“Moves the snake” It follows a small program that it "
+             "wrote itself, only in “Form”. It can press Left, Up."),
+            ("Let Claude act on its own for 20 seconds?", "It follows a small program that it wrote itself, only in "
+             "“Form”. It can click."),
+            ("Let Claude act on its own for 20 seconds?", "It follows a small program that it wrote itself, only in "
+             "“Form”. It only looks."),
+        ])  # fmt: skip
+        self.assertEqual((self.hands.press.mock_calls, self.hands.click.mock_calls), ([], []))
+
+    async def test_it_runs_in_that_window_and_tells_what_it_did(self):
+        await self.look()  # the whole screen, with the form at 100, 60
+        self.answers = ["always"]
+        said = await self.play("""
+# Presses what is brightest
+look()
+send = things("#9d9d9d", near=3)[0]
+note(send.x, send.y, "found", memory.get("runs", 0))
+memory["runs"] = memory.get("runs", 0) + 1
+click(send)
+press("left", 2)
+""")
+        self.assertIn("pressed 2 keys and clicked 1 times", said)
+        self.assertRegex(said, r"Its notes, with the seconds since it began:\n\[0\.\d\] 180 78 found 0\n")
+        self.assertEqual(self.clicked(), [(1, 80, 18)])
+        said = await self.play("again")
+        self.assertRegex(said, r"\[0\.\d\] \d+ \d+ found 1\n")
+        self.assertEqual(len(self.asked()), 1, "they allowed programs for as long as this lasts")
+
+    async def test_an_ai_can_find_its_mistake(self):
+        """A model took the seconds beside the points for the points, seven times, and never knew."""
+        self.answers = ["always"]
+        said = await self.play("""
+ENOUGH = 15
+while look():
+    seen = numbers("Points: 0 40 s")
+    memory["points"] = seen[-1]
+    blue = things("#1f7ae0")
+    if memory["points"] >= ENOUGH:
+        break
+""")
+        self.assertRegex(said, r"^The program ran for 0\.\d seconds and ended by itself, with the break in line 8\. It looked 1 times")
+        self.assertIn("It never found #1f7ae0.", said)
+        self.assertIn("\nIn the end: seen = [0, 40], blue = [], memory = {'points': 40}\n", said)
+        self.assertNotIn("ENOUGH =", said, "it has written that itself")
+        said = await self.play("look()\nx = 7 // 2\nstop('it is there.')")
+        self.assertRegex(said, r"seconds and stopped itself: it is there\. It looked .*\nIn the end: x = 3, memory = ")
+        said = await self.play("y = 2 + 3\nz = y / 0")
+        self.assertRegex(said, r"clicked 0 times\. Line 2: .*\nIn the end: y = 5, memory = ")
+        said = await self.play("while look(): pass", seconds=1)
+        self.assertRegex(said, r"^The program ran for 1\.\d seconds, until its time was up\.")
+
+    async def test_it_is_told_what_has_never_moved(self):
+        """A model moved the mouse 9,000 times in a game that only knows keys, and took for granted that it works."""
+        self.answers = ["always"]
+        before = [np.full((120, 200, 4), 255, np.uint8) for _ in range(4)]
+        for i, px in enumerate(before):
+            px[100:110, 60:100, :3] = (0x2E, 0x20, 0x16)
+            px[20 * i + 5 : 20 * i + 17, 150:162, :3] = (0xE0, 0x7A, 0x1F)
+        said = self.desk._colors(before[-1], 1.0, film=before[:-1])
+        self.assertIn("\n#16202e: 40x10 at 80,104\n", said)
+        self.assertTrue(said.endswith(
+            "\nSince the program began, only this has moved or changed: #1f7ae0. All the rest is where it was."
+        ), said)  # fmt: skip
+        before[-1][100:110, 10:20, :3] = (0x2E, 0x20, 0x16)
+        said = self.desk._colors(before[-1], 1.0, film=before[:-1])
+        self.assertIn("moved or changed: of #16202e 10x10 at 14,104; #1f7ae0. All", said)
+        self.assertNotIn("Since", self.desk._colors(before[-1], 1.0))
+
+    async def test_it_is_told_by_name_what_it_does_not_steer(self):
+        """"All the rest is where it was" was not enough for a small model: it clicked 466 times at a bowl."""
+        self.answers = ["always"]
+        film = [np.full((300, 400, 4), 255, np.uint8) for _ in range(4)]
+        for i, px in enumerate(film):
+            px[:20, :, :3] = (0x20, 0x20, 0x1F)  # a title bar
+            px[250:262, 100:160, :3] = (0x2E, 0x20, 0x16)  # what it wants to steer
+            px[250:262, 200:210, :3] = (0x2E, 0x20, 0x16)  # no more than a letter
+            px[40 * i + 40 : 40 * i + 60, 300:320, :3] = (0xE0, 0x7A, 0x1F)
+        said = self.desk._colors(film[-1], 1.0, film=film[:-1], acted=True)
+        self.assertIn("\nThese never moved, whatever the program did: #16202e 60x12 at 130,256. If", said)
+        self.assertIn('send the program "explore()" next', said)
+        self.assertNotIn("never moved", self.desk._colors(film[-1], 1.0, film=film[:-1]), "it did nothing")
+        film[0][250:262, 100:160, :3] = 255
+        self.assertNotIn("never moved", self.desk._colors(film[-1], 1.0, film=film[:-1], acted=True))
+
+    async def test_it_sees_how_it_looked_meanwhile(self):
+        """An AI is blind while its program runs, so it gets some pictures from that time."""
+        self.answers = ["always"]
+        self.hands.hold.return_value = self.hands.keep.return_value = None
+        for i in range(1, 9):
+            timer = threading.Timer(i * 0.25, setattr, (self.form, "shade", 90 + 15 * i))
+            timer.start()
+            self.addCleanup(timer.join)
+        parts = await self.desk.call(self.session, "react", {"program": "while look(): pass", "seconds": 2.2})
+        self.assertEqual([part["type"] for part in parts], ["text", "image", "text", "image"])
+        self.assertRegex(parts[2]["text"], r"^A second picture \(\d+x\d+\): how it looked after 0\.\d, .*1\.\d seconds, from left")
+        row = Image.open(io.BytesIO(base64.b64decode(parts[3]["data"]))).convert("L")
+        shades = [row.getpixel((round((i + 0.5) * row.width / 4), 4)) for i in range(4)]
+        self.assertEqual(shades, sorted(shades))
+        self.assertGreater(shades[-1], shades[0] + 20)
+        self.assertLess(sum(len(parts[i]["data"]) for i in (1, 3)), D.SHOT_BYTES * 4 / 3)
+        parts = await self.desk.call(self.session, "react", {"program": "look()", "seconds": 1})
+        self.assertEqual([part["type"] for part in parts], ["text", "image"], "there was nothing in between")
+
+    async def test_blind_keys_are_no_way_to_learn(self):
+        self.answers = ["always"]
+        self.assertIn("It never looked", await self.play('press("left", 9)'))
+        self.assertNotIn("It never looked", await self.play('look()\npress("left", 9)'))
+
+    async def test_a_function_that_nothing_calls(self):
+        """A model wrote def run() three times. Told only that nothing had happened, it gave up on programs."""
+        self.answers = ["always"]
+        said = await self.play('def run():\n    press("left")')
+        self.assertIn("pressed 1 keys", said)
+        self.assertIn(" Nothing in it called run(), so Lightsuit did.", said)
+        said = await self.play('look()\ndef run():\n    press("left")')
+        self.assertIn("pressed 0 keys", said)
+        self.assertIn(" Nothing in it calls run().", said)
+        said = await self.play("def explore():\n    pass\ndef distance(a, b):\n    return 1\nexplore()\ndistance(1, 2)")
+        self.assertIn(" It has its own explore(), so Lightsuit's was not used.", said)
+        self.assertNotIn("Nothing in it", said)
+
+    async def test_keys_that_can_send_or_delete_are_a_question_of_their_own(self):
+        self.answers = ["always", "deny"]
+        await self.play('press("left")')
+        with self.assertRaisesRegex(D.Halt, "said no"):
+            await self.play('press("enter")')
+        self.assertTrue(self.asked()[1][1].endswith("It can press Enter."))
+
+    async def test_one_that_cannot_run_bothers_nobody(self):
+        for program, says in (
+            ("x = 1\nimport os\nos", "That program cannot run. Line 2"), ("again", "no program yet"), ("(", "Line 1"),
+            ("click(5, 5)\nx = see(1)", "Line 2: “see” is not known here. To see and to act there are: look settle things"),
+        ):  # fmt: skip
+            with self.assertRaisesRegex(D.Halt, says):
+                await self.play(program)
+        with self.assertRaisesRegex(D.Halt, "one of"):
+            await self.play("note(1)", rule="Click the answer.")
+        self.assertEqual(self.asked(), [])
+
+    async def test_the_model_that_helps_is_named(self):
+        self.desk.judge = MagicMock()
+        self.desk.judge.name = "Gemini"
+        self.answers = ["deny"]
+        with self.assertRaises(D.Halt):
+            await self.play('look()\nclick(find("the red door"))')
+        self.assertTrue(self.asked()[0][1].endswith("It can click. Gemini gets pictures of it and helps to decide."))
+
+    async def test_a_closer_look_tells_exact_colours(self):
+        await self.look(window="form")
+        said = await self.look(area=[60, 0, 110, 40])
+        self.assertIn("\n#5a5a5a: ", said)
+        self.assertRegex(said, r"\n#9d9d9d: 28x12 at 80,18(\n|$)")
+
+    async def test_so_does_the_report_after_a_program(self):
+        """An AI guesses colours and places by eye, and then its program finds nothing."""
+        self.answers = ["always"]
+        said = await self.play('look()\nx = things("#9999ff")')
+        self.assertIn("\nThe colours in it, exactly, with the size and the place of what has them:\n", said)
+        self.assertIn("\n#969696: 28x12 at 30,18, 28x12 at 80,18\n#a4a4a4: 28x12 at 50,48\n\nScreenshot", said)
+
+
+class Drawing(Shared):
+    async def draw(self, *path, **more) -> str:
+        self.hands.draw.return_value = more.pop("how", "message")
+        return await self.act({"do": "drag", "path": [list(p) for p in path], **more})
+
+    async def test_a_way_through_all_places(self):
+        await self.look()
+        await self.draw((120, 80), (180, 80), (180, 120))
+        window, way, _ = self.hands.draw.call_args.args
+        self.assertEqual((window, way[0][:2], way[-1][:2]), (1, (120, 80), (180, 120)))
+        self.assertIn((180, 80), {(x, y) for x, y, _ in way})
+        self.assertEqual(self.hands.click.mock_calls, [])
+
+    async def test_places_are_those_of_the_window_it_works_in(self):
+        await self.look(window="form")
+        self.form.area = (110, 70, 410, 270)  # the person has moved it since
+        await self.draw((20, 20), (80, 20))
+        _, way, _ = self.hands.draw.call_args.args
+        self.assertEqual((way[0][:2], way[-1][:2]), ((130, 90), (190, 90)))
+
+    async def test_what_went_wrong_is_told(self):
+        await self.look(window="form")
+        self.assertIn("mouse came in between", await self.draw((20, 20), (80, 20), how="crossed"))
+        self.hands.draw.reset_mock()
+        for path, says in ([(20, 20), (310, 20)], "outside of your picture"), ([(20, 20)], "between 2 and 400"):
+            self.assertIn(says, await self.draw(*path))
+        self.assertIn("path is a list", await self.act({"do": "drag", "path": [1, 2]}))
+        self.hands.draw.assert_not_called()
+
+    async def test_a_key_can_stay_down_for_a_while(self):
+        await self.look(window="form")
+        await self.act({"do": "press", "keys": "right", "seconds": 99})
+        self.hands.hold_for.assert_called_once_with(1, ["right"], 10.0)
+        self.hands.press.assert_not_called()
+
+    async def test_so_can_the_button(self):
+        await self.look(window="form")
+        self.hands.hold_button.return_value = "message"
+        await self.act({"do": "click", "target": "Save", "seconds": 1.5})
+        self.hands.hold_button.assert_called_once_with(1, 130, 78, 1.5)
+        self.hands.click.assert_not_called()
+        self.overlay.drive.assert_any_call("Claude", "working", ["Press “Save” and hold"], 0, hidden=False, programs=[1])
+
+
+class Tabs(Shared):
+    """A page that is open in a tab behind another one."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.chat.app, self.chat.title = "chrome", "Mail"
+        self.names = ["Mail", "My bank", "Fox and hens - Memory usage - 18 MB"]
+        self.desk.reader.tabs.side_effect = lambda window: self.names if window == 2 else 1 / 0
+
+        self.desk.reader.choose.side_effect = self._choose
+
+    def _choose(self, window, title):
+        self.chat.title = self.names[meant(title, self.names)]
+        self._paint()
+        return "turned"
+
+    def _paint(self):
+        self.chat.shade, self.chat.controls = 90, {"Reply": (200, 120), "Play": (120, 200)}
+
+    async def test_it_turns_to_the_tab(self):
+        said = await self.act({"do": "focus", "target": "fox and hens"})
+        self.desk.reader.choose.assert_called_once_with(2, "fox and hens")
+        self.assertIn("“Fox and hens", said)
+        self.assertEqual(self.session.window, 2)
+
+    async def test_it_waits_until_the_tab_is_painted(self):
+        """The title says at once that the tab is there, while the window still shows the one before."""
+
+        def choose(window, title):
+            self.chat.title = self.names[2]
+            threading.Timer(0.4, self._paint).start()
+            return "turned"
+
+        self.desk.reader.choose.side_effect = choose
+        said = await self.act({"do": "focus", "target": "fox and hens"}, {"do": "wait_for", "text": "Reply"})
+        self.assertIn("“Play”", said)
+        self.assertIn("of “Fox and hens", said)
+
+    async def test_a_tab_that_shows_already_is_not_waited_for(self):
+        self.desk.reader.choose.side_effect = lambda *_: "there"
+        with patch.object(D, "TAB_S", 30):
+            self.assertIn("1. Done", await asyncio.wait_for(self.act({"do": "focus", "target": "my bank"}), 5))
+
+    async def test_a_tab_that_does_not_react_is_said(self):
+        self.desk.reader.choose.side_effect = lambda *_: ""
+        self.assertIn("“fox” does not react to that. Click it", await self.act({"do": "focus", "target": "fox"}))
+
+    def test_what_a_title_means(self):
+        self.assertEqual(meant("mail", ["My mail", "Mail 2", "Mail"]), 2)
+        self.assertEqual(meant(" MAIL", ["My mail", "Mail 2"]), 1)
+        self.assertEqual(meant("mail", ["Fox", "My mail"]), 1)
+        self.assertIsNone(meant("mail", ["Fox"]))
+        self.assertIsNone(meant(" ", ["Fox"]))
+
+    async def test_the_other_tabs_stay_private(self):
+        said = await self.act({"do": "focus", "target": "chess"})
+        self.assertIn("No window matches “chess”", said)
+        self.assertIn("“Mail”", said, "that one can be seen")
+        self.assertNotIn("bank", said)
+        self.desk.reader.choose.assert_not_called()
+
+    async def test_opening_something_that_is_open_turns_to_it(self):
+        """As in "open my game", which is no app at all."""
+        with patch.object(D, "open_app_or_url", lambda *_: {"ok": False}):
+            said = await self.act({"do": "open", "target": "Fox and hens"})
+        self.assertIn("1. Done: Open Fox and hens (it was open already)", said)
+        self.assertEqual(self.session.window, 2)
+
+    async def test_another_way_is_suggested(self):
+        with patch.object(D, "open_app_or_url", lambda *_: {"ok": False}):
+            said = await self.act({"do": "open", "target": "paintbrush"})
+        self.assertIn("was not found on this computer. Another app may do the same, and so may a website", said)
 
 
 class Beside(Shared):
@@ -519,7 +929,7 @@ class Protocol(unittest.TestCase):
         self.assertEqual(first["result"]["protocolVersion"], "2025-11-25")
         self.assertEqual([t["name"] for t in second["result"]["tools"]], ["look", "act", "react", "show"])
         self.assertEqual(third["error"]["code"], -32601)
-        self.assertLess(len(first["result"]["instructions"].split("For anything")[0]), 512)
+        self.assertLess(len(first["result"]["instructions"]), 2000, "some apps cut off the rest")
 
     def test_every_tool_says_whether_it_changes_anything(self):
         for tool in TOOLS:

@@ -224,6 +224,11 @@ class WindowPicture:
         menus = [m for m in self.desktop.windows if m.look == "menu" and m.program == w.program]
         return self.desktop.picture(*menus, w, area=w.area)
 
+    def watch(self, area, seen) -> tuple[bytes, float, int] | None:
+        left, top, right, bottom = area
+        px = self.grab().array()[top:bottom, left:right].tobytes()
+        return None if hash(px) == seen else (px, time.perf_counter(), hash(px))
+
     def wake(self, action) -> bool:
         return action()
 

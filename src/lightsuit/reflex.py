@@ -56,6 +56,7 @@ class Run:
     """What a reflex did, measured."""
 
     clicks: int = 0
+    keys: int = 0
     seconds: float = 0.0
     delays: list[float] = field(default_factory=list)  # ms, from a change to its first click
     paused: float = 0.0  # seconds the model's provider made it wait
@@ -118,6 +119,39 @@ class Eye:
         box = np.s_[y : y + max(int(item.height), 4), x : x + max(int(item.width), 4), :3]
         change = np.abs(before[box].astype(np.int16) - self.image[box])
         return change.mean(axis=(0, 1)).max() < MOVED
+
+
+class Words:
+    """Reads what is written in a picture, with the reader that comes with Windows."""
+
+    _near: tuple[tuple[int, int], np.ndarray, list[Item]] | None = None  # what beside() read last
+
+    def __enter__(self) -> Words:
+        self._runner = asyncio.Runner()
+        return self
+
+    def __exit__(self, *_) -> None:
+        self._runner.close()
+
+    def read(self, image: np.ndarray) -> list[Item]:
+        height, width = image.shape[:2]
+        shot = Shot(image.tobytes(), width, height)
+        return phrases(self._runner.run(read_labels(shot)), shot)
+
+    def beside(self, image: np.ndarray, x: float, y: float) -> str:
+        """The words within reach of a place. They say what a click there does."""
+        height, width = image.shape[:2]
+        left, right = max(int(x) - 2 * BESIDE[0], 0), min(int(x) + 2 * BESIDE[0], width)
+        top, bottom = max(int(y) - 2 * BESIDE[1], 0), min(int(y) + 2 * BESIDE[1], height)
+        part, last = image[top:bottom, left:right], self._near
+        if not last or last[0] != (left, top) or not np.array_equal(last[1], part):
+            last = self._near = (left, top), part, self.read(part)
+        return " ".join(
+            item.text
+            for item in last[2]
+            if abs(left + item.left + item.width / 2 - x) < BESIDE[0] + item.width / 2
+            and abs(top + item.top + item.height / 2 - y) < BESIDE[1] + item.height / 2
+        )
 
 
 def lay_out(found: list[Item]) -> tuple[dict[str, Item], str]:
@@ -233,13 +267,10 @@ def by_rule(
     known: tuple[str, Choice] | None = None  # an answer that could not be carried out yet
     moved = 0
     model = _Questions(judge, run, over, stop, start + seconds, PATIENCE_S)
-    with asyncio.Runner() as reader:
+    with Words() as words:
 
         def read() -> Reading:
-            height, width = eye.image.shape[:2]
-            shot = Shot(eye.image.tobytes(), width, height)
-            words = phrases(reader.run(read_labels(shot)), shot)
-            return Reading(eye.image, eye.appeared, *lay_out(words))
+            return Reading(eye.image, eye.appeared, *lay_out(words.read(eye.image)))
 
         def rest(limit: float = math.inf, reason: str = "") -> None:
             nonlocal done, until, why, known
@@ -364,22 +395,7 @@ def by_look(
         if not eye.wait(lambda: over() or time.perf_counter() > end) and not over():
             run.trouble = reason
 
-    with asyncio.Runner() as reader:
-
-        def beside(x: float, y: float) -> str:
-            """The words within reach of a place."""
-            height, width = eye.image.shape[:2]
-            left, right = max(int(x) - 2 * BESIDE[0], 0), min(int(x) + 2 * BESIDE[0], width)
-            top, bottom = max(int(y) - 2 * BESIDE[1], 0), min(int(y) + 2 * BESIDE[1], height)
-            part = eye.image[top:bottom, left:right]
-            shot = Shot(part.tobytes(), right - left, bottom - top)
-            return " ".join(
-                item.text
-                for item in phrases(reader.run(read_labels(shot)), shot)
-                if abs(left + item.left + item.width / 2 - x) < BESIDE[0] + item.width / 2
-                and abs(top + item.top + item.height / 2 - y) < BESIDE[1] + item.height / 2
-            )
-
+    with Words() as words:
         while not (over() or eye.gone or run.trouble):
             if eye.theirs():  # the person is busy in there, so wait and look again
                 eye.wait(lambda: over() or not eye.theirs())
@@ -397,7 +413,7 @@ def by_look(
             if not choice.clicks:
                 rest()
                 continue
-            place = Item("place", choice.clicks[0][0], *view.box(choice.clicks[0][0]))
+            place = Item("place", "", *(choice.box or view.box(choice.clicks[0][0])))
             eye.blink()
             if over() or eye.gone or eye.theirs():
                 continue
@@ -411,7 +427,7 @@ def by_look(
                 continue
             x, y = place.middle
             try:
-                if not act(*eye.spot(x, y), replace(place, text=beside(x, y))):
+                if not act(*eye.spot(x, y), replace(place, text=words.beside(eye.image, x, y))):
                     continue
             except Refused as no:
                 run.trouble = str(no)

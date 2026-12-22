@@ -48,7 +48,7 @@ PRINT_AGAIN_S = 0.015  # printing keeps the other program busy, so not more ofte
 class Unseen(Exception):
     """There is no picture of the window. The text says why."""
 
-    hint = " Use focus to bring it back, or look at the whole screen."
+    hint = ' Use focus to bring it back, or call look with window "screen" to see everything.'
 
 
 class _Size(C.Structure):
