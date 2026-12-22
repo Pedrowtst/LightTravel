@@ -350,7 +350,8 @@ impl Room {
         self.full = Some(table);
     }
 
-    fn cost(&self, a: &Area) -> f64 {
+    /// How full it is in this area, 0 to 255.
+    pub fn cost(&self, a: &Area) -> f64 {
         let Some(full) = &self.full else { return 0.0 };
         let cells = |from: f64, size: f64, whole: f64, most: usize| {
             let (first, last) = (from * most as f64 / whole, ((from + size) * most as f64 / whole).ceil());
