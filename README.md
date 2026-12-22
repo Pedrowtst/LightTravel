@@ -39,7 +39,8 @@ Windows will warn you in step 2, because the download is not signed yet. Choose 
 and then **Run anyway**. If Smart App Control is switched on in Windows 11, it will probably refuse.
 [How to check that a download really comes from here](SECURITY.md#is-this-download-real)
 
-You need Windows 11, or Windows 10 from May 2020 or later, on a computer with an Intel or AMD processor.
+You need Windows 11, or Windows 10 from May 2020 or later, on a computer with an Intel or AMD processor, and
+about 550 MB of space. On GitHub's test machine the installation took half a minute.
 
 ### Always the newest version
 
