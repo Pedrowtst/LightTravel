@@ -140,10 +140,10 @@ A script sends what an AI app would send. Then it checks the file on the disk, a
 | Chrome, Edge and Firefox | fill in a form, with an umlaut and an emoji, correct a word, send it |
 
 On 22 December 2026 the three browsers got to 54, 75 and 153 hits in these ten seconds, and none was missed. How many
-it are depends on how busy that machine is, so it only has to be more than a few.
+there are depends on how busy that machine is, so it only has to be more than a few.
 The pictures of what Lightsuit saw are attached to [each run](https://github.com/Pedrowtst/lightsuit/actions).
 
-This machine has already found eight faults that the first computer did not show, and all eight are repaired:
+This machine has already found eleven faults that the first computer did not show, and all of them are repaired:
 
 - Lightsuit could not see dialogs and menus there.
 - Clicks in Firefox borrowed the person's mouse.
@@ -152,7 +152,10 @@ This machine has already found eight faults that the first computer did not show
 - When Firefox had drawn only one half of a square, Lightsuit took the other half for a new one and clicked twice.
 - A Tab could arrive before the end of the word that was typed just before it, when the app was busy.
 - Lightsuit could crash at the moment when it turned to another window.
-- A covered window that needs the real mouse got too little time to come to the front.
+- While a console was in front, a covered window could not come to the front.
+- Opening a menu made Lightsuit believe that the person was typing, so for ten seconds it brought no window forward.
+- When a window closed, Lightsuit could go on in the wrong one: in the one that Windows had brought forward for it.
+- A square that lit up exactly where the start button had just been was not hit.
 
 To repeat it, on a computer that nobody is working at: set `CI=1` and start `tests/real_desktop.py`.
 
