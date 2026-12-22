@@ -1,0 +1,20 @@
+# yours: keys, settings and logs
+.env
+.noca-creds/
+.noca-browser/
+logs/
+*.sqlite3*
+
+# NVIDIA's own programs, which the voice assistant can use if you have them
+noca-controllers/
+
+# made by tools
+.venv/
+dist/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+.claude/
+.vscode/
+.idea/
