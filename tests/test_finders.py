@@ -7,7 +7,16 @@ import unittest
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from lightsuit.finders import color_finder, image_finder
+from lightsuit.finders import (
+    changed,
+    color_finder,
+    color_mask,
+    image_finder,
+    made_of,
+    main_colors,
+    nearest_color,
+    patches,
+)
 
 BLUE = (51, 153, 255)
 SIDE, CELL = 16, 18
@@ -196,6 +205,96 @@ class Pictures(unittest.TestCase):
     def test_a_flat_picture_is_refused(self):
         with self.assertRaises(ValueError):
             image_finder(np.full((20, 20, 4), 90, np.uint8))
+
+    def test_a_look_alike_in_another_colour_is_another_thing(self):
+        """These two reds and blues are equally bright, so only their colour tells them apart."""
+
+        def signs(draw):
+            for x, back, sign in ((20, "#d02020", "white"), (120, "#205be0", "white"), (220, "white", "#d02020")):
+                draw.rounded_rectangle((x, 20, x + 60, 60), 8, back)
+                draw.polygon([(x + 22, 28), (x + 22, 52), (x + 42, 40)], sign)
+
+        px = drawn(signs)
+        for x in (20, 120, 220):
+            spots = clicked_until_nothing_is_left(image_finder(px[15:65, x - 5 : x + 65].copy()), px)
+            self.assertEqual(spots, [(x + 30, 40)])
+
+
+class Everything(unittest.TestCase):
+    """All patches of a colour at once, for the programs that an AI writes."""
+
+    def test_the_same_patches_as_by_walking_from_pixel_to_pixel(self):
+        rng = np.random.default_rng(5)
+        for _ in range(150):
+            height, width = rng.integers(1, 22, 2)
+            mask = rng.random((height, width)) < rng.choice([0.05, 0.3, 0.5, 0.62, 0.9])
+            found = [(p.left, p.top, p.right, p.bottom, p.size, round(p.x, 6), round(p.y, 6)) for p in patches(mask)]
+            self.assertEqual(sorted(found), walked(mask))
+            self.assertEqual([p[4] for p in found], sorted((p[4] for p in found), reverse=True))
+
+    def test_things_of_one_colour(self):
+        px = drawn(lambda draw: [
+            draw.ellipse((20, 20, 60, 60), "#d02020"), draw.rectangle((100, 40, 119, 49), "#d32323"),
+            draw.rectangle((200, 100, 260, 160), "#20d020"), draw.point((5, 5), "#d02020"),
+        ])  # fmt: skip
+        found = patches(color_mask((208, 32, 32), 26)(px, 1), least=20)
+        self.assertEqual([(p.left, p.top, p.right, p.bottom) for p in found], [(20, 20, 61, 61), (100, 40, 120, 50)])
+        self.assertEqual((found[1].x, found[1].y, found[1].size), (109.5, 44.5, 200))
+
+    def test_the_colour_that_comes_closest(self):
+        """An AI guesses a colour by eye, and then its program finds nothing."""
+        px = np.full((60, 80, 4), 255, np.uint8)
+        px[10:30, 10:30, :3] = (0xE0, 0x7A, 0x1F)  # blue, green, red
+        px[40:42, 40:42, :3] = (0xF6, 0x82, 0x3B)  # four pixels of an edge
+        self.assertEqual(nearest_color(px, (0x3B, 0x82, 0xF6)), (0x1F, 0x7A, 0xE0))
+        self.assertIsNone(nearest_color(px, (0, 160, 0)), "that is another colour, and no wrong guess")
+        self.assertIsNone(nearest_color(px[40:42, 40:42].copy(), (0x3B, 0x82, 0xF6)))
+
+    def test_each_thing_has_its_own_colour(self):
+        """The bowl of a game was nearly as dark as the title bar, and an AI was told of the title bar only."""
+        px = np.full((120, 200, 4), 255, np.uint8)
+        px[:20, :, :3] = (0x20, 0x20, 0x1F)  # blue, green, red
+        px[100:110, 60:100, :3] = (0x2E, 0x20, 0x16)
+        found = {"%02x%02x%02x" % rgb: [(p.x, p.y) for p in there] for rgb, there in made_of(px)}
+        self.assertEqual(found, {"ffffff": found["ffffff"], "1f2020": [(99.5, 9.5)], "16202e": [(79.5, 104.5)]})
+
+    def test_what_has_changed(self):
+        pictures = []
+        for x in (10, 30, 30, 50):
+            px = np.full((60, 100, 4), 255, np.uint8)
+            px[20:30, x : x + 10, :3] = 40
+            px[40:50, 60:80, :3] = 40
+            pictures.append(px)
+        there = changed(pictures)
+        self.assertEqual([bool(there[12, x // 2]) for x in (14, 34, 54, 74)], [True, True, True, False])
+        self.assertFalse(there[20:25].any(), "that one has never moved")
+        self.assertFalse(changed([np.zeros((9, 9, 4), np.uint8), pictures[0]]).any(), "the window got another size")
+
+    def test_the_main_colours_are_exact(self):
+        px = drawn(lambda draw: [
+            draw.rectangle((0, 0, 199, 299), "#1f7ae0"), draw.rectangle((300, 0, 349, 99), "#e0a11f"),
+        ])  # fmt: skip
+        found = main_colors(px)
+        self.assertEqual([rgb for rgb, _ in found], [(0x1F, 0x7A, 0xE0), (0x14, 0x14, 0x14), (0xE0, 0xA1, 0x1F)])
+        self.assertAlmostEqual(found[0][1], 0.5, delta=0.01)
+
+
+def walked(mask: np.ndarray) -> list[tuple]:
+    left, found = {(int(y), int(x)) for y, x in zip(*np.nonzero(mask))}, []
+    while left:
+        start = left.pop()
+        todo, part = [start], [start]
+        while todo:
+            y, x = todo.pop()
+            for near in [(y + dy, x + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]:
+                if near in left:
+                    left.remove(near)
+                    todo.append(near)
+                    part.append(near)
+        ys, xs = zip(*part)
+        middle = round(sum(xs) / len(xs), 6), round(sum(ys) / len(ys), 6)
+        found.append((min(xs), min(ys), max(xs) + 1, max(ys) + 1, len(part), *middle))
+    return sorted(found)
 
 
 if __name__ == "__main__":

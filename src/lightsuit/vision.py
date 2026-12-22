@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .app_launcher import _norm
 from .screen import Shot
@@ -33,6 +33,7 @@ class Item:
     top: float
     width: float
     height: float
+    words: tuple[tuple[str, float, float], ...] = ()  # each with how far it is from the left, and its width
 
     @property
     def middle(self) -> tuple[int, int]:
@@ -43,6 +44,24 @@ class Item:
             self.left <= x <= self.left + self.width
             and self.top <= y <= self.top + self.height
         )
+
+    def parts(self, text: str) -> list[Item]:
+        """Where a text stands in it. What is read as one phrase can be a number and the button beside it."""
+        wanted, found, first = "".join(text.casefold().split()), [], 0
+
+        def there(first: int, last: int) -> bool:
+            return wanted in "".join(word[0].casefold() for word in self.words[first : last + 1])
+
+        for last in range(len(self.words)):
+            if not there(first, last):
+                continue
+            while first < last and there(first + 1, last):
+                first += 1
+            left, end = self.words[first][1], sum(self.words[last][1:])
+            read = " ".join(word[0] for word in self.words[first : last + 1])
+            found.append(replace(self, text=read, left=self.left + left, width=end - left, words=()))
+            first = last + 1
+        return found
 
 
 def phrases(rows: list[list[Label]], shot: Shot) -> list[Item]:
@@ -69,7 +88,10 @@ def _phrase(words: list[Label], shot: Shot) -> Item:
     top = min(k.y - k.h / 2 for k in words) * shot.height / 1000
     bottom = max(k.y + k.h / 2 for k in words) * shot.height / 1000
     text = " ".join(k.text for k in words)
-    return Item("text", text, left, top, right - left, bottom - top)
+    places = tuple(
+        (k.text, (k.x - k.w / 2) * shot.width / 1000 - left, k.w * shot.width / 1000) for k in words
+    )
+    return Item("text", text, left, top, right - left, bottom - top, places)
 
 
 async def read_labels(source: Shot | bytes) -> list[list[Label]]:

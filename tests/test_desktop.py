@@ -39,7 +39,7 @@ from lightsuit.motion import Callout
 from lightsuit.overlay import ScreenOverlay, _load_pyside_widgets
 from lightsuit.screen import Screen, Shot, same_spot
 from lightsuit.tools import NEED_CONTROLLERS, ToolDispatcher, build_tool_declarations
-from lightsuit.vision import FrameLabels, Label, find, named_marks
+from lightsuit.vision import FrameLabels, Label, find, named_marks, phrases
 
 
 class Policy(unittest.TestCase):
@@ -491,6 +491,27 @@ class UI(unittest.TestCase):
             stage.step(1 / 144)
         self.assertEqual(stage.cursor.shapes(), [])
         self.assertFalse(stage.step(1 / 144), "nothing may keep drawing at rest")
+
+
+class Phrases(unittest.TestCase):
+    """What stands close together is read as one, and may still be several things."""
+
+    def read(self, *words: tuple[str, int, int]):
+        """Words of a row in a picture of 1000 x 500, each with its left and its width."""
+        return phrases([[Label(text, left + wide / 2, 100, wide, 40) for text, left, wide in words]], Shot(b"", 1000, 500))
+
+    def test_a_wide_gap_separates_them(self):
+        self.assertEqual([p.text for p in self.read(("Points:", 10, 70), ("3", 85, 10), ("Play", 300, 40))], ["Points: 3", "Play"])
+
+    def test_a_text_in_a_phrase_has_a_place_of_its_own(self):
+        [phrase] = self.read(("Points:", 10, 70), ("3", 85, 10), ("Play", 105, 40), ("again", 150, 50))
+        self.assertEqual((phrase.text, phrase.left, phrase.width), ("Points: 3 Play again", 10, 190))
+        for text, places in (
+            ("play again", [("Play again", 105, 95)]), ("Points:3", [("Points: 3", 10, 85)]), ("in", [("Points:", 10, 70), ("again", 150, 50)]),
+            ("again play", []),
+        ):  # fmt: skip
+            with self.subTest(text):
+                self.assertEqual([(p.text, round(p.left), round(p.width)) for p in phrase.parts(text)], places)
 
 
 class Recognition(unittest.IsolatedAsyncioTestCase):
