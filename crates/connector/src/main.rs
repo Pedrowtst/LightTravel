@@ -174,9 +174,9 @@ impl Server {
     }
 
     fn cancel(&self, key: &str) {
-        if self.waiting.lock().unwrap().remove(key).is_some()
-            && let Some(link) = self.link.lock().unwrap().clone()
-        {
+        let known = self.waiting.lock().unwrap().remove(key).is_some();
+        let link = self.link.lock().unwrap().clone();
+        if let (true, Some(link)) = (known, link) {
             let _ = link.pipe.send(format!(r#"{{"cancel": {key}}}"#).as_bytes());
         }
     }

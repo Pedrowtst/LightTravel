@@ -1,0 +1,409 @@
+# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# Python's grammar with its rules for wrong programs, only to find out what is wrong with one. explain.rs follows it.
+#
+# The order matters: the first rule that fits a mistake names it. A way that is nothing but a rule beginning with
+# "invalid" is only tried in a second pass. (memo) stands where Python remembers a result, because that decides which mistakes it looks for again.
+#
+# After "=>" stands what a rule makes of it:
+#   #kind      a value of this kind, as messages call it        ?kind   the same, if there is more than one part
+#   last       a value of the kind of its last part             @a text a mistake in the line of a
+#   . text     a mistake in the line it has read up to          > text  a mistake in the line of the next word
+#   anything else is done by hand in explain.rs
+# {a} is the kind of a, {line a} its line and {text a} what stands there.
+
+file: [statements] END
+statements: statement+
+statement: compound_stmt | simple_stmts
+simple_stmts: simple_stmt !';' NEWLINE | ';'.simple_stmt+ [';'] NEWLINE
+simple_stmt (memo): assignment
+    | &"type" type_alias
+    | star_expressions
+    | &'return' 'return' [star_expressions]
+    | &('import' | 'from') import_stmt
+    | &'raise' raise_stmt
+    | 'pass'
+    | &'del' del_stmt
+    | &'yield' yield_expr
+    | &'assert' 'assert' expression [',' expression]
+    | 'break'
+    | 'continue'
+    | &'global' 'global' ','.NAME+
+    | &'nonlocal' 'nonlocal' ','.NAME+
+compound_stmt: &('def' | '@' | 'async') function_def
+    | &'if' if_stmt
+    | &('class' | '@') class_def
+    | &('with' | 'async') with_stmt
+    | &('for' | 'async') for_stmt
+    | &'try' try_stmt
+    | &'while' while_stmt
+    | match_stmt
+
+assignment: NAME ':' expression ['=' annotated_rhs]
+    | ('(' single_target ')' | single_subscript_attribute_target) ':' expression ['=' annotated_rhs]
+    | (star_targets '=')+ annotated_rhs !'='
+    | single_target augassign ~ annotated_rhs
+    | invalid_assignment
+annotated_rhs: yield_expr | star_expressions
+augassign: '+=' | '-=' | '*=' | '@=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=' | '**=' | '//='
+raise_stmt: 'raise' expression ['from' expression] | 'raise'
+del_stmt: 'del' del_targets &(';' | NEWLINE) | invalid_del_stmt
+type_alias: "type" NAME [type_params] '=' expression
+type_params: '[' ','.type_param+ [','] ']'
+type_param: NAME [':' expression] ['=' expression] | '*' NAME ['=' star_expression] | '**' NAME ['=' expression]
+
+import_stmt: invalid_import | import_name | import_from
+import_name: 'import' ','.dotted_as_name+
+import_from: 'from' ('.' | '...')* dotted_name 'import' import_from_targets
+    | 'from' ('.' | '...')+ 'import' import_from_targets
+import_from_targets: '(' import_from_as_names [','] ')' | import_from_as_names !',' | '*' | invalid_import_from_targets
+import_from_as_names: ','.import_from_as_name+
+import_from_as_name: invalid_import_from_as_name | NAME ['as' NAME]
+dotted_as_name: invalid_dotted_as_name | dotted_name ['as' NAME]
+dotted_name: NAME ('.' NAME)*
+
+block (memo): NEWLINE INDENT statements DEDENT | simple_stmts | invalid_block
+decorators: ('@' named_expression NEWLINE)+
+class_def: decorators class_def_raw | class_def_raw
+class_def_raw: invalid_class_def_raw | 'class' NAME [type_params] ['(' [arguments] ')'] ':' block
+function_def: decorators function_def_raw | function_def_raw
+function_def_raw: invalid_def_raw
+    | 'def' NAME [type_params] &&'(' [params] ')' ['->' expression] &&':' block
+    | 'async' 'def' NAME [type_params] &&'(' [params] ')' ['->' expression] &&':' block
+
+params: invalid_parameters | parameters
+parameters: slash_no_default param_no_default* param_with_default* [star_etc]
+    | slash_with_default param_with_default* [star_etc]
+    | param_no_default+ param_with_default* [star_etc]
+    | param_with_default+ [star_etc]
+    | star_etc
+slash_no_default: param_no_default+ '/' ',' | param_no_default+ '/' &')'
+slash_with_default: param_no_default* param_with_default+ '/' ',' | param_no_default* param_with_default+ '/' &')'
+star_etc: invalid_star_etc
+    | '*' param_no_default param_maybe_default* [kwds]
+    | '*' param_no_default_star_annotation param_maybe_default* [kwds]
+    | '*' ',' param_maybe_default+ [kwds]
+    | kwds
+kwds: invalid_kwds | '**' param_no_default
+param_no_default: param ',' | param &')'
+param_no_default_star_annotation: NAME ':' star_expression ',' | NAME ':' star_expression &')'
+param_with_default: param default ',' | param default &')'
+param_maybe_default: param [default] ',' | param [default] &')'
+param: NAME [':' expression]
+default: '=' expression | invalid_default
+
+if_stmt: invalid_if_stmt | 'if' named_expression ':' block elif_stmt | 'if' named_expression ':' block [else_block]
+elif_stmt: invalid_elif_stmt | 'elif' named_expression ':' block elif_stmt | 'elif' named_expression ':' block [else_block]
+else_block: invalid_else_stmt | 'else' &&':' block
+while_stmt: invalid_while_stmt | 'while' named_expression ':' block [else_block]
+for_stmt: invalid_for_stmt
+    | 'for' star_targets 'in' ~ star_expressions ':' block [else_block]
+    | 'async' 'for' star_targets 'in' ~ star_expressions ':' block [else_block]
+    | invalid_for_target
+with_stmt: invalid_with_stmt_indent
+    | 'with' '(' ','.with_item+ [','] ')' ':' block
+    | 'with' ','.with_item+ ':' block
+    | 'async' 'with' '(' ','.with_item+ [','] ')' ':' block
+    | 'async' 'with' ','.with_item+ ':' block
+    | invalid_with_stmt
+with_item: expression 'as' star_target &(',' | ')' | ':') | invalid_with_item | expression
+try_stmt: invalid_try_stmt
+    | 'try' &&':' block finally_block
+    | 'try' &&':' block except_block+ [else_block] [finally_block]
+    | 'try' &&':' block except_star_block+ [else_block] [finally_block]
+except_block: invalid_except_stmt_indent
+    | 'except' expression ':' block
+    | 'except' expression 'as' NAME ':' block
+    | 'except' expressions ':' block
+    | 'except' ':' block
+    | invalid_except_stmt
+except_star_block: invalid_except_star_stmt_indent
+    | 'except' '*' expression ':' block
+    | 'except' '*' expression 'as' NAME ':' block
+    | 'except' '*' expressions ':' block
+    | invalid_except_star_stmt
+finally_block: invalid_finally_stmt | 'finally' &&':' block
+match_stmt: "match" star_named_or_named ':' NEWLINE INDENT case_block+ DEDENT | invalid_match_stmt
+star_named_or_named: star_named_expression ',' [star_named_expressions] | named_expression
+case_block: "case" patterns ':' block => patterns
+
+expressions: expression (',' expression)* [','] => tuple
+expression (memo): invalid_expression
+    | invalid_legacy_expression
+    | disjunction 'if' disjunction 'else' expression => #conditional expression
+    | disjunction
+    | lambdef
+yield_expr: 'yield' 'from' expression => #yield expression
+    | 'yield' [star_expressions] => #yield expression
+star_expressions: star_expression (',' star_expression)* [','] => tuple
+star_expression (memo): '*' bitwise_or => #starred
+    | expression
+star_named_expressions: ','.star_named_expression+ [',']
+star_named_expression: '*' bitwise_or => #starred
+    | named_expression
+assignment_expression: NAME ':=' ~ expression => #named expression
+named_expression: assignment_expression | invalid_named_expression | expression !':='
+disjunction (memo): conjunction ('or' conjunction)* => ?expression
+conjunction (memo): inversion ('and' inversion)* => ?expression
+inversion (memo): 'not' inversion => #expression
+    | comparison
+comparison: bitwise_or compare_op bitwise_or (compare_op bitwise_or)* => comparison
+    | bitwise_or
+compare_op: '==' | '!=' | '<=' | '<' | '>=' | '>' | 'not' 'in' | 'in' => #in
+    | 'is' 'not' | 'is'
+bitwise_or (memo): bitwise_xor ('|' bitwise_xor)* => ?expression
+bitwise_xor (memo): bitwise_and ('^' bitwise_and)* => ?expression
+bitwise_and (memo): shift_expr ('&' shift_expr)* => ?expression
+shift_expr (memo): shift_part (('<<' | '>>') sum)* => ?expression
+shift_part: invalid_arithmetic | sum
+sum (memo): term (('+' | '-') term)* => ?expression
+term (memo): term_part (('*' | '/' | '//' | '%' | '@') factor)* => ?expression
+term_part: invalid_factor | factor
+factor (memo): '+' factor => #expression
+    | '-' factor => #expression
+    | '~' factor => #expression
+    | power
+power: await_primary '**' factor => #expression
+    | await_primary
+await_primary (memo): 'await' primary => #await expression
+    | primary
+primary (memo): atom trailer* => last
+trailer: '.' NAME => #attribute
+    | genexp => #function call
+    | '(' [arguments] ')' => #function call
+    | '[' slices ']' => #subscript
+slices: slice !',' | ','.(slice | starred_expression)+ [',']
+slice: [expression] ':' [expression] [':' [expression]] => #slice
+    | named_expression
+atom: NAME
+    | 'True' => #True
+    | 'False' => #False
+    | 'None' => #None
+    | &(STRING | FSTRING_START) strings
+    | NUMBER
+    | &'(' (tuple | group | genexp)
+    | &'[' (list | listcomp)
+    | &'{' (dict | set | dictcomp | setcomp)
+    | '...' => #ellipsis
+group: '(' (yield_expr | named_expression) ')' | invalid_group
+lambdef: 'lambda' [lambda_params] ':' expression => #lambda
+
+lambda_params: invalid_lambda_parameters | lambda_parameters
+lambda_parameters: lambda_slash_no_default lambda_param_no_default* lambda_param_with_default* [lambda_star_etc]
+    | lambda_slash_with_default lambda_param_with_default* [lambda_star_etc]
+    | lambda_param_no_default+ lambda_param_with_default* [lambda_star_etc]
+    | lambda_param_with_default+ [lambda_star_etc]
+    | lambda_star_etc
+lambda_slash_no_default: lambda_param_no_default+ '/' ',' | lambda_param_no_default+ '/' &':'
+lambda_slash_with_default: lambda_param_no_default* lambda_param_with_default+ '/' ','
+    | lambda_param_no_default* lambda_param_with_default+ '/' &':'
+lambda_star_etc: invalid_lambda_star_etc
+    | '*' lambda_param_no_default lambda_param_maybe_default* [lambda_kwds]
+    | '*' ',' lambda_param_maybe_default+ [lambda_kwds]
+    | lambda_kwds
+lambda_kwds: invalid_lambda_kwds | '**' lambda_param_no_default
+lambda_param_no_default: NAME ',' | NAME &':'
+lambda_param_with_default: NAME default ',' | NAME default &':'
+lambda_param_maybe_default: NAME [default] ',' | NAME [default] &':'
+
+strings (memo): (fstring | STRING)+ => strings
+fstring: FSTRING_START fstring_middle* FSTRING_END => fstring
+fstring_middle: fstring_replacement_field | FSTRING_MIDDLE
+fstring_replacement_field: '{' annotated_rhs ['='] [fstring_conversion] [fstring_full_format_spec] '}'
+    | invalid_fstring_replacement_field
+fstring_conversion: a='!' b=NAME => conversion
+fstring_full_format_spec: ':' fstring_format_spec*
+fstring_format_spec: FSTRING_MIDDLE | fstring_replacement_field
+
+list: '[' [star_named_expressions] ']' => #list
+tuple: '(' [star_named_expression ',' [star_named_expressions]] ')' => #tuple
+set: '{' star_named_expressions '}' => #set display
+dict: '{' [double_starred_kvpairs] '}' => #dict literal
+    | '{' invalid_double_starred_kvpairs '}'
+double_starred_kvpairs: ','.double_starred_kvpair+ [',']
+double_starred_kvpair: '**' bitwise_or | kvpair
+kvpair: expression ':' expression
+for_if_clauses: for_if_clause+
+for_if_clause: 'async' 'for' star_targets 'in' ~ disjunction ('if' disjunction)*
+    | 'for' star_targets 'in' ~ disjunction ('if' disjunction)*
+    | invalid_for_if_clause
+    | invalid_for_target
+listcomp: '[' named_expression for_if_clauses ']' => #list comprehension
+    | invalid_comprehension
+setcomp: '{' named_expression for_if_clauses '}' => #set comprehension
+    | invalid_comprehension
+genexp: '(' (assignment_expression | expression !':=') for_if_clauses ')' => #generator expression
+    | invalid_comprehension
+dictcomp: '{' kvpair for_if_clauses '}' => #dict comprehension
+    | invalid_dict_comprehension
+
+arguments (memo): args [','] &')' | invalid_arguments
+args: ','.(starred_expression | (assignment_expression | expression !':=') !'=')+ [',' kwargs] => args
+    | kwargs => args
+kwargs: ','.kwarg_or_starred+ ',' ','.kwarg_or_double_starred+
+    | ','.kwarg_or_starred+
+    | ','.kwarg_or_double_starred+
+starred_expression: invalid_starred_expression_unpacking
+    | '*' expression => #starred
+    | invalid_starred_expression
+kwarg_or_starred: invalid_kwarg
+    | NAME '=' expression => #=
+    | starred_expression
+kwarg_or_double_starred: invalid_kwarg
+    | NAME '=' expression => #=
+    | '**' expression => #**
+
+star_targets: star_target !',' | star_target (',' star_target)* [','] => #tuple
+star_target (memo): '*' !'*' star_target => #starred
+    | target_with_star_atom
+target_with_star_atom (memo): t_target | star_atom
+t_target (memo): atom &t_lookahead trailer+ => target
+t_lookahead: '(' | '[' | '.'
+star_atom: NAME
+    | '(' target_with_star_atom ')'
+    | '(' [star_target ',' [','.star_target+ [',']]] ')' => #tuple
+    | '[' [','.star_target+ [',']] ']' => #list
+single_target: single_subscript_attribute_target | NAME | '(' single_target ')'
+single_subscript_attribute_target: t_target
+del_targets: ','.del_target+ [',']
+del_target (memo): t_target | del_t_atom
+del_t_atom: NAME | '(' del_target ')' | '(' [del_targets] ')' | '[' [del_targets] ']'
+
+# --- what can be wrong ---------------------------------------------------------------------------
+
+invalid_arguments: a=(','.(starred_expression | (assignment_expression | expression !':=') !'=')+ ',' kwargs | kwargs) ',' b='*' => @b iterable argument unpacking follows keyword argument unpacking
+    | a=expression for_if_clauses ',' [args | expression for_if_clauses] => @a Generator expression must be parenthesized
+    | a=NAME '=' expression for_if_clauses => @a invalid syntax. Maybe you meant '==' or ':=' instead of '='?
+    | [args ','] a=NAME '=' &(',' | ')') => @a expected argument value expression
+    | a=args for_if_clauses => generator
+    | args ',' a=expression for_if_clauses => @a Generator expression must be parenthesized
+    | a=args ',' args => order
+invalid_kwarg: a=('True' | 'False' | 'None') '=' => @a cannot assign to {text a}
+    | a=NAME '=' expression for_if_clauses => @a invalid syntax. Maybe you meant '==' or ':=' instead of '='?
+    | !(NAME '=') a=expression '=' => @a expression cannot contain assignment, perhaps you meant "=="?
+    | a='**' expression '=' expression => @a cannot assign to keyword argument unpacking
+
+expression_without_invalid: disjunction 'if' disjunction 'else' expression | disjunction | lambdef
+invalid_legacy_expression: a=NAME !'(' star_expressions => legacy
+invalid_expression: a=STRING (!STRING expression_without_invalid)+ STRING => @a invalid syntax. Is this intended to be part of the string?
+    | !(NAME STRING | SOFT_KEYWORD) a=disjunction expression_without_invalid => comma
+    | a=disjunction 'if' disjunction !('else' | ':') => @a expected 'else' after 'if' expression
+    | disjunction 'if' disjunction 'else' !expression => > expected expression after 'else', but statement is given
+    | a=('pass' | 'break' | 'continue') 'if' disjunction 'else' simple_stmt => @a expected expression before 'if', but statement is given
+    | a='lambda' [lambda_params] ':' &FSTRING_MIDDLE => @a f-string: lambda expressions are not allowed without parentheses
+invalid_named_expression (memo): a=expression ':=' expression => @a cannot use assignment expressions with {a}
+    | a=NAME '=' bitwise_or !('=' | ':=') => @a invalid syntax. Maybe you meant '==' or ':=' instead of '='?
+    | !(list | tuple | genexp | 'True' | 'None' | 'False') a=bitwise_or '=' bitwise_or !('=' | ':=') => @a cannot assign to {a} here. Maybe you meant '==' instead of '='?
+invalid_assignment: a=invalid_ann_assign_target ':' expression => @a only single target (not {a}) can be annotated
+    | a=star_named_expression ',' star_named_expressions* ':' expression => @a only single target (not tuple) can be annotated
+    | a=expression ':' expression => @a illegal target for annotation
+    | (star_targets '=')* a=star_expressions '=' => assign
+    | (star_targets '=')* a=yield_expr '=' => @a assignment to yield expression not possible
+    | a=star_expressions augassign annotated_rhs => @a '{a}' is an illegal expression for augmented assignment
+invalid_ann_assign_target: list | tuple | '(' invalid_ann_assign_target ')'
+invalid_del_stmt: 'del' a=star_expressions => delete
+invalid_block: NEWLINE !INDENT => . expected an indented block
+invalid_comprehension: ('[' | '(' | '{') a=starred_expression for_if_clauses => @a iterable unpacking cannot be used in comprehension
+    | ('[' | '{') a=star_named_expression ',' star_named_expressions for_if_clauses => @a did you forget parentheses around the comprehension target?
+    | ('[' | '{') a=star_named_expression ',' for_if_clauses => @a did you forget parentheses around the comprehension target?
+invalid_dict_comprehension: '{' a='**' bitwise_or for_if_clauses '}' => @a dict unpacking cannot be used in dict comprehension
+
+invalid_parameters: a='/' ',' => @a at least one argument must precede /
+    | (slash_no_default | slash_with_default) param_maybe_default* a='/' => @a / may appear only once
+    | [slash_no_default] param_no_default* invalid_parameters_helper a=param_no_default => @a parameter without a default follows parameter with a default
+    | param_no_default* a='(' param_no_default+ [','] ')' => @a Function parameters cannot be parenthesized
+    | [slash_no_default | slash_with_default] param_maybe_default* '*' (',' | param_no_default) param_maybe_default* a='/' => @a / must be ahead of *
+    | param_maybe_default+ '/' a='*' => @a expected comma between / and *
+invalid_parameters_helper: slash_with_default | param_with_default+
+invalid_default: a='=' &(')' | ',') => @a expected default value expression
+invalid_star_etc: a='*' (')' | ',' (')' | '**')) => @a named arguments must follow bare *
+    | '*' param a='=' => @a var-positional argument cannot have default value
+    | '*' (param_no_default | ',') param_maybe_default* a='*' (param_no_default | ',') => @a * argument may appear only once
+invalid_kwds: '**' param a='=' => @a var-keyword argument cannot have default value
+    | '**' param ',' a=param => @a arguments cannot follow var-keyword argument
+    | '**' param ',' a=('*' | '**' | '/') => @a arguments cannot follow var-keyword argument
+invalid_lambda_parameters: a='/' ',' => @a at least one argument must precede /
+    | (lambda_slash_no_default | lambda_slash_with_default) lambda_param_maybe_default* a='/' => @a / may appear only once
+    | [lambda_slash_no_default] lambda_param_no_default* invalid_lambda_parameters_helper a=lambda_param_no_default => @a parameter without a default follows parameter with a default
+    | lambda_param_no_default* a='(' ','.NAME+ [','] ')' => @a Lambda expression parameters cannot be parenthesized
+    | [lambda_slash_no_default | lambda_slash_with_default] lambda_param_maybe_default* '*' (',' | lambda_param_no_default) lambda_param_maybe_default* a='/' => @a / must be ahead of *
+    | lambda_param_maybe_default+ '/' a='*' => @a expected comma between / and *
+invalid_lambda_parameters_helper: lambda_slash_with_default | lambda_param_with_default+
+invalid_lambda_star_etc: '*' (':' | ',' (':' | '**')) => . named arguments must follow bare *
+    | '*' NAME a='=' => @a var-positional argument cannot have default value
+    | '*' (lambda_param_no_default | ',') lambda_param_maybe_default* a='*' (lambda_param_no_default | ',') => @a * argument may appear only once
+invalid_lambda_kwds: '**' NAME a='=' => @a var-keyword argument cannot have default value
+    | '**' NAME ',' a=NAME => @a arguments cannot follow var-keyword argument
+    | '**' NAME ',' a=('*' | '**' | '/') => @a arguments cannot follow var-keyword argument
+
+invalid_with_item: expression 'as' a=expression &(',' | ')' | ':') => assign
+invalid_for_if_clause: ['async'] 'for' bitwise_or (',' bitwise_or)* [','] !'in' => . 'in' expected after for-loop variables
+invalid_for_target: ['async'] 'for' a=star_expressions => loop
+invalid_group: '(' a=starred_expression ')' => @a cannot use starred expression here
+    | '(' a='**' expression ')' => @a cannot use double starred expression here
+invalid_import: a='import' ','.dotted_name+ 'from' dotted_name => @a Did you mean to use 'from ... import ...' instead?
+    | 'import' a=NEWLINE => @a Expected one or more names after 'import'
+invalid_dotted_as_name: dotted_name 'as' !(NAME (',' | ')' | ';' | NEWLINE)) a=expression => @a cannot use {a} as import target
+invalid_import_from_as_name: NAME 'as' !(NAME (',' | ')' | ';' | NEWLINE)) a=expression => @a cannot use {a} as import target
+invalid_import_from_targets: import_from_as_names ',' NEWLINE => . trailing comma not allowed without surrounding parentheses
+    | a=NEWLINE => @a Expected one or more names after 'import'
+
+invalid_with_stmt: ['async'] 'with' ','.(expression ['as' star_target])+ NEWLINE => . expected ':'
+    | ['async'] 'with' '(' ','.(expressions ['as' star_target])+ [','] ')' NEWLINE => . expected ':'
+invalid_with_stmt_indent: ['async'] a='with' ','.(expression ['as' star_target])+ ':' NEWLINE !INDENT => . expected an indented block after 'with' statement on line {line a}
+    | ['async'] a='with' '(' ','.(expressions ['as' star_target])+ [','] ')' ':' NEWLINE !INDENT => . expected an indented block after 'with' statement on line {line a}
+invalid_try_stmt: a='try' ':' NEWLINE !INDENT => . expected an indented block after 'try' statement on line {line a}
+    | 'try' ':' block !('except' | 'finally') => . expected 'except' or 'finally' block
+    | 'try' ':' block* except_block+ a='except' '*' expression ['as' NAME] ':' => @a cannot have both 'except' and 'except*' on the same 'try'
+    | 'try' ':' block* except_star_block+ a='except' [expression ['as' NAME]] ':' => @a cannot have both 'except' and 'except*' on the same 'try'
+invalid_except_stmt: 'except' a=expression ',' expressions 'as' NAME ':' => @a multiple exception types must be parenthesized when using 'as'
+    | 'except' expression ['as' NAME] NEWLINE => . expected ':'
+    | 'except' NEWLINE => . expected ':'
+    | 'except' expression 'as' a=expression ':' block => @a cannot use except statement with {a}
+invalid_except_star_stmt: 'except' '*' a=expression ',' expressions 'as' NAME ':' => @a multiple exception types must be parenthesized when using 'as'
+    | 'except' '*' expression ['as' NAME] NEWLINE => . expected ':'
+    | 'except' '*' (NEWLINE | ':') => . expected one or more exception types
+    | 'except' '*' expression 'as' a=expression ':' block => @a cannot use except* statement with {a}
+invalid_finally_stmt: a='finally' ':' NEWLINE !INDENT => . expected an indented block after 'finally' statement on line {line a}
+invalid_except_stmt_indent: a='except' expression ['as' NAME] ':' NEWLINE !INDENT => . expected an indented block after 'except' statement on line {line a}
+    | a='except' ':' NEWLINE !INDENT => . expected an indented block after 'except' statement on line {line a}
+invalid_except_star_stmt_indent: a='except' '*' expression ['as' NAME] ':' NEWLINE !INDENT => . expected an indented block after 'except*' statement on line {line a}
+invalid_match_stmt: "match" star_named_or_named NEWLINE => . expected ':'
+    | a="match" star_named_or_named ':' NEWLINE !INDENT => . expected an indented block after 'match' statement on line {line a}
+invalid_if_stmt: 'if' named_expression NEWLINE => . expected ':'
+    | a='if' named_expression ':' NEWLINE !INDENT => . expected an indented block after 'if' statement on line {line a}
+invalid_elif_stmt: 'elif' named_expression NEWLINE => . expected ':'
+    | a='elif' named_expression ':' NEWLINE !INDENT => . expected an indented block after 'elif' statement on line {line a}
+invalid_else_stmt: a='else' ':' NEWLINE !INDENT => . expected an indented block after 'else' statement on line {line a}
+    | 'else' ':' block 'elif' => . 'elif' block follows an 'else' block
+invalid_while_stmt: 'while' named_expression NEWLINE => . expected ':'
+    | a='while' named_expression ':' NEWLINE !INDENT => . expected an indented block after 'while' statement on line {line a}
+invalid_for_stmt: ['async'] 'for' star_targets 'in' star_expressions NEWLINE => . expected ':'
+    | ['async'] a='for' star_targets 'in' star_expressions ':' NEWLINE !INDENT => . expected an indented block after 'for' statement on line {line a}
+invalid_def_raw: ['async'] a='def' NAME [type_params] '(' [params] ')' ['->' expression] ':' NEWLINE !INDENT => . expected an indented block after function definition on line {line a}
+invalid_class_def_raw: 'class' NAME [type_params] ['(' [arguments] ')'] NEWLINE => . expected ':'
+    | a='class' NAME [type_params] ['(' [arguments] ')'] ':' NEWLINE !INDENT => . expected an indented block after class definition on line {line a}
+
+invalid_double_starred_kvpairs: ','.double_starred_kvpair+ ',' invalid_kvpair
+    | expression ':' a='*' bitwise_or => @a cannot use a starred expression in a dictionary value
+    | expression a=':' &('}' | ',') => @a expression expected after dictionary key and ':'
+invalid_kvpair: a=expression !':' => @a ':' expected after dictionary key
+    | expression ':' a='*' bitwise_or => @a cannot use a starred expression in a dictionary value
+    | expression a=':' &('}' | ',') => @a expression expected after dictionary key and ':'
+invalid_starred_expression_unpacking: a='*' expression '=' expression => @a cannot assign to iterable argument unpacking
+invalid_starred_expression: '*' => . Invalid star expression
+
+invalid_fstring_replacement_field: '{' a='=' => @a f-string: valid expression required before '='
+    | '{' a='!' => @a f-string: valid expression required before '!'
+    | '{' a=':' => @a f-string: valid expression required before ':'
+    | '{' a='}' => @a f-string: valid expression required before '}'
+    | '{' !annotated_rhs => > f-string: expecting a valid expression after '{'
+    | '{' annotated_rhs !('=' | '!' | ':' | '}') => > f-string: expecting '=', or '!', or ':', or '}'
+    | '{' annotated_rhs '=' !('!' | ':' | '}') => > f-string: expecting '!', or ':', or '}'
+    | '{' annotated_rhs ['='] invalid_fstring_conversion_character
+    | '{' annotated_rhs ['='] ['!' NAME] !(':' | '}') => > f-string: expecting ':' or '}'
+    | '{' annotated_rhs ['='] ['!' NAME] ':' fstring_format_spec* !'}' => > f-string: expecting '}', or format specs
+    | '{' annotated_rhs ['='] ['!' NAME] !'}' => > f-string: expecting '}'
+invalid_fstring_conversion_character: '!' &(':' | '}') => > f-string: missing conversion character
+    | '!' !NAME => > f-string: invalid conversion character
+invalid_arithmetic: sum ('+' | '-' | '*' | '/' | '%' | '//' | '@') a='not' inversion => @a 'not' after an operator must be parenthesized
+invalid_factor: ('+' | '-' | '~') a='not' factor => @a 'not' after an operator must be parenthesized
