@@ -563,10 +563,11 @@ class Dispatch(unittest.IsolatedAsyncioTestCase):
             hands=self.hands,
         )  # fmt: skip
         for name, value in {
-            "front_app": lambda: 1, "window_at": lambda x, y: 1,
-            "is_terminal": lambda window, by_title=False: False,
+            "tools.front_app": lambda: 1, "tools.window_at": lambda x, y: 1,
+            "tools.is_terminal": lambda window, by_title=False: False,
+            "vision.READING_S": 30,  # these tests are not about how fast the computer is
         }.items():  # fmt: skip
-            patcher = patch(f"lightsuit.tools.{name}", value)
+            patcher = patch(f"lightsuit.{name}", value)
             patcher.start()
             self.addCleanup(patcher.stop)
 

@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from .app_launcher import _norm
 from .screen import Shot
 
+READING_S = 0.65  # after that the AI finds the place itself
+
 
 @dataclass(frozen=True)
 class Label:
@@ -197,7 +199,7 @@ class FrameLabels:
             source = self.frame.shot or self.frame.jpeg_bytes
             self.task = asyncio.create_task(read_labels(source))
         try:
-            return await asyncio.wait_for(asyncio.shield(self.task), 0.65)
+            return await asyncio.wait_for(asyncio.shield(self.task), READING_S)
         except (TimeoutError, ImportError, RuntimeError, OSError, ValueError):
             return []
 
