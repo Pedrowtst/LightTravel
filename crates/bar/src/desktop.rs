@@ -14,6 +14,8 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, w};
 
+use crate::screen::count_in_pixels;
+
 /// Whether the person plays, watches or presents something. "but" are programs to leave out.
 pub fn in_full_screen(but: &[u32], ours: HWND) -> bool {
     // Safe, like all calls in this file: they take any window, also one that is gone by now.
@@ -80,6 +82,7 @@ const HALF: isize = 1 << 20; // places left of the main screen or above it are n
 /// Puts back the windows that a Lightsuit has left in a corner of the screen, to keep them awake, when
 /// it has ended without a goodbye. It has written on each of them where that was.
 pub fn rescue() {
+    count_in_pixels(); // on whatever thread this is, or they would land somewhere else
     let name = w!("Lightsuit place");
     let mut windows = vec![];
     let mut next = unsafe { GetTopWindow(None) };
