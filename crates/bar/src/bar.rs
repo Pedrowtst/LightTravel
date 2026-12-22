@@ -112,6 +112,19 @@ pub enum Deed {
     Close,
 }
 
+impl Deed {
+    /// Whether it gives an AI, or Lightsuit itself, more than it had before.
+    pub fn takes_a_hand(&self) -> bool {
+        match self {
+            Deed::Say(event) => *event == Event::ToggleMic,
+            Deed::Answer { answer, .. } => *answer != Answer::Deny,
+            Deed::Approve { approved, .. } => *approved,
+            Deed::Ask(..) | Deed::Update | Deed::SaveKey | Deed::Resume => true,
+            Deed::Nothing | Deed::Open(_) | Deed::WriteKey | Deed::Stop | Deed::Close => false,
+        }
+    }
+}
+
 /// What the person does. Places are in the units of the desktop.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
@@ -958,6 +971,37 @@ impl Bar {
         self.focus = Some(wanted).filter(|c| *c == Control::Field || self.rect_of(*c).is_some());
         self.sync();
         self.look_at_caret();
+    }
+
+    /// A program presses a button for the person, such as a screen reader. An AI can do that too, and
+    /// must never be able to press Allow. So there it only gets the person to the card, and pressing it
+    /// takes a key or the mouse.
+    pub fn press_for_them(&mut self, control: Control) {
+        match self.button(control) {
+            Some(button) if button.does.takes_a_hand() => self.take_keyboard(),
+            Some(_) => self.click(control),
+            None => {}
+        }
+    }
+
+    /// A program wants the keyboard on one control. Not on Allow: whoever is typing somewhere else would
+    /// press it with the next space.
+    pub fn point_at(&mut self, control: Control) {
+        let Some(risky) = self.button(control).map(|button| button.does.takes_a_hand()) else { return };
+        self.take_keyboard();
+        if !risky {
+            self.focus = Some(control);
+            self.sync();
+        }
+    }
+
+    /// Another text for the field.
+    pub fn write(&mut self, text: &str) {
+        if self.button(Control::Field).is_some() {
+            self.field.select_all();
+            self.field.insert(text);
+            self.written();
+        }
     }
 
     fn return_focus(&mut self) {

@@ -5,6 +5,7 @@
 //! watches the desktop behind the glass, and a third one has the icon beside the clock. Nothing here
 //! needs to be a program of its own.
 
+pub mod access;
 pub mod area;
 pub mod bar;
 pub mod color;

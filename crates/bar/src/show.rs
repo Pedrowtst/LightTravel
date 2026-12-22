@@ -17,6 +17,7 @@ use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 use windows::Win32::UI::WindowsAndMessaging::{MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, QS_ALLINPUT};
 use windows::core::Result;
 
+use crate::access::Access;
 use crate::area::Rect;
 use crate::bar::{Bar, Control, Input, View, Wish};
 use crate::desktop::in_full_screen;
@@ -49,6 +50,10 @@ pub enum Word {
     Say(Event),
     /// The person wants to end Lightsuit.
     Close,
+    /// From a screen reader: a button, the control that shall have the keyboard, and a text for the field.
+    Press(Control),
+    Point(Control),
+    Write(String),
 }
 
 #[derive(Clone)]
@@ -130,6 +135,7 @@ pub struct Show<'a> {
     bar: Bar,
     ink: Ink,
     windows: Windows,
+    access: Access,
     graphics: Graphics,
     tray: Tray,
     screen: Screen,
@@ -168,10 +174,14 @@ impl<'a> Show<'a> {
         let graphics = make(screen, mail.bell, assistant); // it takes longest, so it starts first
         let fonts = Rc::new(Fonts::new()?);
         times::done("fonts");
+        let windows = Windows::new(&screen)?;
+        let access = Access::new(windows.bar, mail.clone());
+        window::set_reader(access.whole());
         let mut show = Show {
             bar: Bar::new(fonts.clone(), screen.units(), screen.scale, assistant),
             ink: Ink::new(fonts, screen.units()),
-            windows: Windows::new(&screen)?,
+            windows,
+            access,
             graphics,
             tray: Tray::open(mail.clone(), assistant),
             screen,
@@ -252,6 +262,9 @@ impl<'a> Show<'a> {
                 Word::Hear(command) => hear(command, &mut self.bar, &mut self.ink),
                 Word::Say(event) => (self.say)(event),
                 Word::Close => self.bar.quit(),
+                Word::Press(control) => self.bar.press_for_them(control),
+                Word::Point(control) => self.bar.point_at(control),
+                Word::Write(text) => self.bar.write(&text),
             }
             self.grant();
         }
@@ -362,6 +375,9 @@ impl<'a> Show<'a> {
         self.windows.tell(bar.typing_area().map(|area| area.area()), bar.pointer());
         let writes = bar.active && bar.focus == Some(Control::Field);
         self.windows.place_caret(paint::caret_on_screen(bar).filter(|_| writes));
+        if self.stale {
+            self.access.tell(bar, there);
+        }
     }
 
     // --- the picture ----------------------------------------------------------------

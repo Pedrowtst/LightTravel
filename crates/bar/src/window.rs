@@ -16,12 +16,14 @@ use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::UI::Accessibility::{IRawElementProviderSimple, UiaRootObjectId};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Error, PCWSTR, Result, w};
 
+use crate::access;
 use crate::area::Area;
 use crate::bar::{Input, Pointer};
 use crate::screen::Screen;
@@ -36,6 +38,7 @@ const TITLE: PCWSTR = w!("Lightsuit");
 
 thread_local! {
     static POST: RefCell<Post> = RefCell::default();
+    static READER: RefCell<Option<IRawElementProviderSimple>> = const { RefCell::new(None) };
     static MENU_IS_OPEN: Cell<bool> = const { Cell::new(false) };
     static MEANWHILE: Cell<*mut &'static mut dyn FnMut() -> bool> = const { Cell::new(std::ptr::null_mut()) };
 }
@@ -238,6 +241,7 @@ impl Drop for Windows {
         for window in [self.bar, self.glass] {
             let _ = unsafe { DestroyWindow(window) };
         }
+        READER.set(None);
     }
 }
 
@@ -335,6 +339,11 @@ pub fn read() -> Vec<Input> {
         }
     }
     with(|post| take(&mut post.inputs))
+}
+
+/// Who answers when a screen reader asks what is in the bar.
+pub fn set_reader(whole: IRawElementProviderSimple) {
+    READER.set(Some(whole));
 }
 
 /// True once after the size, the scale or the number of the screens has changed.
@@ -515,6 +524,14 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
         }
         WM_IME_ENDCOMPOSITION => post(Input::Draft(None)),
         WM_CLOSE => post(Input::Close),
+        WM_GETOBJECT if l.0 as i32 == UiaRootObjectId => match READER.with_borrow(Clone::clone) {
+            Some(whole) => access::answer(window, w, l, &whole),
+            None => unsafe { DefWindowProcW(window, message, w, l) },
+        },
+        WM_DESTROY => {
+            access::leave(window);
+            done
+        }
         WM_TIMER => {
             let meanwhile = MEANWHILE.replace(std::ptr::null_mut()); // never one inside of the other
             if !meanwhile.is_null() {

@@ -11,6 +11,7 @@ repository.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+windows-core = "0.101" # a part of windows, which its macro for COM objects wants by this name
 
 [dependencies.windows]
 workspace = true

@@ -19,6 +19,7 @@ use lightsuit_bar::text::Fonts;
 use lightsuit_bar::{paint, picture};
 use serde_json::Value;
 use windows::Win32::Graphics::Direct3D11::D3D11_BIND_RENDER_TARGET;
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_TAB;
 
 fn main() {
     let folder = std::env::args().nth(1).expect("the folder with scenes.json");
@@ -74,6 +75,13 @@ fn main() {
                 (bar.active, bar.focus) = (false, None); // the Python one has no window here
             } else if command.get("write").is_some() {
                 (bar.active, bar.focus) = (true, Some(Control::Field));
+            } else if let Some(words) = command.get("draft") {
+                let words: Vec<u16> = words.as_str().unwrap().encode_utf16().collect();
+                let caret = words.len();
+                bar.input(Input::Draft(Some((words, caret))));
+            } else if command.get("tab").is_some() {
+                bar.active = true;
+                bar.input(Input::Key { key: VK_TAB, shift: false, ctrl: false });
             } else {
                 panic!("{command}");
             }
