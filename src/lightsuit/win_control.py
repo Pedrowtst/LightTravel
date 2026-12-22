@@ -42,6 +42,7 @@ _SHELL = {  # the desktop, the taskbar and the Start menu: places to click, not 
 _STARTERS = {"explorer.exe", "svchost.exe", "services.exe", "winlogon.exe", "sihost.exe"}
 _OURS = {"Lightsuit", "Lightsuit Canvas"}
 _NOTHING_TO_CLICK = re.compile(r"tooltip|shadow", re.I)
+_WITHOUT_OWNER = {"#32768", "ComboLBox"}  # menus and lists that may not say whose they are
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)  # its own copy, for these types
 _dwmapi = ctypes.WinDLL("dwmapi")
@@ -382,6 +383,19 @@ def part_at(window: int, x: float, y: float) -> int:
         if not _NOTHING_TO_CLICK.search(class_of(above)):
             part = above
     return part
+
+
+def menus_of(window: int) -> list[int]:
+    """The menus and lists that a window has open, back to front."""
+    program, root, found, above = program_of(window), root_window(window), [], window
+    while above := _user32.GetWindow(above, GW_HWNDPREV):
+        if (
+            program_of(above) == program and _takes_clicks(above) and not stands_alone(above)
+            and (root_window(above) == root or class_of(above) in _WITHOUT_OWNER)
+            and not _NOTHING_TO_CLICK.search(class_of(above))
+        ):  # fmt: skip
+            found.append(above)
+    return found
 
 
 def is_visible_at(window: int, x: float, y: float) -> bool:

@@ -5,6 +5,11 @@ import subprocess
 import sys
 import textwrap
 import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from lightsuit import printer
 
 CODE = """
     import ctypes, queue, sys, threading, time
@@ -64,6 +69,65 @@ CODE = """
 """
 
 
+# Many versions of Windows do not record dialogs. Here none does, so that this runs on all of them.
+DIALOG = """
+    import ctypes, queue, threading
+    from ctypes import wintypes
+    import numpy as np
+    from lightsuit import window_screen as W
+    from lightsuit.fast_input import ensure_dpi_aware
+
+    ensure_dpi_aware()
+    user32, opened = ctypes.windll.user32, queue.Queue()
+    popup, visible, caption, inside = 0x80000000, 0x10000000, 0xC00000, 0x40000000
+    no_activation, no_taskbar_button, close = 0x08000000, 0x80, 0x10
+
+    def live():
+        make = user32.CreateWindowExW
+        quiet = no_activation | no_taskbar_button
+        page = make(quiet, "STATIC", "A page", popup | visible, 9000, 100, 80, 40, *[None] * 4)
+        ask = make(quiet, "#32770", "Save as", popup | visible | caption, 9000, 200, 420, 260, page, *[None] * 3)
+        opened.put(ask)
+        opened.put(make(0, "STATIC", "shopping list", inside | visible, 20, 30, 200, 40, ask, *[None] * 3))
+        message = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+            user32.DispatchMessageW(ctypes.byref(message))
+
+    def refuse(*_):
+        raise OSError("The parameter is incorrect")
+
+    W._create_for_window = refuse
+    threading.Thread(target=live, daemon=True).start()
+    dialog, label = opened.get(), opened.get()
+    try:
+        eye = W.WindowScreen(dialog)
+    except OSError as no:
+        raise SystemExit(f"no graphics here: {no}")
+    shot, frame = eye.grab(), W.frame_of(dialog)
+    print("fits", (shot.width, shot.height) == (frame[2] - frame[0], frame[3] - frame[1]))
+    dark = shot.array()[..., :3].max(axis=2) < 90
+    print("words", bool(dark[40:120, 12:230].any()), "opaque", bool((shot.array()[..., 3] == 255).all()))
+    print("same", eye.grab().frame_id == shot.frame_id, eye.watch((0, 0, 9, 9), 1))
+    user32.SendMessageW(label, 0xC, 0, ctypes.c_wchar_p("something else"))  # its text
+    user32.InvalidateRect(label, None, True)
+    news = eye.watch((12, 40, 230, 120), 1)
+    print("news", news is not None and len(news[0]) == 218 * 80 * 4, eye.grab().frame_id != shot.frame_id)
+    print("awake", eye.wake(lambda: True), eye.wake(lambda: False))
+    try:
+        eye.watch((0, 0, 9000, 9), 0)
+    except W.Unseen as why:
+        print(why)
+    user32.SendMessageW(dialog, close, 0, 0)
+    user32.ShowWindow(dialog, 0)
+    try:
+        eye.grab()
+    except W.Unseen as why:
+        print(why)
+    eye.close()
+    print("closed", eye._printed)
+"""
+
+
 class OneWindow(unittest.TestCase):
     def test_it_outlives_the_thread_that_warmed_it_up(self):
         """Windows takes its capture objects away with the last thread that uses COM."""
@@ -80,6 +144,32 @@ class OneWindow(unittest.TestCase):
         self.assertEqual(moved, "9100 150", "the same picture, but it knows where the window is now")
         self.assertIn("stopped looking at “A test window”", said[-2])
         self.assertIn("was closed", said[-1])
+
+    def test_a_dialog_is_printed_where_windows_does_not_record_it(self):
+        done = subprocess.run(
+            [sys.executable, "-X", "utf8", "-c", textwrap.dedent(DIALOG)],
+            capture_output=True, encoding="utf-8", timeout=60,
+        )  # fmt: skip
+        if "no graphics here" in done.stderr:
+            self.skipTest(done.stderr.strip())
+        self.assertEqual(done.returncode, 0, done.stderr[-1500:])
+        self.assertEqual(done.stdout.splitlines(), [
+            "fits True", "words True opaque True", "same True None", "news True True",
+            "awake True False", "“Save as” has become smaller.", "“Save as” was closed.",
+            "closed None",
+        ])  # fmt: skip
+
+    def test_an_open_menu_lies_over_the_picture(self):
+        picture = np.zeros((80, 100, 4), np.uint8)
+        menu, tip = np.full((50, 60, 4), 200, np.uint8), np.full((10, 10, 4), 90, np.uint8)
+        printed = {7: (menu, (90, 70, 150, 120)), 8: (tip, (500, 500, 510, 510)), 9: None}
+        with patch.object(printer, "menus_of", lambda _: [7, 8, 9]), patch.object(
+            printer, "_printed", printed.get
+        ):
+            count = printer.print_parts(1, picture, (10, 10, 110, 90))
+        self.assertEqual(count, 1, "the others are outside, or cannot be printed")
+        self.assertTrue((picture[60:, 80:] == 200).all(), "and it ends where the window ends")
+        self.assertEqual(int((picture == 200).sum()), 20 * 20 * 4)
 
 
 if __name__ == "__main__":

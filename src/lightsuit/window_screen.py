@@ -4,6 +4,8 @@
 Windows hands over a new picture each time the window draws, with its open menus and lists in
 it. No other window can ever be part of it. So an AI that works beside the person sees the
 window it works in, and nothing of theirs.
+
+Not every version of Windows does that for dialogs and menus. Those are printed (printer.py).
 """
 
 from __future__ import annotations
@@ -15,7 +17,10 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 
+import numpy as np
+
 from .com import HR, OUT, PTR, U32, Guid, guid, method, query, release
+from .printer import print_parts, print_window
 from .screen import (
     _BGRA8,
     _CPU_READ,
@@ -31,12 +36,13 @@ from .screen import (
     _TextureDesc,
     _unmap,
 )
-from .win_control import frame_of, title_of, why_unseen
+from .win_control import frame_of, menus_of, title_of, why_unseen
 
 log = logging.getLogger(__name__)
 
 FIRST_PICTURE_S = 1.0  # a window that has just opened may take a moment to draw
 WAKES_S = 0.8  # and so may a page that was asleep
+PRINT_AGAIN_S = 0.015  # printing keeps the other program busy, so not more often
 
 
 class Unseen(Exception):
@@ -62,8 +68,8 @@ _IID_MARSHAL = guid("00000003-0000-0000-c000-000000000046")
 _FLAGS = (  # session settings, which newer versions of Windows have more of
     (guid("2c39ae40-7d2e-5044-804e-8b6799d4cf9e"), False),  # the person's pointer in the picture
     (guid("f2cdd966-22ae-5ea1-9596-3a289344c3be"), False),  # a yellow border on the screen
-    (guid("d7419236-be20-5e9f-bcd6-c4e98fd6afdc"), True),  # the window's open menus and lists
 )
+_IID_MENUS_TOO = guid("d7419236-be20-5e9f-bcd6-c4e98fd6afdc")
 _IID_MIN_INTERVAL = guid("67c0ea62-1f85-5061-925a-239be0ac09cb")
 
 _create_for_window = method(3, PTR, C.POINTER(Guid), OUT)
@@ -174,6 +180,9 @@ class WindowScreen:
         self._check()
         self._first = threading.Event()
         self._staging = self._pool = self._session = None
+        self._printed: np.ndarray | None = None  # the picture, if Windows does not record it
+        self._prints, self._print_at, self._closed = False, 0.0, False
+        self._menus_too = True
         self._room = self._size = (0, 0)  # of the texture, and of the picture in it
         self._frames = self._read = 0
         self._when = 0.0
@@ -185,8 +194,10 @@ class WindowScreen:
         pool, session, token = PTR(), PTR(), C.c_int64()
         try:
             _create_for_window(gpu.items, self.window, C.byref(_IID_ITEM), C.byref(item))
-        except OSError:
-            raise Unseen(f"Windows does not show “{self.title}” to other apps.")
+        except OSError:  # a dialog, in many versions of Windows
+            self._prints = True
+            self._print(FIRST_PICTURE_S)
+            return
         _get_item_size(item, C.byref(size))
         self._asked = (size.width, size.height)
         _create_free_threaded(gpu.pools, gpu.winrt, _BGRA8, 2, size, C.byref(pool))
@@ -197,16 +208,37 @@ class WindowScreen:
         self._pool, self._session = pool, session
         for iid, wanted in _FLAGS:
             self._set(iid, _put_flag, wanted)
+        self._menus_too = self._set(_IID_MENUS_TOO, _put_flag, True)
         self._set(_IID_MIN_INTERVAL, _put_interval, 10_000)  # up to 1,000 pictures a second
         _start_capture(session)
 
-    def _set(self, iid: Guid, put, value) -> None:
+    def _set(self, iid: Guid, put, value) -> bool:
         try:
             setting = query(self._session, iid)
         except OSError:
-            return  # this version of Windows does not have it
+            return False  # this version of Windows does not have it
         put(setting, value)
         release(setting)
+        return True
+
+    def _print(self, patience: float = 0.3) -> None:
+        """What _keep does with a picture from Windows, for a window that has to be asked."""
+        if self._closed:
+            return
+        end = time.monotonic() + patience
+        while (picture := print_window(self.window)) is None:
+            self._check()
+            if time.monotonic() >= end:
+                raise Unseen(f"Windows does not show “{self.title}” to other apps.")
+            time.sleep(0.03)
+        when = time.perf_counter()
+        with self._gpu.lock:
+            self._print_at = when + PRINT_AGAIN_S
+            if self._printed is None or not np.array_equal(self._printed, picture):
+                self._printed, self._size = picture, picture.shape[1::-1]
+                self._when = when
+                self._frames += 1
+        self._first.set()
 
     def _arrived(self) -> None:
         """Keep a copy of the newest picture on the GPU. Runs on a thread of Windows."""
@@ -251,6 +283,8 @@ class WindowScreen:
 
     def wake(self, action: Callable[[], bool]) -> bool:
         """Do what may wake the window up. When it did, wait for the first thing it draws."""
+        if self._prints:
+            return action()
         self._first.wait(0.15)  # what it drew before it fell asleep
         seen, end = self._frames, time.monotonic() + WAKES_S
         if not action():
@@ -262,6 +296,8 @@ class WindowScreen:
     def grab(self) -> Shot:
         """The window as it is now, and where it is on the screen."""
         self._check()
+        if self._prints:
+            self._print()
         if not self._first.wait(FIRST_PICTURE_S):
             raise Unseen(f"“{self.title}” has not drawn anything yet.")
         left, top, _, _ = frame_of(self.window)
@@ -273,7 +309,12 @@ class WindowScreen:
                 pixels = self._pixels((0, 0, *self._size))
                 self._read = self._frames
                 self._last = Shot(pixels, *self._size, left, top, next(_ids), now)
-            return self._last
+            shot = self._last
+        if self._menus_too or not menus_of(self.window):
+            return shot
+        picture = shot.array().copy()
+        print_parts(self.window, picture, (left, top, left + shot.width, top + shot.height))
+        return replace(shot, pixels=picture.tobytes(), frame_id=next(_ids))
 
     def watch(
         self, area: tuple[int, int, int, int], seen: int = 0
@@ -282,6 +323,9 @@ class WindowScreen:
 
         Also says when that picture was made, on time.perf_counter()'s clock, and its number.
         """
+        if self._prints:
+            time.sleep(max(0.0, self._print_at - time.perf_counter()))
+            self._print()
         if self._frames == seen:
             self._check()
             return None
@@ -296,9 +340,11 @@ class WindowScreen:
         self.title = title_of(self.window) or self.title
 
     def _pixels(self, area: tuple[int, int, int, int]) -> bytes:
+        left, top, right, bottom = area
+        if self._printed is not None:
+            return self._printed[top:bottom, left:right].tobytes()
         if not self._staging:
             raise Unseen(f"Lightsuit has stopped looking at “{self.title}”.")
-        left, top, right, bottom = area
         row, view = (right - left) * 4, _Mapped()
         context = self._gpu.context
         _map(context, self._staging, 0, _MAP_READ, 0, C.byref(view))
@@ -315,7 +361,8 @@ class WindowScreen:
     def close(self) -> None:
         with self._gpu.lock:
             pool, session, staging = self._pool, self._session, self._staging
-            self._pool = self._session = self._staging = None
+            self._pool = self._session = self._staging = self._printed = None
+            self._closed = True
         for part in (session, pool):
             if part:
                 _shut(part)

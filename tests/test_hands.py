@@ -467,6 +467,20 @@ class Windows(unittest.TestCase):
         self.assertFalse(W.is_visible_at(1, 200, 200))
         self.assertTrue(W.is_visible_at(3, 200, 200))
 
+    def test_the_menus_a_window_has_open(self):
+        self.desk(
+            Window(9, "", (0, 0, 60, 60), owner=3, look="menu"),
+            Window(8, "", (0, 0, 60, 60), look="menu", kind="tooltips_class32"),
+            Window(7, "", (0, 0, 60, 60), program=2, look="menu", kind="#32768"),
+            Window(6, "", (0, 0, 60, 60), look="menu", kind="#32768"),
+            Window(5, "", (0, 0, 60, 60), look="menu", kind="Unknown"),
+            Window(4, "", (0, 0, 60, 60), owner=1, look="menu"),
+            Window(3, "Another page", (0, 0, 640, 360)),
+            Window(2, "Sure?", (0, 0, 90, 90), owner=1),
+            Window(1, "Page", (0, 0, 640, 360)),
+        )
+        self.assertEqual(W.menus_of(1), [4, 6], "back to front, and nothing of other windows")
+
     def test_the_dialog_a_window_waits_for(self):
         page = Window(1, "Page", (0, 0, 640, 360))
         old, new = Window(2, "Tools", (0, 0, 90, 90), owner=1), Window(3, "Sure?", (0, 0, 90, 90), owner=1)
