@@ -166,8 +166,9 @@ def blocked(name, args):
     if name == "press_hotkey":
         keys = key_set(args)
         return bool(
-            keys == {"win"}
-            or ("win" in keys and keys & {"r", "x", "s"})
+            keys == {"win"}  # the Start menu, from which anything can be started
+            or keys in ({"ctrl", "esc"}, {"ctrl", "escape"})
+            or ("win" in keys and keys & {"r", "x", "s", "q"})
             or ("ctrl" in keys and keys & {"backtick", "oem_3", "grave", chr(96)})
         )
     return False

@@ -46,9 +46,13 @@ PRINT_AGAIN_S = 0.015  # printing keeps the other program busy, so not more ofte
 
 
 class Unseen(Exception):
-    """There is no picture of the window. The text says why."""
+    """There is no picture of the window. The text says why, and the hint what an AI can do about it."""
 
-    hint = ' Use focus to bring it back, or call look with window "screen" to see everything.'
+    HINT = ' Use focus to bring it back, or call look with window "screen" to see everything.'
+
+    def __init__(self, text: str, hint: str = HINT) -> None:
+        super().__init__(text)
+        self.hint = hint
 
 
 class _Size(C.Structure):

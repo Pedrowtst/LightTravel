@@ -850,6 +850,25 @@ class Beside(Shared):
         self.assertEqual(self.hands.type.call_args.args, (1, "hello"))
         self.assertEqual([c.args for c in self.hands.press.call_args_list], [(1, ["tab"])] * 2)
 
+    async def test_no_key_goes_anywhere_before_something_was_seen(self):
+        """It was once told that the person had used the window, looked again, and went around in circles."""
+        for step in ({"do": "press", "keys": "tab"}, {"do": "type", "text": "hello"}):
+            self.session.sure = 0.0  # the answer to a refused step shows it the window
+            self.assertIn("You have not seen any window yet. Look first.", await self.act(step))
+        with patch.object(D, "front_app", return_value=0):
+            self.assertIn("There is no window that could get it. Use open", await self.act({"do": "press", "keys": "tab"}))
+        self.hands.press.assert_not_called()
+        self.hands.type.assert_not_called()
+
+    async def test_the_start_menu_is_not_a_way_to_start_apps(self):
+        await self.look(window="form")
+        for keys in ("win", "win+s", "win+q", "ctrl+esc", "Ctrl + Escape", "windows"):
+            with self.subTest(keys):
+                text = await self.act({"do": "press", "keys": keys}, {"do": "type", "text": "paint"})
+                self.assertIn("does not use that shortcut. To start an app, use open with its name.", text)
+        self.hands.press.assert_not_called()
+        self.hands.type.assert_not_called()
+
     async def test_keys_do_not_go_to_a_window_that_came_in_front_since(self):
         await self.look()
         self.cover()

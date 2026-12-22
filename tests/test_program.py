@@ -711,7 +711,10 @@ class TheCard(unittest.TestCase):
 
     def test_keys_that_no_program_gets(self):
         """Those that lead out of the window, and those that close it or lock the computer."""
-        text = "for k in ['win+r', 'win', 'alt+f4', 'win+l', 'ctrl+enter', 'ctrl+z', 'enter', 'delete', '']: press(k)"
+        text = """
+for k in ['win+r', 'win', 'win+q', 'ctrl+esc', 'alt+f4', 'win+l', 'ctrl+enter', 'ctrl+z', 'enter', 'delete', '']:
+    press(k)
+"""
         self.assertEqual(keys_in(Script(text)), ["ctrl+z", "enter", "delete"])
         self.assertEqual(keys_in(Script("x = 'left'")), [])
 

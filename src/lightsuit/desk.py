@@ -431,7 +431,7 @@ class Desk:
         try:
             view = await self._see(session, after=None if waited else self._before)
         except Unseen as no:
-            raise Unseen("\n".join([*notes, str(no)]))
+            raise Unseen("\n".join([*notes, str(no)]), no.hint)
         if row:
             notes += await asyncio.to_thread(self._what_keys_did, row, view, tried > ROW)
         if finished and not problem:
@@ -641,7 +641,7 @@ class Desk:
                 note = f"{note.rstrip()}\n{facts}\n"
             return self._report(session, view, note, film)
         except Unseen as no:
-            raise Unseen(f"{note} {no}")
+            raise Unseen(f"{note} {no}", no.hint)
 
     def _turns(self, eye: Eye, window: int, real: Callable[[], bool] = lambda: False) -> Callable[[], bool]:
         """Tells a reflex whether the person is busy in its window, and keeps that window awake."""
@@ -1349,6 +1349,10 @@ class Desk:
     def _here(self, session: Session) -> int:
         """Where keys go: the window it works in, or else the one in front."""
         window = session.window or front_app()
+        if not window:
+            raise Halt("There is no window that could get it. Use open to start an app or a website.")
+        if not session.sure:
+            raise Halt("You have not seen any window yet. Look first.")
         if self.watch.since_used(window) < time.monotonic() - session.sure:
             raise Halt("The person has used that window since you last saw it. Look again first.")
         if not session.window and not is_shell(window):
@@ -1377,9 +1381,9 @@ class Desk:
         keys = [k.strip().lower() for k in str(step.get("keys", "")).split("+") if k.strip()]
         if not keys:
             raise Halt("Say which keys, for example ctrl+s.")
-        window = self._here(session)
         if blocked("press_hotkey", {"keys": keys}):
-            raise Halt("Lightsuit does not use that shortcut here.")
+            raise Halt("Lightsuit does not use that shortcut. To start an app, use open with its name.")
+        window = self._here(session)
         if sensitive("press_hotkey", {"keys": keys}):
             title = title_of(window)
             shown = " + ".join(k.capitalize() for k in keys)

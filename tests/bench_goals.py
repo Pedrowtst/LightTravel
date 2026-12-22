@@ -40,7 +40,7 @@ from lightsuit.audit import AuditLog
 from lightsuit.config import Settings
 from lightsuit.fast_input import ensure_dpi_aware
 from lightsuit.judge import make_judge
-from lightsuit.win_control import list_top_windows, open_windows, program_of
+from lightsuit.win_control import front_app, list_top_windows, open_windows, program_of
 from lightsuit.window_screen import Unseen
 
 PAGE = (Path(__file__).parent / "goals.html").read_bytes()
@@ -58,14 +58,6 @@ PICTURES = 4  # the older ones cost a lot and say little
 OUT = Path(tempfile.gettempdir()) / "lightsuit-goals"
 
 
-class NoScreen(Unseen):
-    """In place of a picture of the whole screen, which would show the person's own windows."""
-
-    def __init__(self, text: str, hint: str = " Use focus with that name to work in it.") -> None:
-        super().__init__(text)
-        self.hint = hint
-
-
 class OnlyTheGoal:
     """The browser of the test is all there is on this computer."""
 
@@ -73,6 +65,7 @@ class OnlyTheGoal:
         self.pages: list[B.Page] = []
         D.list_top_windows = lambda: [w for w in list_top_windows() if self.has(w["hwnd"])]
         D.open_windows = lambda: [w for w in open_windows() if self.has(w)]
+        D.front_app = lambda: next((w for w in [front_app()] if self.has(w)), 0)
         D.showing = lambda: []
         D.open_app_or_url = self.open
 
@@ -80,10 +73,12 @@ class OnlyTheGoal:
         return program_of(window) in {page.process.pid for page in self.pages}
 
     def grab(self):
+        """Never a picture of the whole screen, which would show the person's own windows."""
         titles = ", ".join(f"“{w['title']}”" for w in D.list_top_windows())
         if not titles:
-            raise NoScreen("The screen is empty. No window is open.", "")
-        raise NoScreen(f"Of the whole screen there are only the names here. This is open: {titles}.")
+            raise Unseen("The screen is empty. No window is open.", "")
+        names = f"Of the whole screen there are only the names here. This is open: {titles}."
+        raise Unseen(names, " Use focus with that name to work in it.")
 
     def begin(self, goal: str, seed: int) -> None:
         self.query = f"goal={goal}&seed={seed}"
