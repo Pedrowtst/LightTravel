@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import ctypes as C
 import logging
+from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
+from contextlib import contextmanager
 from ctypes import wintypes as W
 from dataclasses import dataclass
 
@@ -42,6 +44,7 @@ _CLSID = guid("e22ad333-b25f-460c-83d0-0581107395c9")
 _IID = guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee")
 _IID2 = guid("34723aff-0c9d-49d0-9896-7ab52df8cd8a")
 _NAME, _TYPE, _RECT, _OFFSCREEN, _ENABLED = 30005, 30003, 30001, 30022, 30010
+_TAB, _PAGE = 50019, 50030
 
 # Slots from UIAutomationClient.h.
 _from_handle = method(6, PTR, OUT)
@@ -74,6 +77,7 @@ _first, _second = method(3), method(4)
 _expand_state = method(5, C.POINTER(C.c_int))
 _set_value, _get_value = method(3, PTR), method(4, OUT)
 _get_read_only = method(5, C.POINTER(W.BOOL))
+_is_chosen = method(6, C.POINTER(W.BOOL))
 
 # What one click means for each kind of control. A double click opens an item instead.
 _CLICKS = {
@@ -86,6 +90,16 @@ _free = C.WinDLL("oleaut32").SysFreeString
 _free.argtypes = [PTR]
 _text = C.WinDLL("oleaut32").SysAllocStringLen
 _text.argtypes, _text.restype = [C.c_wchar_p, U32], PTR
+
+
+def meant(title: str, names: list[str]) -> int | None:
+    """Which of these names a title means, or a part of one. The whole name comes first."""
+    wanted = title.strip().lower()
+    for fits in (str.__eq__, str.startswith, str.__contains__):
+        for i, name in enumerate(names):
+            if wanted and fits(name.lower(), wanted):
+                return i
+    return None
 
 
 class Reader:
@@ -115,6 +129,14 @@ class Reader:
         change this way without telling an app that listens for the click.
         """
         return self._ask(self._press, hwnd, x, y, double, heard) or ""
+
+    def tabs(self, hwnd: int) -> list[str]:
+        """The names of the tabs in a browser or another app, without any that belong to a page."""
+        return self._ask(self._tab_names, hwnd) or []
+
+    def choose(self, hwnd: int, title: str) -> str:
+        """Turn to the tab that this title means: "turned", or "there" when it showed already."""
+        return self._ask(self._choose, hwnd, title) or ""
 
     def write(self, hwnd: int, x: int, y: int, text: str) -> bool:
         """Add text to the field there. False when it has to be typed."""
@@ -152,17 +174,20 @@ class Reader:
             return out
 
         kinds = (PTR * len(KINDS))(*[where(_TYPE, 3, k) for k in KINDS])
-        some, wanted = PTR(), PTR()
+        some, wanted, tabs = PTR(), PTR(), PTR()
+        both = (PTR * 2)(where(_TYPE, 3, _TAB), where(_TYPE, 3, _PAGE))
+        _any_of(uia, C.cast(both, OUT), 2, C.byref(tabs))
+        self._tabs_or_pages = tabs
         _any_of(uia, C.cast(kinds, OUT), len(KINDS), C.byref(some))
         _both(uia, where(_OFFSCREEN, 11, 0), some, C.byref(wanted))
         self._uia, (self._cache, self._live), self._wanted = uia, caches, wanted
 
-    def _find(self, hwnd: int, cache: C.c_void_p) -> C.c_void_p:
+    def _find(self, hwnd: int, cache: C.c_void_p, wanted: C.c_void_p | None = None) -> C.c_void_p:
         root, found = PTR(), PTR()
         _from_handle(self._uia, hwnd, C.byref(root))
         try:
             descendants = 4
-            _find_all(root, descendants, self._wanted, cache, C.byref(found))
+            _find_all(root, descendants, wanted or self._wanted, cache, C.byref(found))
         finally:
             release(root)
         return found
@@ -174,6 +199,53 @@ class Reader:
             return [c for i in range(min(count.value, 400)) if (c := self._one(found, i))]
         finally:
             release(found)
+
+    @contextmanager
+    def _tabs(self, hwnd: int) -> Iterator[list[tuple[str, C.c_void_p]]]:
+        """The tabs by their names, for as long as this is open."""
+        found, count = self._find(hwnd, self._live, self._tabs_or_pages), C.c_int()
+        tabs, pages, elements = [], [], []
+        try:
+            _length(found, C.byref(count))
+            for i in range(min(count.value, 1000)):
+                element, name, kind, r = PTR(), PTR(), C.c_int(), W.RECT()
+                _element(found, i, C.byref(element))
+                elements.append(element)
+                _get_type(element, C.byref(kind))
+                _get_rect(element, C.byref(r))
+                if kind.value == _PAGE:
+                    pages.append((r.left, r.top, r.right, r.bottom))
+                    continue
+                middle = (r.left + r.right) // 2, (r.top + r.bottom) // 2
+                # A page can have tabs of its own. One that is scrolled away has no place.
+                if r.right > r.left and any(_holds(page, *middle) for page in pages):
+                    continue
+                _get_name(element, C.byref(name))
+                tabs.append((" ".join(_take(name).split()), element))
+            yield tabs
+        finally:
+            for element in (*elements, found):
+                release(element)
+
+    def _tab_names(self, hwnd: int) -> list[str]:
+        with self._tabs(hwnd) as tabs:
+            return [name for name, _ in tabs]
+
+    def _choose(self, hwnd: int, title: str) -> str:
+        with self._tabs(hwnd) as tabs:
+            i = meant(title, [name for name, _ in tabs])
+            able = self._able(tabs[i][1], _SELECT) if i is not None else None
+            if not able:
+                return ""
+            try:
+                chosen = W.BOOL()
+                _is_chosen(able, C.byref(chosen))
+                if chosen:
+                    return "there"
+                _first(able)
+                return "turned"
+            finally:
+                release(able)
 
     def _at(self, hwnd: int, x: int, y: int) -> tuple[C.c_void_p, str]:
         """The smallest control that holds this place, to be released, and its kind."""
@@ -272,6 +344,11 @@ class Reader:
         if not enabled or not seen or not (text or label == "field"):
             return None
         return Control(label, text[:80], r.left, r.top, r.right, r.bottom)
+
+
+def _holds(area: tuple[int, int, int, int], x: int, y: int) -> bool:
+    left, top, right, bottom = area
+    return left <= x < right and top <= y < bottom
 
 
 def _take(text: C.c_void_p) -> str:
