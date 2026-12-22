@@ -80,7 +80,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          awk -v v="$version" '$0 ~ "^## " { on = ($2 == v); next } on' CHANGELOG.md > notes.md
+          # On a release page every line end counts, so the lines of a sentence are joined.
+          awk -v v="$version" '
+            /^## / { on = ($2 == v); next }
+            !on { next }
+            line != "" && $0 != "" && !/^(- |[*][*])/ && line !~ /[*][*]$/ { sub(/^ +/, ""); line = line " " $0; next }
+            { if (begun++) print line; line = $0 }
+            END { print line }' CHANGELOG.md > notes.md
           cat >> notes.md <<'END'
 
           ---
