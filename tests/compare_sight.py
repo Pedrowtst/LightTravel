@@ -105,6 +105,18 @@ def a_window(pick: random.Random, size: tuple[int, int]) -> Image.Image:
     return image
 
 
+def unkind(pick: random.Random, size: tuple[int, int]) -> Image.Image:
+    """Nearly every place in it looks a little like every other one, such as in a sky or in a pattern."""
+    y, x = np.mgrid[0 : size[1], 0 : size[0]]
+    light = pick.choice([
+        lambda: x * 255 / size[0], lambda: (x + 2 * y) * 255 / (size[0] + 2 * size[1]), lambda: 127 + 120 * np.sin(x / 9) * np.cos(y / 7),
+        lambda: np.hypot(x - size[0] / 3, y - size[1] / 2) * 255 / sum(size), lambda: (x // 8 + y // 8) % 2 * 200, lambda: x // 3 % 2 * 255,
+    ])()  # fmt: skip
+    # With a little grain, or two places look exactly alike and rounding decides in Python which one comes first.
+    grain = np.random.default_rng(pick.randrange(99)).integers(0, 8, (size[1], size[0], 3))
+    return Image.fromarray(np.clip(light[..., None] * [1, 0.9, 0.8] + grain, 0, 255).astype(np.uint8))
+
+
 def moving(pick: random.Random, size: tuple[int, int], color, frames: int) -> list[Image.Image]:
     """The same things a little further on in each picture. Some come, some go."""
     ground = a_ground(pick, size)
@@ -398,6 +410,12 @@ def ask_about(seed: int) -> tuple[list[np.ndarray], list[str]]:
         for n in first[:3]:
             part = part_with_something(pick, all_[n], pick.randint(8, 50), pick.randint(8, 50))
             lines.append(f"image {n} {part} {pick.choice([0.6, 0.8, 0.9])} {' '.join(times)}")
+    for size in SIZES[6:8]:  # Python takes up to 20 seconds for larger ones
+        n, (w, h) = add(unkind(pick, size)), size
+        wide, high = pick.choice([(40, 30), (90, 90), (150, 70), (17, 120)])
+        part = f"{(x := pick.randrange(w - wide))} {(y := pick.randrange(h - high))} {x + wide} {y + high}"
+        lines += [f"like {n} {part} {least} {n}" for least in (pick.choice([0.5, 0.7]), 0.95)] + [f"image {n} {part} 0.9 {n} 0 {n} 1"]
+        lines += [f"made {n} 16 20", f"patches {n} {color()} 60 1 5"]
     for size in pick.sample(SIZES[6:], 2):
         first = [add(image) for image in a_scene(pick, size, 6)]
         for _ in range(3):

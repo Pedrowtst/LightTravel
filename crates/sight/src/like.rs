@@ -8,9 +8,13 @@
 //!
 //! The first part is the average of a few blocks. The next ones are single pixels, those first that stand out the most.
 //! So most places of a picture are done after a few numbers, and only the very few that are left are worked out exactly.
+//!
+//! There are pictures for which that does not work, because nearly every place looks a little like the sample. When it
+//! turns out to be too much, it is done by way of waves instead (wave.rs).
 
 use crate::find::Thing;
 use crate::picture::{Picture, Pixel, number};
+use crate::wave::{Desk, Waves};
 
 const OTHER_COLOR: u64 = 45; // of 255, on average, is no longer a trick of the light
 const LANES: usize = 16; // places that are looked at together, so that the compiler can use wide instructions
@@ -18,6 +22,7 @@ const FEW: u32 = 2; // of them are quicker to work out one by one
 const SURE: f32 = 1e-3; // the limits are worked out with small numbers, so they get some room
 const FLAT: f64 = 1e6; // a place that varies less than this looks like nothing
 const BLOCK: usize = 90; // the longest side of a block, so that the sum of its light fits into 31 bits
+const AGAIN: u32 = 20; // pictures by way of waves, until it tries the quick way again
 
 /// The light of a pixel in thousandths, which keeps it a whole number.
 #[inline(always)]
@@ -65,6 +70,8 @@ pub struct Likeness {
     blocks: Vec<Part>,
     pixels: Vec<Part>,
     rooms: Vec<Room>,
+    waves: Option<((usize, usize), Waves)>, // for pictures of this size
+    by_waves: u32, // how many of the next ones are not worth trying the quick way
 }
 
 impl Likeness {
@@ -97,7 +104,7 @@ impl Likeness {
         if let Some(last) = pixels.last_mut() {
             last.rest = 0.0;
         }
-        Some(Likeness { width, height, light, sum, power, block, blocks, pixels, rooms: Vec::new() })
+        Some(Likeness { width, height, light, sum, power, block, blocks, pixels, rooms: Vec::new(), waves: None, by_waves: 0 })
     }
 
     /// Every place that looks at least this much like it, the most alike first.
@@ -105,38 +112,43 @@ impl Likeness {
         if picture.width < self.width || picture.height < self.height {
             return Vec::new();
         }
-        let rows = picture.height - self.height + 1;
+        let places = (picture.width - self.width + 1, picture.height - self.height + 1);
         // Another thread is worth its start only for a good part of the work.
-        let threads = std::thread::available_parallelism().map_or(1, usize::from).min(8).min(rows * picture.width / 200_000 + 1);
-        let each = rows.div_ceil(threads);
+        let threads = std::thread::available_parallelism().map_or(1, usize::from).min(8).min(places.1 * picture.width / 200_000 + 1);
         let mut rooms = std::mem::take(&mut self.rooms);
         rooms.resize_with(threads, Room::default);
-        let look = &*self;
-        let mut found = std::thread::scope(|scope| {
-            let mut bands = rooms.iter_mut().enumerate().map(|(n, room)| (room, (n * each).min(rows), ((n + 1) * each).min(rows)));
-            let own = bands.next();
-            let others: Vec<_> = bands.map(|(room, first, last)| scope.spawn(move || look.band(room, picture, first, last, least))).collect();
-            let mut found = own.map_or(Vec::new(), |(room, first, last)| look.band(room, picture, first, last, least));
-            others.into_iter().for_each(|other| found.extend(other.join().unwrap_or_default()));
-            found
+        let mut found = None;
+        if self.by_waves == 0 {
+            let each = places.1.div_ceil(threads);
+            let most = Waves::cost(self.width, self.height, places).0 / 8 / threads;
+            let look = &*self;
+            found = in_threads(&mut rooms, |n, room| look.band(room, picture, n * each, ((n + 1) * each).min(places.1), least, most));
+            self.by_waves = if found.is_none() { AGAIN } else { 0 };
+        }
+        let mut found = found.unwrap_or_else(|| {
+            self.by_waves -= 1;
+            if self.waves.as_ref().is_none_or(|(size, _)| *size != places) {
+                let average = self.sum / self.light.len() as f64;
+                let sample: Vec<f64> = self.light.iter().map(|light| f64::from(*light) - average).collect();
+                self.waves = Some((places, Waves::new(&sample, self.width, places)));
+            }
+            let look = &*self;
+            in_threads(&mut rooms, |n, room| Some(look.with_waves(room, picture, places, (n, threads), least))).unwrap_or_default()
         });
         self.rooms = rooms;
         found.sort_by(|a, b| b.score.total_cmp(&a.score).then((a.y, a.x).cmp(&(b.y, b.x))));
         found
     }
 
-    /// The places whose top is in these rows.
-    fn band(&self, room: &mut Room, picture: Picture, first: usize, last: usize, least: f64) -> Vec<Place> {
-        let (mut found, wide) = (Vec::new(), picture.width);
+    /// The places whose top is in these rows. None when that takes more numbers than so many.
+    fn band(&self, room: &mut Room, picture: Picture, first: usize, last: usize, least: f64, most: usize) -> Option<Vec<Place>> {
+        let (mut found, wide, mut work) = (Vec::new(), picture.width, 0);
         if first >= last {
-            return found;
+            return Some(found);
         }
-        let Room { light, sums, columns, windows } = room;
         let part = picture.part(0, first, wide, last + self.height - 1);
-        light.resize(wide * part.height + LANES, 0); // so that the last places can be looked at together, too
-        for (light, row) in light.chunks_exact_mut(wide).zip(part.rows()) {
-            light.iter_mut().zip(row).for_each(|(light, pixel)| *light = self::light(pixel));
-        }
+        room.read(part);
+        let Room { light, sums, columns, windows, .. } = room;
         let (sums_wide, sums_high) = (wide - self.block.0 + 1, part.height - self.block.1 + 1);
         sums.resize(sums_wide * sums_high + LANES, 0.0);
         add_up(light, wide, self.block, columns, &mut sums[..sums_wide * sums_high]);
@@ -150,6 +162,9 @@ impl Likeness {
         windows.begin(light, wide, (self.width, self.height));
         let places = wide - self.width + 1;
         for y in 0..last - first {
+            if work > most {
+                return None;
+            }
             windows.go_to(y, light);
             for x in (0..places).step_by(LANES) {
                 let varies = lanes(&windows.varies, x);
@@ -161,6 +176,7 @@ impl Likeness {
                 let mut maybe = u32::MAX;
                 let (mut limit, averages) = (Limit::default(), average.map(|average| average * size));
                 for part in blocks.iter() {
+                    work += part.all.len();
                     limit.add(part, &sums[y * sums_wide + x..], &averages, |sum| sum);
                     maybe = limit.reaches(&need, varies, 1.0 / size, part.rest);
                     if maybe.count_ones() <= FEW {
@@ -172,6 +188,7 @@ impl Likeness {
                     if maybe.count_ones() <= FEW {
                         break;
                     }
+                    work += part.all.len();
                     limit.add(part, &light[y * wide + x..], average, |light| light as f32);
                     maybe = limit.reaches(&need, varies, 1.0, part.rest);
                 }
@@ -179,9 +196,52 @@ impl Likeness {
                     let x = x + maybe.trailing_zeros() as usize;
                     maybe &= maybe - 1;
                     if x < places {
+                        work += self.light.len() / 4;
                         let score = self.score(light, wide, x, y);
                         if score >= least {
                             found.push(Place { x, y: first + y, score });
+                        }
+                    }
+                }
+            }
+        }
+        Some(found)
+    }
+
+    /// The same by way of waves, in every so-manyth part of the picture. It takes equally long for every picture.
+    fn with_waves(&self, room: &mut Room, picture: Picture, places: (usize, usize), (turn, threads): (usize, usize), least: f64) -> Vec<Place> {
+        let mut found = Vec::new();
+        let Some((_, waves)) = &self.waves else { return found };
+        let (across, down) = (waves.columns - self.width + 1, waves.rows - self.height + 1); // places in one part
+        // Two parts at a time, beside each other.
+        let parts = (0..places.1).step_by(down).flat_map(|top| (0..places.0).step_by(2 * across).map(move |left| (left, top)));
+        for (left, top) in parts.skip(turn).step_by(threads) {
+            let (wide, high) = ((2 * across).min(places.0 - left), down.min(places.1 - top));
+            let part = picture.part(left, top, left + wide + self.width - 1, top + high + self.height - 1);
+            room.read(part);
+            let Room { light, windows, desk, .. } = room;
+            let (one, other) = desk.begin(waves);
+            for (there, from) in [(one, 0), (other, across)] {
+                there.fill(0.0);
+                for (there, light) in there.chunks_exact_mut(waves.columns).zip(light.chunks_exact(part.width)) {
+                    // From the middle of all light, so that the numbers stay small.
+                    there.iter_mut().zip(light.iter().skip(from)).for_each(|(there, light)| *there = f64::from(*light - 127_500));
+                }
+            }
+            waves.fit(desk);
+            windows.begin(light, part.width, (self.width, self.height));
+            for y in 0..high {
+                windows.go_to(y, light);
+                for (fits, from) in desk.results().into_iter().zip([0, across]) {
+                    let varies = windows.varies[..wide].iter().skip(from).take(across);
+                    for (x, (fits, varies)) in fits[y * waves.columns..].iter().zip(varies).enumerate() {
+                        let score = |varies: f64| fits / (varies.max(FLAT) * self.power).sqrt();
+                        if score(f64::from(*varies)) < least - f64::from(SURE) {
+                            continue;
+                        }
+                        let score = rounded(score(windows.varies(from + x)));
+                        if score >= least {
+                            found.push(Place { x: left + from + x, y: top + y, score });
                         }
                     }
                 }
@@ -203,8 +263,31 @@ impl Likeness {
         }
         let (sum, many) = (sum as f64, self.light.len() as f64);
         let varies = (squares as f64 - sum * sum / many).max(FLAT);
-        (both as f64 - self.sum * sum / many) / (varies * self.power).sqrt()
+        rounded((both as f64 - self.sum * sum / many) / (varies * self.power).sqrt())
     }
+}
+
+/// So that two places that look exactly alike have the same number, whichever way it was worked out.
+fn rounded(score: f64) -> f64 {
+    (score * 1e10).round() / 1e10
+}
+
+/// Does a part of the work in each of these rooms at the same time. None when one of them gave up.
+fn in_threads(rooms: &mut [Room], work: impl Fn(usize, &mut Room) -> Option<Vec<Place>> + Sync) -> Option<Vec<Place>> {
+    std::thread::scope(|scope| {
+        let mut rooms = rooms.iter_mut().enumerate();
+        let (own, work) = (rooms.next(), &work);
+        let others: Vec<_> = rooms.map(|(n, room)| scope.spawn(move || work(n, room))).collect();
+        let mut found = own.and_then(|(n, room)| work(n, room));
+        for other in others {
+            let more = other.join().ok().flatten();
+            found = found.zip(more).map(|(mut found, more)| {
+                found.extend(more);
+                found
+            });
+        }
+        found
+    })
 }
 
 fn lanes<X>(all: &[X], from: usize) -> &[X; LANES] {
@@ -267,6 +350,16 @@ struct Room {
     sums: Vec<f32>, // of the light in every block, by its left and top corner
     columns: Vec<[i32; 2]>,
     windows: Windows,
+    desk: Desk,
+}
+
+impl Room {
+    fn read(&mut self, picture: Picture) {
+        self.light.resize(picture.width * picture.height + LANES, 0); // so that the last places can be looked at together, too
+        for (light, row) in self.light.chunks_exact_mut(picture.width).zip(picture.rows()) {
+            light.iter_mut().zip(row).for_each(|(light, pixel)| *light = self::light(pixel));
+        }
+    }
 }
 
 /// The sum of the light in every block of this size. columns is only room to work in.
@@ -348,6 +441,13 @@ impl Windows {
             let sum = to - from;
             (*average, *varies) = ((sum * one) as f32, (squares_to - squares_from - sum * sum * one) as f32);
         }
+    }
+
+    /// How much the light in one window varies, exactly.
+    fn varies(&self, x: usize) -> f64 {
+        let in_window = |before: &[f64]| before[x + self.size.0] - before[x];
+        let sum = in_window(&self.before);
+        in_window(&self.squares_before) - sum * sum / (self.size.0 * self.size.1) as f64
     }
 }
 

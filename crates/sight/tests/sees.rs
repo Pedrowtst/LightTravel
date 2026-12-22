@@ -181,7 +181,7 @@ fn a_small_picture_is_found_wherever_it_is() {
     let mut look = Likeness::new(picture.view().part(36, 46, 84, 94)).expect("no flat colour");
     let places = look.places(picture.view(), 0.95);
     assert_eq!((places[0].x, places[0].y), (36, 46));
-    assert!((places[0].score - 1.0).abs() < 1e-12);
+    assert!((places[0].score - 1.0).abs() < 1e-6);
     let at = |x, y| places.iter().find(|place| (place.x, place.y) == (x, y)).map_or(0.0, |place| place.score);
     assert!(at(346, 196) > 0.999 && at(196, 96) < 0.99, "without its middle it is less alike");
     assert!(Likeness::new(picture.view().part(100, 10, 120, 30)).is_none(), "one flat colour looks like nothing");
@@ -216,7 +216,7 @@ fn nothing_is_left_out_that_should_be_there() {
         assert!(quick.windows(2).all(|both| both[0].score >= both[1].score), "the most alike first");
         quick.sort_by_key(|place| (place.y, place.x));
         assert_eq!(quick.iter().map(|place| (place.x, place.y)).collect::<Vec<_>>(), slow.iter().map(|(x, y, _)| (*x, *y)).collect::<Vec<_>>());
-        assert!(quick.iter().zip(&slow).all(|(place, (.., score))| (place.score - score).abs() < 1e-9));
+        assert!(quick.iter().zip(&slow).all(|(place, (.., score))| (place.score - score).abs() < 1e-6));
     }
 }
 

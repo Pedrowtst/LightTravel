@@ -10,19 +10,19 @@ const NOTHING: u32 = u32::MAX;
 
 /// How many pixels have each colour.
 struct Colors {
-    all: Vec<(u32, u32)>, // each colour as one number, and how often it is there
-    table: Vec<u32>,      // where in all a colour is, by its own number
+    all: Vec<(u32, u32)>,   // each colour as one number, and how often it is there
+    table: Vec<(u32, u32)>, // a colour, and where it is in all, by its own number
 }
 
 impl Colors {
     fn new() -> Self {
-        Colors { all: Vec::new(), table: vec![NOTHING; 1 << 12] }
+        Colors { all: Vec::new(), table: vec![(NOTHING, NOTHING); 1 << 12] }
     }
 
     fn slot(&self, color: u32) -> usize {
         let mask = self.table.len() - 1;
         let mut at = (color.wrapping_mul(0x9E37_79B1) >> 8) as usize & mask;
-        while self.table[at] != NOTHING && self.all[self.table[at] as usize].0 != color {
+        while self.table[at].0 != color && self.table[at].0 != NOTHING {
             at = (at + 1) & mask;
         }
         at
@@ -31,19 +31,20 @@ impl Colors {
     /// Which one it is.
     fn add(&mut self, color: u32, often: u32) -> u32 {
         let slot = self.slot(color);
-        let mut which = self.table[slot];
+        let (_, mut which) = self.table[slot];
         if which != NOTHING {
             self.all[which as usize].1 += often;
             return which;
         }
         which = self.all.len() as u32;
-        self.table[slot] = which;
+        self.table[slot] = (color, which);
         self.all.push((color, often));
         if self.all.len() * 2 > self.table.len() {
-            self.table = vec![NOTHING; self.table.len() * 4];
+            self.table = vec![(NOTHING, NOTHING); self.table.len() * 4];
             for which in 0..self.all.len() {
-                let slot = self.slot(self.all[which].0);
-                self.table[slot] = which as u32;
+                let color = self.all[which].0;
+                let slot = self.slot(color);
+                self.table[slot] = (color, which as u32);
             }
         }
         which
@@ -105,9 +106,10 @@ pub fn main_colors(picture: Picture, most: usize) -> Vec<(Rgb, f64)> {
 
 /// The main colours of a picture and the patches that have them. Each pixel counts for one of them only.
 pub fn made_of(picture: Picture, near: u8, least: f64) -> Vec<(Rgb, Vec<Patch>)> {
-    let (mut colors, mut all, mut rows) = (Colors::new(), Vec::new(), Vec::with_capacity(picture.height));
+    // Which colour each run of equal pixels has, and where it ends.
+    let (mut colors, mut all, mut rows): (_, Vec<(u32, u32)>, _) = (Colors::new(), Vec::new(), Vec::with_capacity(picture.height));
     for row in picture.rows() {
-        equal_runs(row, |color, start, end| all.push((colors.add(color, (end - start) as u32), end)));
+        equal_runs(row, |color, start, end| all.push((colors.add(color, (end - start) as u32), end as u32)));
         rows.push(all.len());
     }
     let main = colors.main(12, picture.width * picture.height);
@@ -122,9 +124,9 @@ pub fn made_of(picture: Picture, near: u8, least: f64) -> Vec<(Rgb, Vec<Patch>)>
         for (color, end) in &all[from..row] {
             let label = labels[*color as usize];
             if label != NOTHING {
-                runs.add(start, *end, label);
+                runs.add(start, *end as usize, label);
             }
-            start = *end;
+            start = *end as usize;
         }
         runs.end_row();
         from = row;

@@ -10,6 +10,7 @@ mod like;
 mod mask;
 mod picture;
 mod settle;
+mod wave;
 
 pub use colors::{made_of, main_colors, nearest_color};
 pub use explore::{Change, Item, Moved, Steps, There, Watcher, in_both, what_changed, what_moved};
