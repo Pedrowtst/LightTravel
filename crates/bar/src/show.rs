@@ -283,9 +283,9 @@ impl<'a> Show<'a> {
                     self.wants_keyboard = false;
                     self.windows.give_back();
                 }
-                Wish::Copy(text) => _ = self.windows.set_clipboard(&text),
+                Wish::Copy(text) => _ = window::set_clipboard(self.windows.bar, &text),
                 Wish::Paste => {
-                    if let Some(text) = self.windows.clipboard() {
+                    if let Some(text) = window::clipboard(self.windows.bar) {
                         self.bar.input(Input::Paste(text));
                     }
                 }
@@ -388,8 +388,11 @@ impl<'a> Show<'a> {
             _ => return,
         };
         match made.and_then(|studio| Surface::over(self.windows.glass, studio)) {
-            Ok(surface) => {
+            Ok(mut surface) => {
                 times::done("surface over the screen");
+                if !self.windows.hidden_from_capture {
+                    surface.studio.watch = None;
+                }
                 self.graphics = Graphics::Made(Box::new(surface));
                 (self.stale, self.failed) = (true, 0);
             }

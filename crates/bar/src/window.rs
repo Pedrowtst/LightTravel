@@ -61,7 +61,8 @@ fn with<T>(use_: impl FnOnce(&mut Post) -> T) -> T {
 pub struct Windows {
     pub glass: HWND,
     pub bar: HWND,
-    shape: Option<(RECT, i32)>, // of the bar, and how round it is
+    pub hidden_from_capture: bool, // else the glass would see itself
+    shape: Option<(RECT, i32)>,    // of the bar, and how round it is
     caret: Option<RECT>,
     glass_shows: bool,
 }
@@ -112,10 +113,19 @@ impl Windows {
                 None,
             )?;
             // An AI would see its own notes in every picture of the screen, and the glass itself.
-            for window in [glass, bar] {
-                SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE)?;
+            let hide = |window| SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
+            let hidden = hide(glass).and(hide(bar));
+            if let Err(why) = &hidden {
+                eprintln!("Lightsuit shows in pictures of the screen: {why}");
             }
-            Ok(Windows { glass, bar, shape: None, caret: None, glass_shows: false })
+            Ok(Windows {
+                glass,
+                bar,
+                hidden_from_capture: hidden.is_ok(),
+                shape: None,
+                caret: None,
+                glass_shows: false,
+            })
         }
     }
 
@@ -221,48 +231,6 @@ impl Windows {
             }
         }
     }
-
-    pub fn set_clipboard(&self, text: &str) -> Result<()> {
-        let text: Vec<u16> = text.encode_utf16().chain([0]).collect();
-        unsafe {
-            OpenClipboard(Some(self.bar))?;
-            let fill = || -> Result<()> {
-                EmptyClipboard()?;
-                let memory = GlobalAlloc(GMEM_MOVEABLE, size_of_val(text.as_slice()))?;
-                let place = GlobalLock(memory).cast::<u16>();
-                if place.is_null() {
-                    return Err(Error::from_thread());
-                }
-                place.copy_from_nonoverlapping(text.as_ptr(), text.len());
-                let _ = GlobalUnlock(memory);
-                SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(memory.0)))?; // it belongs to Windows now
-                Ok(())
-            };
-            let filled = fill();
-            CloseClipboard()?;
-            filled
-        }
-    }
-
-    pub fn clipboard(&self) -> Option<String> {
-        unsafe {
-            OpenClipboard(Some(self.bar)).ok()?;
-            let text = GetClipboardData(CF_UNICODETEXT.0 as u32).ok().and_then(|data| {
-                let memory = HGLOBAL(data.0);
-                let place = GlobalLock(memory).cast::<u16>();
-                if place.is_null() {
-                    return None;
-                }
-                let units = std::slice::from_raw_parts(place, GlobalSize(memory) / 2);
-                let end = units.iter().position(|unit| *unit == 0).unwrap_or(units.len());
-                let text = String::from_utf16_lossy(&units[..end]);
-                let _ = GlobalUnlock(memory);
-                Some(text)
-            });
-            let _ = CloseClipboard();
-            text
-        }
-    }
 }
 
 impl Drop for Windows {
@@ -270,6 +238,48 @@ impl Drop for Windows {
         for window in [self.bar, self.glass] {
             let _ = unsafe { DestroyWindow(window) };
         }
+    }
+}
+
+pub fn set_clipboard(owner: HWND, text: &str) -> Result<()> {
+    let text: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    unsafe {
+        OpenClipboard(Some(owner))?;
+        let fill = || -> Result<()> {
+            EmptyClipboard()?;
+            let memory = GlobalAlloc(GMEM_MOVEABLE, size_of_val(text.as_slice()))?;
+            let place = GlobalLock(memory).cast::<u16>();
+            if place.is_null() {
+                return Err(Error::from_thread());
+            }
+            place.copy_from_nonoverlapping(text.as_ptr(), text.len());
+            let _ = GlobalUnlock(memory);
+            SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(memory.0)))?; // it belongs to Windows now
+            Ok(())
+        };
+        let filled = fill();
+        CloseClipboard()?;
+        filled
+    }
+}
+
+pub fn clipboard(owner: HWND) -> Option<String> {
+    unsafe {
+        OpenClipboard(Some(owner)).ok()?;
+        let text = GetClipboardData(CF_UNICODETEXT.0 as u32).ok().and_then(|data| {
+            let memory = HGLOBAL(data.0);
+            let place = GlobalLock(memory).cast::<u16>();
+            if place.is_null() {
+                return None;
+            }
+            let units = std::slice::from_raw_parts(place, GlobalSize(memory) / 2);
+            let end = units.iter().position(|unit| *unit == 0).unwrap_or(units.len());
+            let text = String::from_utf16_lossy(&units[..end]);
+            let _ = GlobalUnlock(memory);
+            Some(text)
+        });
+        let _ = CloseClipboard();
+        text
     }
 }
 
