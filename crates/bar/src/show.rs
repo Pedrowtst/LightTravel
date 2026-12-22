@@ -1,0 +1,574 @@
+// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! The loop that keeps it all together: what arrives, what follows from it, and the next picture.
+//!
+//! While nothing moves and nothing changes behind the glass, it sleeps. Nothing is drawn then.
+
+use std::collections::VecDeque;
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Instant;
+
+use windows::Win32::Foundation::{E_UNEXPECTED, RECT, WAIT_OBJECT_0};
+use windows::Win32::Graphics::Direct3D11::D3D11_BIND_RENDER_TARGET;
+use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+use windows::Win32::UI::WindowsAndMessaging::{MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, QS_ALLINPUT};
+use windows::core::Result;
+
+use crate::area::Rect;
+use crate::bar::{Bar, Control, Input, View, Wish};
+use crate::desktop::in_full_screen;
+use crate::field::Go;
+use crate::glass::{picture_of, target, texture};
+use crate::ink::Ink;
+use crate::screen::{Bell, Screen, Seen};
+use crate::stage::Act;
+use crate::surface::{Scene, Studio, Surface};
+use crate::talk::{Command, Event};
+use crate::text::Fonts;
+use crate::window::{self, Windows};
+use crate::{paint, picture};
+
+const LOOK: f64 = 0.4; // seconds between two looks for something in full screen
+const PROBE: f64 = 0.2; // and between two looks at how bright the desktop is
+const SETTLE: f64 = 0.12; // after the last picture comes one more, with whatever has changed meanwhile
+const FIRST_IMAGE: f64 = 0.2; // how long to wait for an image of the desktop
+const AGAIN: f64 = 1.0; // after the graphics card was lost
+const FIRST_STEP: f64 = 1.0 / 144.0; // of a motion that starts from rest
+const TRIES: u32 = 3; // before it gives up at the very beginning
+
+/// What reaches the bar from other threads.
+#[derive(Debug, PartialEq)]
+pub enum Word {
+    /// From the rest of Lightsuit.
+    Hear(Command),
+    /// The person has chosen something that only the rest of Lightsuit can do.
+    Say(Event),
+    /// The person wants to end Lightsuit.
+    Close,
+}
+
+#[derive(Clone)]
+pub struct Mail {
+    words: Arc<Mutex<VecDeque<Word>>>,
+    bell: Bell,
+}
+
+impl Mail {
+    pub fn new() -> Result<Mail> {
+        Ok(Mail { words: Default::default(), bell: Bell::new()? })
+    }
+
+    pub fn send(&self, word: Word) {
+        self.words.lock().unwrap_or_else(|broken| broken.into_inner()).push_back(word);
+        self.bell.ring();
+    }
+
+    fn take(&self) -> VecDeque<Word> {
+        std::mem::take(&mut self.words.lock().unwrap_or_else(|broken| broken.into_inner()))
+    }
+}
+
+/// What the rest of Lightsuit says, as far as it needs no window.
+pub fn hear(command: Command, bar: &mut Bar, ink: &mut Ink) {
+    match command {
+        Command::Status { state, detail } => bar.set_status(&state, &detail),
+        Command::MicState { active } => bar.set_mic(active),
+        Command::AudioLevel { level } => bar.set_level(level),
+        Command::PauseState { paused } => bar.set_paused(paused),
+        Command::Focus => bar.take_keyboard(),
+        Command::Sharing { active } => bar.sharing = active,
+        Command::Style { bg, fg } => ink.restyle(&bg, &fg),
+        Command::AssistantChunk { text } => ink.append_answer(&text, bar.bar.moved(bar.place), &mut bar.stage),
+        Command::AssistantDone => ink.finish_answer(),
+        Command::ClearAnswer => ink.clear_answer(&mut bar.stage),
+        Command::ApprovalRequest { id, summary } => bar.show_approval(id, summary),
+        Command::ApprovalClear { id } => bar.clear_approval(&id),
+        Command::Act { kind, x, y, w, h, press, glide } if !bar.quiet => {
+            bar.stage.act(&Act { kind, x, y, w, h, press, glide });
+            if let (Some(x), Some(y)) = (x, y) {
+                let k = bar.stage.scale;
+                let (w, h) = (w.max(40.0) / k, h.max(30.0) / k);
+                bar.avoid(Rect::new((x / k - w / 2.0) as i32, (y / k - h / 2.0) as i32, w as i32, h as i32));
+            }
+        }
+        Command::Rest => bar.stage.cursor.go_home(),
+        Command::Drive(drive) => bar.set_drive(drive),
+        Command::Apps { apps, note } => bar.show_apps(apps, note),
+        Command::News { state, version, note } => bar.show_news(state, &version, &note),
+        Command::Assistant => {
+            bar.assistant = true;
+            bar.take_keyboard();
+        }
+        Command::Draw { items, seconds, replace } => {
+            ink.draw(&items, seconds, replace, bar.bar.moved(bar.place), &mut bar.stage);
+        }
+        Command::ClearAnnotations => ink.clear(&mut bar.stage),
+        Command::Density { map } => ink.room.load(&map),
+        Command::Act { .. } | Command::Snapshot { .. } | Command::Quit => {}
+    }
+}
+
+/// What draws. Making it takes a moment, so that happens on another thread.
+enum Graphics {
+    Made(Box<Surface>),
+    InTheMaking(Receiver<Result<Studio>>),
+    Lost(f64), // until then
+}
+
+/// When to go on.
+enum Next {
+    Over,
+    Picture,
+    At(f64),
+}
+
+pub struct Show<'a> {
+    bar: Bar,
+    ink: Ink,
+    windows: Windows,
+    graphics: Graphics,
+    screen: Screen,
+    mail: Mail,
+    say: &'a dyn Fn(Event),
+    start: Instant,
+    said_ready: bool,
+    light_ready: bool,
+    failed: u32,
+    menu: Option<(f64, f64)>, // the person wants it there
+
+    stale: bool,  // the picture on the screen is not right any more
+    moving: bool, // and it changes by itself
+    our_turn: bool,
+    showing: bool,
+    asked_for_desk: f64,
+    stepped: f64,
+    settle: f64,
+    look: f64,
+    pictures: u64,
+    probe: Probe,
+}
+
+/// Finds out how bright the desktop is behind the words.
+#[derive(Default)]
+struct Probe {
+    wanted: bool,
+    asked: bool,
+    at: f64,
+}
+
+impl<'a> Show<'a> {
+    /// calm: the person is in the middle of something else, so leave them the keyboard.
+    pub fn new(assistant: bool, calm: bool, mail: Mail, say: &'a dyn Fn(Event)) -> Result<Show<'a>> {
+        let screen = Screen::main();
+        let graphics = make(screen, mail.bell, assistant); // it takes longest, so it starts first
+        let fonts = Rc::new(Fonts::new()?);
+        let mut show = Show {
+            bar: Bar::new(fonts.clone(), screen.units(), screen.scale, assistant),
+            ink: Ink::new(fonts, screen.units()),
+            windows: Windows::new(&screen)?,
+            graphics,
+            screen,
+            mail,
+            say,
+            start: Instant::now(),
+            said_ready: false,
+            light_ready: false,
+            failed: 0,
+            menu: None,
+            stale: true,
+            moving: false,
+            our_turn: false,
+            showing: false,
+            asked_for_desk: f64::INFINITY,
+            stepped: 0.0,
+            settle: f64::INFINITY,
+            look: 0.0,
+            pictures: 0,
+            probe: Probe::default(),
+        };
+        if assistant && !calm {
+            show.bar.take_keyboard();
+        }
+        Ok(show)
+    }
+
+    pub fn run(mut self) -> Result<()> {
+        loop {
+            match self.turn()? {
+                Next::Over => return Ok(()),
+                Next::Picture => self.wait(f64::INFINITY, true),
+                Next::At(when) => self.wait(when, false),
+            }
+            if let Some(at) = self.menu.take() {
+                self.ask_menu(at);
+            }
+        }
+    }
+
+    fn now(&self) -> f64 {
+        self.start.elapsed().as_secs_f64()
+    }
+
+    /// Everything that is due right now.
+    fn turn(&mut self) -> Result<Next> {
+        let now = self.now();
+        (self.bar.now, self.ink.now) = (now, now);
+        self.look_around(false);
+        for input in window::read() {
+            let look = |bar: &Bar| (bar.under, bar.view, bar.place, bar.shown.len(), bar.selecting);
+            let (before, only_a_move) = (look(&self.bar), matches!(input, Input::Move(_) | Input::Leave));
+            self.bar.input(input);
+            self.stale |= !only_a_move || self.bar.selecting || before != look(&self.bar);
+            self.grant();
+        }
+        for word in self.mail.take() {
+            self.look_around(true);
+            self.stale = true;
+            match word {
+                Word::Hear(Command::Quit) => return Ok(Next::Over),
+                Word::Hear(Command::Snapshot { path, target }) => self.snapshot(&target, &path),
+                Word::Hear(command) => hear(command, &mut self.bar, &mut self.ink),
+                Word::Say(event) => (self.say)(event),
+                Word::Close => self.bar.quit(),
+            }
+            self.grant();
+        }
+        self.follow_display();
+        self.stale |= now >= self.bar.due().min(self.ink.due());
+        self.bar.tick();
+        self.ink.tick(&mut self.bar.stage);
+        self.grant();
+        self.place();
+        self.get_graphics()?;
+        Ok(self.draw())
+    }
+
+    /// What the bar wants to happen outside of it.
+    fn grant(&mut self) {
+        for wish in std::mem::take(&mut self.bar.wishes) {
+            match wish {
+                Wish::Say(event) => {
+                    if event == Event::StopAction {
+                        self.ink.clear_answer(&mut self.bar.stage);
+                    }
+                    (self.say)(event);
+                }
+                Wish::Activate => {
+                    self.place(); // a window that is hidden cannot get the keyboard
+                    self.windows.activate();
+                }
+                Wish::GiveBack => self.windows.give_back(),
+                Wish::Copy(text) => _ = self.windows.set_clipboard(&text),
+                Wish::Paste => {
+                    if let Some(text) = self.windows.clipboard() {
+                        self.bar.input(Input::Paste(text));
+                    }
+                }
+                Wish::Menu(at) => self.menu = Some(at),
+            }
+        }
+    }
+
+    /// The menu of the text field. Windows only comes back from it when it is closed, so everything
+    /// else goes on from inside of it.
+    fn ask_menu(&mut self, at: (f64, f64)) {
+        let field = &self.bar.field;
+        let (some, all) = (!field.selected().is_empty(), !field.is_empty());
+        let can = [field.can_undo(), some && !field.secret, some && !field.secret, true, some, all];
+        let (window, scale) = (self.windows.bar, self.screen.scale);
+        let chosen = window::ask_menu(window, at, scale, can, &mut || _ = self.turn());
+        match chosen {
+            Some(0) => self.bar.field.undo(),
+            Some(1) => self.bar.cut(),
+            Some(2) => self.bar.copy(),
+            Some(3) => self.bar.wishes.push(Wish::Paste),
+            Some(4) => self.bar.field.erase(Go::Right, &self.bar.fonts),
+            Some(5) => self.bar.field.select_all(),
+            _ => return,
+        }
+        self.bar.written();
+        self.stale = true;
+        self.grant();
+    }
+
+    // --- the desktop around it ------------------------------------------------------
+
+    /// Whether it matters what the person does in full screen.
+    fn cares(&self) -> bool {
+        self.bar.has_something() || !self.ink.marks.is_empty()
+    }
+
+    fn look_around(&mut self, somebody_speaks: bool) {
+        let now = self.bar.now;
+        if now < self.look || !(somebody_speaks || self.cares()) {
+            return;
+        }
+        self.look = now + LOOK;
+        let quiet = in_full_screen(&self.bar.drive.programs, self.windows.bar);
+        if quiet != self.bar.quiet {
+            self.bar.set_quiet(quiet);
+            self.stale = true;
+        }
+    }
+
+    fn follow_display(&mut self) {
+        if !window::display_changed() || Screen::main() == self.screen {
+            return;
+        }
+        self.screen = Screen::main();
+        let units = self.screen.units();
+        self.windows.follow(&self.screen);
+        self.bar.follow(units, self.screen.scale);
+        self.ink.follow(units, &mut self.bar.stage);
+        self.lose(self.bar.now);
+    }
+
+    /// The window that takes the mouse lies exactly where the bar is.
+    fn place(&mut self) {
+        let (bar, k) = (&self.bar, self.screen.scale);
+        let shape = (bar.view != View::Hidden)
+            .then(|| (pixels(bar.bar.moved(bar.place), k), ((bar.bar.h as f64 / 2.0).min(26.0) * k) as i32));
+        self.windows.mold(shape);
+        self.windows.tell(bar.typing_area().map(|area| area.area()), bar.pointer());
+        let writes = bar.active && bar.focus == Some(Control::Field);
+        self.windows.place_caret(paint::caret_on_screen(bar).filter(|_| writes));
+    }
+
+    // --- the picture ----------------------------------------------------------------
+
+    fn lose(&mut self, until: f64) {
+        self.windows.show_glass(false);
+        self.graphics = Graphics::Lost(until);
+        (self.showing, self.our_turn, self.asked_for_desk) = (false, false, f64::INFINITY);
+        self.light_ready = false;
+    }
+
+    /// Gets what draws, or gets it back.
+    fn get_graphics(&mut self) -> Result<()> {
+        let now = self.bar.now;
+        let made = match &self.graphics {
+            Graphics::Lost(until) if now >= *until => {
+                self.graphics = make(self.screen, self.mail.bell, !self.is_empty());
+                return Ok(());
+            }
+            Graphics::InTheMaking(work) => match work.try_recv() {
+                Ok(made) => made,
+                Err(TryRecvError::Empty) => return Ok(()),
+                Err(TryRecvError::Disconnected) => Err(E_UNEXPECTED.into()),
+            },
+            _ => return Ok(()),
+        };
+        match made.and_then(|studio| Surface::over(self.windows.glass, studio)) {
+            Ok(surface) => {
+                self.graphics = Graphics::Made(Box::new(surface));
+                (self.stale, self.failed) = (true, 0);
+            }
+            Err(why) => {
+                eprintln!("Lightsuit cannot draw: {why}");
+                self.failed += 1;
+                self.lose(now + AGAIN);
+                if self.failed >= TRIES && !self.said_ready {
+                    return Err(why); // what nobody can see must not happen
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn say_ready(&mut self) {
+        if !std::mem::replace(&mut self.said_ready, true) {
+            let units = self.screen.units();
+            (self.say)(Event::Ready { screen_w: units.w, screen_h: units.h, dpr: self.screen.scale });
+        }
+        if let (false, Graphics::Made(surface)) = (std::mem::replace(&mut self.light_ready, true), &self.graphics) {
+            surface.studio.glass.get_light_ready();
+        }
+    }
+
+    /// Whether there is nothing on the screen, or will not be any more.
+    fn is_empty(&self) -> bool {
+        self.bar.view == View::Hidden && self.ink.marks.is_empty() && self.bar.stage.shapes().is_empty()
+    }
+
+    /// Draws if there is a reason to, and says when to come back.
+    fn draw(&mut self) -> Next {
+        self.read_brightness();
+        let now = self.bar.now;
+        let empty = self.is_empty();
+        let look = if self.cares() { self.look } else { f64::INFINITY };
+        let blink = paint::next_blink(&self.bar, self.stepped); // after the last picture
+        let surface = match &mut self.graphics {
+            Graphics::Made(surface) => surface,
+            Graphics::InTheMaking(_) => return Next::At(look), // it rings
+            Graphics::Lost(until) => return Next::At(*until),
+        };
+        let watch = surface.studio.watch.as_ref();
+        if !self.showing {
+            if let Some(watch) = watch {
+                watch.want(!empty); // a game is faster while nobody watches the desktop
+            }
+            if empty {
+                (self.stale, self.asked_for_desk) = (false, f64::INFINITY);
+                self.say_ready();
+                return Next::At(look.min(self.bar.due()));
+            }
+            self.asked_for_desk = self.asked_for_desk.min(now);
+            let patience = self.asked_for_desk + FIRST_IMAGE;
+            if watch.is_some_and(|watch| !watch.ready()) && now < patience {
+                return Next::At(patience); // it rings
+            }
+        }
+        let seen = watch.map_or(Seen::Nothing, |watch| watch.seen());
+        let animates = self.moving || self.bar.fading() || self.ink.moving();
+        let reason = self.stale || animates || !self.showing || seen == Seen::BehindTheGlass;
+        if !(reason || now >= blink.min(self.settle)) {
+            let probe = match self.probe {
+                Probe { asked: true, .. } => now + 0.01,
+                Probe { wanted: true, at, .. } => at,
+                _ => f64::INFINITY,
+            };
+            let due = [self.settle, blink, self.bar.due(), self.ink.due(), look, probe];
+            return Next::At(due.into_iter().fold(f64::INFINITY, f64::min));
+        }
+        // Safe: the surface keeps this handle open.
+        self.our_turn = self.our_turn || unsafe { WaitForSingleObject(surface.turn(), 0) } == WAIT_OBJECT_0;
+        if !self.our_turn {
+            return Next::Picture;
+        }
+        self.settle = if reason { now + SETTLE } else { f64::INFINITY };
+        let dt = if self.moving { (now - self.stepped).min(1.0 / 30.0) } else { FIRST_STEP };
+        self.stepped = now;
+        self.moving = self.bar.stage.step(dt);
+        self.ink.tick(&mut self.bar.stage);
+        let fresh = match seen {
+            Seen::Nothing => false,
+            Seen::Somewhere => !self.moving || self.pictures.is_multiple_of(4),
+            Seen::BehindTheGlass => true,
+        };
+        if let (Some(watch), true) = (watch, fresh) {
+            watch.take(|desktop| surface.studio.glass.set_desk(desktop));
+        }
+        self.probe.wanted |= fresh || self.moving;
+        if self.probe.wanted && !self.probe.asked && now >= self.probe.at {
+            surface.studio.glass.ask_brightness();
+            (self.probe.wanted, self.probe.asked) = (false, true);
+        }
+
+        let (bar, ink, k) = (&self.bar, &self.ink, self.screen.scale);
+        let stage = &bar.stage;
+        let mut words = vec![pixels(paint::reach(bar), k)];
+        for m in &ink.marks {
+            let around = |a: crate::area::Area| Rect::new(a.x as i32, a.y as i32, a.w as i32 + 1, a.h as i32 + 1);
+            words.push(pixels(around(m.rect.grown(24.0)), k));
+            words.extend(m.note.map(|note| pixels(around(note.grown(24.0)), k)));
+        }
+        let scene = Scene {
+            shapes: stage.shapes(),
+            light: stage.light(),
+            helmet: stage.helmet(),
+            words,
+            slow: stage.ambient(),
+        };
+        let drawn = surface.show(&scene, |pen| {
+            paint::notes(pen, ink, stage);
+            paint::bar(pen, bar, true);
+        });
+        let (glass, changed) = match drawn {
+            Ok(drawn) => drawn,
+            Err(why) => {
+                eprintln!("Lightsuit has lost the graphics card: {why}");
+                self.lose(now + AGAIN);
+                return Next::At(now + AGAIN);
+            }
+        };
+        if let Some(watch) = &surface.studio.watch {
+            watch.drew(&glass, changed);
+        }
+        let over = scene.shapes.is_empty() && bar.view == View::Hidden && ink.marks.is_empty() && !self.moving;
+        self.windows.show_glass(!over);
+        (self.showing, self.stale, self.our_turn) = (!over, false, changed.is_none());
+        self.pictures += 1;
+        self.say_ready();
+        Next::At(now) // straight on, because time has passed meanwhile
+    }
+
+    /// Dark words on a bright desktop, and the other way round.
+    fn read_brightness(&mut self) {
+        let Graphics::Made(surface) = &self.graphics else { return };
+        let (glass, now) = (&surface.studio.glass, self.bar.now);
+        if self.probe.asked {
+            if let Some(brightness) = glass.brightness() {
+                (self.probe.asked, self.probe.at) = (false, now + PROBE);
+                self.stale |= self.bar.stage.tone(|shape| brightness.behind(shape));
+                self.bar.light = self.bar.stage.bar.light;
+            }
+        } else if self.probe.wanted && now >= self.probe.at && !self.moving {
+            glass.ask_brightness();
+            unsafe { surface.studio.card.context.Flush() };
+            (self.probe.wanted, self.probe.asked) = (false, true);
+        }
+    }
+
+    fn snapshot(&mut self, what: &str, path: &str) {
+        if let Graphics::Made(surface) = &self.graphics {
+            let done = snapshot(&surface.studio, &self.bar, &self.ink, what, path).and_then(|()| surface.take_pen());
+            if let Err(why) = done {
+                eprintln!("Lightsuit cannot take a picture of itself: {why}");
+            }
+        }
+    }
+
+    // --- rest -----------------------------------------------------------------------
+
+    fn wait(&mut self, until: f64, picture: bool) {
+        let left = (until - self.now()).max(0.0);
+        let milliseconds = if left.is_finite() { (left * 1000.0).ceil() as u32 } else { INFINITE };
+        let mut handles = vec![self.mail.bell.handle()];
+        if let (true, Graphics::Made(surface)) = (picture, &self.graphics) {
+            handles.push(surface.turn());
+        }
+        // Safe: both handles stay open.
+        let woken =
+            unsafe { MsgWaitForMultipleObjectsEx(Some(&handles), milliseconds, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+        self.our_turn |= handles.len() == 2 && woken.0 == WAIT_OBJECT_0.0 + 1; // it comes only once
+    }
+}
+
+/// Starts making what draws, on a thread of its own.
+fn make(screen: Screen, bell: Bell, wanted: bool) -> Graphics {
+    let (give, get) = channel();
+    thread::spawn(move || {
+        let _ = give.send(Studio::on(screen, bell, wanted)); // nobody waits for it when the screen has changed again
+        bell.ring();
+    });
+    Graphics::InTheMaking(get)
+}
+
+fn pixels(r: Rect, k: f64) -> RECT {
+    let whole = |units: i32| (units as f64 * k).round() as i32;
+    RECT { left: whole(r.x), top: whole(r.y), right: whole(r.x + r.w), bottom: whole(r.y + r.h) }
+}
+
+/// A picture of the bar or of the notes, without the glass and the desktop behind them.
+pub fn snapshot(studio: &Studio, bar: &Bar, ink: &Ink, what: &str, path: &str) -> Result<()> {
+    let (mut w, mut h) = (studio.screen.width as usize, studio.screen.height as usize);
+    let page = texture(&studio.card.device, &picture_of(w as u32, h as u32, D3D11_BIND_RENDER_TARGET.0 as u32))?;
+    unsafe { studio.card.context.ClearRenderTargetView(&target(&studio.card.device, &page)?, &[0.0; 4]) };
+    studio.pen.take(&page)?;
+    studio.pen.draw(|pen| match what {
+        "canvas" => paint::notes(pen, ink, &bar.stage),
+        _ => paint::bar(pen, bar, ink.on_glass),
+    })?;
+    let mut seen = studio.glass.read(&page)?;
+    if what != "canvas" {
+        let r = pixels(bar.bar.moved(bar.place).grown(4), studio.screen.scale);
+        let (x, y) = (r.left.max(0) as usize, r.top.max(0) as usize);
+        let (right, bottom) = ((r.right.max(1) as usize).min(w), (r.bottom.max(1) as usize).min(h));
+        seen = picture::cut(&seen, w, (x, y, right - x, bottom - y));
+        (w, h) = (right - x, bottom - y);
+    }
+    picture::save(Path::new(path), &seen, w, h).map_err(windows::core::Error::from)
+}
