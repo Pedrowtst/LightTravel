@@ -17,8 +17,10 @@ Measured on 22 December 2026 on the computer Lightsuit is made on: an i7-11800H 
 It does not make the model faster. In [the grid test](tests.md#the-test-from-the-skydive-page) a hit takes 553 ms with a
 model and 14 ms without one, so Rust can save a part of those 14 ms and nothing of the rest.
 
-Half a second of a start can be the driver of the graphics card, and no language changes that. What does: naming the
-card that shows the screen takes 150 ms, leaving the choice to Windows 500 ms, and waking a second card up to 1,800 ms.
+What is left of a start is mostly the driver of the graphics card, and no language changes that: 110 ms here. But it
+matters how it is asked. A second card that sleeps takes up to 1,800 ms to wake, so the one that shows the screen has to be
+named. And Intel's driver goes by the name of the program file, we do not know why: until the bar can be seen, the very same
+file takes 244 ms as `lightsuit.exe` and 761 ms as `hello.exe`. So measure only under the final name.
 
 ## The order
 
@@ -32,6 +34,19 @@ Each step leaves a Lightsuit that works.
    **the host** with all rules (`crates/host`).
 3. **Talking to Lightsuit yourself**, installing, updating, connecting apps, the command line and the matching game.
 4. The same trial in real programs as before, on GitHub's machine, for both versions side by side. Then Python goes.
+
+## The update that brings Rust
+
+Whoever has the Python version gets the Rust one through the updater of the version they have, and that one cannot be
+changed any more. So the first Rust package has to look like a Python one from outside:
+
+- one folder with a `pyproject.toml`, and `src/lightsuit/__init__.py` with the version in it. The old updater looks for both.
+- `src/lightsuit/update.py`, which the old version runs with its own Python as `--put FOLDER --home FOLDER`. It only has to
+  lay out the new version, try it once, and let `current` lead to it.
+- `current/.venv/Scripts/lightsuit-gui.exe` and `lightsuit-mcp.exe`. Shortcuts and the settings of all AI apps point there.
+
+The connectors that AI apps have open go on running from the old folder, often for days, and talk to the new host. So the
+line between the two stays as it is. Python, its libraries and uv can only be deleted once the last of them has ended.
 
 ## Rules
 

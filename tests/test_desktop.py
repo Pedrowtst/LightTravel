@@ -474,6 +474,8 @@ class UI(unittest.TestCase):
         bar._changed_at -= 1
         bar.allow.click()
         self.assertEqual((bar.view, len(events)), ("hidden", 2))
+        bar.show_apps(apps[:1])  # the others have been removed from the computer
+        self.assertEqual([b.isVisibleTo(bar) for b in bar.app_buttons], [True, False, False])
         bar.deleteLater()
 
     @patch("lightsuit.hud.Bar._own_click", return_value=False)
@@ -505,6 +507,10 @@ class UI(unittest.TestCase):
         self.assertEqual((bar.view, bar.allow.text()), ("news", "Done"))
         bar.set_drive(Drive("Claude", "ask", [], 0, "Let Claude use this computer?", id="1"))
         self.assertEqual((bar.view, bar.allow.text(), bar.deny.text()), ("ask", "Allow", "Not now"))
+        bar.show_news("new", "0.6.0")  # while the AI waits: "Update" must never stand on a button that says yes to it
+        self.assertEqual((bar.view, bar.allow.text(), bar.deny.text()), ("ask", "Allow", "Not now"))
+        bar.set_drive(Drive())
+        self.assertEqual((bar.view, bar.allow.text(), bar.deny.text()), ("news", "Update", "Not now"))
         bar.deleteLater()
 
     def test_words_stay_readable_where_a_card_lies_half_over_white(self):

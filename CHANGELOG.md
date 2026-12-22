@@ -9,6 +9,8 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
   up when its bar was not there after five seconds. An AI app now waits up to 50 seconds for it, and not only 12.
 - No black window opens beside it any more, neither when you open Lightsuit nor when an AI app starts it.
 - If something does go wrong, the log says what it was.
+- **Safer:** when news about an update arrived while an AI was asking for permission, its card got the buttons of the
+  news. Whoever pressed "Update" there allowed the AI what it had asked for. Now each card keeps its own buttons.
 
 ## 0.5.0
 
