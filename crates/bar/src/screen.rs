@@ -22,7 +22,8 @@ use crate::area::Rect;
 use crate::glass::{picture_of, texture};
 use crate::times;
 
-const RETRY: Duration = Duration::from_millis(500); // the lock screen and other prompts end the watching for a while
+const SOON: Duration = Duration::from_millis(500); // the lock screen and other prompts end the watching for a while
+const LATER: Duration = Duration::from_secs(10); // it may last, and asking again and again keeps Windows busy
 const LONG: u32 = 500; // milliseconds. Nothing wakes it from waiting for an image, so it looks up now and then
 const NOW_AND_THEN: Duration = Duration::from_millis(100);
 const OURS_FOR: Duration = Duration::from_millis(150); // until our own frame comes back as a change of the desktop
@@ -82,20 +83,18 @@ pub struct Card {
 }
 
 impl Card {
-    /// Naming the card saves up to two seconds: else Windows may wake up another one for it.
+    /// Only ever that one. Left to choose, Windows may wake up another card, which takes two seconds and
+    /// is for games. So without it the processor draws.
     pub fn of(screen: &Screen) -> Result<Card> {
         let output = find_output(screen).inspect_err(blind).ok();
         times::done("found the graphics card");
-        let adapter = output.as_ref().and_then(|(adapter, _)| adapter.cast::<IDXGIAdapter>().ok());
-        let named = adapter
-            .is_some()
-            .then(|| create(adapter.as_ref(), D3D_DRIVER_TYPE_UNKNOWN, D3D11_CREATE_DEVICE_BGRA_SUPPORT));
-        if let Some(Ok((device, context))) = named {
-            return Ok(Card { device, context, output });
+        if let Some((adapter, _)) = &output {
+            let named = create(Some(&adapter.cast()?), D3D_DRIVER_TYPE_UNKNOWN, D3D11_CREATE_DEVICE_BGRA_SUPPORT);
+            if let Ok((device, context)) = named {
+                return Ok(Card { device, context, output });
+            }
         }
-        let any = create(None, D3D_DRIVER_TYPE_HARDWARE, D3D11_CREATE_DEVICE_BGRA_SUPPORT);
-        let (device, context) = any.or_else(|_| Card::drawn_by_the_processor().map(|c| (c.device, c.context)))?;
-        Ok(Card { device, context, output: None })
+        Card::drawn_by_the_processor()
     }
 
     /// Without any card, and the same on every computer.
@@ -278,6 +277,7 @@ fn keep_watching(
     let (device, context) = create(Some(&adapter.cast()?), D3D_DRIVER_TYPE_UNKNOWN, flags)?;
     let image = Shared::open(&device, handle)?;
     times::done("small device to watch the desktop");
+    let mut pause = SOON;
     loop {
         {
             let mut notes = desk.notes();
@@ -288,11 +288,16 @@ fn keep_watching(
                 return Ok(());
             }
         }
+        let began = Instant::now();
         let watched = unsafe { output.DuplicateOutput(&device) }
             .and_then(|source| watch(desk, &source, &context, &image, screen, bell));
         if watched.is_err() {
+            if began.elapsed() > LATER {
+                pause = SOON; // it went well for a while
+            }
             let notes = desk.notes();
-            let _ = desk.changed.wait_timeout_while(notes, RETRY, |notes| notes.wanted && !notes.over);
+            let _ = desk.changed.wait_timeout_while(notes, pause, |notes| notes.wanted && !notes.over);
+            pause = (pause * 2).min(LATER);
         }
     }
 }
