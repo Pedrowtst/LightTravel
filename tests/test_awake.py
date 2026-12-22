@@ -166,6 +166,37 @@ class FullScreen(unittest.TestCase):
         self.assertTrue(W.is_locked())
 
 
+class ToTheFront(unittest.TestCase):
+    def setUp(self):
+        self.console = Window(4, "Console", WIDE, 4, kind="ConsoleWindowClass")
+        self.clock = Window(5, "Clock", (0, 0, 80, 40), 5, on_top=True)
+        self.page = Window(1, "Page", HOME)
+        self.desktop = Desktop(self, self.clock, self.console, self.page)
+        self.desktop.front, self.sent = 4, []
+        patcher = patch.object(W, "fast_nothing", lambda: self.sent.append(self.desktop.front))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def order(self):
+        return [w.id for w in self.desktop.windows]
+
+    def test_windows_wants_an_input_from_lightsuit_first(self):
+        self.page.minimized = True
+        W.raise_window(1)
+        self.assertEqual((self.desktop.front, self.order(), self.page.minimized), (1, [5, 1, 4], False))
+        self.assertEqual(self.sent, [4], "before that, and once")
+        W.raise_window(1)
+        self.assertEqual(self.sent, [4], "it is in front already")
+
+    def test_over_an_app_of_the_administrator_it_can_at_least_be_clicked(self):
+        self.desktop.is_closed_off = True
+        W.raise_window(1)
+        self.assertEqual((self.desktop.front, self.order()), (4, [5, 1, 4]))
+        self.assertFalse(self.page.on_top, "it does not stay above everything")
+        W.raise_window(5)
+        self.assertTrue(self.clock.on_top, "and what the person wants on top stays there")
+
+
 class Geometry(unittest.TestCase):
     def test_what_is_left_of_an_area(self):
         area, screen = (10, 10, 30, 30), (0, 0, 100, 100)

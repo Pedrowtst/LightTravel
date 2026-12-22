@@ -46,6 +46,7 @@ class Desktop:
     def __init__(self, test, *windows: Window) -> None:
         self.windows, self.front = list(windows), windows[0].id if windows else 0
         self.screens = [((0, 0, WIDTH, HEIGHT), (0, 0, WIDTH, HEIGHT - 20))]  # and the room on it
+        self.is_closed_off = False  # an app that runs as administrator is in front
         for name, value in {
             "_user32": self, "_dwmapi": MagicMock(), "_is_cloaked": lambda w: False,
             "_get_process_stem": lambda w: self[w].app,
@@ -117,6 +118,14 @@ class Desktop:
 
     def GetForegroundWindow(self):
         return self.front
+
+    def SetForegroundWindow(self, window):
+        if not self.is_closed_off:
+            self.raise_(window)
+        return not self.is_closed_off
+
+    def ShowWindow(self, window, how):
+        self[window].minimized = how == W.SW_MINIMIZE
 
     def GetWindowRect(self, window, rect):
         r = rect._obj

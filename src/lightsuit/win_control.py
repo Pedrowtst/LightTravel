@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import os
 import re
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .app_launcher import TERMINAL
+from .fast_input import fast_nothing
 
 SW_SHOWMAXIMIZED = 3
 SW_SHOWNOACTIVATE = 4
@@ -28,7 +30,6 @@ WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_LAYERED = 0x8, 0x20, 0
 ON_TOP, NOT_ON_TOP = -1, -2  # in place of a window to go behind: always in front, or not
 DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_CLOAKED = 9, 14
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-ASFW_ANY = 0xFFFFFFFF
 
 Area = tuple[int, int, int, int]  # left, top, right, bottom
 
@@ -53,6 +54,7 @@ for _name, _takes, _gives in (
     ("GetTopWindow", [wintypes.HWND], wintypes.HWND),
     ("FindWindowExW", [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR], wintypes.HWND),
     ("GetForegroundWindow", [], wintypes.HWND),
+    ("SetForegroundWindow", [wintypes.HWND], wintypes.BOOL),
     ("GetWindowRect", [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], wintypes.BOOL),
     ("IsWindow", [wintypes.HWND], wintypes.BOOL),
     ("IsIconic", [wintypes.HWND], wintypes.BOOL),
@@ -142,42 +144,23 @@ def _get_process_stem(hwnd: int) -> str:
     return ""
 
 
-def raise_window(hwnd: int) -> None:
-    """Reliably raise a window to foreground even when called from a background helper process."""
-    user32 = ctypes.windll.user32
-    kernel32 = ctypes.windll.kernel32
-    target_h = wintypes.HWND(hwnd)
-    if user32.IsIconic(target_h):
-        user32.ShowWindow(target_h, SW_RESTORE)
-    fg = user32.GetForegroundWindow()
-    if fg == hwnd:
+def raise_window(window: int) -> None:
+    """Bring a window to the front.
+
+    Windows lets only that program do it that the last input came from, so one goes first in which
+    nothing moves and nothing is pressed. When an app that runs as administrator is in front, even
+    that may not help. The window then at least lies above all the others, where a click finds it.
+    """
+    if _user32.IsIconic(window):
+        _user32.ShowWindow(window, SW_RESTORE)
+    if _user32.GetForegroundWindow() == window:
         return
-
-    try:
-        user32.AllowSetForegroundWindow(ASFW_ANY)
-    except Exception:
-        pass
-
-    cur_tid = kernel32.GetCurrentThreadId()
-    fg_tid = user32.GetWindowThreadProcessId(wintypes.HWND(fg), None) if fg else 0
-    tgt_tid = user32.GetWindowThreadProcessId(target_h, None)
-
-    attached_fg = False
-    attached_tgt = False
-    try:
-        if fg_tid and fg_tid != cur_tid:
-            attached_fg = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
-        if tgt_tid and tgt_tid != cur_tid and tgt_tid != fg_tid:
-            attached_tgt = bool(user32.AttachThreadInput(cur_tid, tgt_tid, True))
-        user32.BringWindowToTop(target_h)
-        user32.SetForegroundWindow(target_h)
-    except Exception:
-        pass
-    finally:
-        if attached_tgt:
-            user32.AttachThreadInput(cur_tid, tgt_tid, False)
-        if attached_fg:
-            user32.AttachThreadInput(cur_tid, fg_tid, False)
+    with contextlib.suppress(OSError):
+        fast_nothing()
+    always_on_top = _user32.GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOPMOST
+    if not _user32.SetForegroundWindow(window) and not always_on_top:
+        place_window(window, None, ON_TOP)
+        place_window(window, None, NOT_ON_TOP)
 
 
 def show_window(window: int, behind: int = 0) -> None:

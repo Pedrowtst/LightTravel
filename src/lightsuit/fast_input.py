@@ -259,6 +259,11 @@ _BUTTONS = {
 }
 
 
+def fast_nothing() -> None:
+    """A mouse event in which nothing moves and nothing is pressed."""
+    _send_inputs([_mouse(0)])
+
+
 def fast_click(x_px: int, y_px: int, button: str = "left", count: int = 1) -> dict[str, Any]:
     """A real click, with the pointer back in its place before anyone can see it leave."""
     down, up = _BUTTONS[button]
