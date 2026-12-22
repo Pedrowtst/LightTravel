@@ -392,16 +392,16 @@ class Watch(unittest.TestCase):
     def _where(self, spot):
         spot._obj.x, spot._obj.y = self.spot
 
-    def mouse(self, buttons=1, ours=False, at=(400, 200)):
+    def mouse(self, buttons=1, mark=0, at=(400, 200)):
         event, self.spot = T._RawInput(), at
-        event.data.mouse.buttons, event.data.mouse.extra = buttons, H_MARKER if ours else 0
+        event.data.mouse.buttons, event.data.mouse.extra = buttons, mark
         self.watch._see(event)
 
-    def key(self, code=0x41, ours=False, up=False):
+    def key(self, code=0x41, mark=0, up=False):
         event = T._RawInput()
         event.header.type = 1
         k = event.data.keyboard
-        k.key, k.flags, k.extra = code, up, H_MARKER if ours else 0
+        k.key, k.flags, k.extra = code, up, mark
         self.watch._see(event)
 
     def test_moving_the_mouse_means_nothing(self):
@@ -409,10 +409,12 @@ class Watch(unittest.TestCase):
         self.assertEqual(self.watch.last_used()[0], 0)
 
     def test_what_lightsuit_does_itself_is_not_the_person(self):
-        self.mouse(ours=True)
-        self.key(ours=True)
-        self.assertEqual(self.watch.last_used()[0], 0)
-        self.assertGreater(self.watch.since_typed(), 60)
+        by_windows = 0x4141534D  # as it was seen when Lightsuit had Windows open a menu
+        for mark in (T.MARKER, by_windows):
+            self.mouse(mark=mark)
+            self.key(mark=mark)
+            self.assertEqual(self.watch.last_used()[0], 0)
+            self.assertGreater(self.watch.since_typed(), 60)
 
     def test_clicks_count_where_they_land_and_keys_in_the_front_window(self):
         self.desktop.front = 1
@@ -465,12 +467,9 @@ class Watch(unittest.TestCase):
 
     def test_the_escape_of_the_ai_is_not_the_person(self):
         with patch.object(T, "HOLD_S", 0.02):
-            self.key(T._ESCAPE, ours=True)
+            self.key(T._ESCAPE, mark=T.MARKER)
             time.sleep(0.05)
         self.assertEqual(self.escapes, [])
-
-
-H_MARKER = T.MARKER
 
 
 class Windows(unittest.TestCase):

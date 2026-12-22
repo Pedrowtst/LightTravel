@@ -23,6 +23,9 @@ from .fast_input import MARKER
 from .win_control import is_ours, root_window
 
 _WM_INPUT, _WM_QUIT, _RID_INPUT, _INPUT_SINK = 0x00FF, 0x0012, 0x10000003, 0x100
+# Keys and clicks with these marks are not the person's. The second mark says "MSAA": to open a menu
+# for Lightsuit, the part of Windows that helps people who cannot see presses the menu's keys itself.
+_NOT_THEIRS = MARKER, 0x4141534D
 _ESCAPE = 0x1B
 HOLD_S = 0.6  # held this long, Escape means the AI
 HURRY, HURRY_S = 4, 1.5  # and so do this many presses in this time: somebody wants it to stop now
@@ -122,7 +125,7 @@ class HumanWatch(threading.Thread):
     def _see(self, event: _RawInput) -> None:
         if event.header.type == 0:
             mouse = event.data.mouse
-            if not mouse.buttons or mouse.extra == MARKER:  # only a movement, or ours
+            if not mouse.buttons or mouse.extra in _NOT_THEIRS:
                 return
             spot = W.POINT()
             self._user32.GetCursorPos(C.byref(spot))
@@ -130,7 +133,7 @@ class HumanWatch(threading.Thread):
         elif event.header.type == 1:
             key = event.data.keyboard
             released = key.flags & 1
-            if key.extra == MARKER:
+            if key.extra in _NOT_THEIRS:
                 return
             if key.key == _ESCAPE:
                 self._escape(not released)
