@@ -205,8 +205,7 @@ impl Brush<'_> {
             _ => (Font::Text(14), 17.0, quiet, self.ink()),
         };
         if ground.a > 0.0 {
-            // As round as it can be: a button that is lower than it wants to be round is a capsule.
-            self.pen.fill(area.area(), radius.min(area.h as f64 / 2.0).min(area.w as f64 / 2.0), ground);
+            self.pen.fill(self.pen.sharp(area.area()), radius.min(area.h as f64 / 2.0), ground);
         }
         self.line(&bar.label(control), font, area, Side::Middle, color);
     }

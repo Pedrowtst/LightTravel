@@ -22,6 +22,7 @@ pub struct Pen {
     context: ID2D1DeviceContext,
     brush: ID2D1SolidColorBrush,
     round: ID2D1StrokeStyle,
+    letters: [IDWriteRenderingParams; 2], // how small and how large ones are smoothed
     scale: f64,
 }
 
@@ -45,7 +46,15 @@ impl Pen {
             context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let brush = context.CreateSolidColorBrush(&color_of(BLACK), None)?;
             let round = factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&round, None)?;
-            Ok(Pen { factory, context, brush, round, scale })
+            // The grey of the edges as it comes, not made stronger for black on white. That is how the
+            // Python version draws, and it also is what looks the same on dark and on light glass.
+            let writer: IDWriteFactory3 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+            let how = |mode| {
+                let flat = DWRITE_PIXEL_GEOMETRY_FLAT;
+                writer.CreateCustomRenderingParams(1.0, 0.0, 0.0, 0.0, flat, mode, DWRITE_GRID_FIT_MODE_DEFAULT)?.cast()
+            };
+            let letters = [how(DWRITE_RENDERING_MODE1_NATURAL)?, how(DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC)?];
+            Ok(Pen { factory, context, brush, round, letters, scale })
         }
     }
 
@@ -118,6 +127,13 @@ impl Pen {
         }
     }
 
+    /// The same area with its edges on whole pixels, so that they are sharp.
+    pub fn sharp(&self, area: Area) -> Area {
+        let whole = |units: f64| (units * self.scale).round() / self.scale;
+        let (x, y) = (whole(area.x), whole(area.y));
+        Area::new(x, y, whole(area.right()) - x, whole(area.bottom()) - y)
+    }
+
     pub fn fill(&self, area: Area, radius: f64, color: Color) {
         let shape = D2D1_ROUNDED_RECT { rect: rect_of(area), radiusX: radius as f32, radiusY: radius as f32 };
         unsafe {
@@ -162,6 +178,7 @@ impl Pen {
     pub fn words(&self, words: &Words, at: (f64, f64), color: Color) {
         unsafe {
             self.brush.SetColor(&color_of(color));
+            self.context.SetTextRenderingParams(&self.letters[words.large as usize]);
             self.context.DrawTextLayout(
                 point_of(at),
                 &words.layout,
@@ -169,21 +186,6 @@ impl Pen {
                 D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
             );
         }
-    }
-
-    /// How letters are smoothed, for comparisons.
-    pub fn smooth(&self, factory: &IDWriteFactory, gamma: f32, contrast: f32) -> Result<()> {
-        unsafe {
-            let how = factory.CreateCustomRenderingParams(
-                gamma,
-                contrast,
-                0.0,
-                DWRITE_PIXEL_GEOMETRY_FLAT,
-                DWRITE_RENDERING_MODE_DEFAULT,
-            )?;
-            self.context.SetTextRenderingParams(&how);
-        }
-        Ok(())
     }
 }
 

@@ -39,6 +39,7 @@ pub enum Wrap {
 #[derive(Clone)]
 pub struct Words {
     pub layout: IDWriteTextLayout,
+    pub large: bool, // letters of more than 16 units
     pub lines: u32,
     pub width: f64, // without spaces at the end of a line
     pub advance: f64,
@@ -132,6 +133,7 @@ impl Fonts {
             layout.GetMetrics(&mut m)?;
             Words {
                 layout,
+                large: font.size() > 16.0,
                 lines: m.lineCount,
                 width: m.width as f64,
                 advance: m.widthIncludingTrailingWhitespace as f64,
@@ -171,6 +173,7 @@ impl Fonts {
         }
         Ok(Words {
             layout,
+            large: NOTE.size() > 16.0,
             lines: m.lineCount,
             width: (m.width as f64).ceil(),
             advance: m.widthIncludingTrailingWhitespace as f64,
