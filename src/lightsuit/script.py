@@ -313,16 +313,20 @@ def _mere_words(everything: list[ast.AST]) -> set[int]:
     """The texts that can only be there to put others together, to take them apart or to be read, such as ": "."""
     found: list[ast.AST] = []
     joined: list[ast.AST] = []
+    shown: list[ast.AST] = []
     for n in everything:
         if isinstance(n, ast.JoinedStr):
             joined += n.values
         elif isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
             joined += [n.left, n.right]
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in {"note", "print", "stop"}:
-            found += [part for arg in n.args for part in ast.walk(arg)]
+            shown += n.args
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute):
             joined.append(n.func.value)
             found += n.args if n.func.attr in _APART else []
+    while shown:  # but a call inside it can press something: note(press("up"))
+        found.append(part := shown.pop())
+        shown += () if isinstance(part, ast.Call) else ast.iter_child_nodes(part)
     # A letter that is joined to others may well be a key: path + "w" remembers a way.
     found += [n for n in joined if isinstance(n, ast.Constant) and not str(n.value).isalnum()]
     return {id(n) for n in found}

@@ -730,6 +730,7 @@ for k in ["left", "up"]:
 state("start")
 """
         self.assertEqual(keys_in(Script(text)), ["left", "up"])
+        self.assertEqual(keys_in(Script('note("a" if press("up") else "b", "c" + str(hold("w")))')), ["up", "w"])
 
     def test_a_way_that_is_put_together(self):
         """Each of these letters is pressed in the end, so the card has to name it and the program may press it."""
