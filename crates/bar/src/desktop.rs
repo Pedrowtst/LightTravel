@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
+use windows::Win32::System::StationsAndDesktops::{GetThreadDesktop, GetUserObjectInformationW, UOI_IO};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Shell::{
     QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
 };
@@ -15,6 +17,17 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, w};
 
 use crate::screen::count_in_pixels;
+
+/// Whether this program runs on the desktop that the person sees.
+pub fn in_sight() -> bool {
+    let (mut seen, size) = (BOOL::default(), size_of::<BOOL>() as u32);
+    unsafe {
+        let ours = GetThreadDesktop(GetCurrentThreadId()).map(|desktop| HANDLE(desktop.0)).unwrap_or_default();
+        // If Windows does not tell, somebody may be there.
+        let told = GetUserObjectInformationW(ours, UOI_IO, Some((&raw mut seen).cast()), size, None);
+        told.is_err() || seen.as_bool()
+    }
+}
 
 /// Whether the person plays, watches or presents something. "but" are programs to leave out.
 pub fn in_full_screen(but: &[u32], ours: HWND) -> bool {

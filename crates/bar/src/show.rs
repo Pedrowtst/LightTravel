@@ -37,7 +37,8 @@ const LOOK: f64 = 0.4; // seconds between two looks for something in full screen
 const PROBE: f64 = 0.2; // and between two looks at how bright the desktop is
 const SETTLE: f64 = 0.12; // after the last picture comes one more, with whatever has changed meanwhile
 const FIRST_IMAGE: f64 = 0.2; // how long to wait for an image of the desktop
-const AGAIN: f64 = 1.0; // after the graphics card was lost
+const AGAIN: f64 = 1.0; // after the graphics card was lost, and twice as long each time that it is not back
+const LATER: f64 = 10.0; // but never longer
 const FIRST_STEP: f64 = 1.0 / 144.0; // of a motion that starts from rest
 const TRIES: u32 = 3; // before it gives up at the very beginning
 
@@ -143,7 +144,7 @@ pub struct Show<'a> {
     mail: Mail,
     say: &'a dyn Fn(Event),
     start: Instant,
-    failed: u32,
+    failed: u32,              // times in a row that there was no graphics card
     wants_keyboard: bool,     // as soon as there is something to see
     menu: Option<(f64, f64)>, // the person wants it there
     end: Option<Result<()>>,
@@ -397,6 +398,13 @@ impl<'a> Show<'a> {
 
     // --- the picture ----------------------------------------------------------------
 
+    /// The graphics card is gone or does not come. Its driver may be busy with itself.
+    fn lose_card(&mut self) {
+        self.failed += 1;
+        let pause = AGAIN * 2f64.powi(self.failed as i32 - 1);
+        self.lose(self.bar.now + pause.min(LATER));
+    }
+
     fn lose(&mut self, until: f64) {
         self.windows.show_glass(false);
         if !matches!(self.graphics, Graphics::Nothing) {
@@ -427,12 +435,11 @@ impl<'a> Show<'a> {
                     surface.studio.watch = None;
                 }
                 self.graphics = Graphics::Made(Box::new(surface));
-                (self.stale, self.failed) = (true, 0);
+                self.stale = true;
             }
             Err(why) => {
                 eprintln!("Lightsuit cannot draw: {why}");
-                self.failed += 1;
-                self.lose(now + AGAIN);
+                self.lose_card();
                 if self.failed >= TRIES && self.pictures == 0 {
                     self.end = Some(Err(why)); // what nobody can see must not happen
                 }
@@ -471,7 +478,7 @@ impl<'a> Show<'a> {
                 watch.want(!empty); // a game is faster while nobody watches the desktop
             }
             if empty {
-                (self.stale, self.asked_for_desk) = (false, f64::INFINITY);
+                (self.stale, self.failed, self.asked_for_desk) = (false, 0, f64::INFINITY);
                 surface.studio.get_light_ready();
                 return Next::At(look.min(self.bar.due()));
             }
@@ -540,8 +547,8 @@ impl<'a> Show<'a> {
             Ok(drawn) => drawn,
             Err(why) => {
                 eprintln!("Lightsuit has lost the graphics card: {why}");
-                self.lose(now + AGAIN);
-                return Next::At(now + AGAIN);
+                self.lose_card();
+                return Next::At(now); // which tells when to go on
             }
         };
         if let Some(watch) = &surface.studio.watch {
@@ -555,7 +562,7 @@ impl<'a> Show<'a> {
         let over = scene.shapes.is_empty() && bar.view == View::Hidden && ink.marks.is_empty() && !self.moving;
         self.windows.show_glass(!over);
         (self.stale, self.our_turn) = (false, changed.is_none());
-        self.pictures += 1;
+        (self.pictures, self.failed) = (self.pictures + 1, 0);
         self.set_showing(!over);
         Next::At(now) // straight on, because time has passed meanwhile
     }

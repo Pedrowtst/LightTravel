@@ -31,7 +31,8 @@ use std::rc::Rc;
 use std::thread;
 use std::time::Instant;
 
-use windows::core::Result;
+use windows::Win32::Foundation::E_ACCESSDENIED;
+use windows::core::{Error, Result};
 
 use crate::screen::{Card, Screen, count_in_pixels};
 use crate::show::{Mail, Show, Word};
@@ -47,6 +48,7 @@ pub struct Options {
     /// For tests: no windows, only pictures of what would be in them.
     pub unseen: bool,
     /// For tests of everything else: the windows, but no pictures in them, so no graphics card is opened.
+    /// Only on a desktop that nobody sees, because nobody shall press what cannot be seen.
     pub undrawn: bool,
 }
 
@@ -58,6 +60,9 @@ pub fn run(
 ) -> Result<()> {
     if options.unseen {
         return run_unseen(options, commands, say);
+    }
+    if options.undrawn && desktop::in_sight() {
+        return Err(Error::new(E_ACCESSDENIED, "Without pictures it only runs where nobody looks"));
     }
     count_in_pixels();
     let mail = Mail::new()?;

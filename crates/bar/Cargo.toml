@@ -15,7 +15,7 @@ windows-core = "0.101" # a part of windows, which its macro for COM objects want
 
 [dev-dependencies.windows] # what only the tests need
 workspace = true
-features = ["Win32_System_JobObjects", "Win32_System_StationsAndDesktops"]
+features = ["Win32_System_JobObjects"]
 
 [dependencies.windows]
 workspace = true
@@ -37,6 +37,7 @@ features = [
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_System_ProcessStatus",
+    "Win32_System_StationsAndDesktops",
     "Win32_System_SystemInformation",
     "Win32_System_SystemServices",
     "Win32_System_Threading",

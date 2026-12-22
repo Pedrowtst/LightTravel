@@ -14,6 +14,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
+use lightsuit_bar::desktop::in_sight;
 use lightsuit_bar::screen::count_in_pixels;
 use serde_json::{Value, json};
 use windows::Win32::Foundation::*;
@@ -403,6 +404,19 @@ fn works_on(state: &str, question: &str) -> Value {
 }
 
 // --- the tests --------------------------------------------------------------------------
+
+/// Where the person works, there would be a button to press that nobody can see. So it does not even start.
+#[test]
+fn it_never_runs_unseen_where_the_person_works() {
+    if !in_sight() {
+        return; // nobody works here
+    }
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lightsuit-bar"));
+    command.args(["--undrawn", "--guest", "--calm"]).stdin(Stdio::null());
+    let done = command.output().unwrap();
+    assert_eq!((done.status.code(), done.stdout.len()), (Some(1), 0));
+    assert!(String::from_utf8_lossy(&done.stderr).contains("only runs where nobody looks"));
+}
 
 #[test]
 fn what_is_typed_arrives() {
