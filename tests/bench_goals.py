@@ -10,7 +10,7 @@ not work. Each goal is a page of tests/goals.html, which knows by itself whether
 The number after a goal is how often it is tried, each time with another arrangement; 11-13 are just
 those three. Number 1 is for practice: Lightsuit was improved while watching it. The word after
 the model is how much it thinks before each step. Behind an address other than Google's, the key is
-LIGHTSUIT_QUICK_KEY. A pause that the service asks for does not count.
+LIGHTSUIT_QUICK_KEY. The time in which the service is too busy to answer does not count.
 
 Nobody sees any of it: the pages are in a browser of their own beyond the edge of the screen, and
 use neither the mouse nor the keyboard of the person at the computer. All that the AI can see is
@@ -53,6 +53,7 @@ GOALS = {
     "booking": "Get us a table for two at Casa Lume tonight, around 8, for Ana.",
 }
 LIMIT_S = 600.0
+ANSWER_S = 240.0  # a busy service can take a question and never answer it
 PICTURES = 4  # the older ones cost a lot and say little
 OUT = Path(tempfile.gettempdir()) / "lightsuit-goals"
 
@@ -140,11 +141,12 @@ class Driver:
 
     def patient(self, used: dict) -> tuple[str, list]:
         for _ in range(12):
+            asked = time.monotonic()
             try:
                 return self.think(used)
             except Later as pause:
-                used["waited"] += pause.args[0]
                 time.sleep(pause.args[0])
+                used["waited"] += time.monotonic() - asked
         raise Enough("It asks for one pause after the other.")
 
     @staticmethod
@@ -152,7 +154,7 @@ class Driver:
         """What an error means for this test, or None when it is one of its own."""
         if code == 429 and re.search(r"per ?day", text, re.I):
             return Enough("The limit for today is reached.")
-        if code in (429, 500, 502, 503, 529):
+        if code in (429, 500, 502, 503, 504, 529):
             wait = re.search(r"retry in ([\d.]+)s", text)
             return Later(min(float(wait[1]) + 1 if wait else 5.0, 65.0))
         return None
@@ -174,7 +176,8 @@ class Gemini(Driver):
 
     def __init__(self, model: str, level: str) -> None:
         self.model, self.thinks = model, types.ThinkingConfig(thinking_level=level) if level else None
-        self.client = genai.Client(api_key=Settings.load().gemini_api_key)
+        patience = types.HttpOptions(timeout=round(ANSWER_S * 1000))
+        self.client = genai.Client(api_key=Settings.load().gemini_api_key, http_options=patience)
 
     def start(self, wish, instructions, tools):
         known = [
