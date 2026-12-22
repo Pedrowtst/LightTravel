@@ -132,7 +132,7 @@ fn answer(line: &str, all: &[Arc<Image>]) -> String {
             let (sample, least, picture) = (q.part(), q.number(), q.picture());
             let Some(mut look) = Likeness::new(sample) else { return "flat".into() };
             let same = SameColors::new(sample);
-            let colors = |p: &Place| (p.x + p.y) % 8 == 0 && same.at(picture, p.x, p.y); // there can be very many
+            let colors = |p: &Place| (p.x + p.y).is_multiple_of(8) && same.at(picture, p.x, p.y); // there can be very many
             let one = |p: &Place| format!("{} {} {:?} {}", p.x, p.y, p.score, colors(p));
             look.places(picture, least).iter().map(one).collect::<Vec<_>>().join("; ")
         }
