@@ -139,6 +139,7 @@ pub struct Show<'a> {
     failed: u32,
     wants_keyboard: bool,     // as soon as there is something to see
     menu: Option<(f64, f64)>, // the person wants it there
+    end: Option<Result<()>>,
 
     stale: bool,  // the picture on the screen is not right any more
     moving: bool, // and it changes by itself
@@ -180,6 +181,7 @@ impl<'a> Show<'a> {
             failed: 0,
             wants_keyboard: false,
             menu: None,
+            end: None,
             stale: true,
             moving: false,
             our_turn: false,
@@ -204,13 +206,17 @@ impl<'a> Show<'a> {
         (self.say)(Event::Ready { screen_w: units.w, screen_h: units.h, dpr: self.screen.scale });
         times::done("ready");
         loop {
-            match self.turn()? {
-                Next::Over => return Ok(()),
+            match self.turn() {
+                Next::Over => {}
                 Next::Picture => self.wait(f64::INFINITY, true),
                 Next::At(when) => self.wait(when, false),
             }
             if let Some(at) = self.menu.take() {
                 self.ask_menu(at);
+            }
+            if let Some(end) = self.end.take() {
+                times::pictures();
+                return end;
             }
         }
     }
@@ -220,7 +226,7 @@ impl<'a> Show<'a> {
     }
 
     /// Everything that is due right now.
-    fn turn(&mut self) -> Result<Next> {
+    fn turn(&mut self) -> Next {
         let now = self.now();
         (self.bar.now, self.ink.now) = (now, now);
         self.look_around(false);
@@ -239,8 +245,8 @@ impl<'a> Show<'a> {
             }
             match word {
                 Word::Hear(Command::Quit) => {
-                    times::pictures();
-                    return Ok(Next::Over);
+                    self.end = Some(Ok(()));
+                    return Next::Over;
                 }
                 Word::Hear(Command::Snapshot { path, target }) => self.snapshot(&target, &path),
                 Word::Hear(command) => hear(command, &mut self.bar, &mut self.ink),
@@ -255,8 +261,8 @@ impl<'a> Show<'a> {
         self.ink.tick(&mut self.bar.stage);
         self.grant();
         self.place();
-        self.get_graphics()?;
-        Ok(self.draw())
+        self.get_graphics();
+        if self.end.is_some() { Next::Over } else { self.draw() }
     }
 
     /// What the bar wants to happen outside of it.
@@ -295,7 +301,7 @@ impl<'a> Show<'a> {
         let (some, all) = (!field.selected().is_empty(), !field.is_empty());
         let can = [field.can_undo(), some && !field.secret, some && !field.secret, true, some, all];
         let (window, scale) = (self.windows.bar, self.screen.scale);
-        let chosen = window::ask_menu(window, at, scale, can, &mut || _ = self.turn());
+        let chosen = window::ask_menu(window, at, scale, can, &mut || !matches!(self.turn(), Next::Over));
         match chosen {
             Some(0) => self.bar.field.undo(),
             Some(1) => self.bar.cut(),
@@ -367,19 +373,19 @@ impl<'a> Show<'a> {
     }
 
     /// Gets what draws, or gets it back.
-    fn get_graphics(&mut self) -> Result<()> {
+    fn get_graphics(&mut self) {
         let now = self.bar.now;
         let made = match &self.graphics {
             Graphics::Lost(until) if now >= *until => {
                 self.graphics = make(self.screen, self.mail.bell, !self.is_empty());
-                return Ok(());
+                return;
             }
             Graphics::InTheMaking(work) => match work.try_recv() {
                 Ok(made) => made,
-                Err(TryRecvError::Empty) => return Ok(()),
+                Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => Err(E_UNEXPECTED.into()),
             },
-            _ => return Ok(()),
+            _ => return,
         };
         match made.and_then(|studio| Surface::over(self.windows.glass, studio)) {
             Ok(surface) => {
@@ -392,11 +398,10 @@ impl<'a> Show<'a> {
                 self.failed += 1;
                 self.lose(now + AGAIN);
                 if self.failed >= TRIES && self.pictures == 0 {
-                    return Err(why); // what nobody can see must not happen
+                    self.end = Some(Err(why)); // what nobody can see must not happen
                 }
             }
         }
-        Ok(())
     }
 
     /// Whether there is nothing on the screen, or will not be any more.

@@ -36,7 +36,8 @@ const TITLE: PCWSTR = w!("Lightsuit");
 
 thread_local! {
     static POST: RefCell<Post> = RefCell::default();
-    static MEANWHILE: Cell<*mut &'static mut dyn FnMut()> = const { Cell::new(std::ptr::null_mut()) };
+    static MENU_IS_OPEN: Cell<bool> = const { Cell::new(false) };
+    static MEANWHILE: Cell<*mut &'static mut dyn FnMut() -> bool> = const { Cell::new(std::ptr::null_mut()) };
 }
 
 /// What has arrived, and what an answer to Windows needs to know at once.
@@ -273,13 +274,14 @@ impl Drop for Windows {
 }
 
 /// The menu that people expect after a click with the right button. Returns which of its lines they
-/// have chosen, once it is closed. Until then, "meanwhile" runs sixty times a second.
+/// have chosen, once it is closed. Until then, "meanwhile" runs sixty times a second. When it says no,
+/// the menu closes by itself.
 pub fn ask_menu(
     window: HWND,
     at: (f64, f64),
     scale: f64,
     can: [bool; 6],
-    meanwhile: &mut dyn FnMut(),
+    meanwhile: &mut dyn FnMut() -> bool,
 ) -> Option<usize> {
     let words = [w!("Undo"), w!("Cut"), w!("Copy"), w!("Paste"), w!("Delete"), w!("Select all")];
     let mut meanwhile = meanwhile;
@@ -294,11 +296,13 @@ pub fn ask_menu(
         }
         // Safe: Windows calls it only from inside of TrackPopupMenu, and both outlive that.
         MEANWHILE.set((&raw mut meanwhile).cast());
+        MENU_IS_OPEN.set(true);
         SetTimer(Some(window), 1, 16, None);
         let (x, y) = ((at.0 * scale) as i32, (at.1 * scale) as i32);
         let chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, x, y, None, window, None);
         let _ = KillTimer(Some(window), 1);
         MEANWHILE.set(std::ptr::null_mut());
+        MENU_IS_OPEN.set(false);
         let _ = DestroyMenu(menu);
         (chosen.0 as usize).checked_sub(1)
     }
@@ -307,8 +311,9 @@ pub fn ask_menu(
 /// Lets Windows deliver what is waiting, and returns what the person has done.
 pub fn read() -> Vec<Input> {
     let mut message = MSG::default();
+    let to_the_menu = MENU_IS_OPEN.get(); // it has a loop of its own, and needs every key and click
     unsafe {
-        while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+        while !to_the_menu && PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
             let kind = message.message;
             let from_a_hand =
                 (WM_KEYFIRST..=WM_KEYLAST).contains(&kind) || (WM_MOUSEFIRST..=WM_MOUSELAST).contains(&kind);
@@ -503,8 +508,11 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
         WM_TIMER => {
             let meanwhile = MEANWHILE.replace(std::ptr::null_mut()); // never one inside of the other
             if !meanwhile.is_null() {
-                unsafe { (*meanwhile)() };
+                let goes_on = unsafe { (*meanwhile)() };
                 MEANWHILE.set(meanwhile);
+                if !goes_on {
+                    let _ = unsafe { EndMenu() };
+                }
             }
             done
         }
