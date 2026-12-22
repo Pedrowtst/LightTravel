@@ -14,13 +14,13 @@ from .audit import AuditLog
 from .controllers import NocaClient
 from .fast_input import get_primary_screen_bounds
 from .grounder import VisualGrounder, VisualTargetMatch, same_target
-from .hands import Hands, Unreachable
+from .hands import Hands, Unreachable, way_along
 from .interaction import GUIDANCE, READS, blocked, sensitive, validate_marks
 from .media import ScreenFrame
 from .overlay import ScreenOverlay
 from .screen import Shot, grab_screen
 from .vision import FrameLabels, find
-from .win_control import front_app, is_terminal, window_at
+from .win_control import frame_of, front_app, is_terminal, window_at
 from .win_control import window_control as win32_window_control
 
 READ_ONLY_TOOLS = GUIDANCE | READS
@@ -167,6 +167,30 @@ def build_tool_declarations(
                     },
                 },
                 "required": ["x_norm", "y_norm", "label"],
+            },
+        ),
+        types.FunctionDeclaration(
+            name="drag_along",
+            description=(
+                "Hold the left mouse button from the first place through all others, normalized 0 to 1000, and let go. "
+                "Draws one line in a drawing app, moves a slider, swipes. Choose the tool and colour in that app first. "
+                "One call for each line."
+            ),
+            behavior="NON_BLOCKING",
+            parameters={
+                "type": "OBJECT",
+                "properties": {
+                    "points": {
+                        "type": "ARRAY",
+                        "items": {
+                            "type": "OBJECT",
+                            "properties": {"x": {"type": "NUMBER"}, "y": {"type": "NUMBER"}},
+                            "required": ["x", "y"],
+                        },
+                    },
+                    "curve": {"type": "BOOLEAN", "description": "True for a round line through them."},
+                },
+                "required": ["points"],
             },
         ),
         types.FunctionDeclaration(
@@ -655,6 +679,23 @@ class ToolDispatcher:
                 return {"ok": False, "error": "Point is outside the display."}
             shot = await asyncio.to_thread(grab_screen)
             return await self._click_at(shot, x_norm, y_norm, (0.0, 0.0), button, count)
+
+        if name == "drag_along":
+            points = [(float(p["x"]), float(p["y"])) for p in args["points"]]
+            if not 2 <= len(points) <= 400 or any(not 0 <= n <= 1000 for p in points for n in p):
+                return {"ok": False, "error": "Give 2 to 400 places, each between 0 and 1000."}
+            shot = await asyncio.to_thread(grab_screen)
+            wide, high = (shot.width - 1) / 1000, (shot.height - 1) / 1000
+            way = way_along(
+                [(shot.left + x * wide, shot.top + y * high) for x, y in points], bool(args.get("curve"))
+            )
+            window = window_at(*way[0][:2])
+            left, top, right, bottom = frame_of(window)
+            if any(not (left <= x < right and top <= y < bottom) for x, y, _ in way):
+                return {"ok": False, "error": "That way leaves the window. Stay inside it."}
+            await asyncio.sleep(self.overlay.act(*way[0][:2], press=True))
+            ready = await self._use(self.hands.wait_turn, window)
+            return await self._use(self.hands.draw, window, way) if ready["ok"] else ready
 
         if name == "click_visual_target":
             desc = str(args["target_description"])

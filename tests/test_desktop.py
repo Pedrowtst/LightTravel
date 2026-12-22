@@ -644,6 +644,18 @@ class Dispatch(unittest.IsolatedAsyncioTestCase):
             result = await self.d.execute("click_coordinates", place)
         self.assertEqual((result["ok"], result["error"]), (False, "It is behind another window."))
 
+    async def test_it_draws_in_an_app(self):
+        shot, frame = window(100, 1), (0, 0, 150, 108)
+        house = [dict(x=100, y=900), dict(x=100, y=500), dict(x=300, y=200)]
+        with patch("lightsuit.tools.grab_screen", return_value=shot), patch("lightsuit.tools.frame_of", lambda w: frame):
+            self.assertTrue((await self.d.execute("drag_along", dict(points=house)))["ok"])
+            _, way = self.hands.draw.call_args.args
+            self.assertEqual((way[0][:2], way[-1][:2]), ((19, 96), (57, 21)))
+            self.assertIn((19, 54), [place[:2] for place in way])
+            for points, says in ([*house, dict(x=900, y=200)], "leaves the window"), (house[:1], "2 to 400"):
+                self.assertIn(says, (await self.d.execute("drag_along", dict(points=points)))["error"])
+        self.hands.draw.assert_called_once()
+
     async def test_shell_blocked_before_dispatch(self):
         self.d._dispatch = AsyncMock()
         with patch("lightsuit.tools.is_terminal", return_value=True):

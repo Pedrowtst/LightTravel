@@ -2,6 +2,7 @@
 """The AI's hands beside the person's: nothing here moves a real mouse or presses a real key."""
 
 import ctypes
+import math
 import os
 import threading
 import time
@@ -11,6 +12,7 @@ from unittest.mock import MagicMock, patch
 
 from fake_windows import Desktop, Window
 
+from lightsuit import fast_input as F
 from lightsuit import hands as H
 from lightsuit import takeover as T
 from lightsuit import win_control as W
@@ -28,6 +30,7 @@ class Computer(Desktop):
         self.posted, self.held, self.keyboard = [], set(), {}  # keyboard: focus by program
         self.meant, self.beliefs, self.joined = [], {}, 0  # what an app takes to be held down
         self.unread, self.read, self.overtaken, self.asked = [], [], [], 0  # what was really typed
+        self.carrier = 0  # what holds the mouse while something is carried
         patcher = patch.object(H, "_user32", self)
         patcher.start()
         test.addCleanup(patcher.stop)
@@ -49,6 +52,7 @@ class Computer(Desktop):
 
     def GetGUIThreadInfo(self, program, info):
         info._obj.focus = self.keyboard.get(program, 0)
+        info._obj.capture = self.carrier
 
     def GetWindowThreadProcessId(self, window, process):
         if process:
@@ -101,7 +105,7 @@ class HandsCase(unittest.TestCase):
         self.controls.press.return_value, self.controls.write.return_value = "", False
         self.stopped = threading.Event()
         self.real = MagicMock()
-        for name in "fast_click fast_drag fast_hotkey fast_scroll fast_tap fast_type_text".split():
+        for name in "fast_click fast_drag fast_draw fast_hotkey fast_key fast_scroll fast_tap fast_type_text".split():
             self.patch(H, name, getattr(self.real, name))
         for typed in (self.real.fast_hotkey, self.real.fast_tap, self.real.fast_type_text):
             typed.side_effect = lambda what: self.computer.unread.append(what)
@@ -344,6 +348,251 @@ class Keys(HandsCase):
     def test_the_wheel(self):
         self.hands.scroll(1, 40, 30, "down", 3)
         self.assertEqual(self.computer.sent(), [(1, WHEEL, (-360 & 0xFFFF) << 16)])
+
+
+class RealKeys(unittest.TestCase):
+    def test_they_say_where_they_are_on_the_keyboard(self):
+        """Many games know keys only by their place."""
+        for name, place, extended in (("left", 0x4B, 1), ("w", 0x11, 0), ("space", 0x39, 0)):
+            key = F._key(F.key_codes([name])[0]).union.ki
+            self.assertEqual((key.wScan, key.dwFlags & 1), (place, extended))
+        self.assertEqual(F._key(H._NO_KEY).union.ki.wScan, 0, "nobody has this one")
+
+
+class Held(HandsCase):
+    """Keys that stay down, as in a game."""
+
+    REPEATED = 1 << 30
+
+    def setUp(self):
+        super().setUp()
+        self.patch(H, "HELD_S", 0.02)
+        self.patch(H, "AGAIN_S", 0.01)
+        self.computer.keyboard = {1: 1}
+
+    def test_a_key_repeats_until_it_comes_up(self):
+        self.hands.hold(1, ["left"])
+        for _ in range(5):
+            time.sleep(0.012)
+            self.hands.keep()
+        self.hands.hold(1)
+        kinds = [(m, bool(where & self.REPEATED)) for _, m, what, where in self.computer.posted if what == 0x25]
+        self.assertEqual((kinds[0], kinds[-1]), ((KEY, False), (KEY_UP, True)))
+        self.assertGreaterEqual(kinds.count((KEY, True)), 3)
+        self.assertEqual((self.computer.front, self.real.mock_calls), (2, []), "the person writes on")
+
+    def test_only_what_changes_is_sent(self):
+        self.hands.hold(1, ["left", "up"])
+        self.hands.hold(1, ["up", "right"])
+        self.hands.hold(1)
+        self.assertEqual(
+            self.computer.sent(),
+            [(1, KEY, 0x25), (1, KEY, 0x26), (1, KEY_UP, 0x25), (1, KEY, 0x27), (1, KEY_UP, 0x26), (1, KEY_UP, 0x27)],
+        )
+
+    def test_real_keys_only_go_to_a_window_in_front(self):
+        self.computer.keyboard = {3: 3}
+        with self.assertRaisesRegex(H.Unreachable, "has to be in front"):
+            self.hands.hold(3, ["left"])
+        self.assertEqual(self.real.mock_calls, [])
+        self.computer.front = 3
+        self.hands.hold(3, ["left"])
+        self.computer.front = 2  # the person goes on with their letter
+        with self.assertRaisesRegex(H.Unreachable, "no longer in front"):
+            self.hands.keep()
+        self.assertEqual([c.args for c in self.real.fast_key.mock_calls], [(0x25, False), (0x25, True)])
+
+    def test_for_some_seconds(self):
+        began = time.monotonic()
+        self.hands.hold_for(1, ["right"], 0.1)
+        self.assertTrue(0.09 < time.monotonic() - began < 0.4)
+        self.later(0.05, self.stopped.set)
+        self.hands.hold_for(1, ["right"], 9)
+        self.assertLess(time.monotonic() - began, 1)
+        self.assertEqual(self.computer.sent()[-1], (1, KEY_UP, 0x27))
+
+
+class Taps(HandsCase):
+    """Many games do not listen for keys. They ask once for each picture which ones are down."""
+
+    LEFT, UP_KEY, SPACE = 0x25, 0x26, 0x20
+
+    def setUp(self):
+        super().setUp()
+        self.computer.keyboard = {1: 1}
+        post, self.times = self.computer.PostMessageW, []
+
+        def posted(window, message, what, where):
+            self.times.append((time.monotonic(), message, what))
+            return post(window, message, what, where)
+
+        self.computer.PostMessageW = posted
+
+    def sent(self):
+        self.hands._until_up()
+        return [(message, key) for _, message, key in self.times]
+
+    def test_a_press_lasts_for_some_pictures(self):
+        self.hands.press(1, ["left"])
+        self.assertEqual(self.sent(), [(KEY, self.LEFT), (KEY_UP, self.LEFT)])
+        self.assertGreater(self.times[1][0] - self.times[0][0], H.TAP_S - 0.002)
+
+    def test_a_script_goes_on_meanwhile(self):
+        began = time.monotonic()
+        self.hands.tap(1, ["left"])
+        self.assertLess(time.monotonic() - began, H.TAP_S / 2)
+        self.assertEqual(self.sent(), [(KEY, self.LEFT), (KEY_UP, self.LEFT)], "it comes up by itself")
+
+    def test_twice_is_not_one_long_press(self):
+        for _ in range(2):
+            self.hands.tap(1, ["left"])
+        self.assertEqual(self.sent(), [(KEY, self.LEFT), (KEY_UP, self.LEFT)] * 2)
+        self.assertGreater(self.times[2][0] - self.times[1][0], H.APART_S - 0.002)
+
+    def test_one_after_the_other(self):
+        self.hands.tap(1, ["left"])
+        self.hands.tap(1, ["up"])
+        self.assertEqual(self.sent(), [(KEY, 0x25), (KEY_UP, 0x25), (KEY, 0x26), (KEY_UP, 0x26)])
+
+    def test_running_and_jumping(self):
+        self.hands.hold(1, ["left"])
+        self.hands.tap(1, ["space"])
+        self.hands.hold(1, ["left"])
+        self.hands.tap(1, ["left"])  # it is down already
+        self.assertEqual(self.sent(), [(KEY, self.LEFT), (KEY, self.SPACE), (KEY_UP, self.SPACE)])
+
+    def test_a_press_that_becomes_longer(self):
+        self.hands.tap(1, ["left"])
+        self.hands.hold(1, ["left"])
+        self.assertEqual(self.sent(), [(KEY, self.LEFT), (KEY_UP, self.LEFT), (KEY, self.LEFT)])
+
+    def test_a_game_that_needs_the_real_keyboard(self):
+        self.computer.keyboard, self.computer.front = {3: 3}, 3
+        self.assertEqual(self.hands.press(3, ["left"]), "real")
+        self.assertEqual([c.args for c in self.real.fast_key.mock_calls], [(self.LEFT, False), (self.LEFT, True)])
+        self.assertEqual(self.sent(), [])
+
+    def test_the_persons_shift_makes_no_capitals_there(self):
+        self.computer.held = {SHIFT}
+        self.hands.press(1, ["w"])
+        self.assertEqual(self.sent(), [(KEY, 0x57), (KEY_UP, 0x57)])
+        self.assertEqual([SHIFT in held for held in self.computer.meant], [False, False])
+
+
+class Lines(HandsCase):
+    """Drawing, sliding and swiping: the button stays down along the way."""
+
+    WAY = [(40, 30, 0.0), (60, 30, 0.001), (60, 50, 0.001)]
+
+    def setUp(self):
+        super().setUp()
+        self.patch(H, "PICTURE_S", 0.001)
+        self.patch(H, "REST_S", 0.05)
+
+    def test_a_line_in_a_covered_page(self):
+        seen = []
+        self.assertEqual(self.hands.draw(1, self.WAY, lambda x, y: seen.append((x, y))), "message")
+        self.assertEqual(
+            [(m, what, where & 0xFFFF, where >> 16) for _, m, what, where in self.computer.posted],
+            [(MOVE, 0, 40, 30), (DOWN, 1, 40, 30), (MOVE, 1, 60, 30), (MOVE, 1, 60, 50), (UP, 0, 60, 50)],
+        )
+        self.assertEqual((seen, self.real.mock_calls), ([(60, 30), (60, 50)], []))
+        self.assertEqual([LEFT_BUTTON in down for down in self.computer.meant], [False, True, True, True, False],
+                         "an app that asks Windows for the button hears the same as from the messages")  # fmt: skip
+        self.assertNotIn(LEFT_BUTTON, self.computer.beliefs[1], "and up again afterwards")
+
+    def test_nothing_is_carried_to_where_the_person_has_their_mouse(self):
+        """A file or a tab that is pulled would be dropped at the real pointer. So it is put back first."""
+        self.computer.windows.append(Window(8, "", (0, 0, 1, 1), 1, kind="CLIPBRDWNDCLASS"))
+        post = self.computer.PostMessageW
+
+        def posted(window, message, what, where):
+            if message == MOVE and where & 0xFFFF == 60:
+                self.computer.carrier = 8  # Windows takes over
+            if (message, what) == (KEY_UP, 0x1B):
+                self.computer.carrier = 0
+            return post(window, message, what, where)
+
+        self.computer.PostMessageW = posted
+        with self.assertRaisesRegex(H.Unreachable, "Use drag with a target and to"):
+            self.hands.draw(1, self.WAY)
+        self.assertEqual(self.computer.sent()[-3:], [(8, KEY, 0x1B), (8, KEY_UP, 0x1B), (1, UP, 0)])
+
+    def test_an_app_may_begin_to_carry_only_at_the_end(self):
+        """Firefox needed 75 ms for it. By then all the moves were there, and nobody heard of it."""
+        self.computer.windows.append(Window(8, "", (0, 0, 1, 1), 1, kind="CLIPBRDWNDCLASS"))
+        post = self.computer.PostMessageW
+
+        def posted(window, message, what, where):
+            if (message, what) == (KEY_UP, 0x1B):
+                self.computer.carrier = 0
+            return post(window, message, what, where)
+
+        def begins(*_):
+            self.computer.carrier = 8
+            taken(*_)
+
+        self.computer.PostMessageW, taken = posted, H._taken
+        waits = iter([taken, begins])
+        with patch.object(H, "_taken", lambda *a: next(waits, taken)(*a)), self.assertRaises(H.Unreachable):
+            self.hands.draw(1, self.WAY)
+        self.assertEqual(self.computer.sent()[-3:], [(8, KEY, 0x1B), (8, KEY_UP, 0x1B), (1, UP, 0)])
+
+    def test_what_was_carried_only_for_a_moment_is_told(self):
+        """The line has ended there, even when it is over again by itself before it could be put back."""
+        self.patch(H, "_carries", MagicMock(side_effect=[0, 8, 0, 0, 0]))
+        with self.assertRaisesRegex(H.Unreachable, "Use drag with a target and to"):
+            self.hands.draw(1, self.WAY)
+        self.assertEqual(self.computer.sent()[-1], (1, UP, 0))
+        self.assertNotIn((MOVE, 1, 60 | 50 << 16), [sent[1:] for sent in self.computer.posted])
+
+    def test_the_persons_mouse_can_come_in_between(self):
+        self.computer.raise_(1)
+        spots = iter([(5, 5)] * 60 + [(6, 6)] * 9999)
+        self.patch(H, "pointer", lambda: next(spots))
+        way = [*self.WAY[:1], *((40 + i, 30, 0.002) for i in range(99))]
+        self.assertEqual(self.hands.draw(1, way), "crossed")
+        self.computer.raise_(2)  # over their own window it does not matter
+        spots = iter([(5, 5)] * 60 + [(6, 6)] * 9999)
+        self.assertEqual(self.hands.draw(1, way), "message")
+
+    def test_a_page_may_have_a_window_of_its_own_inside(self):
+        """In Chrome, that is what lies under the person's mouse."""
+        thread, spots = self.computer.GetWindowThreadProcessId, iter([(5, 5)] * 60 + [(6, 6)] * 9999)
+        self.computer.WindowFromPoint = lambda _spot: 7
+        self.computer.GetWindowThreadProcessId = lambda w, process: 1 if w == 7 else thread(w, process)
+        self.patch(H, "pointer", lambda: next(spots))
+        way = [*self.WAY[:1], *((40 + i, 30, 0.002) for i in range(99))]
+        self.assertEqual(self.hands.draw(1, way), "crossed")
+        self.assertEqual(self.computer.sent()[:3], [(1, MOVE, 0), (1, MOVE, 0), (1, DOWN, 1)],
+                         "it hears once more where the person's mouse is, before the line begins")  # fmt: skip
+
+    def test_the_button_stays_down_at_one_place(self):
+        began = time.monotonic()
+        self.assertEqual(self.hands.hold_button(1, 40, 30, 0.1), "message")
+        self.assertGreater(time.monotonic() - began, 0.09)
+        self.assertEqual([m for _, m, _ in self.computer.sent(DOWN, UP)], [DOWN, UP])
+        self.assertEqual({where for _, _, _, where in self.computer.posted}, {30 << 16 | 40})
+        self.later(0.05, self.stopped.set)
+        began = time.monotonic()
+        self.hands.hold_button(1, 40, 30, 9)
+        self.assertLess(time.monotonic() - began, 1)
+        self.assertEqual(self.computer.sent()[-1], (1, UP, 0))
+
+    def test_other_apps_need_the_real_mouse(self):
+        self.theirs.area = (0, 200, 640, 360)
+        self.real.fast_draw.side_effect = [True, False]
+        way = [(400, 50, 0.0), (450, 50, 0.01)]
+        self.assertEqual([self.hands.draw(3, way), self.hands.draw(3, way)], ["real", "crossed"])
+        self.assertEqual(self.computer.posted, [])
+
+    def test_a_way_goes_through_all_places(self):
+        square = [(0, 0), (90, 0), (90, 90), (0, 90), (0, 0)]
+        way = H.way_along(square)
+        self.assertTrue(set(square) <= {(x, y) for x, y, _ in way})
+        round_ = [(100 * math.cos(a), 100 * math.sin(a)) for a in (i * math.pi / 4 for i in range(9))]
+        far = [math.hypot(x, y) for x, y, _ in H.way_along(round_, curve=True)]
+        self.assertTrue(98 < min(far) and max(far) < 102, (min(far), max(far)))
 
 
 class Manners(HandsCase):

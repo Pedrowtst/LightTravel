@@ -11,6 +11,7 @@ import ctypes
 import os
 import time
 from ctypes import wintypes
+from collections.abc import Callable
 from typing import Any
 
 INPUT_MOUSE = 0
@@ -31,6 +32,7 @@ MOUSEEVENTF_VIRTUALDESK = 0x4000
 KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
+TAP_S = 0.04  # how long a key stays down: two pictures at least, as some apps ask once for each
 
 SM_CXSCREEN = 0
 SM_CYSCREEN = 1
@@ -116,6 +118,10 @@ VK_MAP: dict[str, int] = {
     "up": 0x26,
     "right": 0x27,
     "down": 0x28,
+    "arrowleft": 0x25,
+    "arrowup": 0x26,
+    "arrowright": 0x27,
+    "arrowdown": 0x28,
     "printscreen": 0x2C,
     "prtsc": 0x2C,
     "insert": 0x2D,
@@ -278,20 +284,46 @@ def fast_drag(
     start_x: int, start_y: int, end_x: int, end_y: int, steps: int = 16, duration_s: float = 0.18
 ) -> dict[str, Any]:  # fmt: skip
     """A real drag. It needs the pointer for its whole way, then gives it back."""
+    way = [
+        (round(start_x + (end_x - start_x) * i / steps), round(start_y + (end_y - start_y) * i / steps), duration_s / steps)
+        for i in range(steps + 1)
+    ]
+    fast_draw(way, polite=False)
+    return {"ok": True, "start": [start_x, start_y], "end": [end_x, end_y]}
+
+
+def _is_at(x: int, y: int) -> bool:
+    """Whether the pointer is still where it was put. Windows rounds, and stops at an edge."""
+    now = pointer()
+    return abs(now[0] - x) + abs(now[1] - y) < 12
+
+
+def fast_draw(
+    way: list[tuple[int, int, float]], stopped: Callable[[], bool] = lambda: False, polite: bool = True
+) -> bool:
+    """The real mouse along a way of places with its left button down, each after so many seconds.
+
+    False when the person has moved it meanwhile. It is theirs, so a polite way ends there. One
+    that carries something does not, because that would fall down in between.
+    """
     ensure_dpi_aware()
     here = pointer()
     down, up = _BUTTONS["left"]
-    _send_inputs([_mouse(0, start_x, start_y), _mouse(down, start_x, start_y)])
+    x, y, _ = way[0]
+    _send_inputs([_mouse(0, x, y), _mouse(down, x, y)])
     try:
-        for i in range(1, steps + 1):
-            time.sleep(duration_s / steps)
-            x = round(start_x + (end_x - start_x) * i / steps)
-            y = round(start_y + (end_y - start_y) * i / steps)
+        for *there, pause in way[1:]:
+            time.sleep(pause)
+            if stopped():
+                break
+            if polite and not _is_at(x, y):
+                return False
+            x, y = there
             _send_inputs([_mouse(0, x, y)])
         time.sleep(0.03)  # apps look where the pointer rests before they accept a drop
+        return True
     finally:
-        _send_inputs([_mouse(up, end_x, end_y), _mouse(0, *here)])
-    return {"ok": True, "start": [start_x, start_y], "end": [end_x, end_y]}
+        _send_inputs([_mouse(up, x, y), _mouse(0, *here)])
 
 
 def fast_scroll(x_px: int, y_px: int, direction: str = "down", amount: int = 4) -> dict[str, Any]:
@@ -326,7 +358,8 @@ def _resolve_vk(key: str) -> int | None:
 
 def _key(vk: int, up: bool = False) -> _INPUT:
     flags = (KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0) | (KEYEVENTF_KEYUP if up else 0)
-    return _INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, dwFlags=flags)))
+    place = ctypes.windll.user32.MapVirtualKeyW(vk, 0)  # on the keyboard: many games read only that
+    return _INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=place, dwFlags=flags)))
 
 
 def key_codes(keys: list[str]) -> list[int]:
@@ -346,7 +379,7 @@ def fast_hotkey(keys: list[str]) -> dict[str, Any]:
         return {"ok": False, "error": str(exc)}
     try:
         _send_inputs([_key(vk) for vk in codes])
-        time.sleep(0.015)
+        time.sleep(TAP_S)
     finally:
         _send_inputs([_key(vk, up=True) for vk in reversed(codes)])
     return {"ok": True, "keys": keys}
@@ -355,6 +388,11 @@ def fast_hotkey(keys: list[str]) -> dict[str, Any]:
 def fast_tap(vk: int) -> None:
     """One real key by its number, down and up."""
     _send_inputs([_key(vk), _key(vk, up=True)])
+
+
+def fast_key(vk: int, up: bool = False) -> None:
+    """One real key by its number, only down or only up."""
+    _send_inputs([_key(vk, up)])
 
 
 def fast_type_text(text: str, press_enter: bool = False) -> dict[str, Any]:

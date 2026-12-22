@@ -845,6 +845,7 @@ class LiveAgent:
                                 "open_app",
                                 "window_control",
                                 "click_coordinates",
+                                "drag_along",
                                 "ui_action",
                                 "type_text",
                                 "browser_interact",
