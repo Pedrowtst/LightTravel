@@ -30,16 +30,20 @@ const DEEPEST: usize = 6_000; // calls inside each other
 const OWN_STACK: usize = 400_000; // bytes of Rust's stack for words that call the script back, such as sorted()
 const MADE: usize = 4_000_000; // new values, of 16 bytes each, after which it looks at how much there is
 const WORKED: usize = 3_000_000; // values that were looked at, after which the host is asked
+const HEAVIEST: usize = 200_000_000; // values made and looked at between two looks at the screen, as one step can be large
+
+const ON_AND_ON: &str = "it goes on and on without a look at the screen. Use look() in that loop.";
 
 /// How many steps are left until the script has to look at the screen again.
 pub struct Steps {
     next: i64, // how many will be left when it pauses next
     until: u32,
+    weight: usize, // the values that all of them have made and looked at
 }
 
 impl Steps {
     pub(crate) fn new() -> Self {
-        Steps { next: STEPS - STEPS % PAUSE, until: (STEPS % PAUSE) as u32 }
+        Steps { next: STEPS - STEPS % PAUSE, until: (STEPS % PAUSE) as u32, weight: 0 }
     }
 
     /// It has looked at the screen or done something, so its steps count from zero again.
@@ -345,17 +349,19 @@ impl<'w> Machine<'w> {
         if left % PAUSE == 0 {
             self.look_around()?;
         }
-        if left < 0 {
-            return Err(Fault::endless(line, "it goes on and on without a look at the screen. Use look() in that loop."));
-        }
-        Ok(())
+        if left < 0 { Err(Fault::endless(line, ON_AND_ON)) } else { Ok(()) }
     }
 
     /// Whether the host wants it to end, and whether it keeps too much.
     #[cold]
     fn look_around(&mut self) -> Result<(), Fault> {
+        self.steps.weight += worked();
         rest();
+        if self.steps.weight > HEAVIEST {
+            return Err(Fault::endless(self.line, ON_AND_ON));
+        }
         if self.made > MADE {
+            self.steps.weight += self.made;
             self.made = 0;
             heap::clean_up();
             let walks = self.walks.iter().flat_map(Walk::left);
@@ -748,13 +754,16 @@ impl<'w> Machine<'w> {
                         Some(form) if value.is_number() || matches!(value, Value::Str(_)) => form.of(&value)?,
                         _ => in_words(&value),
                     };
+                    self.made += text.len();
                     self.stack.push(Value::text(text));
                 }
                 Op::Join(many) => {
                     let from = self.stack.len() - many as usize;
                     let parts = self.stack.split_off(from);
                     fit_long(parts.iter().filter_map(Value::len).sum())?;
-                    self.stack.push(Value::text(parts.iter().filter_map(Value::as_str).collect::<String>()));
+                    let text = Value::text(parts.iter().filter_map(Value::as_str).collect::<String>());
+                    self.check(&text)?;
+                    self.stack.push(text);
                 }
                 Op::Define(which) => {
                     let proto = &code.protos[which as usize];

@@ -72,6 +72,7 @@ pub fn values(value: &Value) -> Result<Walk, Fault> {
 
 /// What a word goes through.
 pub fn iter(value: &Value) -> Result<Walk, Fault> {
+    work(value.len().unwrap_or(0))?;
     let keys: Vec<Value> = match value {
         Value::Range(range) => return Ok(Walk::Range(**range, 0)),
         Value::Iter(iter) => return Ok(Walk::Iter(iter.clone())),
@@ -217,6 +218,7 @@ pub fn contains(holder: &Value, value: &Value) -> Result<bool, Fault> {
 /// Which places x[1:9:2] means in something that is so long.
 struct Cut {
     start: i64,
+    stop: i64,
     step: i64,
     many: usize,
 }
@@ -238,7 +240,7 @@ impl Cut {
         let start = end(number(&ends[0])?, if back { last } else { first });
         let stop = end(number(&ends[1])?, if back { first } else { last });
         let far = if back { start - stop } else { stop - start };
-        Ok(Cut { start, step, many: if far > 0 { ((far - 1) / step.abs() + 1) as usize } else { 0 } })
+        Ok(Cut { start, stop, step, many: if far > 0 { ((far - 1) / step.abs() + 1) as usize } else { 0 } })
     }
 
     fn places(&self) -> impl Iterator<Item = usize> + use<> {
@@ -257,8 +259,8 @@ fn cut_out(holder: &Value, cut: &Cut) -> Result<Value, Fault> {
         Value::Str(text) if cut.step == 1 => Value::text(text.part(cut.start as usize, cut.start as usize + cut.many)),
         Value::Str(text) => Value::text(cut.places().map(|at| text.letter(at)).collect::<String>()),
         Value::Range(range) => {
-            let (start, step) = (range.start + cut.start * range.step, range.step * cut.step);
-            Value::Range(Rc::new(Range { start, stop: start + step * cut.many as i64, step }))
+            let at = |place: i64| range.start + place * range.step;
+            Value::Range(Rc::new(Range { start: at(cut.start), stop: at(cut.stop), step: range.step * cut.step }))
         }
         Value::Deque(_) => return said("deque indices must be integers, not slice"),
         _ => Value::tuple(cut.of(holder.parts().as_deref().unwrap_or(&[]))),

@@ -51,13 +51,16 @@ fn equal_at(a: &Value, b: &Value, deep: u32) -> Result<bool, Fault> {
     if deep > DEEPEST {
         return Err(Fault::too_deep());
     }
-    let same_rows = |a: &[Value], b: &[Value]| Ok(a.len() == b.len() && difference(a, b, deep)?.is_none());
+    let same_rows = |a: &[Value], b: &[Value]| Ok(a.len() == b.len() && difference(a.iter(), b.iter(), deep)?.is_none());
     match (a, b) {
         (Value::Int(a), Value::Int(b)) => return Ok(a == b),
         (Value::Str(a), Value::Str(b)) => return Ok(***a == ***b),
         (Value::Pair(a, b), Value::Pair(c, d)) => return Ok((a, b) == (c, d)),
         (Value::List(a), Value::List(b)) => return same_rows(&a.items.borrow(), &b.items.borrow()),
-        (Value::Deque(a), Value::Deque(b)) => return same_rows(&a.all(), &b.all()),
+        (Value::Deque(a), Value::Deque(b)) => {
+            let (a, b) = (a.items.borrow(), b.items.borrow());
+            return Ok(a.len() == b.len() && difference(a.iter(), b.iter(), deep)?.is_none());
+        }
         (Value::Range(a), Value::Range(b)) => return Ok(a.len() == b.len() && (0..a.len().min(2)).all(|at| a.at(at) == b.at(at))),
         (Value::Dict(a), Value::Dict(b)) => {
             let (a, b) = (a.map.borrow(), b.map.borrow());
@@ -81,15 +84,17 @@ fn equal_at(a: &Value, b: &Value, deep: u32) -> Result<bool, Fault> {
     Ok(sets(a, b, |a, b| a.len() == b.len() && a.is_inside(b)).unwrap_or_else(|| a.same(b)))
 }
 
-/// The first place where two rows are not the same, as far as both go.
-fn difference(a: &[Value], b: &[Value], deep: u32) -> Result<Option<usize>, Fault> {
-    for (at, (a, b)) in a.iter().zip(b).enumerate() {
+/// The first two that are not the same, as far as both rows go.
+fn difference<'a>(a: impl Iterator<Item = &'a Value>, b: impl Iterator<Item = &'a Value>, deep: u32) -> Result<Option<[&'a Value; 2]>, Fault> {
+    let mut many = 1;
+    for (a, b) in a.zip(b) {
         if !matches_at(a, b, deep + 1)? {
-            work(at + 1)?;
-            return Ok(Some(at));
+            work(many)?;
+            return Ok(Some([a, b]));
         }
+        many += 1;
     }
-    work(a.len().min(b.len()) + 1)?;
+    work(many)?;
     Ok(None)
 }
 
@@ -125,30 +130,41 @@ pub fn in_order(a: &Value, how: Compare, b: &Value) -> Result<bool, Fault> {
     in_order_at(a, how, b, 0)
 }
 
-fn in_order_at(a: &Value, how: Compare, b: &Value, deep: u32) -> Result<bool, Fault> {
-    if deep > DEEPEST {
-        return Err(Fault::too_deep());
-    }
-    let holds = |order: Ordering| match how {
+fn holds(order: Ordering, how: Compare) -> bool {
+    match how {
         Compare::Lt => order.is_lt(),
         Compare::LtE => order.is_le(),
         Compare::Gt => order.is_gt(),
         _ => order.is_ge(),
-    };
-    // The first ones that differ decide, or else the length.
-    let rows = |a: &[Value], b: &[Value]| match difference(a, b, deep)? {
-        Some(at) => in_order_at(&a[at], how, &b[at], deep + 1),
-        None => Ok(holds(a.len().cmp(&b.len()))),
-    };
+    }
+}
+
+/// The first ones that differ decide, or else the length.
+fn rows_in_order<'a, X, Y>(a: X, how: Compare, b: Y, deep: u32) -> Result<bool, Fault>
+where
+    X: ExactSizeIterator<Item = &'a Value>,
+    Y: ExactSizeIterator<Item = &'a Value>,
+{
+    let long = a.len().cmp(&b.len());
+    match difference(a, b, deep)? {
+        Some([a, b]) => in_order_at(a, how, b, deep + 1),
+        None => Ok(holds(long, how)),
+    }
+}
+
+fn in_order_at(a: &Value, how: Compare, b: &Value, deep: u32) -> Result<bool, Fault> {
+    if deep > DEEPEST {
+        return Err(Fault::too_deep());
+    }
     match (a, b) {
-        (Value::Str(a), Value::Str(b)) => return Ok(holds((***a).cmp(&***b))),
-        (Value::List(a), Value::List(b)) => return rows(&a.items.borrow(), &b.items.borrow()),
-        (Value::Deque(a), Value::Deque(b)) => return rows(&a.all(), &b.all()),
-        _ if a.is_number() && b.is_number() => return Ok(numbers(a, b).is_some_and(holds)),
+        (Value::Str(a), Value::Str(b)) => return Ok(holds((***a).cmp(&***b), how)),
+        (Value::List(a), Value::List(b)) => return rows_in_order(a.items.borrow().iter(), how, b.items.borrow().iter(), deep),
+        (Value::Deque(a), Value::Deque(b)) => return rows_in_order(a.items.borrow().iter(), how, b.items.borrow().iter(), deep),
+        _ if a.is_number() && b.is_number() => return Ok(numbers(a, b).is_some_and(|order| holds(order, how))),
         _ => {}
     }
     if let (Some(a), Some(b)) = (a.parts(), b.parts()) {
-        return rows(&a, &b);
+        return rows_in_order(a.iter(), how, b.iter(), deep);
     }
     let inside = |a: &Map, b: &Map| match how {
         Compare::Lt => a.len() < b.len() && a.is_inside(b),

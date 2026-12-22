@@ -8,8 +8,8 @@ Compared are the notes, the messages with their lines, how many steps were left,
 and what is known about a script before it runs. The programs are those of the tests and the documentation, every word
 with every mix of values, random programs, and programs that were damaged at random.
 
-Sets keep the order in which things came in Rust, and have none in Python. So they get the same order here. Where only
-the words for the same mistake differ, SAME_MISTAKE below says so.
+Sets keep the order in which things came in Rust, and have none in Python. So they get the same order here. When both
+stop at the same mistake in the same line after the same steps, but name it in other words, that is counted by itself.
 """
 
 from __future__ import annotations
@@ -215,24 +215,17 @@ def by_rust(sources: list[str]) -> list[str]:
     return done.stdout.decode("utf-8").split("\0")[:-1]
 
 
-WRONG_VALUES = (  # too many, too few, or with an unknown name
-    r"[^:]*(takes (no|exactly|at (most|least)|from|\d) ?.*(argument|given).*|expected (at (most|least) )?\d argument.*|missing .*argument.*"
-    r"|unexpected keyword.*|keyword-only.*|multiple values for argument.*|must have at least two arguments|takes [\w*, ]+|needs [\w ]+)\.$"
-)
-SAME_MISTAKE = [(re.compile(pattern, re.M), other) for pattern, other in (
-    (rf"(?<=: ){WRONG_VALUES}", "wrong values"),
-    (r"as a (dict key|set element)", "as a key"),
-    (r"Unknown format code .*|Cannot specify ',' with .*|(Sign|Precision) not allowed in .*", "wrong form"),
+SHOWN_OTHERWISE = [(re.compile(pattern), other) for pattern, other in (
     (r"<\w+ \w+>", "<a word>"),
-    (r"0x[0-9A-Fa-f]+", "0x"),  # where something lies in memory
-    (r"<list_iterator object at 0x>", "<iterator>"),
+    (r"<list_iterator object at 0x\w+>", "<iterator>"),
     (r"(too many times\.\nbroke: \d+; left: )\d+", r"\1"),  # Rust lets it go deeper
 )]  # fmt: skip
+MISTAKE = re.compile(r"(Line \d+): .*?[.?](?=$| ~ |['\"])", re.M)
 
 
 def plain(said: str) -> str:
     said = "\n".join(line[:50_000] for line in said.split("\n"))  # Rust stops at 100,000 letters
-    for pattern, other in SAME_MISTAKE:
+    for pattern, other in SHOWN_OTHERWISE:
         said = pattern.sub(other, said)
     return said
 
@@ -240,20 +233,22 @@ def plain(said: str) -> str:
 def compare(name: str, sources: list[str], show: int = 6) -> int:
     sources = [s.replace("\0", "") for s in sources]
     kinds: dict[tuple, list] = collections.defaultdict(list)
-    fine = refused = other_line = 0
+    fine = refused = other_line = other_words = 0
     for source, rust in zip(sources, by_rust(sources), strict=True):
         python, rust = plain(by_python(source)), plain(rust)
         fine += "end: done" in python
         if python.startswith("!! ") and rust.startswith("!! "):  # both refuse it, and each says why in its own words
             refused += 1
             other_line += python.split(":")[0] != rust.split(":")[0]
-        elif python != rust:
+        elif MISTAKE.sub(r"\1", python) == MISTAKE.sub(r"\1", rust):
+            other_words += python != rust
+        else:
             first = next((str(p), str(r)) for p, r in itertools.zip_longest(python.split("\n"), rust.split("\n")) if p != r)
             there = max(len(os.path.commonprefix(first)) - 40, 0)  # just before they part
             kinds[tuple(re.sub(r"\d+", "N", line[there : there + 90]) for line in first)].append((source, *(line[there:] for line in first)))
     different = sum(map(len, kinds.values()))
     print(f"{name}: {len(sources)} programs, {fine} without a mistake, {different} different.", end=" ")
-    print(f"Both refuse {refused}, {other_line} of them for another line.", flush=True)
+    print(f"{other_words} name a mistake in other words. Both refuse {refused}, {other_line} of them for another line.", flush=True)
     for them in sorted(kinds.values(), key=len, reverse=True)[:show]:
         source, python, rust = min(them, key=lambda one: len(one[0]))
         print(f"\n  {len(them)} like this:\n    Python  {python[:250]}\n    Rust    {rust[:250]}")
@@ -306,6 +301,7 @@ def of_words(pick: random.Random, count: int) -> list[str]:
               if callable(language.WORDS[m][n])]  # fmt: skip
     for kind, methods in language._METHODS.items():
         words += [f"x.{name}|{holder}" for name in methods for holder in HOLDERS[kind.__name__]]
+    words.remove("numbers")  # which would find some in the address of a def
 
     def call(word: str, *given: str) -> str:
         word, _, holder = word.partition("|")
@@ -314,7 +310,7 @@ def of_words(pick: random.Random, count: int) -> list[str]:
     all_ = [call(word) for word in words] + [call(word, one) for word in words for one in SAMPLES]
     all_ += [call(word, *pick.choices(SAMPLES, k=many)) for word in words for many in (2, 2, 2, 2, 3, 3)]
     for a, b in itertools.product(SAMPLES, repeat=2):
-        all_ += [f"note({a} {sign} {b})" for sign in SIGNS]
+        all_ += [f"note({a} {sign} {b})" for sign in SIGNS if a != b or "is" not in sign]  # two equal numbers may be the same one
         all_ += [f"x = {a}\nnote(x[{b}])", f"x = {a}\nx[{b}] = 5\nnote(x)", f"x = {a}\ndel x[{b}]\nnote(x)", f"x = {a}\nx[1] = {b}\nnote(x)"]
         all_ += [f"x = {a}\nx += {b}\nnote(x)", f"a, *b = {a}\nnote(a, b)", f"for i in {a}: note(i, {b})"]
     for a in SAMPLES:
@@ -407,7 +403,7 @@ class Writer:
             return self.one_of("True", "a > b", "not c", "p", "s")
         n, t = (lambda: self.number(deep - 1)), (lambda: self.test(deep - 1))
         return self.pick(
-            lambda: f"({n()} {self.one_of('<', '>', '==', '!=', '<=', 'is', 'is not')} {n()})", lambda: f"({t()} {self.one_of('and', 'or')} {t()})",
+            lambda: f"({n()} {self.one_of('<', '>', '==', '!=', '<=')} {n()})", lambda: f"({n()} {self.one_of('is', 'is not')} {self.one_of('None', 'True', 'a')})", lambda: f"({t()} {self.one_of('and', 'or')} {t()})",
             lambda: f"(not {t()})", lambda: f"({n()} {self.one_of('in', 'not in')} {self.list(deep - 1)})", lambda: f"(0 < {n()} < {n()})",
             lambda: f"({self.text(deep - 1)} in {self.text(deep - 1)})", lambda: f"({self.place(deep - 1)} in {self.one_of('u', 'v', 'd', 'w')})",
             lambda: f"any(z > {n()} for z in {self.list(deep - 1)})", lambda: f"all({self.list(deep - 1)})", lambda: f"({self.value(deep - 1)} == {self.value(deep - 1)})",

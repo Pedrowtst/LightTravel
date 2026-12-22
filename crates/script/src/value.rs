@@ -387,6 +387,7 @@ impl Value {
             (Value::Int(a), Value::Int(b)) => a == b,
             (Value::Float(a), Value::Float(b)) => a.to_bits() == b.to_bits(),
             (Value::Pair(a, b), Value::Pair(c, d)) => (a, b) == (c, d),
+            (Value::Str(a), Value::Str(b)) if a.len() < 2 => ***a == ***b, // there is only one of each letter
             _ => self.address() != 0 && self.address() == other.address(),
         }
     }

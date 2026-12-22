@@ -191,10 +191,103 @@ LARGE = {
 }
 
 
+# Something that is made many times over, or grows without end.
+GROWING = {
+    f"{name} times": f"x = {what}\nnote(len(x {sign}))"
+    for name, what, sign in (
+        ("deque", "deque([1])", "* 10 ** 18"),
+        ("deque right", "deque([1])", "* 1 + 10 ** 18 * deque([1])"),
+        ("deque empty", "deque()", "* 10 ** 18"),
+        ("tuple", "(1,)", "* 10 ** 18"),
+        ("range", "range(5)", "* 10 ** 18"),
+        ("counter", "Counter('ab')", "* 10 ** 18"),
+        ("set", "{1}", "* 10 ** 18"),
+        ("bytes", "b'a'", "* 10 ** 18"),
+        ("dict", "{1: 1}", "* 10 ** 18"),
+        ("nothing", "''", "* 10 ** 18"),
+        ("bool", "[1]", "* True"),
+    )
+} | {
+    "deque itself": "q = deque([1])\nq *= 10 ** 18\nnote(len(q))",
+    "list itself": "q = [1]\nq *= 10 ** 18\nnote(len(q))",
+    "text itself": "q = 'a'\nq *= 10 ** 18\nnote(len(q))",
+    "deque doubles": "q = deque([1])\nwhile True: q += q",
+    "deque doubles itself": "q = deque([1])\nwhile True: q.extend(q)",
+    "deque of deques": "q = deque([1])\nwhile True: q = deque([q, q])",
+    "deque small steps": "q = deque([1] * 20000)\nq = q * 1000\nnote(len(q))",
+    "tuple doubles": "q = (1,)\nwhile True: q = q + q",
+    "counter grows": "c = Counter()\nfor i in range(20000):\n  for j in range(20): c[i * 20 + j] = 1\nnote(len(c))",
+    "dict grows far": "d = {}\ni = 0\nwhile True:\n  d[i] = 1\n  i += 1",
+    "set grows far": "d = set()\ni = 0\nwhile True:\n  d.add(i)\n  i += 1",
+    "list grows far": "d = []\nwhile True: d.append(1)",
+    "deque grows far": "d = deque()\nwhile True: d.append(1)",
+    "default grows": "d = defaultdict(list)\ni = 0\nwhile True:\n  d[i]\n  i += 1",
+    "lists of lists": "a = []\nwhile True: a = [a, [0] * 20000]",
+    "texts in a dict": "d = {}\nfor i in range(20000): d[i] = ('x' * 19990) + str(i)\nnote(len(d))",
+    "slices add up": "a = [0] * 20000\nb = []\nwhile True: b = [b, a[:]]",
+    "f-strings add up": "a = 'x' * 9000\nb = []\nwhile True: b = [b, f'{a}{a}']",
+    "copies": "a = [0] * 20000\nb = []\nwhile True: b = [b, a.copy(), list(a), sorted(a), set(a), tuple(a)]",
+    "repeat": "import itertools\nnote(len(list(itertools.repeat(1))))",
+    "chain": "import itertools\nnote(len(list(itertools.chain(*[range(20000)] * 1000))))",
+    "deque of a huge range": "note(len(deque(range(10 ** 18), maxlen=5)))",
+    "deque long": "note(len(deque([1], maxlen=10 ** 18)))",
+    "titles": "a = 'ß' * 20000\nfor i in range(20): a = a.upper()\nnote(len(a))",
+    "sum of lists": "note(sum([[1]] * 5, []))",
+    "sum of texts": "note(sum(['a'], ''))",
+    "sum of deques": "note(sum([deque([1])], deque()))",
+    "sum doubles": "a = deque([1])\nnote(sum([a] * 3, a))",
+}
+
+# Lists that hold the same list twice, 60 times over: small, and yet endless to look through.
+TWO = "a = [1]\nb = [1]\nfor i in range(60):\n  a = [a, a]\n  b = [b, b]\n"
+DOUBLING = {
+    name: TWO + what
+    for name, what in {
+        "equal": "note(a == b)",
+        "not equal": "note(a != b)",
+        "smaller": "note(a < b)",
+        "in": "note(a in [b])",
+        "note": "note(a)",
+        "text": "x = str(a)\nnote(len(x))",
+        "f-string": "x = f'{a}'\nnote(len(x))",
+        "sorted": "note(len(sorted([a, b])))",
+        "max": "note(len(max(a, b)))",
+        "index": "note([b].index(a))",
+        "count": "note([b].count(a))",
+        "remove": "c = [b]\nc.remove(a)\nnote(c)",
+        "same": "note(a == a)",
+        "left over": "c = [a, b]",
+        "join": "note(','.join(map(str, [a])))",
+        "tuples": "c = (1,)\nd = (1,)\nfor i in range(60):\n  c = (c, c)\n  d = (d, d)\nnote(c == d)",
+        "tuple key": "c = (1,)\nfor i in range(60): c = (c, c)\nd = {c: 1}",
+        "dicts": "c = {}\nd = {}\nfor i in range(60):\n  c = {1: c, 2: c}\n  d = {1: d, 2: d}\nnote(c == d)",
+        "deques": "c = deque()\nd = deque()\nfor i in range(60):\n  c = deque([c, c])\n  d = deque([d, d])\nnote(c == d)",
+        "heap": "import heapq\nh = [a]\nheapq.heappush(h, b)\nnote(len(h))",
+        "sort": "c = [a, b]\nc.sort()\nnote(len(c))",
+        "smallest": "import heapq\nnote(len(heapq.nsmallest(1, [a, b])))",
+        "groups": "import itertools\nnote(len(list(itertools.groupby([a, b]))))",
+        "dict values": "note({1: a} == {1: b})",
+        "deque index": "note(a in deque([b]))",
+        "numbers": "note(numbers(a))",
+    }.items()
+} | {
+    "round far": "note(round(15, -10 ** 18))",
+    "round some": "note(round(15, -10 ** 6), round(1.5, 10 ** 6))",
+    "round texts": "note(round(15.0, -400), round(2.5), round(1234, -2))",
+    "exponential calls": "def f(n): return 1 if n == 0 else f(n - 1) + f(n - 1)\nnote(f(60))",
+    "pow": "note(pow(3, 10 ** 18, 7))\nnote(pow(10 ** 18, 10 ** 18))",
+    "divmod": "note(divmod(10 ** 18, 7))",
+    "hypot": "import math\nnote(math.hypot(1e308, 1e308), math.dist((0, 0), (3, 4)))",
+    "digits of a float": "x = f'{1e308:.99f}'\nnote(len(x))",
+    "count of texts": "a = 'ab' * 10000\nfor i in range(3000): a.count('b' * 5000 + 'c')",
+    "find": "a = 'a' * 20000\nfor i in range(200): a.find('a' * 9999 + 'b')",
+}
+
+
 class Attacks(unittest.TestCase):
     def test_no_program_crashes_hangs_or_fills_the_memory(self):
         said = built("lightsuit-script", "examples/said.exe")
-        for kind in (TEXTS, BROKEN, DEEP, CALLS, MEANWHILE, LARGE):
+        for kind in (TEXTS, BROKEN, DEEP, CALLS, MEANWHILE, LARGE, GROWING, DOUBLING):
             for name, program in kind.items():
                 with self.subTest(name):
                     self.run_alone(said, program)

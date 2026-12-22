@@ -9,7 +9,7 @@ use crate::fault::{Fault, said};
 use crate::number::*;
 use crate::run::Machine;
 use crate::table::Map;
-use crate::text::in_words;
+use crate::text::{Form, in_words};
 use crate::tree::{Compare, Two};
 use crate::value::*;
 use crate::walk::{Walk, at, iter, values};
@@ -177,7 +177,11 @@ static WORDS: &[Word] = &[
         let first = iter(&args.given[0])?.next().or(args.given.get(1).cloned());
         first.ok_or_else(|| Fault::new("there is nothing in it. Give next() a second value for that case"))
     }),
-    word("numbers", "text", 1, 1, |_, _, args| Ok(Value::list(numbers(&in_words(&args.given[0]))))),
+    word("numbers", "text", 1, 1, |_, _, args| {
+        let value = &args.given[0];
+        let text = if let Value::Float(_) = value { Form::default().of(value)? } else { in_words(value) }; // with all its digits
+        Ok(Value::list(numbers(&text)))
+    }),
     word("ord", "letter", 1, 1, |_, _, args| match &args.given[0] {
         Value::Str(text) if text.len() == 1 => Ok(Value::Int(text.letter(0) as i64)),
         value => said(format!("ord() expected a character, but {} found", value.len().map_or(value.kind().into(), |long| format!("string of length {long}")))),

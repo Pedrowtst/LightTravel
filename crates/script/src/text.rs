@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! How values are written: in notes, in messages, and as f"{x:.2f}" asks for it.
 
-use crate::compare::sorted;
+use crate::compare::{sorted, work};
 use crate::fault::{Fault, said};
 use crate::value::*;
 
@@ -80,16 +80,18 @@ struct Limits {
     list: usize,
     tuple: usize,
     dict: usize,
+    frozen: usize,
 }
 
-const SHORT: Limits = Limits { levels: 4, text: 300, list: 60, tuple: 60, dict: 60 };
-const BRIEF: Limits = Limits { levels: 3, text: 60, list: 4, tuple: 6, dict: 8 };
+const SHORT: Limits = Limits { levels: 4, text: 300, list: 60, tuple: 60, dict: 60, frozen: 6 };
+const BRIEF: Limits = Limits { levels: 3, text: 60, list: 4, tuple: 6, dict: 8, frozen: 6 };
 const ENOUGH: usize = 100_000; // letters. Nobody reads more, and a list can hold the same one many times
 
 impl Limits {
     fn show(&self, value: &Value) -> String {
         let mut out = String::new();
         self.add(value, self.levels, &mut out);
+        let _ = work(out.len()); // which can be a lot for a small list that holds another one many times
         out
     }
 
@@ -117,7 +119,7 @@ impl Limits {
             Value::Deque(deque) => self.row(deque.items.borrow_mut().make_contiguous(), level, ["deque([", "])"], self.list, out),
             Value::Set(set) if !set.map.borrow().is_empty() => self.row(&in_order(set.map.borrow().keys()), level, ["{", "}"], self.list, out),
             Value::Set(_) => out.push_str("set()"),
-            Value::Frozen(set) if !set.map.is_empty() => self.row(&in_order(set.map.keys()), level, ["frozenset({", "})"], self.list, out),
+            Value::Frozen(set) if !set.map.is_empty() => self.row(&in_order(set.map.keys()), level, ["frozenset({", "})"], self.frozen, out),
             Value::Frozen(_) => out.push_str("frozenset()"),
             Value::Dict(dict) => {
                 let map = dict.map.borrow();
@@ -251,11 +253,12 @@ impl Form {
         let (whole, rest) = text.split_at(end);
         let mut whole = whole.to_string();
         let room = if self.zeros && self.align.is_none() { self.width.saturating_sub(sign.len() + rest.len()) } else { 0 };
-        let commas = |digits: usize| if self.comma { (digits - 1) / 3 } else { 0 };
+        let comma = self.comma && whole.starts_with(|c: char| c.is_ascii_digit()); // and not for "inf"
+        let commas = |digits: usize| if comma { (digits - 1) / 3 } else { 0 };
         while whole.len() + commas(whole.len()) < room {
             whole.insert(0, '0');
         }
-        if self.comma && whole.starts_with(|c: char| c.is_ascii_digit()) {
+        if comma {
             for at in (1..whole.len()).rev().filter(|at| (whole.len() - at) % 3 == 0).collect::<Vec<_>>() {
                 whole.insert(at, ',');
             }

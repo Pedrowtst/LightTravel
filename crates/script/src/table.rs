@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The table behind dicts and sets. Both keep the order in which things came in, so a script does the same each time.
 
-use crate::compare::{hash, same_key};
+use crate::compare::{hash, same_key, work};
 use crate::fault::Fault;
 use crate::value::Value;
 
@@ -160,6 +160,7 @@ impl Map {
 
     /// Those that are in the other one, too, or those that are not.
     pub fn only(&self, other: &Map, there: bool) -> Map {
+        let _ = work(self.used);
         let mut found = Map::default();
         for entry in self.full().filter(|entry| other.find(&entry.key, entry.hash).is_some() == there) {
             found.enter(entry.clone());
