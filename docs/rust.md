@@ -17,8 +17,10 @@ Measured on 22 December 2026 on the computer Lightsuit is made on: an i7-11800H 
 It does not make the model faster. In [the grid test](tests.md#the-test-from-the-skydive-page) a hit takes 553 ms with a
 model and 14 ms without one, so Rust can save a part of those 14 ms and nothing of the rest.
 
-Half a second of a start can be the driver of the graphics card, and no language changes that. What does: naming the
-card that shows the screen takes 150 ms, leaving the choice to Windows 500 ms, and waking a second card up to 1,800 ms.
+What is left of a start is mostly the driver of the graphics card, and no language changes that: 110 ms here. But it
+matters how it is asked. A second card that sleeps takes up to 1,800 ms to wake, so the one that shows the screen has to be
+named. And Intel's driver goes by the name of the program file, we do not know why: until the bar can be seen, the very same
+file takes 244 ms as `lightsuit.exe` and 761 ms as `hello.exe`. So measure only under the final name.
 
 ## The order
 
