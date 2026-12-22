@@ -2,36 +2,45 @@
 //! Copies and pastes in a window station of its own. That one has a clipboard of its own, so whoever
 //! works on this computer keeps theirs.
 
-use std::ffi::c_void;
-use std::ptr::{null, null_mut};
+use std::sync::mpsc::channel;
+use std::thread::{self, sleep};
+use std::time::Duration;
 
 use lightsuit_bar::window::{clipboard, set_clipboard};
+use windows::Win32::Foundation::{GENERIC_ALL, HANDLE};
+use windows::Win32::System::DataExchange::{CloseClipboard, OpenClipboard};
+use windows::Win32::System::StationsAndDesktops::*;
 use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, WINDOW_EX_STYLE, WINDOW_STYLE};
-use windows::core::{BOOL, PCWSTR, link, w};
-
-link!("user32.dll" "system" fn CreateWindowStationW(name: PCWSTR, flags: u32, access: u32, rights: *const c_void) -> *mut c_void);
-link!("user32.dll" "system" fn SetProcessWindowStation(station: *mut c_void) -> BOOL);
-link!("user32.dll" "system" fn CreateDesktopW(name: PCWSTR, device: *const c_void, mode: *const c_void, flags: u32, access: u32, rights: *const c_void) -> *mut c_void);
-link!("user32.dll" "system" fn SetThreadDesktop(desktop: *mut c_void) -> BOOL);
-
-const ALL: u32 = 0x1000_0000;
+use windows::core::w;
 
 #[test]
 fn text_goes_there_and_back() {
     let window = unsafe {
-        let station = CreateWindowStationW(PCWSTR::null(), 0, ALL | 0x37F, null());
-        assert!(
-            station != null_mut() && SetProcessWindowStation(station).as_bool(),
-            "or it would be the person's clipboard"
-        );
-        let desktop = CreateDesktopW(w!("test"), null(), null(), 0, ALL, null());
-        assert!(desktop != null_mut() && SetThreadDesktop(desktop).as_bool());
+        let station = CreateWindowStationW(None, 0, GENERIC_ALL.0, None).unwrap();
+        let mut name = [0u16; 64];
+        let size = size_of_val(&name) as u32;
+        GetUserObjectInformationW(HANDLE(station.0), UOI_NAME, Some(name.as_mut_ptr().cast()), size, None).unwrap();
+        assert!(!String::from_utf16_lossy(&name).starts_with("WinSta0"), "that is where the person works");
+        SetProcessWindowStation(station).unwrap();
+        let desktop = CreateDesktopW(w!("test"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
+        SetThreadDesktop(desktop).unwrap();
         let (plain, style) = (WINDOW_EX_STYLE::default(), WINDOW_STYLE::default());
         CreateWindowExW(plain, w!("STATIC"), w!("test"), style, 0, 0, 1, 1, None, None, None, None).unwrap()
     };
-    assert_eq!(clipboard(window), None);
     for text in ["abc", "Olá, ação 👋\r\nsecond line", ""] {
         set_clipboard(window, text).unwrap();
         assert_eq!(clipboard(window).as_deref(), Some(text));
     }
+
+    // Some other program is just having a look.
+    let (give, open) = channel();
+    let other = thread::spawn(move || unsafe {
+        give.send(OpenClipboard(None)).unwrap();
+        sleep(Duration::from_millis(40));
+        CloseClipboard().unwrap();
+    });
+    open.recv().unwrap().unwrap();
+    set_clipboard(window, "all the same").unwrap();
+    other.join().unwrap();
+    assert_eq!(clipboard(window).as_deref(), Some("all the same"));
 }

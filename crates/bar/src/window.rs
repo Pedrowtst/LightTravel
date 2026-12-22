@@ -9,6 +9,8 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::mem::{size_of, take};
+use std::thread::sleep;
+use std::time::Duration;
 
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -245,10 +247,22 @@ impl Drop for Windows {
     }
 }
 
+/// Another program can be in there for a moment, as those that keep a history are after every copy.
+fn open_clipboard(owner: HWND) -> Result<()> {
+    let open = || unsafe { OpenClipboard(Some(owner)) };
+    for _ in 0..20 {
+        if open().is_ok() {
+            return Ok(());
+        }
+        sleep(Duration::from_millis(5));
+    }
+    open()
+}
+
 pub fn set_clipboard(owner: HWND, text: &str) -> Result<()> {
     let text: Vec<u16> = text.encode_utf16().chain([0]).collect();
     unsafe {
-        OpenClipboard(Some(owner))?;
+        open_clipboard(owner)?;
         let fill = || -> Result<()> {
             EmptyClipboard()?;
             let memory = GlobalAlloc(GMEM_MOVEABLE, size_of_val(text.as_slice()))?;
@@ -269,7 +283,7 @@ pub fn set_clipboard(owner: HWND, text: &str) -> Result<()> {
 
 pub fn clipboard(owner: HWND) -> Option<String> {
     unsafe {
-        OpenClipboard(Some(owner)).ok()?;
+        open_clipboard(owner).ok()?;
         let text = GetClipboardData(CF_UNICODETEXT.0 as u32).ok().and_then(|data| {
             let memory = HGLOBAL(data.0);
             let place = GlobalLock(memory).cast::<u16>();
