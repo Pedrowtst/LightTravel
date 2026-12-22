@@ -1,0 +1,124 @@
+<!doctype html>
+<!-- Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightsuit: computer use for every AI app</title>
+<meta name="description" content="The AI you already have works on your Windows desktop, while you watch or do something else. Free and open source.">
+<meta property="og:title" content="Lightsuit: computer use for every AI app">
+<meta property="og:description" content="The AI you already have works on your Windows desktop, while you watch or do something else.">
+<meta property="og:image" content="https://pedrowtst.github.io/lightsuit/pictures/film.jpg">
+<meta property="og:url" content="https://pedrowtst.github.io/lightsuit/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="pictures/helmet.webp">
+<style>
+  :root {
+    --night: #060a1c; --snow: #f3f6ff; --mist: #b3bfdf; --light: #00e3fe;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    color: var(--snow); background: var(--night);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: clamp(20px, 4vw, 44px) 20px 56px;
+    display: grid; justify-items: center; align-content: start; gap: clamp(26px, 4vw, 44px);
+    background: linear-gradient(#060a1c00 40%, #060a1ccc 75%, var(--night)),
+      url("pictures/night.webp") center top / max(100vw, 1500px) auto no-repeat var(--night);
+  }
+
+  /* The card that Lightsuit itself puts on the screen when an AI wants to begin. */
+  .card {
+    width: min(100%, 640px); display: grid; grid-template-columns: 72px 1fr; column-gap: 20px;
+    padding: 26px 28px 24px; border-radius: 34px; position: relative;
+    background: linear-gradient(160deg, #1a2140b8, #0c1126c9);
+    -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5);
+    box-shadow: 0 28px 70px #0009, inset 0 0 0 1px #ffffff2e, inset 0 1.5px 0 #ffffff66, inset 0 -1px 0 #ffffff24;
+  }
+  .card img { width: 72px; height: 72px; margin-top: 2px; }
+  h1 {
+    margin: 0; font: 600 clamp(25px, 4.6vw, 33px)/1.15 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: -.012em; text-wrap: balance;
+  }
+  .card p { margin: 9px 0 0; color: var(--mist); font-size: 16.5px; line-height: 1.5; text-wrap: pretty; }
+  .answers { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+  .answers a {
+    padding: 11px 21px; border-radius: 99px; color: var(--snow); background: #ffffff1c; font-size: 16px;
+    text-decoration: none; transition: background .18s, transform .18s;
+  }
+  .answers a:hover { background: #ffffff30; }
+  .answers a:active { transform: scale(.97); }
+  .answers .yes { background: #fff; color: #0a0f22; font-weight: 600; }
+  .answers .yes:hover { background: #dff9ff; }
+  a:focus-visible, video:focus-visible { outline: 3px solid var(--light); outline-offset: 3px; }
+
+  figure { margin: 0; width: min(100%, 1180px); }
+  video { display: block; width: 100%; height: auto; border-radius: 20px; background: #0b1230; box-shadow: 0 30px 90px #000a, 0 0 0 1px #ffffff1f; }
+  figcaption { margin: 14px auto 0; max-width: 72ch; color: var(--mist); font-size: 14.5px; line-height: 1.5; text-align: center; }
+
+  .more { width: min(100%, 1080px); display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 30px 44px; }
+  .more h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+  .more p { margin: 0; color: var(--mist); font-size: 16px; line-height: 1.55; }
+  .more a, footer a { color: var(--light); text-underline-offset: 3px; }
+  footer { color: var(--mist); font-size: 14.5px; line-height: 1.6; text-align: center; max-width: 72ch; }
+
+  @media (max-width: 560px) {
+    .card { grid-template-columns: 52px 1fr; column-gap: 15px; padding: 21px 20px; border-radius: 28px; }
+    .card img { width: 52px; height: 52px; }
+    .answers a { flex: 1 1 auto; text-align: center; }
+    video { border-radius: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<main class="card">
+  <img src="pictures/helmet.webp" alt="" width="72" height="72">
+  <div>
+    <h1>Lightsuit lets your AI use this computer</h1>
+    <p>The AI app you already have works on your Windows desktop, while you watch or do something else.
+      Free and open source. It is a beta, and a lot is still to be tested.</p>
+  </div>
+  <div class="answers">
+    <a href="https://github.com/Pedrowtst/lightsuit">See the source</a>
+    <a href="grid.html">Play the Skydive test</a>
+    <a class="yes" href="https://github.com/Pedrowtst/lightsuit/releases/latest/download/Lightsuit-Windows.zip">Download</a>
+  </div>
+</main>
+
+<figure>
+  <video src="film.mp4" poster="pictures/film.jpg" width="1920" height="1080" muted loop playsinline controls preload="metadata"
+    aria-label="An AI writes and sends a mail in one window while the person goes on writing in another"></video>
+  <figcaption>Drawn with Lightsuit's real interface, because it keeps itself out of screen recordings.
+    The apps are made up, and it is slowed down so that you can follow.</figcaption>
+</figure>
+
+<section class="more">
+  <div>
+    <h2>Your mouse stays yours</h2>
+    <p>The AI has its own. It clicks and types straight into its window, even when your windows cover it.</p>
+  </div>
+  <div>
+    <h2>It asks before it matters</h2>
+    <p>It asks before it starts, and again before it sends, buys or deletes something. Hold Esc and it stops.</p>
+  </div>
+  <div>
+    <h2>92 squares in a minute</h2>
+    <p>That is Lightsuit in the test from OpenAI's Skydive page. Skydive gets 322.
+      <a href="grid.html">How many do you get?</a></p>
+  </div>
+</section>
+
+<footer>
+  <a href="https://github.com/Pedrowtst/lightsuit#get-it">How to install it</a>,
+  <a href="https://github.com/Pedrowtst/lightsuit#which-models-work-best">which models work best</a> and
+  <a href="https://github.com/Pedrowtst/lightsuit#a-lot-is-still-to-be-tested">what is still to be tested</a>.
+  Lightsuit has nothing to do with OpenAI. Skydive is a name of OpenAI.
+</footer>
+
+<script>
+  // Moves by itself only for people who have not asked their computer for less motion.
+  const film = document.querySelector("video");
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) film.play().catch(() => {});
+</script>
+</body>
+</html>

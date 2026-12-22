@@ -1,0 +1,61 @@
+# How to help
+
+## Try it and say how it went
+
+This is the most useful thing by far, and it takes a few minutes. Lightsuit has only been tried on one computer.
+So "it just worked" is news, and so is "it did nothing at all".
+
+1. [Get Lightsuit](README.md#get-it) and connect your AI app.
+2. Pick something from [the list of open questions](README.md#a-lot-is-still-to-be-tested), or a small job of your own.
+3. Right-click the helmet beside the clock and choose **Give feedback**. A form opens with the facts about
+   your computer filled in. Nothing is sent before you press the button there.
+
+The form is public. Please leave out names, mails and pictures of private things.
+
+## Measure a model
+
+Do you have a model on your own computer, or a key for one that is not in
+[the table](README.md#which-models-work-best)? Get the source and run:
+
+```
+uv run python tests/bench_models.py model-name@http://127.0.0.1:11434/v1
+```
+
+Then paste the result into [this form](https://github.com/Pedrowtst/lightsuit/issues/new?template=model.yml).
+The questions are made up, so nothing of your screen is sent.
+
+## Change something
+
+For anything bigger than a small repair, please open an issue first, so that nobody works for nothing.
+
+```
+git clone https://github.com/Pedrowtst/lightsuit
+cd lightsuit
+uv sync
+uv run python -m unittest discover -s tests
+```
+
+The tests need no screen, no model and no key, and take about a minute. [How it works](docs/how-it-works.md) says
+where to find what.
+
+What matters here:
+
+- **Words are part of the product.** What people read is short, plain and true. It says what happens and not how clever it is.
+- **Fast, and never guessed.** If you make something faster, say how you measured it. If something is not certain,
+  Lightsuit asks or stops.
+- **The person comes first.** Nothing may take their mouse, their keyboard or their front window away while they work.
+- **Little code.** No new library without a good reason. Remove what is no longer needed.
+- **A test for every repair**, one that fails without it.
+- **The first line of every file stays.** It names Pedro as the developer, and Lightsuit does not start without it.
+  A new file gets the same line, and its name goes into the list in `src/lightsuit/credit.py`. Git keeps your name
+  with what you change.
+- **Only your own work.** Nothing taken out of other companies' programs, also not from Skydive.
+
+Any AI may help you write it, as long as you have read, understood and tried it yourself.
+
+## Make a release
+
+For those who maintain Lightsuit: write what is new into `CHANGELOG.md`, change the number in
+`src/lightsuit/__init__.py`, and push a tag such as `v0.4.1`. GitHub tests it, builds the package, installs it
+on a clean computer, updates the version before to it, and publishes it only if all of that works. From then
+on, every Lightsuit offers it within a day.

@@ -1,0 +1,298 @@
+<p align="center">
+  <img src="assets/lightsuit.png" width="120" alt="Lightsuit's helmet, with a cursor of light inside">
+</p>
+<h1 align="center">Lightsuit</h1>
+<p align="center">
+  <b>Computer use for every AI app.</b><br>
+  The AI you already have works on your Windows desktop, while you watch or do something else.<br>
+  Developed by <a href="https://github.com/Pedrowtst"><b>Pedro</b></a>
+</p>
+<p align="center">
+  <a href="https://github.com/Pedrowtst/lightsuit/releases/latest/download/Lightsuit-Windows.zip"><b>Download for Windows</b></a>
+  &nbsp;|&nbsp;
+  <a href="https://github.com/Pedrowtst/lightsuit/releases/latest">What is new</a>
+  &nbsp;|&nbsp;
+  <a href="https://pedrowtst.github.io/lightsuit/grid.html">Play the Skydive test yourself</a>
+</p>
+
+![An AI writes and sends a mail in one window while the person goes on writing in another](docs/film.webp)
+
+<sub>Drawn with Lightsuit's real interface, because it keeps itself out of screen recordings. The apps
+are made up, and it is slowed down so that you can follow. <a href="https://pedrowtst.github.io/lightsuit/">Watch it in full quality</a>.</sub>
+
+> [!IMPORTANT]
+> **This is a beta, and a lot is still to be tested.** Lightsuit works on the computer it was made on.
+> Whether it works on yours is something you can help find out: [see what is still open](#a-lot-is-still-to-be-tested).
+
+## Get it
+
+1. **[Download Lightsuit-Windows.zip](https://github.com/Pedrowtst/lightsuit/releases/latest/download/Lightsuit-Windows.zip)**.
+   This link always gives you the newest version.
+2. Right-click the file, choose **Extract All**, and open **Install Lightsuit** in the new folder.
+   It gets what it needs by itself, needs no administrator and keeps everything in one folder.
+3. Lightsuit lists the AI apps it finds on your computer. Press **Connect** beside yours, then close
+   that app completely and open it again.
+4. Ask your AI: *"Use Lightsuit to open Notepad and write a shopping list."*
+
+Windows will warn you in step 2, because the download is not signed yet. Choose **Run**, or **More info**
+and then **Run anyway**. If Smart App Control is switched on in Windows 11, it will probably refuse.
+[How to check that a download really comes from here](SECURITY.md#is-this-download-real)
+
+You need Windows 11, or Windows 10 from May 2020 or later, on a computer with an Intel or AMD processor.
+
+### Always the newest version
+
+- Once a day, Lightsuit looks for a newer version and offers it once. Press **Update** and go on
+  working. It gets ready beside the old one and takes over when the AI has a pause. Your settings and
+  your connected apps stay.
+- You can also right-click the helmet beside the clock and choose **Check for updates**.
+- If a new version does not start on your computer, the old one simply stays.
+
+## What it does
+
+<table>
+<tr>
+<td width="50%"><img src="docs/pictures/permission.webp" alt="A glass card asks: Let Claude use this computer?"><br>
+<b>It asks before it starts.</b> Nothing happens until you press Allow, and no AI can press that button.</td>
+<td width="50%"><img src="docs/pictures/plan.webp" alt="A list of steps, some of them done, beside a mail that is being written"><br>
+<b>You see every step.</b> The light in the window is the AI's own cursor. Hold Esc and it stops.</td>
+</tr>
+<tr>
+<td><img src="docs/pictures/question.webp" alt="A glass card asks: Click Send?"><br>
+<b>It asks before it sends, buys or deletes.</b> The card names the button and the window.</td>
+<td><img src="docs/pictures/notes.webp" alt="Two notes point at the subject and the attach button of a mail"><br>
+<b>It can show you instead.</b> Ask "where do I…?" and it points things out on your own screen.</td>
+</tr>
+<tr>
+<td><img src="docs/pictures/apps.webp" alt="A list of AI apps with Connect buttons"><br>
+<b>It works with the AI apps you have.</b> One click connects them, another one disconnects them.</td>
+<td><img src="docs/pictures/update.webp" alt="A glass card says that a new version is out"><br>
+<b>It stays up to date.</b> One click, and you can go on working meanwhile.</td>
+</tr>
+</table>
+
+**Your mouse stays yours.** The AI has its own. It clicks and types straight into its window, even when
+your windows cover it, so both of you can work at the same time. A few kinds of programs only take a
+real mouse. For those it borrows yours for an instant while you pause, and puts it back.
+
+**It does not ask the AI after every click.** The AI looks once, sends a plan of many steps, and
+Lightsuit carries it out. In the tests, a plan of nine steps took 0.3 seconds.
+
+**It has reflexes.** For anything too fast for a big model, the AI states a rule once, such as "the
+first line is a question, click the right answer". A small, quick model then applies it to every new screen.
+
+## The test from the Skydive page
+
+OpenAI shows [how fast Skydive is](https://openai.com/index/meet-skydive/) with a simple game. In a grid of
+256 squares, one is lit. Hit it, and the light jumps to another one. How many can you hit in a minute?
+
+This is the same test, rebuilt after its rules. Lightsuit plays it the way an AI app would use it: a
+model looks at a picture for every single square, and Lightsuit clicks in a real Chrome window.
+
+<a href="docs/tests.md">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/grid-dark.svg">
+  <img src="docs/pictures/grid-light.svg" alt="Squares hit in 60 seconds: Skydive Fastest 322, Skydive Default 210, Lightsuit 92, ChatGPT Computer Use 12">
+</picture>
+</a>
+
+| | Hits in 60 seconds | Average reaction |
+|---|---:|---:|
+| Skydive, Fastest | 322 | 178 ms |
+| Skydive, Default | 210 | 276 ms |
+| **Lightsuit** with Gemini Decision 2, free plan | **92** | **553 ms** |
+| ChatGPT Computer Use, before Skydive | 12 | 4,656 ms |
+
+**Skydive is clearly faster in this test.** Lightsuit is more than seven times as fast as the computer use
+that ChatGPT had before. What lies behind the numbers:
+
+- Lightsuit asks a model over the internet for every square, and the answer takes about half a second.
+- Google's free plan allows roughly 90 such looks a minute, so 92 is close to its limit. A paid key
+  should be faster. Nobody has measured that yet.
+- 92 is the middle one of five runs, from 80 to 104. In all of them, not one click missed.
+- OpenAI's numbers are from its own video, on another computer. So take the comparison as a rough one.
+
+Where words are enough and no picture is needed, Lightsuit gets further. In a matching game in which every
+click needs a thought (which card belongs with *France*?), it found **149** partners a minute one at a
+time. Claude, planning whole boards by itself, reached **214** a minute without a mistake.
+
+[All results, and how to repeat them](docs/tests.md). [Play it yourself](https://pedrowtst.github.io/lightsuit/grid.html):
+how far do *you* get in a minute?
+
+### Beside Skydive
+
+As of 22 December 2026. What Skydive does is taken from [OpenAI's page](https://openai.com/index/meet-skydive/).
+
+| | Skydive | Lightsuit |
+|---|---|---|
+| Which AI | OpenAI's | the AI app of your choice |
+| What it costs | part of ChatGPT Pro and Business Premium, with a number of hours a week | free and open source. You pay for your AI app, and for the quick model if you want more than its free plan |
+| The test above | **210, or 322 on the largest plan** | 92 |
+| You move your mouse | it gives way to you | **it works on beside you** |
+| It draws and explains on your screen | yes | yes |
+| It asks before sending or deleting | yes | yes |
+| Everyday jobs (OSWorld 2.1) | **about 2 minutes each** | not measured yet |
+| Pictures of your screen | OpenAI says that it does not keep them | they go to the maker of your AI app, whose terms count |
+| How well it is tested | **by a large company** | on one computer |
+
+## Which models work best
+
+Lightsuit works with any model. It can use up to three, each for another job. "Measured" means that
+there is a result in [docs/tests.md](docs/tests.md). Everything else is a tip, not a promise.
+
+**1. The one that plans.** This is the model you choose in your AI app. It has to be able to see pictures.
+
+| Model | |
+|---|---|
+| **Claude Opus 5.6** | **Measured.** 432 right and 0 wrong in the matching game, through the same connector that AI apps use |
+| Claude Sonnet 5.6 | Not tried yet. A good first choice for every day, because it answers faster |
+| Claude Haiku 5.5 | Not tried yet. The fastest of them, for short and clear jobs |
+| Claude Fable 5.2 | Not tried yet. For long and difficult jobs |
+| The models in ChatGPT, Codex, Cursor, VS Code and Antigravity | Not tried yet. Please tell us |
+
+*Tip:* choose a low thinking effort for simple jobs. Then most of the waiting is gone.
+
+**2. The quick one, for reflexes.** Here speed decides, and small differences matter. All got the same questions.
+
+| Model | Finds the matching card | Matches a whole board | Finds a square in a picture | Typical answer |
+|---|---:|---:|---:|---:|
+| **`gemini-decision-2`**, the default | **97 %** | **100 %** | **100 %** | **0.3 to 0.5 s** |
+| `gemini-3.1-flash-lite` | 80 % | 100 % | 100 % | 0.5 to 0.7 s |
+| `gemini-decision-1` | 77 % | 98 % | 100 % | 0.3 to 0.5 s |
+| `gemini-3.5-flash-lite` | no answer in time | no answer in time | 100 % | 3.5 s |
+
+*Tip:* start with `gemini-decision-2` and a [key from Google](https://aistudio.google.com/apikey).
+A model on your own computer keeps everything private, but the small ones are not good enough yet: on a
+laptop with 6 GB of graphics memory, `qwen3:4b` got 72 % of the words right and `qwen3.5:4b` 12 of 16
+squares. Bigger ones have not been tried.
+
+**3. The voice**, if you want to talk to Lightsuit yourself: `gemini-4-live`. Only this one works for now.
+
+To measure another model, get the source ([see below](#for-developers)) and run:
+
+```
+uv run python tests/bench_models.py model-name@http://127.0.0.1:11434/v1
+```
+
+## A lot is still to be tested
+
+So far, Lightsuit has been tried on **one** computer: Windows 11 in English, one screen at 125 %, Intel
+graphics. Every line here is an open question, and a few minutes of your time can answer one.
+
+**[Tell us how it went](https://github.com/Pedrowtst/lightsuit/issues/new?template=tried-it.yml)**, also when it
+simply worked. Or right-click the helmet beside the clock and choose **Give feedback**: that fills in the
+facts about your computer for you, and nothing about you.
+
+**AI apps.** They are connected as their makers describe it, but nobody has yet used Lightsuit from the real app:
+- [ ] Claude
+- [ ] ChatGPT and Codex
+- [ ] Cursor
+- [ ] VS Code
+- [ ] Antigravity
+- [ ] Claude Code
+
+**Computers**
+- [ ] Windows 10
+- [ ] A screen that is driven by an NVIDIA or AMD graphics card
+- [ ] Two or more screens, HDR, other sizes than 125 %
+- [ ] Windows in other languages
+- [ ] Windows on ARM
+- [ ] Smart App Control
+
+**Programs**
+- [ ] The new Notepad, Calculator, Settings and other Windows 11 apps
+- [ ] Word, Excel, Outlook, Teams
+- [ ] WhatsApp, Discord, Spotify
+- [ ] Photoshop and others that draw their own controls
+- [ ] Firefox, Edge, Opera, Brave (tried: Chrome)
+
+**Every day**
+- [ ] Jobs that take ten minutes and more
+- [ ] Working in a window that yours cover, for a long time
+- [ ] Films and games in full screen while an AI works
+- [ ] Two AI apps at the same time
+- [ ] Talking to Lightsuit with your voice, since its new look
+
+**Comparisons**
+- [ ] OSWorld: how many everyday jobs succeed, and how long do they take?
+- [ ] The Skydive test with a paid key, and with other models
+- [ ] Skydive and Lightsuit side by side on the same computer
+
+## What leaves your computer
+
+Lightsuit has no account, no statistics and no server of its own.
+
+| When | What | To whom |
+|---|---|---|
+| An AI app uses Lightsuit | First one picture of the whole screen with the names of your windows, then only the window it works in | The maker of that AI app, like everything else you give it |
+| It uses a reflex | The words in the area it watches, or a picture of that area | The maker of the quick model, which is Google unless you change it |
+| You talk to Lightsuit yourself | Pictures of your screen, and your voice | Google |
+| Lightsuit looks for a newer version | Nothing about you. It gets one small file | GitHub |
+
+> [!WARNING]
+> **With a free Google key, Google may use what is sent to improve its products, and people may read it.**
+> That is what [its terms](https://ai.google.dev/gemini-api/terms) say. So keep private things away from reflexes
+> and the voice, or use a key with billing. Without any key, Lightsuit works with your AI apps and sends Google nothing.
+
+On your computer, a small log notes which AI did what kind of step and when. It never holds what was typed.
+After an error, it can name the window.
+
+## Safety
+
+An AI at your computer can make mistakes. Lightsuit makes them smaller, but it cannot prevent all of them.
+
+- It asks before sending, buying, deleting and the like. It recognises these by the words on the
+  button, in English and Portuguese. **It can miss one.**
+- Terminals, the Run box, scripts and program files are closed to every AI.
+- An AI works in one window at a time and gets pictures only of that one.
+- Hold **Esc**, or press **Stop** in the bar, and everything stops at once.
+- A website or a mail can contain text that tries to give the AI orders. Lightsuit tells it not to follow
+  them, but no AI is safe from this. Stay near when it works there, and keep it away from your bank.
+
+Found a hole? [Please report it in private](SECURITY.md).
+
+## For developers
+
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/). It gets Python and the libraries.
+
+```
+git clone https://github.com/Pedrowtst/lightsuit
+cd lightsuit
+uv sync
+uv run lightsuit-gui
+```
+
+`uv run lightsuit connect` shows the AI apps, `uv run lightsuit pairs` starts the matching game, and
+`uv run python -m unittest discover -s tests` runs the tests, without a screen, a model or a key.
+
+Any other app that speaks [MCP](https://modelcontextprotocol.io) can use Lightsuit, too. Give it this program:
+
+```json
+{
+  "mcpServers": {
+    "lightsuit": {
+      "command": "C:\\Users\\YOUR NAME\\AppData\\Local\\Programs\\Lightsuit\\current\\.venv\\Scripts\\lightsuit-mcp.exe"
+    }
+  }
+}
+```
+
+Google's Gemini app only takes [connections that have a web address](https://support.google.com/gemini/answer/17209137)
+and no programs on your computer, so it cannot use Lightsuit yet. Antigravity, also from Google, can.
+
+[How it works](docs/how-it-works.md) | [All settings](.env.example) | [How to help](CONTRIBUTING.md) | [What is new](CHANGELOG.md)
+
+## Licence
+
+Lightsuit was developed by [Pedro](https://github.com/Pedrowtst). Copyright © 2026.
+
+[Apache 2.0](LICENSE): use it, change it and share it, also in products that you sell. In return, **the credit
+to Pedro stays.** It is in the first line of every file and in [NOTICE](NOTICE), and section 4 of the licence says
+that both have to stay, also in a changed version. Say which files you have changed, too. A copy that has lost
+the credit breaks the licence, and it does not start.
+
+The name Lightsuit does not come with the licence, so a version of your own needs its own name. What
+Lightsuit is built on is in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+Lightsuit is an independent project. It has nothing to do with OpenAI, Anthropic, Google or Microsoft, and
+contains nothing from their programs. Skydive, ChatGPT, Claude, Gemini and Windows are names of their owners.

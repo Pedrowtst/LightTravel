@@ -1,0 +1,46 @@
+# Security
+
+Lightsuit gives an AI a mouse and a keyboard. So a hole in it matters, and reports are very welcome.
+
+## Report a hole in private
+
+Please do not open a public issue for it. Use
+[Report a vulnerability](https://github.com/Pedrowtst/lightsuit/security/advisories/new) instead: only the
+people who maintain Lightsuit can read that. Say what an attacker could do, and how you did it. This is a
+small project without paid staff, so please allow some days for an answer.
+
+These are the promises that count. If you can break one of them, it is a hole:
+
+- No AI can press **Allow** or change what you have allowed.
+- An AI gets no picture of a window that it was not told to work in, apart from the whole screen when it asks for that openly.
+- It cannot reach a terminal, the Run box, or start a script or a program file.
+- Nothing is clicked or typed after you have stopped it, or while the bar is gone.
+- No other user of this computer can use the line between AI apps and Lightsuit.
+- An update is only installed when it is exactly the file that belongs to the release.
+
+These limits are known:
+
+- A program that already runs under your name can do whatever you can do. Lightsuit cannot protect you from it.
+- Risky buttons are recognised by their words, in English and Portuguese. It can miss one.
+- Text on a website or in a mail may try to give an AI orders. Lightsuit warns the AI, and no AI is safe from it.
+
+Only the newest version gets repairs. Lightsuit offers it to you by itself.
+
+## Is this download real?
+
+Lightsuit is only given out at https://github.com/Pedrowtst/lightsuit/releases. GitHub builds every release from
+the source you see here and signs a proof of that. The proof stands in a public record with the date and the name
+of this repository, and nobody can change it later. With [GitHub's own tool](https://cli.github.com) you can check it:
+
+```
+gh attestation verify Lightsuit-Windows.zip --repo Pedrowtst/lightsuit
+```
+
+Without that tool, compare the fingerprint of your download with the one at `sha256` in
+[latest.json](https://github.com/Pedrowtst/lightsuit/releases/latest/download/latest.json):
+
+```
+certutil -hashfile Lightsuit-Windows.zip SHA256
+```
+
+The download is not signed with a certificate for Windows yet. That is why Windows warns you about it.

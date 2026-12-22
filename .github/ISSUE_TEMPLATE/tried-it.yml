@@ -1,0 +1,54 @@
+name: I tried it
+description: What worked and what did not? Two minutes are enough.
+title: "Tried: "
+labels: ["tried it"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! Every report helps, also when everything simply worked.
+        **Everybody can read this page.** Please leave out names, mails and pictures of private things.
+  - type: input
+    id: app
+    attributes:
+      label: Which AI app, and which model?
+      placeholder: Claude with Sonnet 5.6
+    validations:
+      required: true
+  - type: textarea
+    id: task
+    attributes:
+      label: What did you ask it to do, and in which program?
+      placeholder: Write a shopping list in Notepad
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How did it go?
+      options:
+        - It worked
+        - It worked, with some help from me
+        - It did something else
+        - It stopped with a message
+        - Nothing happened
+        - I could not install or connect it
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: What else did you notice?
+      description: Anything that was slow, unclear or in your way. Or that you liked.
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your computer
+      description: Right-click the helmet beside the clock and choose "Give feedback". Then this is filled in for you.
+      placeholder: |
+        Lightsuit 0.4.0, Windows 11
+        One screen, 1920 x 1080
+        NVIDIA GeForce RTX 4060
+      render: text
+    validations:
+      required: true

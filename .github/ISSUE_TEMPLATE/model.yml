@@ -1,0 +1,27 @@
+name: I measured a model
+description: Which one, on what, and how did it do?
+title: "Model: "
+labels: ["model"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! [How to measure one](https://github.com/Pedrowtst/lightsuit/blob/main/CONTRIBUTING.md#measure-a-model)
+  - type: textarea
+    id: result
+    attributes:
+      label: What bench_models.py said
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where does the model run?
+      placeholder: On my computer with Ollama and an RTX 4090, or at a provider on the free plan
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?

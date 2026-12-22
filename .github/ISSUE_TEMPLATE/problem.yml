@@ -1,0 +1,39 @@
+name: Something is broken
+description: It worked before, or it does something it should not.
+title: "Problem: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everybody can read this page.** Please leave out names, mails and pictures of private things.
+        Is it about security? Then please [report it in private](https://github.com/Pedrowtst/lightsuit/security/advisories/new).
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Step by step, so that somebody else can do the same.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what should have happened?
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your computer
+      description: Right-click the helmet beside the clock, choose "Give feedback" and copy it from there.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: What the log says
+      description: |
+        The last lines of host.log or lightsuit-gui.log in %LOCALAPPDATA%\Programs\Lightsuit\data\logs
+        They hold nothing that was typed, but they can contain your name and the names of windows. Have a look before you paste them.
+      render: text
