@@ -10,7 +10,7 @@ Measured on 22 December 2026 on the computer Lightsuit is made on: an i7-11800H 
 | | Python | Goal in Rust |
 |---|---:|---:|
 | From opening Lightsuit to its bar | 2.9 s | under 0.5 s |
-| The same with a sixth of one processor core | 8.7 s | under 2 s |
+| The bar alone, with a sixth of one processor core | 8.7 s | under 2 s |
 | First answer of the connector for an AI app | 276 ms | under 30 ms |
 | Space on the disk | 459 MB | under 20 MB |
 
