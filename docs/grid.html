@@ -1,0 +1,110 @@
+<!doctype html>
+<!-- Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grid test</title>
+<style>
+  :root { color-scheme: dark; --night: #0a1122; --cell: #121c33; --line: #2c3d5e; --text: #e9f1fb; --quiet: #93a7c4; --light: #00d5f5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--night); color: var(--text); font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  main { width: min(100%, 78vh, 620px); }
+  #grid { position: relative; width: 100%; aspect-ratio: 1; display: grid; grid-template: repeat(16, 1fr) / repeat(16, 1fr); gap: 1px; padding: 1px; background: var(--line); border-radius: 4px; user-select: none; touch-action: none; }
+  #grid i { background: var(--cell); }
+  #grid i.lit { background: var(--light); }
+  #card { position: absolute; inset: 0; margin: auto; width: min(76%, 430px); height: fit-content; display: grid; justify-items: center; gap: 16px; padding: 30px 26px 26px; text-align: center; background: var(--night); border-radius: 22px; }
+  #card[hidden] { display: none; }
+  h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -.01em; }
+  p { margin: 0; color: var(--quiet); max-width: 40ch; }
+  button { border: 0; border-radius: 999px; padding: 12px 30px; font: inherit; font-size: 17px; font-weight: 600; color: #06222b; background: var(--light); cursor: pointer; }
+  button.again { background: none; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--line); }  /* not lit, so that no reflex starts it */
+  button.second { background: none; color: var(--quiet); padding: 6px 12px; font-weight: 500; font-size: 15px; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  dl { display: flex; justify-content: space-between; gap: 12px; margin: 16px 2px 0; font-variant-numeric: tabular-nums; }
+  dt { color: var(--quiet); font-size: 14px; } dd { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.2; }
+  footer { margin: 18px 2px 0; color: var(--quiet); font-size: 14px; } footer a { color: inherit; }
+</style>
+<main>
+  <div id="grid" aria-label="Grid of 16 by 16 squares">
+    <div id="card">
+      <h1 id="title">Click the lit square</h1>
+      <p id="words">It moves the moment you hit it. You have one minute.</p>
+      <button id="start">Start</button>
+      <button id="copy" class="second" hidden>Copy the result</button>
+    </div>
+  </div>
+  <dl>
+    <div><dt>Time left</dt><dd id="left">60 s</dd></div>
+    <div><dt>Clicks a minute</dt><dd id="rate">–</dd></div>
+    <div><dt>Average reaction</dt><dd id="mean">–</dd></div>
+    <div><dt>Missed</dt><dd id="missed">0</dd></div>
+  </dl>
+  <footer>
+    For people and for AIs. In <a href="https://openai.com/index/meet-skydive/">OpenAI's own video</a> of this test,
+    ChatGPT Computer Use makes 12 clicks a minute, Skydive 210 and Skydive on its fastest setting 322.
+    This page is part of <a href="https://github.com/Pedrowtst/lightsuit">Lightsuit</a> and sends nothing anywhere.
+  </footer>
+</main>
+<script>
+// The rules of the grid test that OpenAI shows for Skydive: 16 by 16 squares, one of them lit, one
+// minute. A reaction is the time from asking the browser to light a square until the click in it.
+const SIDE = 16, options = new URLSearchParams(location.search), SECONDS = +options.get("seconds") || 60;
+const $ = id => document.getElementById(id), grid = $("grid"), card = $("card");
+const cells = Array.from({ length: SIDE * SIDE }, () => grid.insertBefore(document.createElement("i"), card));
+let lit = -1, since = 0, began = 0, times = [], misses = 0, log = [], running = false;
+
+function light() {
+  if (lit >= 0) cells[lit].className = "";
+  let next;
+  do next = crypto.getRandomValues(new Uint32Array(1))[0] % cells.length; while (next === lit);
+  cells[lit = next].className = "lit";
+  since = performance.now();
+}
+function show(final) {
+  const spent = Math.min((performance.now() - began) / 1000, SECONDS), n = times.length;
+  $("left").textContent = `${Math.ceil(SECONDS - spent)} s`;
+  $("missed").textContent = misses;
+  if (n && (spent > 1 || final)) $("rate").textContent = Math.round(n / spent * 60);
+  if (n) $("mean").textContent = `${Math.round(times.reduce((a, b) => a + b) / n)} ms`;
+}
+function tick() {
+  if (!running) return;
+  if (performance.now() - began >= SECONDS * 1000) return finish();
+  show();
+  requestAnimationFrame(tick);
+}
+function begin() {
+  times = []; misses = 0; log = []; card.hidden = true; running = true;
+  $("rate").textContent = $("mean").textContent = "–";
+  began = performance.now(); light(); tick();
+}
+function result() {
+  const sorted = [...times].sort((a, b) => a - b), n = times.length;
+  return {
+    test: "grid 16x16", seconds: SECONDS, clicks: n, missed: misses,
+    clicks_per_minute: +(n / SECONDS * 60).toFixed(1),
+    average_ms: n ? +(times.reduce((a, b) => a + b) / n).toFixed(1) : null,
+    median_ms: n ? +sorted[n >> 1].toFixed(1) : null, p95_ms: n ? +sorted[Math.min(n - 1, Math.floor(n * .95))].toFixed(1) : null,
+  };
+}
+function finish() {
+  running = false; show(true); $("left").textContent = "0 s";
+  if (lit >= 0) cells[lit].className = "";
+  lit = -1;
+  const r = result();
+  $("title").textContent = `${Math.round(r.clicks_per_minute)} clicks a minute`;
+  $("words").textContent = r.clicks ? `${Math.round(r.average_ms)} ms average reaction, ${misses} missed` : "No square was hit.";
+  $("start").textContent = "Again"; $("start").className = "again"; $("copy").hidden = false; card.hidden = false;
+  const to = options.get("report") || "";  // only to a program on this computer, for automatic runs
+  if (/^http:\/\/127\.0\.0\.1:\d+\//.test(to)) fetch(to, { method: "POST", body: JSON.stringify({ ...r, log }) });
+}
+grid.addEventListener("mouseup", e => {
+  if (!running || card.contains(e.target)) return;
+  const now = performance.now(), hit = e.target === cells[lit];
+  log.push([Math.round(now - began), cells.indexOf(e.target), hit ? +(now - since).toFixed(1) : null]);
+  if (hit) { times.push(now - since); light(); } else misses++;
+});
+$("start").addEventListener("click", begin);
+$("copy").addEventListener("click", async () => { await navigator.clipboard.writeText(JSON.stringify(result())); $("copy").textContent = "Copied"; });
+</script>
+</html>
