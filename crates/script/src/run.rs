@@ -12,7 +12,7 @@ use crate::World;
 use crate::chance::Chance;
 use crate::compare::{equal, in_order, rest, worked};
 use crate::compile::{Code, NOWHERE, Op, Place};
-use crate::fault::{Fault, said};
+use crate::fault::{Fault, is_named, said};
 use crate::heap;
 use crate::methods;
 use crate::near::nearest;
@@ -80,7 +80,7 @@ struct Try {
 /// Where a try is, and for what is done in the end: how it goes on after it.
 enum Now {
     Body,
-    Rescue,
+    Rescue(&'static str), // how Python calls the mistake
     Last(Then),
 }
 
@@ -212,11 +212,12 @@ impl<'w> Machine<'w> {
                 self.frame.clone_from(&frame);
                 match now {
                     Now::Body if rescue != NOWHERE && fault.trouble().is_some() => {
-                        self.stack.push(Value::from(fault.trouble().unwrap_or("")));
-                        self.tries.push(Try { rescue, last, height, walks, now: Now::Rescue });
+                        let (text, kind) = fault.trouble().unwrap_or_default();
+                        self.stack.push(Value::from(text));
+                        self.tries.push(Try { rescue, last, height, walks, now: Now::Rescue(kind) });
                         return Ok(rescue as usize);
                     }
-                    Now::Body | Now::Rescue if last != NOWHERE => {
+                    Now::Body | Now::Rescue(_) if last != NOWHERE => {
                         self.tries.push(Try { rescue, last, height, walks, now: Now::Last(Then::Fail(fault)) });
                         return Ok(last as usize);
                     }
@@ -805,6 +806,12 @@ impl<'w> Machine<'w> {
                 Op::Try(which) => {
                     let (rescue, last) = code.tries[which as usize];
                     self.tries.push(Try { rescue, last, height: self.stack.len(), walks: self.walks.len(), now: Now::Body });
+                }
+                Op::Other(kinds, to) => {
+                    let kind = if let Some(Try { now: Now::Rescue(kind), .. }) = self.tries.last() { kind } else { "" };
+                    if !code.kinds[kinds as usize].iter().any(|name| is_named(kind, name)) {
+                        at = to as usize;
+                    }
                 }
                 Op::LeaveTry => {
                     if let Some(one) = self.tries.last_mut() {

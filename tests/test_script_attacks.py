@@ -34,6 +34,8 @@ TEXTS = {
     "elifs up to the limit": "x = 5\nif x == 1:\n  y = 1\n" + "elif x == 2:\n  y = 1\n" * 220,
     "ifs in ifs": "\n".join(" " * i + "if 1:" for i in range(170)) + "\n" + " " * 170 + "x = 1",
     "ifs in ifs up to the limit": "\n".join(" " * i + "if 1:" for i in range(98)) + "\n" + " " * 98 + "x = 1",
+    "elses in elses": "\n".join(" " * i + "for x in []: pass\n" + " " * i + "else:" for i in range(97)) + "\n" + " " * 97 + "y = 1",
+    "excepts": "try: x = 1 / 0\n" + "except a: x = 1\n" * 900,
     "lambdas": "f = " + "lambda: " * 1900 + "1",
     "lambdas up to the limit": "f = " + "lambda: " * 440 + "1",
     "brackets up to the limit": "x = " + "(" * 198 + "1" + ")" * 198,

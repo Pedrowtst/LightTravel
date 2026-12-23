@@ -98,7 +98,7 @@ impl Script {
                         script.functions.insert(def.name.clone());
                         script.own.extend(def.params.iter().map(|param| &param.name).chain([&def.name]).cloned());
                     }
-                    Do::Try { rescue: Some((Some(name), _)), .. } => drop(script.own.insert(name.clone())),
+                    Do::Try { rescues, .. } => script.own.extend(rescues.iter().filter_map(|one| one.name.clone())),
                     Do::Import(names) | Do::From(_, names) => script.own.extend(names.iter().map(|(_, own)| own.clone())),
                     _ => {}
                 },
@@ -147,8 +147,8 @@ impl Script {
         let mut machine = Machine::new(self.code.clone(), all, world);
         let end = match machine.play().map_err(|fault| fault.into_why()) {
             Ok(()) => End::Done,
-            Err(Why::Trouble(text) | Why::Endless(text)) => End::Trouble(text),
-            Err(Why::Over(text) | Why::Said(text)) => End::Over(text),
+            Err(Why::Trouble(text, _) | Why::Endless(text)) => End::Trouble(text),
+            Err(Why::Over(text) | Why::Said(text, _)) => End::Over(text),
         };
         let values = machine.names().filter(|(name, value)| self.is_news(name, value)).map(|(name, value)| (name.clone(), value.clone()));
         let run = Run { end, broke: machine.broke, left: machine.steps.left(), values: values.collect() };

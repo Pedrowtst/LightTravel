@@ -192,6 +192,75 @@ fn what_is_done_in_the_end_is_always_done() {
 }
 
 #[test]
+fn a_loop_can_have_an_else() {
+    // It comes when no break has ended the loop, as when a search finds nothing.
+    notes(
+        r#"
+for wanted in [2, 9]:
+    for n in [1, 2, 3]:
+        if n == wanted:
+            note("found", n)
+            break
+    else:
+        note("not there")
+        continue
+    note("after it")
+n = 0
+while n < 3: n += 1
+else: note("all", n)
+while True: break
+else: note("never")
+for a in [1, 2]:
+    for b in []: pass
+    else: break
+note(a)
+def f(them):
+    for n in them:
+        if n > 2: return "large"
+    else: return "small"
+note(f([1, 3]), f([]))
+"#,
+        &["found 2", "after it", "not there", "all 3", "1", "large small"],
+    );
+    let broke = |source| run_until(source, usize::MAX).1.broke;
+    assert_eq!(broke("for i in [1]: pass\nelse:\n    for i in [1]: break"), 3);
+    assert_eq!(broke("for i in [1]: break\nelse: pass\nfor i in []: pass\nelse: x = 1"), 0);
+    fails("while False: pass\nelse:\n    x = 1 / 0", "Line 3: division by zero.");
+    refuses("for i in [1]: pass\nelse:\nx = 1", "Line 3: expected an indented block after 'else' statement on line 2.");
+}
+
+#[test]
+fn of_several_excepts_the_one_that_names_the_error() {
+    notes(
+        r#"
+def f(what):
+    try:
+        return [lambda: [][1], lambda: {}["a"], lambda: 1 / 0, lambda: [].x, lambda: 1 + "a", lambda: int("a"), lambda: zz][what]()
+    except IndexError: return "index"
+    except (KeyError, ZeroDivisionError) as e: return e
+    except collections.Unknown: return "never"
+    except AttributeError: return "part"
+    except TypeError: return "type"
+    except ValueError: return "value"
+    except: return "any"
+    finally: note(what)
+note([f(n) for n in range(7)])
+"#,
+        &["0", "1", "2", "3", "4", "5", "6",
+          "['index', 'Line 4: there is no “a” in it.', 'Line 4: division by zero.', 'part', 'type', 'value', 'any']"],
+    );
+    // What none of them names goes to the last one, as a single one gets everything.
+    notes("try: x = 1 / 0\nexcept KeyError: note(1)\nexcept IndexError as e: note(e)", &["Line 1: division by zero."]);
+    notes("try: x = 1 / 0\nexcept KeyError: note('one')", &["one"]);
+    notes("try: x = [][0]\nexcept ArithmeticError: note(1)\nexcept LookupError: note(2)\nexcept: note(3)", &["2"]);
+    // A mistake in one of them is not for the others.
+    fails("try: x = [][0]\nexcept IndexError: y = 1 / 0\nexcept ZeroDivisionError: note(2)", "Line 2: division by zero.");
+    notes("def f(): return f()\ntry: f()\nexcept ValueError: note(1)\nexcept RuntimeError: note(2)\nexcept: note(3)", &["2"]);
+    let script = Script::new("try: a = 1\nexcept Nowhere as e: press('b')\nexcept Elsewhere as f: press('c')\nnote(e, f)").unwrap();
+    assert_eq!((script.texts.clone(), script.check(&["press", "note"])), (vec!["b".into(), "c".into()], Ok(())));
+}
+
+#[test]
 fn things_of_the_host() {
     notes("s = spot(3, y=4)\nx, y = s\nnote(s.x, y, s, distance(s, (0, 0)), [t.color for t in [s]])", &["3 4 <#ff0000 at 3,4> 5 ['#ff0000']"]);
     fails("spot(1).size", "Line 1: a spot has no “size” here.");
