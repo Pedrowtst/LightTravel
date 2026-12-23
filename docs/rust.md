@@ -1,146 +1,101 @@
 # From Python to Rust
 
-Lightsuit is moving from Python to Rust, one part after the other. Until a part is finished, the Python one stays in use.
-At the end there is one program file, and no Python, no Qt and no uv.
+Up to version 0.5, Lightsuit was written in Python. Version 0.6 does the same in Rust: one program and a small connector,
+and no Python, no Qt and no other libraries that have to be fetched. This page says what that brought, how we know that both
+do the same, and what whoever works on Lightsuit has to know because of it.
 
-## What that brings, and what it does not
+## What it brought
 
-Measured on 22 December 2026 on the computer Lightsuit is made on: an i7-11800H with 16 GB.
+Both complete versions on the same machine at GitHub, on 23 December 2026. That machine has no graphics card.
 
-| | Python | Goal in Rust |
+| | Python | Rust |
 |---|---:|---:|
-| From opening Lightsuit to its bar | 2.9 s | under 0.5 s |
-| The bar alone, with a sixth of one processor core | 8.7 s | under 2 s |
-| First answer of the connector for an AI app | 276 ms | under 30 ms |
-| Space on the disk | 459 MB | under 20 MB |
+| From opening Lightsuit to a bar that can be used | 1,071 ms | 100 ms |
+| Memory while it waits | 123 MB in four programs | 28 MB in one |
+| First answer of the connector for an AI app | 84 ms | 7 ms |
+| The download | 26.1 MB | 3.2 MB |
+| On the disk | 527.9 MB | 7.0 MB |
+| Installing it | 28.5 s | 0.3 s |
 
-It does not make the model faster. In [the grid test](tests.md#the-test-from-the-skydive-page) a hit takes 553 ms with a
-model and 14 ms without one, so Rust can save a part of those 14 ms and nothing of the rest.
-
-What is left of a start is mostly the driver of the graphics card, and no language changes that: 110 ms here. But it
-matters how it is asked. A second card that sleeps takes up to 1,800 ms to wake, so the one that shows the screen has to be
-named. And Intel's driver goes by the name of the program file, we do not know why: until the bar can be seen, the very same
-file takes 244 ms as `lightsuit.exe` and 761 ms as `hello.exe`. So measure only under the final name.
-
-## Where it stands
-
-Step 1 is written. All of it does the same as the Python version, and tests compare the two. Measured on 22 December 2026
-on the same computer, each number the middle one of several runs:
+And some of its parts on the computer Lightsuit is made on, an i7-11800H with 16 GB and Intel's graphics, the day before:
 
 | | Python | Rust |
 |---|---:|---:|
 | The bar can be seen, when an AI calls at once | 2,030 ms | 290 ms |
-| The same for the whole app, with the host still in Python | 2,290 ms | 870 ms |
-| First answer of the connector for an AI app | 326 ms | 11 ms |
-| Memory of the connector | 14 MB | 1 MB |
-| Memory of the bar | 175 MB | 65 MB |
+| Memory of the bar alone, which also draws the glass here | 175 MB | 65 MB |
 | Programs that an AI writes: steps in a second | 0.2 to 0.7 million | 5 to 31 million |
 | Finding a small picture in a full screen | 290 ms | 5 ms |
 | Finding the patches of a colour | 5.0 ms | 1.1 ms |
 
-Not tried yet: the bar over a real film in full screen, with Narrator, with an input method such as for Japanese, on a
-second or a turned screen, and on any other computer. Steps 2 to 4 have not begun.
+It does not make the model faster. In [the grid test](tests.md#the-test-from-the-skydive-page) a hit takes 553 ms with a
+model and 14 ms without one. And a first look at a window takes about as long as before, because that is mostly Windows.
 
-What step 2 has to know:
-- Windows gives each program only one recording of a screen. In the single program, the host and the bar have to share it.
-- Python's host opens a graphics card without naming it, which takes half a second here and may wake the wrong one.
-- A panic in a program of an AI would end all of Lightsuit now, because the release is built with `panic = "abort"`. With
-  `unwind` and `catch_unwind` around `Script::run`, it ends only that program.
-- `else:` after a loop is ignored without a word in both languages, and of several `except` only the first one counts. AIs
-  write both. They have to work, or to be refused.
-- `menus_hold_up_nothing` in the bar's tests can fail when the computer is busy to the last bit.
+## How we know that they do the same
 
-## The order
+- **The same input for both.** Rules, texts, places, colours, programs of AIs, whole stories with a made-up person and
+  made-up apps: the Python version wrote down what it does, letter by letter and millisecond by millisecond, and tests
+  in Rust play it again. These records are still there, as small files beside the tests.
+- **Hundreds of programs made by chance**, and 222 written to do harm, went through both languages for AIs.
+- **The same trial in real programs**, [as described here](tests.md#on-a-machine-at-github): Notepad, Settings, Explorer,
+  Paint, Chrome, Edge and Firefox, with a made-up person who presses Allow with the real mouse. Both passed all 55 checks.
+- **The whole way of a package:** a machine that has never seen Lightsuit installs it, gets offered the update by the
+  released 0.5.0, presses "Update", goes back, forward again, and removes it. An AI app that stays open meanwhile notices
+  nothing.
 
-Each step leaves a Lightsuit that works.
+Not tried in any of this: a real Gemini key, a second or a turned screen, Narrator, an input method such as for Japanese, and
+a film in full screen under the new bar.
 
-1. **What people see** (`crates/bar`): the bar, the glass, the notes and the light. It takes the same lines of JSON as
-   `lightsuit.overlay`, so the Python host can already use it.
-   **What AI apps start** (`crates/connector`), **the language for programs** (`crates/script`) and **finding things in
-   pictures** (`crates/sight`).
-2. **Windows** (`crates/windows`, `eyes`, `hands`): seeing windows, reading them, clicking, typing, noticing the person. Then
-   **the host** with all rules (`crates/host`).
-3. **Talking to Lightsuit yourself**, installing, updating, connecting apps, the command line and the matching game.
-4. The same trial in real programs as before, on GitHub's machine, for both versions side by side. Then Python goes.
+## What is different on purpose
 
-## The update that brings Rust
+- **NVIDIA's NOCA controllers are gone.** The assistant that you talk to does the same with windows by itself. Its three
+  tools for web pages went with them.
+- **The quick model gets JPEG files.** Before, it was WebP, which Windows does not make. How well the model does with them has
+  not been measured.
+- **What an app may have done is never done again.** If it does not answer in time, the AI is told to look first.
+- **The assistant adds to a field** and no longer replaces what stands in it, because that could wipe a document.
+- Nine faults in the hands went away while they were written anew. The [list of changes](../CHANGELOG.md) names those that
+  somebody could have noticed.
 
-Whoever has the Python version gets the Rust one through the updater of the version they have, and that one cannot be
-changed any more. So the first Rust package has to look like a Python one from outside:
+## What must not be thrown away
 
-- one folder with a `pyproject.toml`, and `src/lightsuit/__init__.py` with the version in it. The old updater looks for both.
-- `src/lightsuit/update.py`, which the old version runs with its own Python as `--put FOLDER --home FOLDER`. It only has to
-  lay out the new version, try it once, and let `current` lead to it.
-- `current/.venv/Scripts/lightsuit-gui.exe` and `lightsuit-mcp.exe`. Shortcuts and the settings of all AI apps point there.
+- **The bridge for old versions**, `tools/bridge.py`. The updater of a version in Python cannot be changed any more. It looks
+  for `pyproject.toml` and `src/lightsuit/__init__.py` in a download, and runs `src/lightsuit/update.py` in it with its own
+  Python. `tools/pack.py` puts these three small files into every package. Without them, nobody who has 0.5 ever gets
+  another version.
+- **The folders are called as before.** Shortcuts and the settings of all AI apps point to
+  `current\.venv\Scripts\lightsuit-gui.exe` and `lightsuit-mcp.exe`.
+- **The line between the connector and the host stays as it is**, with the way in which Python's library proves that both know
+  the key. AI apps keep an old connector open for days, and it talks to the newest host.
+- **The names of the programs.** Intel's graphics driver goes by the name of the file, we do not know why: until the bar can be
+  seen, the very same program took 244 ms as `lightsuit.exe` and 761 ms as `hello.exe`. So measure only under the real name.
 
-The connectors that AI apps have open go on running from the old folder, often for days, and talk to the new host. So the
-line between the two stays as it is. Python, its libraries and uv can only be deleted once the last of them has ended.
+## Rules that proved themselves
 
-## Working on steps 2 to 4
-
-Five people or sessions work at the same time. Every part has a crate, and somebody who owns it. The crates are there
-already, with their interfaces and `todo!()` inside, so all of them compile from the beginning.
-
-| Who | Crates | From these Python files |
-|---|---|---|
-| hands | `windows`, then `hands` | win_control, hands, fast_input, takeover, awake, app_launcher |
-| eyes | `eyes`, then `judge` | window_screen, screen, printer, uia, vision, judge |
-| host | `settings`, `policy`, then `host` | config, place, about, guard, interaction, desk, host, audit, the parent side of overlay |
-| voice | `web`, then `voice` | live_agent, tools, dialogue, media, grounder, objects |
-| reflex | `reflex`, then `app` | reflex, program, gui_launcher, cli, update, connect, pairs, and the packing in `tools` |
-
-**What others wait for comes first.** `windows`, `settings`, `policy` and `web` are small, and all others need them: push each
-as soon as it works, before it is perfect.
-
-**Interfaces.** Change only your own crates. If something in the interface of your own crate is wrong or missing, change it,
-push at once, and begin the message of that commit with `Interface:`. If you need something from another crate, add what is
-missing in your own until its owner has it, and say so in your report.
-
-**Branches.** Begin at `rust`, not at `main`: `git fetch origin && git checkout -B YOUR-BRANCH origin/rust`. Push to your own
-branch, early and often. Merge `origin/rust` into it before each larger push. Whoever leads merges your branch into `rust`
-whenever its tests pass. Conflicts in `Cargo.lock`: take theirs and let `cargo check` add your part.
-
-**On Linux** Windows code can be checked but not run:
-```
-rustup target add x86_64-pc-windows-msvc
-cargo check --target x86_64-pc-windows-msvc --tests -p lightsuit-YOURS
-```
-What needs no Windows, such as rules, texts and arithmetic, belongs into modules without it. Then `cargo test` runs it
-right there, and the comparison with Python too (`uv sync` leaves out what only Windows has).
-
-**On Windows** GitHub tests every push. It takes a while, so push something worth testing, and look for the result every few
-minutes and not more often, because GitHub allows only 60 questions an hour without a login:
-```
-curl -s https://api.github.com/repos/Pedrowtst/lightsuit/commits/COMMIT/check-runs
-curl -s https://api.github.com/repos/Pedrowtst/lightsuit/check-runs/ID/annotations
-```
-That machine has a real desktop, which nobody works at. Tests that open windows, click or type go into the `tests` folder of
-a crate and run only when `CI` is set, because on somebody's own computer they would disturb. With `[real]` in the message of
-a commit, the trial in real programs runs as well.
-
-**Tests.** Every test of the Python file that you take over becomes one in Rust, with the same name where that makes sense. For
-rules and texts, compare with Python itself: a script makes the expected answers, and they lie beside it as small files.
-Anything that runs programs made by chance gets at most 1 GB (`tests/locked_in.py`).
-
-**Done** is: no `todo!()` left in your crates, the tests pass on GitHub's machine, numbers for what was measured in Python (see
-`docs/tests.md`), and a report with what is open. Files get `cargo fmt -p` of your own crates only.
-
-## Rules
-
-- **The Python version is right.** Same words, same limits, same order of things. Its texts for AIs were found by
-  measuring, so they are taken over letter by letter. Whoever thinks something is wrong there writes it down and does not
-  quietly change it.
-- **Both are asked the same.** For everything that can be compared, a test gives the same input to both and compares what
-  comes out: numbers, texts, pictures.
 - **A number before and after** for everything that is meant to be faster.
-- **Few libraries.** `windows` from Microsoft, `serde` and `serde_json`. For anything else there has to be a reason in the
+- **Few libraries:** `windows` from Microsoft, `serde` and `serde_json`. For anything else there has to be a reason in the
   commit. Windows itself brings internet, encryption, pictures, text and sound.
 - **`unsafe` stays small**, in the modules that talk to Windows, behind functions that are safe to call.
 - **A slow computer is no fault.** Nothing gives up because of time while the other side is still alive.
-- **Windows holds the outermost limit.** A job object gives Lightsuit no more than 4 GB. In Rust, a program that gets no
-  memory ends at once, so the language for AIs also counts what each step makes.
+- **Nothing lets an AI act without the person.** There is no switch for it, not even for tests. The trials have a made-up
+  person with a real mouse instead.
+- **Windows holds the outermost limit.** Lightsuit gets no more than 4 GB, and it is ended when nothing in it has moved for 20
+  seconds. A program of an AI that fails ends alone.
 - **What was made by chance runs in a box.** Every test that runs generated programs gives each process at most 1 GB. On
-  22 December 2026 a single generated line, `deque([1]) * 10 ** 18`, filled the memory of the computer that Lightsuit is
-  made on, and most likely made it crash.
-- **Whatever opens a graphics card names it**, and tests on somebody's computer open as few as they can.
-- The first line of every file names its developer, as everywhere in Lightsuit.
+  22 December 2026 a single generated line, `deque([1]) * 10 ** 18`, filled the memory of the computer that Lightsuit is made
+  on, and most likely made it crash.
+- **Whatever opens a graphics card names it.** A second card that sleeps takes up to 1,800 ms to wake, so it has to be the one
+  that shows the screen. And Windows gives each program only one recording of a screen, so the bar and the host share it.
+- **Tests that open windows, click or type run only where `CI` is set**, because on somebody's own computer they would disturb.
+
+## On Linux
+
+Windows code can be checked there, but not run:
+
+```
+rustup target add x86_64-pc-windows-msvc
+cargo check --target x86_64-pc-windows-msvc --workspace --tests
+```
+
+What needs no Windows, such as rules, texts and arithmetic, is in modules without it, so `cargo test` runs that right there.
+GitHub tests the rest with every push. With `[package]` in the message of a commit, it also packs that state, installs it on a
+clean machine and updates 0.5.0 to it. Nothing is published before there is a tag.
