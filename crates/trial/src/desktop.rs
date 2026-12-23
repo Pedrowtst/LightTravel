@@ -68,7 +68,7 @@ impl Window {
         text::<300>(|room| unsafe { GetWindowTextW(self.handle(), room) }).trim().to_owned()
     }
 
-    fn class(self) -> String {
+    pub fn class(self) -> String {
         text::<100>(|room| unsafe { GetClassNameW(self.handle(), room) })
     }
 
@@ -85,6 +85,14 @@ impl Window {
                 let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
                 name.starts_with("lightsuit")
             })
+    }
+
+    /// Whether it is on the screen, however small.
+    pub fn shows(self) -> bool {
+        let mut area = RECT::default();
+        let is_there =
+            unsafe { IsWindowVisible(self.handle()).as_bool() && GetWindowRect(self.handle(), &mut area).is_ok() };
+        is_there && area.right > area.left
     }
 
     /// Whether somebody can see it or turn to it.

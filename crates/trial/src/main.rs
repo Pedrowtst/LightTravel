@@ -6,9 +6,12 @@ mod app;
 mod bar;
 mod browser;
 mod clicks;
+mod computer;
 mod controls;
 mod desktop;
+mod job;
 mod model;
+mod package;
 mod page;
 mod pages;
 mod patience;
@@ -25,6 +28,7 @@ use std::process::ExitCode;
 
 const HELP: &str = "usage: lightsuit-trial clicks [--unseen] [look:60] [color:60] [one:30] [board:11]
        lightsuit-trial real FOLDER [parts]
+       lightsuit-trial package FOLDER
 
 clicks  How many clicks a minute, the way another AI app would make them. The number is how many seconds a round takes.
           look   the grid test, as OpenAI shows it for Skydive: the quick model sees each new square and says where it is
@@ -38,13 +42,16 @@ clicks  How many clicks a minute, the way another AI app would make them. The nu
         It needs Lightsuit's own programs beside it: cargo build --release --bins
 
 real    Works in Notepad, Settings, Explorer, Paint and browsers, and puts the pictures into that folder. With names behind
-        it, only in these, such as Paint chrome.exe. It takes over mouse and keyboard, so it only runs where CI is set.";
+        it, only in these, such as Paint chrome.exe. It takes over mouse and keyboard, so it only runs where CI is set.
+
+package Installs the download in that folder, opens it, lets an AI app use it, updates an older copy to it, goes back, and
+        removes it. This changes the computer, so it only runs where CI is set, too.";
 
 fn main() -> ExitCode {
     let words: Vec<String> = env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
     let (what, rest) = words.split_first().map_or(("", &[][..]), |(what, rest)| (what.as_str(), rest));
     let is_help = rest.iter().any(|word| ["-h", "--help"].contains(&word.as_str()));
-    if is_help || !["clicks", "real"].contains(&what) {
+    if is_help || !["clicks", "real", "package"].contains(&what) {
         println!("{HELP}");
         return ExitCode::from(if is_help || ["-h", "--help"].contains(&what) { 0 } else { 2 });
     }
@@ -57,6 +64,7 @@ fn main() -> ExitCode {
     let ready = controls::share_with_all_threads().map_err(patience::Trouble::from);
     let done = ready.and_then(|()| match what {
         "clicks" => clicks::run(rest).map(|()| true),
+        "package" => package::run_all(rest),
         _ => real::run(rest),
     });
     match done {

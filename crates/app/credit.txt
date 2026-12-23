@@ -157,10 +157,13 @@ crates/trial/src/app.rs
 crates/trial/src/bar.rs
 crates/trial/src/browser.rs
 crates/trial/src/clicks.rs
+crates/trial/src/computer.rs
 crates/trial/src/controls.rs
 crates/trial/src/desktop.rs
+crates/trial/src/job.rs
 crates/trial/src/main.rs
 crates/trial/src/model.rs
+crates/trial/src/package.rs
 crates/trial/src/page.rs
 crates/trial/src/pages.rs
 crates/trial/src/patience.rs

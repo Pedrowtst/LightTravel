@@ -14,11 +14,10 @@ use crate::desktop::{Area, Window, move_pointer, pointer, top_windows, use_the_k
 use crate::patience::locked;
 use crate::witness::Witness;
 
-/// What they press, the first of these that is there.
-const YES: [&str; 2] = ["Allow for this task", "Allow"];
-
 pub struct Person {
     witness: Arc<Witness>,
+    /// What they press, the first of these that is there.
+    yes: Mutex<&'static [&'static str]>,
     /// Then somebody else answers the bar.
     is_away: AtomicBool,
     answers: AtomicUsize,
@@ -29,10 +28,15 @@ pub struct Person {
 impl Person {
     pub fn sit_down(witness: &Arc<Witness>) -> Arc<Person> {
         let (is_away, answers, hand) = Default::default();
-        let person = Arc::new(Person { witness: witness.clone(), is_away, answers, hand });
+        let yes = Mutex::new(&["Allow for this task", "Allow"][..]);
+        let person = Arc::new(Person { witness: witness.clone(), yes, is_away, answers, hand });
         let own = person.clone();
         thread::spawn(move || own.answer());
         person
+    }
+
+    pub fn presses(&self, yes: &'static [&'static str]) {
+        *locked(&self.yes) = yes;
     }
 
     pub fn goes_away(&self, away: bool) {
@@ -45,7 +49,7 @@ impl Person {
     }
 
     fn answer(&self) {
-        let mut seen = None;
+        let (mut seen, mut known) = (None, String::new());
         loop {
             sleep(Duration::from_millis(200));
             if self.is_away.load(SeqCst) {
@@ -53,7 +57,13 @@ impl Person {
             }
             let bars = top_windows().into_iter().filter(|window| window.is_ours());
             let there: Vec<_> = bars.flat_map(controls_of).filter(|control| control.kind == Kind::Button).collect();
-            let Some(button) = YES.iter().find_map(|name| there.iter().find(|button| button.name == *name)) else {
+            let names = there.iter().map(|button| &*button.name).collect::<Vec<_>>().join(" | ");
+            if known != names {
+                self.witness.note(format!("in the bar: {names}"));
+                known = names;
+            }
+            let yes = *locked(&self.yes);
+            let Some(button) = yes.iter().find_map(|name| there.iter().find(|button| button.name == *name)) else {
                 seen = None;
                 continue;
             };
