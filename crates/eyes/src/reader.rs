@@ -7,7 +7,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -25,8 +25,7 @@ use crate::words::{meant, split};
 const ANSWER: Duration = Duration::from_secs(4);
 const PATIENCE_MS: u32 = 600; // of Windows with an app, for each question
 const NOT_OURS: &str = "Lightsuit's own window is for the person alone.";
-const UNSURE: &str =
-    "The app did not answer in time, so it is not certain whether that worked. Look again before you repeat it.";
+const NO_ANSWER: &str = "That app has not answered yet and may still do it, so look before you repeat that.";
 
 fn kind_of(id: UIA_CONTROLTYPE_ID) -> &'static str {
     match id.0 {
@@ -78,9 +77,9 @@ pub struct Reader {
 
 /// Why there is no answer.
 enum No {
-    /// The control went away, or does not do that after all. So nothing has happened.
+    /// The control went away, or does not do that after all. So nothing has happened, and nothing will.
     Not,
-    /// The app did not come back in time, and may have done it all the same.
+    /// The app was asked to do it and has not said that it did. It still may, so nobody may do it again.
     Perhaps,
 }
 
@@ -90,9 +89,26 @@ impl From<Error> for No {
     }
 }
 
-/// For what must not be done twice, because that can do harm.
-fn once(done: Done<()>) -> Result<(), No> {
-    done.map_err(|why| if why.code().0 as u32 == UIA_E_TIMEOUT { No::Perhaps } else { No::Not })
+/// Something that an app shall do. Either it begins, or whoever waits for it gives it up, and never both.
+#[derive(Clone, Default)]
+struct Errand(Arc<OnceLock<bool>>);
+
+impl Errand {
+    fn begins(&self) -> bool {
+        *self.0.get_or_init(|| true)
+    }
+
+    fn is_given_up(&self) -> bool {
+        !*self.0.get_or_init(|| false)
+    }
+
+    /// Nothing happens when nobody waits for it any more.
+    fn run(&self, act: impl FnOnce() -> Done<()>) -> Result<(), No> {
+        if !self.begins() {
+            return Err(No::Not);
+        }
+        act().map_err(|why| if why.code().0 as u32 == UIA_E_TIMEOUT { No::Perhaps } else { No::Not })
+    }
 }
 
 impl Default for Reader {
@@ -114,25 +130,23 @@ impl Reader {
         Reader { jobs: Mutex::new(jobs), reading: Arc::default() }
     }
 
-    /// What does not begin in time is never done later, when nobody expects it any more.
+    /// What has not begun in time is never done later, when nobody expects it any more.
     fn ask<T: Send + 'static>(
         &self,
         limit: Duration,
-        what: impl FnOnce(&Asker) -> Result<T, No> + Send + 'static,
+        what: impl FnOnce(&Asker, &Errand) -> Result<T, No> + Send + 'static,
     ) -> Result<T, No> {
-        let ((tell, told), taken) = (channel(), Arc::new(AtomicBool::new(false)));
-        let mine = taken.clone();
+        let ((tell, told), errand) = (channel(), Errand::default());
+        let mine = errand.clone();
         let job = move |asker: &Done<Asker>| {
-            if !mine.swap(true, Ordering::AcqRel) {
-                _ = tell.send(asker.as_ref().map_err(|_| No::Not).and_then(what));
+            if mine.0.get().is_none() {
+                _ = tell.send(asker.as_ref().map_err(|_| No::Not).and_then(|asker| what(asker, &mine)));
             }
         };
         _ = self.jobs.lock().unwrap_or_else(PoisonError::into_inner).send(Box::new(job));
         match told.recv_timeout(limit) {
             Ok(answer) => answer,
-            Err(RecvTimeoutError::Timeout) if taken.swap(true, Ordering::AcqRel) => {
-                told.try_recv().unwrap_or(Err(No::Perhaps))
-            }
+            Err(RecvTimeoutError::Timeout) if !errand.is_given_up() => told.try_recv().unwrap_or(Err(No::Perhaps)),
             Err(_) => Err(No::Not),
         }
     }
@@ -143,7 +157,7 @@ impl Reader {
             return Vec::new(); // the last one is still at it
         }
         let reading = self.reading.clone();
-        let read = self.ask(limit, move |asker| {
+        let read = self.ask(limit, move |asker, _| {
             reading.store(true, Ordering::Release);
             let found = asker.read(window);
             reading.store(false, Ordering::Release);
@@ -156,14 +170,15 @@ impl Reader {
     ///
     /// Nothing is pressed for a field, because write() fills it without a click. An empty answer means that this place
     /// needs a real mouse. With heard, that includes the boxes that change this way without telling an app that listens
-    /// for the click. An error means that a real mouse must not try it, either.
+    /// for the click. An error means that the app may have done it, so that a real mouse must not try it, either.
     pub fn press(&self, window: Window, x: i32, y: i32, double: bool, heard: bool) -> Result<String, String> {
-        self.act(window, move |asker| asker.press(window, x, y, double, heard))
+        self.act(window, move |asker, errand| asker.press(errand, window, (x, y), double, heard))
     }
 
     /// The names of the tabs in a browser or another app, without any that belong to a page.
     pub fn tabs(&self, window: Window) -> Result<Vec<String>, String> {
-        let names = move |asker: &Asker| Ok(asker.tabs(window)?.into_iter().map(|(name, _)| name).collect());
+        let names =
+            move |asker: &Asker, _: &Errand| Ok(asker.tabs(window)?.into_iter().map(|(name, _)| name).collect());
         Ok(self.ask(ANSWER, names).unwrap_or_default())
     }
 
@@ -173,20 +188,20 @@ impl Reader {
             return Err(NOT_OURS.into());
         }
         let title = title.to_owned();
-        Ok(self.ask(ANSWER, move |asker| Ok(asker.choose(window, &title)?)).unwrap_or_default())
+        Ok(self.ask(ANSWER, move |asker, _| Ok(asker.choose(window, &title)?)).unwrap_or_default())
     }
 
     /// Adds text to the field there. False when it has to be typed.
     pub fn write(&self, window: Window, x: i32, y: i32, text: &str) -> Result<bool, String> {
         let text = text.to_owned();
-        self.act(window, move |asker| asker.write(window, x, y, &text))
+        self.act(window, move |asker, errand| asker.write(errand, window, (x, y), &text))
     }
 
     /// Does what must not be done twice. An AI must never be able to press Allow.
     fn act<T: Default + Send + 'static>(
         &self,
         window: Window,
-        what: impl FnOnce(&Asker) -> Result<T, No> + Send + 'static,
+        what: impl FnOnce(&Asker, &Errand) -> Result<T, No> + Send + 'static,
     ) -> Result<T, String> {
         if is_ours(window) {
             return Err(NOT_OURS.into());
@@ -194,7 +209,7 @@ impl Reader {
         match self.ask(ANSWER, what) {
             Ok(answer) => Ok(answer),
             Err(No::Not) => Ok(T::default()),
-            Err(No::Perhaps) => Err(UNSURE.into()),
+            Err(No::Perhaps) => Err(NO_ANSWER.into()),
         }
     }
 }
@@ -306,7 +321,7 @@ impl Asker {
     }
 
     /// The smallest control that holds this place, and its kind.
-    fn at(&self, window: Window, x: i32, y: i32) -> Done<Option<(IUIAutomationElement, &'static str)>> {
+    fn at(&self, window: Window, (x, y): Spot) -> Done<Option<(IUIAutomationElement, &'static str)>> {
         let mut best: Option<(i64, _, _)> = None;
         for element in self.find(window, &self.live, &self.wanted, i32::MAX)? {
             let area = place_of(&element)?;
@@ -320,8 +335,8 @@ impl Asker {
         Ok(best.map(|(_, element, kind)| (element, kind)))
     }
 
-    fn press(&self, window: Window, x: i32, y: i32, double: bool, heard: bool) -> Result<String, No> {
-        let Some((element, kind)) = self.at(window, x, y)? else { return Ok(String::new()) };
+    fn press(&self, errand: &Errand, window: Window, spot: Spot, double: bool, heard: bool) -> Result<String, No> {
+        let Some((element, kind)) = self.at(window, spot)? else { return Ok(String::new()) };
         if kind == "field" {
             return Ok(kind.into());
         }
@@ -331,17 +346,18 @@ impl Asker {
             if heard && is_silent(&element, kind, *does)? {
                 return Ok(String::new());
             }
-            once(act())?;
-            if double && !opens {
-                once(act())?;
+            errand.run(&act)?;
+            // The first press may have taken the control away. Then the second one hits nothing, as with a mouse.
+            if double && !opens && matches!(errand.run(&act), Err(No::Perhaps)) {
+                return Err(No::Perhaps);
             }
             return Ok(kind.into());
         }
         Ok(String::new())
     }
 
-    fn write(&self, window: Window, x: i32, y: i32, text: &str) -> Result<bool, No> {
-        let Some((element, "field")) = self.at(window, x, y)? else { return Ok(false) };
+    fn write(&self, errand: &Errand, window: Window, spot: Spot, text: &str) -> Result<bool, No> {
+        let Some((element, "field")) = self.at(window, spot)? else { return Ok(false) };
         unsafe {
             let Ok(able) = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) else {
                 return Ok(false);
@@ -349,13 +365,15 @@ impl Asker {
             if able.CurrentIsReadOnly()?.as_bool() {
                 return Ok(false);
             }
-            let whole = [&*able.CurrentValue()?, &*BSTR::from(text)].concat();
-            once(able.SetValue(&BSTR::from_wide(&whole)))?;
+            let whole = BSTR::from_wide(&[&*able.CurrentValue()?, &*BSTR::from(text)].concat());
+            errand.run(|| able.SetValue(&whole))?;
         }
         Ok(true)
     }
 }
 
+/// On the screen.
+type Spot = (i32, i32);
 type Act = Box<dyn Fn() -> Done<()>>;
 
 /// How a control does that, or nothing if it cannot.
@@ -403,4 +421,31 @@ fn place_of(element: &IUIAutomationElement) -> Done<Area> {
 fn name_of(element: &IUIAutomationElement) -> Done<String> {
     let name = String::from_utf16_lossy(&unsafe { element.CachedName()? });
     Ok(split(&name).collect::<Vec<_>>().join(" "))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use windows::core::HRESULT;
+
+    use super::*;
+
+    #[test]
+    fn whoever_gives_it_up_can_be_sure_that_it_does_not_happen() {
+        let count = Cell::new(0);
+        let press = || {
+            count.set(count.get() + 1);
+            Ok(())
+        };
+        let late = Errand::default();
+        assert!(late.is_given_up() && matches!(late.run(press), Err(No::Not)));
+        assert_eq!(count.get(), 0);
+        let begun = Errand::default();
+        assert!(begun.run(press).is_ok() && !begun.is_given_up() && begun.run(press).is_ok());
+        assert_eq!(count.get(), 2, "a double press is one errand");
+        let slow = || Err(Error::from_hresult(HRESULT(UIA_E_TIMEOUT as i32)));
+        assert!(matches!(Errand::default().run(slow), Err(No::Perhaps)));
+        assert!(matches!(Errand::default().run(|| Err(Error::empty())), Err(No::Not)));
+    }
 }

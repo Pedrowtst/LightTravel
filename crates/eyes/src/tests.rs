@@ -21,7 +21,7 @@ use windows::Win32::UI::Controls::BST_CHECKED;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
-use crate::desk::{frame_of, outline_of};
+use crate::desk::{frame_of, outline_of, title_of};
 use crate::gpu::gpu;
 use crate::paper::Paper;
 use crate::win::{count_in_pixels, handle};
@@ -80,6 +80,12 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             }
             WM_COMMAND if w.0 >> 16 == BN_CLICKED as usize => {
                 CLICKED.store(w.0 & 0xFFFF, Ordering::Release);
+                if env::var("LIGHTSUIT_WINDOW").as_deref() == Ok("slow") {
+                    static COUNT: AtomicUsize = AtomicUsize::new(1);
+                    let title = HSTRING::from(format!("pressed {}", COUNT.fetch_add(1, Ordering::Relaxed)));
+                    _ = SetWindowTextW(window, &title);
+                    sleep(Duration::from_millis(1500));
+                }
                 LRESULT(0)
             }
             _ => DefWindowProcW(window, message, w, l),
@@ -625,6 +631,24 @@ fn an_app_that_hangs_holds_nobody_up() {
         }
         let took = took(&|| _ = reader.press(app.1, 130, 160, false, true));
         assert!(took < 4.3, "{took}");
+    });
+}
+
+#[test]
+fn a_press_that_takes_long_is_made_only_once() {
+    alone("a_press_that_takes_long_is_made_only_once", || {
+        let (app, reader) = (App::start("slow"), Reader::new());
+        let limit = Duration::from_secs(2);
+        let go = within(10.0, || reader.controls(app.1, limit).into_iter().find(|control| control.name == "Go")).area;
+        let said = reader.press(app.1, (go.left + go.right) / 2, (go.top + go.bottom) / 2, false, true);
+        let not_yet = "That app has not answered yet and may still do it, so look before you repeat that.";
+        assert!(
+            [Ok("button".to_owned()), Err(not_yet.to_owned())].contains(&said),
+            "no real mouse may try it: {said:?}"
+        );
+        println!("{TELL}a press that keeps its app busy for 1.5 s: {said:?}");
+        sleep(Duration::from_secs(3));
+        assert_eq!(title_of(app.1), "pressed 1");
     });
 }
 

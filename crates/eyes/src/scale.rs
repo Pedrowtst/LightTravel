@@ -14,7 +14,7 @@ pub enum Way {
     Soft,
 }
 
-/// Its pixels one after the other. In whole rows, because one by one takes thirty times as long.
+/// Its pixels one after the other. In whole rows, because one by one takes ten times as long.
 pub(crate) fn pixels_of(picture: Picture) -> Vec<Pixel> {
     let mut pixels = Vec::with_capacity(picture.width * picture.height);
     picture.rows().for_each(|row| pixels.extend_from_slice(row));
