@@ -74,6 +74,7 @@ def main() -> None:
             times.clear()  # the first one only warms up
         eye = timed("first", lambda: asyncio.run(first(window, reader)))
         for n in range(20):
+            time.sleep(0.000833 * n)  # at every moment between two pictures of the screen
             times["arrival"].append(timed("change", lambda: change(eye, window, message, 60 + 7 * n)))
             shot = timed("copy", eye.grab)
             timed("file", lambda: picture(shot))

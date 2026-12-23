@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What needs real windows. Most of them are tiny and stand beside the screen. They run only on GitHub's machine, or
-//! wherever CI is set, and each test in a program of its own.
+//! What needs real windows. They run only on GitHub's machine, or wherever CI is set, and each test in a program of its
+//! own. What is recorded stands on the screen, because Windows does not go on drawing a window beside it.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -115,8 +115,7 @@ struct Look {
     place: (i32, i32, i32, i32), // left, top, width and height
 }
 
-const PLAIN: Look =
-    Look { class: OURS, title: "A test window", style: SHOWN, how: LISTED, place: (9000, 100, 200, 120) };
+const PLAIN: Look = Look { class: OURS, title: "A test window", style: SHOWN, how: LISTED, place: (60, 60, 200, 120) };
 
 /// Only on the thread that answers for the window from then on.
 fn open(look: Look, parent: Window, number: usize) -> Window {
@@ -211,10 +210,10 @@ fn it_outlives_the_thread_that_warmed_it_up() {
         let window = stage(|| open(PLAIN, Window::NONE, 0));
         let eye = on_a_thread(|| recorded(window));
         let shot = on_a_thread(|| eye.grab()).unwrap();
-        assert_eq!((shot.width(), shot.height(), shot.left, shot.top), (200, 120, 9000, 100));
-        place(window, (9100, 150, 200, 120));
+        assert_eq!((shot.width(), shot.height(), shot.left, shot.top), (200, 120, 60, 60));
+        place(window, (160, 110, 200, 120));
         let moved = on_a_thread(|| eye.grab()).unwrap();
-        assert_eq!((moved.left, moved.top), (9100, 150), "it knows where the window is now");
+        assert_eq!((moved.left, moved.top), (160, 110), "it knows where the window is now");
         eye.close();
         assert_eq!(why(eye.grab()), "Lightsuit has stopped looking at “A test window”.");
         assert_eq!(why(eye.watch((0, 0, 9, 9), 0)), "Lightsuit has stopped looking at “A test window”.");
@@ -248,7 +247,7 @@ fn it_sees_what_a_window_draws_and_how_large_it_is() {
             assert!(second.at >= first.at);
 
             for (width, height) in [(420, 260), (150, 90)] {
-                place(window, (9000, 100, width, height));
+                place(window, (60, 60, width, height));
                 within(3.0, || {
                     let shot = eye.grab().unwrap();
                     ((shot.width(), shot.height()) == (width as usize, height as usize)).then_some(())
@@ -358,7 +357,7 @@ fn an_app_that_moves_into_its_frame_later_is_seen() {
 fn turning_from_one_window_to_another_is_safe_at_any_moment() {
     alone("turning_from_one_window_to_another_is_safe_at_any_moment", || {
         let windows =
-            stage(|| [0, 1].map(|n| open(Look { place: (9000, 100 + 200 * n, 200, 120), ..PLAIN }, Window::NONE, 0)));
+            stage(|| [0, 1].map(|n| open(Look { place: (60, 60 + 200 * n, 200, 120), ..PLAIN }, Window::NONE, 0)));
         for n in 0..60u8 {
             let window = windows[usize::from(n) % 2];
             let eye = recorded(window);
@@ -374,6 +373,20 @@ fn turning_from_one_window_to_another_is_safe_at_any_moment() {
 }
 
 #[test]
+fn a_window_behind_another_one_goes_on_being_seen() {
+    alone("a_window_behind_another_one_goes_on_being_seen", || {
+        let above = Look { place: (40, 40, 400, 300), how: QUIET | WS_EX_TOPMOST, ..PLAIN };
+        let (window, above) = stage(move || (open(PLAIN, Window::NONE, 0), open(above, Window::NONE, 0)));
+        paint(above, (250, 250, 250));
+        let eye = recorded(window);
+        for color in [(200, 40, 40), (40, 200, 40), (31, 122, 224)] {
+            paint(window, color);
+            within(3.0, || shows(&eye, color).then_some(()));
+        }
+    });
+}
+
+#[test]
 fn an_open_menu_is_in_the_picture() {
     alone("an_open_menu_is_in_the_picture", || {
         let menu = Look {
@@ -381,7 +394,7 @@ fn an_open_menu_is_in_the_picture() {
             title: "",
             style: SHOWN,
             how: QUIET | WS_EX_TOPMOST,
-            place: (9100, 160, 400, 300),
+            place: (160, 120, 400, 300),
         };
         let (page, menu) = stage(move || {
             let page = open(PLAIN, Window::NONE, 0);
@@ -752,6 +765,7 @@ fn how_long_a_look_takes() {
                     times.of("reader", || engine.RecognizeAsync(&bitmap).unwrap().join().unwrap());
                 }
                 for n in 0..20 {
+                    sleep(Duration::from_micros(833 * n as u64)); // at every moment between two pictures of the screen
                     times.add("arrival", times.of("change", || change(&eye, window, 60 + 7 * n)));
                     let shot = times.of("copy", || eye.grab().unwrap());
                     file(&shot);
@@ -787,6 +801,65 @@ fn in_python(window: Window) -> BTreeMap<String, Vec<f64>> {
     })
 }
 
+// TEMPORARY: what of a window arrives when it stands on the screen, beside it, or behind another one?
+#[test]
+fn what_arrives() {
+    alone("what_arrives", || {
+        let app = App::start("answers");
+        for (name, (x, y), covered) in
+            [("on the screen", (60, 60), false), ("beside it", (9000, 100), false), ("covered", (60, 60), true)]
+        {
+            place(app.1, (x, y, 900, 600));
+            if covered {
+                let above = Look { place: (40, 40, 980, 700), how: QUIET | WS_EX_TOPMOST, ..PLAIN };
+                stage(move || open(above, Window::NONE, 0));
+            }
+            sleep(Duration::from_millis(500));
+            let eye = recorded(app.1);
+            eye.grab().unwrap();
+            let said = [70, 140, 210].map(|shade| {
+                let (began, mut seen) = (now(), 0);
+                unsafe { PostMessageW(Some(handle(app.1)), CHANGE, WPARAM(shade), LPARAM(0)) }.unwrap();
+                while now() < began + 2.0 {
+                    if let Some((picture, _, number)) = eye.watch((400, 300, 420, 320), seen).unwrap() {
+                        seen = number;
+                        if picture.view().color(9, 9) == (shade as u8, 90, 160) {
+                            return format!("{:.0} ms", (now() - began) * 1000.0);
+                        }
+                    }
+                    sleep(Duration::from_millis(1));
+                }
+                "never".to_owned()
+            });
+            drop(eye);
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
+            let script = r#"
+import ctypes, sys, time
+from lightsuit.fast_input import ensure_dpi_aware
+from lightsuit.window_screen import WindowScreen, prepare
+ensure_dpi_aware(); prepare()
+window, message = map(int, sys.argv[1:3])
+eye, said = WindowScreen(window), []
+eye.grab()
+for shade in (80, 150, 220):
+    began, seen, came = time.perf_counter(), 0, False
+    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(window), message, shade, 0)
+    while not came and time.perf_counter() < began + 2:
+        if news := eye.watch((400, 300, 420, 320), seen):
+            seen, came = news[2], news[0][2] == shade
+        time.sleep(0.001)
+    said.append(f"{(time.perf_counter() - began) * 1000:.0f} ms" if came else "never")
+print(said, "printed" if eye._prints else "recorded")
+"#;
+            python.args(["-X", "utf8", "-c", script, &app.1.0.to_string(), &CHANGE.to_string()]);
+            let done = python.env("PYTHONPATH", root.join("src")).current_dir(&root).output().unwrap();
+            let theirs = String::from_utf8_lossy(&[done.stdout, done.stderr].concat()).trim().replace('\n', " | ");
+            println!("{TELL}{name}: in Rust {said:?} recorded, in Python {theirs}");
+        }
+    });
+}
+
 // TEMPORARY: lets GitHub measure once in the release build. It always fails, so that nobody joins this commit.
 #[test]
 fn measure_once() {
@@ -805,7 +878,7 @@ fn measure_once() {
     };
     cargo(&["--no-run"]);
     sleep(Duration::from_secs(5));
-    for _ in 0..2 {
+    for _ in 0..1 {
         let said = cargo(&["--", "--exact", "tests::how_long_a_look_takes", "--nocapture"]);
         said.lines().filter_map(|l| l.split_once(TELL)).for_each(|(_, line)| _ = writeln!(stderr(), "{TELL}{line}"));
     }
