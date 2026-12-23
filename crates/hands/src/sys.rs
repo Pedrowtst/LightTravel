@@ -28,6 +28,7 @@ use windows::core::{HSTRING, Interface, PCWSTR, w};
 
 use crate::computer::{Button, Computer, Event, Keyboard, Later, open};
 use crate::input::EXTENDED;
+use crate::messages::NO_KEY;
 use crate::open::Shell as Opens;
 use crate::watch::Input;
 
@@ -122,7 +123,13 @@ impl Computer for Real {
         unsafe {
             // A thread that has not talked to Windows yet has no keys to share.
             let _ = PeekMessageW(&mut MSG::default(), None, WM_USER, WM_USER, PM_NOREMOVE);
-            AttachThreadInput(GetCurrentThreadId(), thread, join).as_bool()
+            let done = AttachThreadInput(GetCurrentThreadId(), thread, join).as_bool();
+            // Windows brings the shared keys up to date when the first of the two asks for one. That must not be the
+            // app: it would undo what we let it believe, and the person's ctrl would be in the AI's click.
+            if done && join {
+                self.is_on(NO_KEY);
+            }
+            done
         }
     }
 

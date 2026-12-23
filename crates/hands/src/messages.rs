@@ -25,7 +25,7 @@ const CTRL: u16 = 0x11;
 pub const SHIFTS: [u16; 5] = [SHIFT, CTRL, 0x12, 0x5B, 0x5C];
 pub const MODIFIERS: [u16; 11] = [SHIFT, CTRL, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5];
 const ESCAPE: u16 = 0x1B;
-const NO_KEY: u16 = 0xE8; // a number that Windows has given to no key, so it means nothing to any app
+pub const NO_KEY: u16 = 0xE8; // a number that Windows has given to no key, so it means nothing to any app
 const CARRIES: &str = "CLIPBRDWNDCLASS"; // the window of Windows that has the mouse while something is carried
 
 pub type Stopped<'a> = &'a (dyn Fn() -> bool + 'a);
