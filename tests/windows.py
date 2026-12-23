@@ -69,7 +69,7 @@ def class_of(window: int) -> str:
 
 
 def is_ours(window: int) -> bool:
-    """Lightsuit's own bar and drawings. What makes them its own has the same name in both versions."""
+    """Lightsuit's own bar and drawings."""
     return title_of(window) in {"Lightsuit", "Lightsuit Canvas"} and class_of(window).startswith("Qt")
 
 
@@ -221,9 +221,9 @@ def _control(all_: C.c_void_p, number: int) -> Control | None:
 class Bar:
     """Both sides say what they have to say in lines of JSON. crates/bar/src/talk.rs has all of them."""
 
-    def __init__(self, *program: str) -> None:
+    def __init__(self, program: str) -> None:
         self.process = subprocess.Popen(
-            [*program, "--calm"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8",
+            [program, "--calm"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8",
             creationflags=subprocess.CREATE_NO_WINDOW,
         )  # fmt: skip
         self.said: queue.Queue[dict] = queue.Queue()

@@ -1,12 +1,14 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 """Works in real programs the way an AI app would: Notepad, Settings, Explorer and browsers.
 
-    python tests/real_desktop.py folder-for-the-pictures [python | rust] [only these, such as Paint chrome.exe]
+    cargo build --release --bins
+    python -m pip install --require-hashes -r tests/requirements.txt
+    python tests/real_desktop.py folder-for-the-pictures [only these, such as Paint chrome.exe]
 
-It starts the connector of that version, which starts everything else, and it asks both the same. It looks at what comes
-of it from the outside, with nothing of Lightsuit in it. This opens windows, clicks and types, so it only runs on a test
-machine, where CI is set. There it runs with every change. It needs no model and no key: the steps are written down here,
-the grid test is played by its colour, and for the races of bench_clicks.py there is a stand-in for the quick model.
+It starts the connector, which starts everything else, and looks at what comes of it from the outside, with nothing of
+Lightsuit in it. This opens windows, clicks and types, so it only runs on a test machine, where CI is set. There it runs
+with every change. It needs no model and no key: the steps are written down here, the grid test is played by its colour,
+and for the races of bench_clicks.py there is a stand-in for the quick model.
 """
 
 import base64
@@ -163,8 +165,8 @@ class Witness(threading.Thread):
 
 
 class Trial:
-    def __init__(self, folder: Path, connector: list[str]) -> None:
-        self.folder, self.app, self.failed, self.witness = folder, B.App(*connector), [], Witness()
+    def __init__(self, folder: Path) -> None:
+        self.folder, self.app, self.failed, self.witness = folder, B.App(), [], Witness()
         self.witness.start()
         folder.mkdir(parents=True, exist_ok=True)
 
@@ -186,11 +188,11 @@ class Trial:
             print("       It said: " + said[:1500].replace("\n", "\n       "), flush=True)
 
 
-def the_bar(trial: Trial, program: list[str]) -> None:
+def the_bar(trial: Trial, program: str) -> None:
     """A click on the bar leaves the keyboard where it is. Only its field takes it, and gives it back."""
     subprocess.Popen(["notepad.exe"])
     letter = wait_until(lambda: "Notepad" in title_of(front_window()) and front_window())
-    bar = Bar(*program)
+    bar = Bar(program)
 
     def ask(id: str) -> None:
         bar.tell("drive", who="Claude", state="review", steps=["A plan"], question="Let Claude act on its own?",
@@ -639,11 +641,10 @@ def has_left() -> bool:
     return B.PIPE.rpartition("\\")[2] not in os.listdir(r"\\.\pipe") and not any(map(is_ours, top_windows()))
 
 
-def main(folder: Path, version: str, only: list[str]) -> int:
-    model, programs = Model(), B.programs(version)
+def main(folder: Path, only: list[str]) -> int:
+    model, programs = Model(), B.programs()
     logs = about(programs.commands)
-    print(f"The version in {version.capitalize()}.")
-    trial, papers = Trial(folder, programs.connector), Path(tempfile.mkdtemp())
+    trial, papers = Trial(folder), Path(tempfile.mkdtemp())
     trial.model, trial.person = model, Person(trial.witness)
     trial.person.start()
     began = time.monotonic()
@@ -686,4 +687,4 @@ if __name__ == "__main__":
     if not os.environ.get("CI"):
         raise SystemExit("This opens windows, clicks and types, so it only runs on a test machine.")
     count_in_pixels()
-    sys.exit(main(Path(sys.argv[1]), *(sys.argv[2:3] or ["python"]), sys.argv[3:]))
+    sys.exit(main(Path(sys.argv[1]), sys.argv[2:]))

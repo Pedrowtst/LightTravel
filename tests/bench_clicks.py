@@ -1,7 +1,9 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 """How many clicks a minute, the way another AI app would make them: through Lightsuit's connector.
 
-    python tests/bench_clicks.py [python | rust] [--unseen] [look:60] [color:60] [one:30] [board:11]
+    cargo build --release --bins
+    python -m pip install --require-hashes -r tests/requirements.txt
+    python tests/bench_clicks.py [--unseen] [look:60] [color:60] [one:30] [board:11]
 
 look   the grid test of docs/grid.html, with the rules of the one that OpenAI shows for Skydive.
        The quick model sees a picture of every new square and says where it is.
@@ -77,34 +79,26 @@ user_pref("termsofuse.bypassNotification", true);
 
 
 class Programs(NamedTuple):
-    """One version of Lightsuit."""
-
-    connector: list[str]  # what an AI app starts. It starts the host by itself, as on any computer
-    bar: list[str]
+    connector: str  # what an AI app starts. It starts the host by itself, as on any computer
+    bar: str
     commands: str  # check, pairs and so on
 
 
-def programs(version: str) -> Programs:
-    if version == "python":
-        beside = Path(sys.executable).with_name
-        connector, bar = [sys.executable, "-m", "lightsuit.mcp_server"], ["-X", "utf8", "-m", "lightsuit.overlay"]
-        return Programs(connector, [str(beside("pythonw.exe")), *bar], str(beside("lightsuit.exe")))
+def programs() -> Programs:
+    """As cargo has built them."""
     about = subprocess.run(
         ["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"], capture_output=True, check=True,
         cwd=Path(__file__).parents[1],
     )  # fmt: skip
     built = Path(json.loads(about.stdout)["target_directory"]) / "release"
-    connector, bar, commands = (str(built / f"lightsuit{name}.exe") for name in ("-mcp", "-bar", ""))
-    return Programs([connector], [bar], commands)
+    return Programs(*(str(built / f"lightsuit{name}.exe") for name in ("-mcp", "-bar", "")))
 
 
 class App:
     """Stands in for Claude, ChatGPT and so on. It only knows the connector."""
 
-    def __init__(self, *connector: str, name: str = "claude-ai") -> None:
-        self.server = subprocess.Popen(
-            connector or programs("python").connector, stdin=subprocess.PIPE, stdout=subprocess.PIPE
-        )
+    def __init__(self, name: str = "claude-ai") -> None:
+        self.server = subprocess.Popen([programs().connector], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.count = 0
         hello = {"name": name, "version": "1"}
         self.ask("initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo=hello)
@@ -361,7 +355,6 @@ class Rounds:
 
 
 def main(words: list[str]) -> None:
-    version = programs("rust" if "rust" in words else "python")
     rounds = [word.split(":") for word in words if ":" in word] or [["look", "60"], ["one", "30"]]
     minutes = (sum(float(seconds) + 6 for _, seconds in rounds) + REST_S * (len(rounds) - 1)) / 60
     print(
@@ -370,8 +363,8 @@ def main(words: list[str]) -> None:
         f"It takes about {max(minutes, 1):.0f} minutes. Keep using your mouse, it has its own. It sees only the test's\n"
         "own window. Hold Esc to pause it.", flush=True,
     )  # fmt: skip
-    app = App(*version.connector, name="The clicking test")
-    play = Rounds(app, version.commands, "--unseen" in words)
+    app = App("The clicking test")
+    play = Rounds(app, programs().commands, "--unseen" in words)
     try:
         for i, (mode, seconds) in enumerate(rounds):
             time.sleep(REST_S if i else 0)

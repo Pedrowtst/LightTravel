@@ -10,8 +10,7 @@ import sys
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from lightsuit.credit import LINE
-
+LINE = Path(__file__).read_text(encoding="utf-8").split("\n", 1)[0].removeprefix("# ")
 ROWS = [  # who, about them, squares hit in 60 seconds
     ("Skydive, Fastest", "in ChatGPT’s Pro 500 plan", 322),
     ("Skydive, Default", "in ChatGPT’s Pro and Business Premium plans", 210),
