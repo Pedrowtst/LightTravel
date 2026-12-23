@@ -114,9 +114,10 @@ struct Connector {
 }
 
 impl Connector {
-    fn open(mut program: Command, pipe: &str) -> Connector {
+    fn open(program: &Path, pipe: &str) -> Connector {
         // Should it not find this host, no other one starts.
-        let program = program.env("LIGHTSUIT_PIPE", pipe).env("LIGHTSUIT_HOST", "cmd /c exit 1");
+        let mut program = Command::new(program);
+        program.env("LIGHTSUIT_PIPE", pipe).env("LIGHTSUIT_HOST", "cmd /c exit 1");
         let mut process = program.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let (said, (tell, lines)) = (BufReader::new(process.stdout.take().unwrap()), channel());
         thread::spawn(move || {
@@ -148,7 +149,7 @@ impl Connector {
 }
 
 /// As cargo test alone does not build it.
-fn connector_in_rust(root: &Path) -> PathBuf {
+fn connector(root: &Path) -> PathBuf {
     let mut cargo = Command::new(env!("CARGO"));
     cargo.args(["build", "--locked", "--package", "lightsuit-connector", "--message-format", "json"]).current_dir(root);
     let said = String::from_utf8(cargo.output().unwrap().stdout).unwrap();
@@ -195,63 +196,50 @@ fn only_one_can_have_the_name() {
     assert!(soon(|| Door::open(&name).is_ok()), "and when it has gone, the name is free");
 }
 
-/// Apps go on running for days with the connector that they have started, so an update meets those in Python, too.
+/// Apps go on running for days with the connector that they have started, so an update meets that of 0.5, too.
+/// tools/try_package.py tries that one.
 #[test]
-fn both_connectors_get_along_with_it() {
+fn the_connector_gets_along_with_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
     let home = env::temp_dir().join(format!("lightsuit-connectors-{}", process::id()));
     // It looks for the key three folders above itself.
     let own = home.join("target").join("release").join("lightsuit-mcp.exe");
     fs::create_dir_all(own.parent().unwrap()).unwrap();
-    fs::copy(connector_in_rust(root), &own).unwrap();
-    let mut python = Command::new(root.join(".venv").join("Scripts").join("python.exe"));
-    let main = "import sys, pathlib; from lightsuit import link; link.DATA = pathlib.Path(sys.argv[1]); \
-                from lightsuit.mcp_server import main; main()";
-    python.env("PYTHONPATH", root.join("src")).args(["-X", "utf8", "-c", main]).arg(&home);
-    let mut programs = vec![Command::new(&own)];
-    // Only somebody's own copy may be without Python, and not the machine that has to find out.
-    if Path::new(python.get_program()).exists() || env::var_os("CI").is_some() {
-        programs.push(python);
-    }
-
+    fs::copy(connector(root), &own).unwrap();
     let (name, key) = (name(), line::host_key(&home).unwrap());
     let stage = Stage::with(false, |limits| limits.turn = 60.0);
     let host = Host::with(stage.desk.clone(), &Settings::default(), name.clone(), key, true, FOREVER);
     host.begin().unwrap();
-    for program in programs {
-        let is_rust = program.get_program() == own.as_os_str();
-        let mut app = Connector::open(program, &name);
-        app.say(json!({"id": "hello", "method": "initialize", "params": {"clientInfo": {"name": "claude-ai"}}}));
-        assert_eq!(app.next()["id"], "hello");
-        stage.answer(&[Answer::Deny, Answer::Allow]);
-        let reply = app.call("look", json!({"window": "form"}));
-        assert_eq!((text(&reply), &reply["isError"]), ("The person said no. Do not try it another way.", &json!(true)));
-        let reply = app.call("look", json!({"window": "form"}));
-        assert!(text(&reply).starts_with("Screenshot 300x200 of “Form”, the window you work in."), "{reply}");
-        assert_eq!((&reply["content"][1]["type"], &reply["isError"]), (&json!("image"), &json!(false)));
-        let asked = std::mem::take(&mut stage.fake.said().asked);
-        assert!(asked.len() == 2 && asked[0].0 == "Let Claude use this computer?", "{asked:?}");
+    let mut app = Connector::open(&own, &name);
+    app.say(json!({"id": "hello", "method": "initialize", "params": {"clientInfo": {"name": "claude-ai"}}}));
+    assert_eq!(app.next()["id"], "hello");
+    stage.answer(&[Answer::Deny, Answer::Allow]);
+    let reply = app.call("look", json!({"window": "form"}));
+    assert_eq!((text(&reply), &reply["isError"]), ("The person said no. Do not try it another way.", &json!(true)));
+    let reply = app.call("look", json!({"window": "form"}));
+    assert!(text(&reply).starts_with("Screenshot 300x200 of “Form”, the window you work in."), "{reply}");
+    assert_eq!((&reply["content"][1]["type"], &reply["isError"]), (&json!("image"), &json!(false)));
+    let asked = std::mem::take(&mut stage.fake.said().asked);
+    assert!(asked.len() == 2 && asked[0].0 == "Let Claude use this computer?", "{asked:?}");
 
-        let reply =
-            app.call("act", json!({"steps": [{"do": "click", "target": "Save"}, {"do": "type", "text": "ação 😀"}]}));
-        assert!(text(&reply).starts_with("1. Done: Click “Save”\n2. Done: Type “ação 😀”\n"), "{reply}");
-        let did = std::mem::take(&mut stage.fake.said().did);
-        assert_eq!(did, [Did::Click(1, (130, 78), "left".into(), 1), Did::Write(1, "ação 😀".into())]);
-        let reply = app.call("look", json!({"window": "\\ \" ação “x” 😀\n"}));
-        assert!(text(&reply).starts_with("No window matches “\\ \" ação “x” 😀”."), "{reply}");
+    let reply =
+        app.call("act", json!({"steps": [{"do": "click", "target": "Save"}, {"do": "type", "text": "ação 😀"}]}));
+    assert!(text(&reply).starts_with("1. Done: Click “Save”\n2. Done: Type “ação 😀”\n"), "{reply}");
+    let did = std::mem::take(&mut stage.fake.said().did);
+    assert_eq!(did, [Did::Click(1, (130, 78), "left".into(), 1), Did::Write(1, "ação 😀".into())]);
+    let reply = app.call("look", json!({"window": "\\ \" ação “x” 😀\n"}));
+    assert!(text(&reply).starts_with("No window matches “\\ \" ação “x” 😀”."), "{reply}");
 
-        // Two at the same time, of which one is taken back before it has the turn.
-        let turn = stage.desk.turn("Gemini").unwrap();
-        let (gone, last) = (app.begin("look", json!({})), app.begin("dance", json!({})));
-        assert_eq!(app.next()["id"], last);
-        app.say(json!({"method": "notifications/cancelled", "params": {"requestId": gone}}));
-        drop(turn);
-        assert_eq!(text(&app.call("dance", json!({}))), "Lightsuit has no tool called dance.");
+    // Two at the same time, of which one is taken back before it has the turn.
+    let turn = stage.desk.turn("Gemini").unwrap();
+    let (gone, last) = (app.begin("look", json!({})), app.begin("dance", json!({})));
+    assert_eq!(app.next()["id"], last);
+    app.say(json!({"method": "notifications/cancelled", "params": {"requestId": gone}}));
+    drop(turn);
+    assert_eq!(text(&app.call("dance", json!({}))), "Lightsuit has no tool called dance.");
 
-        drop(app.process.stdin.take()); // the app closes
-        // The one in Python can stumble over its own last answer then, which nobody reads any more.
-        assert!(app.process.wait().unwrap().success() || !is_rust);
-    }
+    drop(app.process.stdin.take()); // the app closes
+    assert!(app.process.wait().unwrap().success());
     host.hear(&Event::Close);
     host.wait();
     fs::remove_dir_all(home).unwrap();

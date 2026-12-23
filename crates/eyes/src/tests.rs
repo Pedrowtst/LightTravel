@@ -5,7 +5,6 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::io::{BufRead, BufReader, Write, stderr};
-use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
@@ -818,7 +817,7 @@ fn change(eye: &WindowScreen, window: Window, shade: usize) -> f64 {
     }
 }
 
-/// Not a test, but numbers for docs/tests.md: the same looks at the same window in Rust and in Python (tests/looks.py).
+/// Not a test, but numbers for docs/tests.md.
 ///
 ///     cargo test --release -p lightsuit-eyes how_long -- --nocapture        on Windows, with CI set
 ///
@@ -865,10 +864,8 @@ fn how_long_a_look_takes() {
                 }
                 times.add("printed", f64::from(u8::from(!eye.is_recorded())));
             }
-            let theirs = in_python(window);
-            for (name, own) in &mut *times.0.lock().unwrap() {
-                let mut theirs = theirs.get(*name).cloned().unwrap_or_default();
-                println!("{TELL}{how}: {name:<8} in Rust {}, in Python {}", usual(own), usual(&mut theirs));
+            for (name, times) in &mut *times.0.lock().unwrap() {
+                println!("{TELL}{how}: {name:<8} {}", usual(times));
             }
         }
     });
@@ -879,16 +876,4 @@ fn usual(times: &mut [f64]) -> String {
     times.sort_by(f64::total_cmp);
     let at = |share: f64| times.get((times.len() as f64 * share) as usize).copied().unwrap_or(f64::NAN);
     format!("{:.1} ({:.1} to {:.1})", at(0.5), at(0.0), at(0.95))
-}
-
-fn in_python(window: Window) -> BTreeMap<String, Vec<f64>> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
-    python.args(["-X", "utf8", "crates/eyes/tests/looks.py", &window.0.to_string(), &CHANGE.to_string()]);
-    let done = python.env("PYTHONPATH", root.join("src")).current_dir(&root).output();
-    let (said, trouble) = done.map_or_else(|why| (vec![], why.to_string().into()), |done| (done.stdout, done.stderr));
-    serde_json::from_slice(&said).unwrap_or_else(|_| {
-        println!("{TELL}nothing from Python: {:?}", String::from_utf8_lossy(&trouble));
-        BTreeMap::new()
-    })
 }
