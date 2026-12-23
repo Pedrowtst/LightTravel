@@ -15,6 +15,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -244,7 +245,8 @@ class Person(threading.Thread):
         self.answers = 0
         self.eyes = subprocess.Popen(
             ["powershell", "-NoProfile", "-Command", self.EYES], env=os.environ | {"LS_HOME": str(HOME)},
-            stdout=subprocess.PIPE, encoding="utf-8", errors="replace", creationflags=QUIETLY,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace",
+            creationflags=QUIETLY,
         )  # fmt: skip
         self.start()
 
@@ -408,28 +410,39 @@ def main() -> None:
     ask.add_argument("dist", type=Path, help="the folder with Lightsuit-Windows.zip and latest.json")
     ask.add_argument("--before", type=Path, help="the package of an older version, to update from")
     args = ask.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
     if not (PORTABLE or os.environ.get("CI")):
         raise SystemExit("This installs and removes Lightsuit for real, so it only runs on a test machine.")
     if HOME.exists():
         raise SystemExit(f"{HOME} is already there.")
     global BLACK
     BLACK, person = black_windows(), None if PORTABLE else Person()
-    with tempfile.TemporaryDirectory(prefix="try lightsuit ", ignore_cleanup_errors=True) as place:
-        for name in ("new", "old", "site"):
-            (Path(place) / name).mkdir()
-        check(install(args.dist / "Lightsuit-Windows.zip", Path(place) / "new"))
-        if not PORTABLE:
-            measure()
-        remove()
-        if args.before:
-            check(install(args.before, Path(place) / "old"))
+    # Whatever hangs, the end of this is not to wait for: a quarter of an hour is several times what all of it takes.
+    limit = threading.Timer(900, lambda: (print("IT TAKES FAR TOO LONG", flush=True), person and person.eyes.kill(), os._exit(1)))
+    limit.daemon = True
+    limit.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="try lightsuit ", ignore_cleanup_errors=True) as place:
+            for name in ("new", "old", "site"):
+                (Path(place) / name).mkdir()
+            check(install(args.dist / "Lightsuit-Windows.zip", Path(place) / "new"))
             if not PORTABLE:
                 measure()
-            check(update(args.dist, Path(place) / "site"))
             remove()
-    if person:
-        print(f"The person has allowed something {person.answers} times.")
-        person.eyes.kill()
+            if args.before:
+                check(install(args.before, Path(place) / "old"))
+                if not PORTABLE:
+                    measure()
+                check(update(args.dist, Path(place) / "site"))
+                remove()
+        if person:
+            print(f"The person has allowed something {person.answers} times.")
+    except BaseException:
+        photo("where it stopped")
+        raise
+    finally:
+        if person:
+            person.eyes.kill()  # or whoever reads our output would wait for it
     print("Everything worked.")
 
 
