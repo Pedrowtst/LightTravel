@@ -151,7 +151,7 @@ impl Browser {
         flags.extend(tabs.iter().map(|tab| address(tab)));
         flags.push(if tabs.is_empty() { format!("--app={}", address(query)) } else { address(query) });
         let Some((process, program, job)) =
-            ["chrome.exe", "msedge.exe"].iter().find_map(|name| start(name, &flags).ok())
+            ["msedge.exe", "chrome.exe"].iter().find_map(|name| start(name, &flags).ok())
         else {
             let _ = fs::remove_dir_all(folder);
             return Err("The goals need Chrome or Edge.".into());

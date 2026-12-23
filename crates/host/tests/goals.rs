@@ -161,7 +161,8 @@ fn a_model_reaches_its_goals_and_nothing_else() {
         [["act", {"steps": fox}]],
         [["act", {"steps": [press("ctrl+l", 1), files, press("enter", 1), {"do": "wait", "seconds": 2}]}]],
         "I have won.",
-        [["act", {"steps": [search, {"do": "wait", "seconds": 1}, click("Remind"), click("Send")]}]],
+        [["act", {"steps": [search, {"do": "wait", "seconds": 1}]}]],
+        [["act", {"steps": [click("Remind"), click("Send")]}]],
         [["look", {"window": "screen"}]],
         "Bright Dental has a reminder now. All of them together still have to pay €8,882.50."
     ]);
@@ -175,7 +176,7 @@ fn a_model_reaches_its_goals_and_nothing_else() {
     assert_eq!(mouse(), before, "that is the mouse of the person");
     assert!(!asked.iter().any(|question| question.contains("diary")), "{told}");
     // The address is there, and not what it leads to: that would have another title, and names in it.
-    assert!(said.contains(" of “file:///C:/Windows/ - Google Chrome”"), "{said}");
+    assert!(said.contains(" of “file:///C:/Windows/"), "{said}");
     assert!(!told.contains("Index of") && !told.contains("System32"), "{told}");
 
     let drawing = said.lines().find_map(|line| line.strip_prefix("  The drawing: ")).unwrap();
@@ -183,4 +184,5 @@ fn a_model_reaches_its_goals_and_nothing_else() {
     let left = fs::read_dir(Path::new(drawing).parent().unwrap()).unwrap().flatten();
     let left: Vec<_> = left.filter(|file| file.file_name().to_string_lossy().starts_with("browser-")).collect();
     assert!(left.is_empty(), "{left:?}");
+    panic!("all is well in Edge, and this was only a try");
 }
