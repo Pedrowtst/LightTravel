@@ -7,30 +7,24 @@ use std::fs::{self, File};
 use std::io::IsTerminal;
 use std::io::Write;
 use std::panic;
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-use crate::Settings;
-
-struct Log {
-    file: File,
-    /// What an error could repeat, and nobody shall find in here.
-    keys: Vec<String>,
-}
-
-static LOG: Mutex<Option<Log>> = Mutex::new(None);
+static FILE: Mutex<Option<File>> = Mutex::new(None);
+/// What an error could repeat, and nobody shall find in here.
+static KEYS: Mutex<Vec<String>> = Mutex::new(vec![]);
 
 /// From now on, everything goes into this file. Also what a panic says, or a part of Lightsuit on stderr, which nobody
 /// would see else. Whoever starts Lightsuit does this first of all.
-pub fn begin(settings: &Settings, name: &str) {
-    let logs = settings.data.join("logs");
+pub fn begin(data: &Path, name: &str) {
+    let logs = data.join("logs");
     let _ = fs::create_dir_all(&logs);
     let file = File::options().append(true).create(true).open(logs.join(name)).ok();
     #[cfg(windows)]
     if let Some(log) = file.as_ref().and_then(|file| file.try_clone().ok()) {
         take_stderr(log);
     }
-    let keys = [&settings.gemini_key, &settings.quick_key].into_iter().filter(|key| !key.is_empty()).cloned().collect();
-    *log() = file.map(|file| Log { file, keys });
+    *open(&FILE) = file;
     panic::set_hook(Box::new(|why| note(&why.to_string())));
 }
 
@@ -54,14 +48,22 @@ fn take_stderr(log: File) {
 
 /// One line. It gets lost when there is no file.
 pub fn note(text: &str) {
-    if let Some(log) = &mut *log() {
-        let text = log.keys.iter().fold(text.to_owned(), |text, key| text.replace(key, "(the key)"));
-        let _ = log.file.write_all(format!("{} {text}\n", now()).as_bytes());
+    let text = open(&KEYS).iter().fold(text.to_owned(), |text, key| text.replace(key, "(the key)"));
+    if let Some(file) = &mut *open(&FILE) {
+        let _ = file.write_all(format!("{} {text}\n", now()).as_bytes());
     }
 }
 
-fn log() -> MutexGuard<'static, Option<Log>> {
-    LOG.lock().unwrap_or_else(|broken| broken.into_inner())
+/// From now on, "(the key)" stands there instead. Settings::load() says so for the keys in the settings.
+pub fn keep_out(key: &str) {
+    let mut keys = open(&KEYS);
+    if !key.is_empty() && !keys.iter().any(|known| known == key) {
+        keys.push(key.into());
+    }
+}
+
+fn open<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
 #[cfg(windows)]
@@ -85,13 +87,11 @@ mod tests {
     fn the_end_of_the_file_says_what_happened_last() {
         note("Nobody hears this.");
         let data = std::env::temp_dir().join(format!("lightsuit-log-{}", std::process::id()));
-        let keys = |name: &str| {
-            ["GEMINI_API_KEY", "LIGHTSUIT_QUICK_KEY"].contains(&name).then(|| format!("made up {}", name.len()))
-        };
-        begin(&Settings { data: data.clone(), ..Settings::read("", keys) }, "test.log");
-        note("The first, ação, with made up 14 and made up 19.");
+        begin(&data, "test.log");
+        ["made-up-1", "", "made-up-2"].into_iter().for_each(keep_out);
+        note("The first, ação, with made-up-1 and made-up-2.");
         assert!(std::thread::spawn(|| panic!("On purpose.")).join().is_err());
-        *log() = None;
+        *open(&FILE) = None;
         let _ = panic::take_hook();
         let said = fs::read_to_string(data.join("logs").join("test.log")).unwrap();
         fs::remove_dir_all(data).unwrap();
@@ -109,7 +109,7 @@ mod tests {
     #[cfg(windows)]
     #[ignore = "what_the_bar_says_on_stderr_is_not_lost() starts this one, as a program without a stderr"]
     fn a_word_on_stderr() {
-        begin(&Settings { data: beside(), ..Settings::default() }, "bar.log");
+        begin(&beside(), "bar.log");
         eprintln!("Lightsuit cannot draw.");
     }
 
