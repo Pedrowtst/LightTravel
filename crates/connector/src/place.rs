@@ -1,0 +1,68 @@
+// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Where this program is, and where Lightsuit keeps what belongs to the person.
+
+use std::path::{Path, PathBuf};
+use std::{env, fs};
+
+/// The real path of this program. The way to it may lead through "current", which is only a link to the
+/// folder of a version.
+fn here() -> PathBuf {
+    let path = env::current_exe().unwrap_or_default();
+    plain(fs::canonicalize(&path).unwrap_or(path))
+}
+
+/// Without the \\?\ in front, with which no folder can be the one that a program works in.
+fn plain(path: PathBuf) -> PathBuf {
+    let Some(text) = path.to_str() else { return path };
+    match (text.strip_prefix(r"\\?\UNC\"), text.strip_prefix(r"\\?\")) {
+        (Some(share), _) => format!(r"\\{share}").into(),
+        (_, Some(local)) => local.into(),
+        _ => path,
+    }
+}
+
+pub fn beside(name: &str) -> PathBuf {
+    here().with_file_name(name)
+}
+
+/// The settings, the key and the logs. They outlive an update, so an installed Lightsuit has them beside its versions.
+pub fn data() -> PathBuf {
+    data_of(&here())
+}
+
+fn data_of(program: &Path) -> PathBuf {
+    // It lies two folders deep, in .venv\Scripts or in target\release.
+    let own = program.ancestors().nth(3).unwrap_or(program);
+    match own.parent() {
+        Some(versions) if versions.file_name().is_some_and(|name| name == "versions") => {
+            let data = versions.with_file_name("data");
+            if data.is_dir() { data } else { own.into() }
+        }
+        _ => own.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_belongs_to_the_person_lies_beside_the_versions() {
+        let home = env::temp_dir().join(format!("lightsuit-place-{}", std::process::id()));
+        let own = home.join("versions").join("0.6.0");
+        let program = own.join(".venv").join("Scripts").join("lightsuit-mcp.exe");
+        assert_eq!(data_of(&program), own, "a folder that is only called like that");
+        fs::create_dir_all(home.join("data")).unwrap();
+        assert_eq!(data_of(&program), home.join("data"));
+        assert_eq!(data_of(&home.join("target").join("release").join("lightsuit-mcp.exe")), home);
+        fs::remove_dir(home.join("data")).unwrap();
+        fs::remove_dir(&home).unwrap();
+    }
+
+    #[test]
+    fn paths_as_everybody_writes_them() {
+        for (long, short) in [(r"\\?\C:\a b\c", r"C:\a b\c"), (r"\\?\UNC\server\share\a", r"\\server\share\a"), (r"D:\a", r"D:\a")] {
+            assert_eq!(plain(long.into()), PathBuf::from(short));
+        }
+    }
+}

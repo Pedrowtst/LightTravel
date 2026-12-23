@@ -6,6 +6,8 @@ something else on your computer, [please share it](https://github.com/Pedrowtst/
 **The computer:** a laptop with an Intel i7-11800H, 16 GB of memory, and a screen of 1920 × 1080 at 144 Hz
 and 125 %, driven by Intel UHD Graphics. Windows 11, build 26300. A home internet connection.
 Measured on 21 and 22 December 2026 with version 0.4.0, and [the goals](#goals-that-no-ai-has-seen-before) with 0.5.0.
+Both were written in Python. Version 0.6.0 is written in Rust and was [compared with them](#from-python-to-rust), but the
+results with models have not been measured again since.
 
 All of it went through the whole product: an AI app's request, the connector, Lightsuit, the model,
 and a click in a real window. The windows with the tests count for themselves and know nothing of Lightsuit.
@@ -48,10 +50,14 @@ the same. Nobody has run both on one computer yet.
 To repeat it (you need the source and a Google key in `.env`):
 
 ```
-uv run python tests/bench_clicks.py look:60
+cargo build --release --bins
+python -m pip install --require-hashes -r tests/requirements.txt
+python tests/bench_clicks.py look:60
 ```
 
-Lightsuit asks you once. Then you can go on working meanwhile. With `--unseen`, nothing shows on the screen.
+The test looks at Lightsuit only from the outside, so it is written in Python and not in Rust. Lightsuit asks you whether
+it may use the computer, and once more for each kind of round. Then you can go on working meanwhile. With `--unseen`, only
+two pixels of the page show, in a corner of the screen, because a browser that nobody sees falls asleep.
 
 ### Without a model
 
@@ -80,7 +86,7 @@ read them. A wrong click costs a point.
   Since then, numbers in the list begin with a #.
 - During Claude's run, the person went on using their own mouse and keyboard.
 
-To repeat it: `tests/bench_clicks.py one:30 board:11`. To play yourself: `uv run lightsuit pairs`.
+To repeat it: `tests/bench_clicks.py one:30 board:11`. To play yourself: `lightsuit pairs`.
 
 ## Goals that no AI has seen before
 
@@ -148,7 +154,7 @@ game in three out of three arrangements, in about 2 seconds each, and catches 19
 To repeat it, with a key from Google in Lightsuit's settings:
 
 ```
-uv run python tests/bench_goals.py gemini-4-hydrogen fox:21-21
+cargo run --release -p lightsuit-host --example goals -- gemini-4-hydrogen fox:21-21
 ```
 
 `fox:21-21` is arrangement 21 alone, `fox:3` are the first three. Please choose a number that is not in this text. Models at
@@ -191,8 +197,8 @@ square" was wrong every time.
 To repeat it, or to measure another model:
 
 ```
-uv run python tests/bench_models.py --seed 22 gemini-decision-2
-uv run python tests/bench_models.py model-name@http://127.0.0.1:11434/v1
+cargo run --release -p lightsuit-judge --example models -- --seed 22 gemini-decision-2
+cargo run --release -p lightsuit-judge --example models -- model-name@http://127.0.0.1:11434/v1
 ```
 
 ## Lightsuit itself
@@ -216,6 +222,29 @@ for 40 ms, because most small games never notice a shorter press. So a plan take
 | A program that an AI has written looks at the window (0.5.0) | 110 to 120 times a second |
 | From a change in the window to the key that such a program presses (0.5.0) | 6 to 7 ms |
 
+## From Python to Rust
+
+Version 0.6.0 does the same as 0.5.1, in another language. Both did all of this on the same machine at GitHub, on
+23 December 2026. It has no graphics card, so a computer with one is quicker.
+
+| | 0.5.1, in Python | 0.6.0, in Rust |
+|---|---:|---:|
+| From opening Lightsuit to a bar that can be used, the middle one of 7 | 1,071 ms | 100 ms |
+| Memory of all its programs while they wait | 123 MB | 28 MB |
+| First answer of the connector for an AI app, the middle one of 21 | 84 ms | 7 ms |
+| The download | 26.1 MB | 3.2 MB |
+| On the disk | 527.9 MB | 7.0 MB |
+| Installing it | 28.5 s | 0.3 s |
+| Hits in the grid test in one minute, by colour and without a model, in Chrome | 1,200 to 1,362 | 1,248 to 1,584 |
+| First look at a window: a picture, and the names of everything in it | 143 and 157 ms | 139 and 153 ms |
+
+The download and the disk were measured with 0.5.0, the last version in Python that was given out before. The last two
+lines move little, because most of that is Windows and the browser. To repeat the first three, on a computer that nobody
+is working at: set `CI=1` and start `tests/bench_start.py`.
+
+Not measured again: everything with a model. The quick model gets its pictures as JPEG files now and no longer as WebP,
+which may make a small difference.
+
 ## On a machine at GitHub
 
 One computer says little about the next one. So every change also has to work in real programs on a machine
@@ -224,6 +253,7 @@ A script sends what an AI app would send. Then it checks the file on the disk, a
 
 | Program | What has to work |
 |---|---|
+| The bar | a click on Allow leaves the keyboard with the window in front. Only the field of the bar takes it, and gives it back |
 | Notepad | write two lines, save them under a new name in the dialog, open a menu |
 | Settings | open it, read it, turn to another page |
 | Explorer | open a folder, read it, open the menu of the right mouse button, turn to another tab |
@@ -233,12 +263,17 @@ A script sends what an AI app would send. Then it checks the file on the disk, a
 | Chrome, Edge and Firefox | find a page in a hidden tab, draw a straight and a round line on it, keep a key down for a second |
 | Chrome, Edge and Firefox | roll a ball to its mark with a program like those that an AI writes |
 | Chrome, Edge and Firefox | carry a card into a box, and never carry one away by accident while drawing |
+| Chrome, Edge and Firefox | go on typing and holding down a key after the person has turned to another window |
+| The grid and the pairs | play them with a stand-in for the quick model, which gets nothing of a letter that lies on top |
+
+Since 23 December 2026, a made-up person sits there. They press Allow with the real mouse, because Lightsuit knows no other
+way to be allowed anything.
 
 In nine runs on 22 December 2026, each of the three browsers got between 43 and 285 hits in these ten seconds, and not one
 was missed. How many there are depends on how busy that machine is, so it only has to be more than a few.
 The pictures of what Lightsuit saw are attached to [each run](https://github.com/Pedrowtst/lightsuit/actions).
 
-This machine has already found fifteen faults that the first computer did not show, and all of them are repaired:
+This machine has already found twenty faults that the first computer did not show, and all of them are repaired:
 
 - Lightsuit could not see dialogs and menus there.
 - Clicks in Firefox borrowed the person's mouse.
@@ -256,16 +291,22 @@ This machine has already found fifteen faults that the first computer did not sh
 - When a line began on something that can be carried, Firefox sometimes picked it up for a moment, and Lightsuit did not notice.
 - After "Save as" had closed, the picture came back while Notepad was still saving. It said "Untitled", so an AI could have
   saved a second time.
+- A click on Allow took the keyboard from the window in front, and then nobody had it.
+- Chrome and Edge drop every key once their window is no longer in front. What the AI typed or held down then got lost.
+- 4 of 600 lines began with a jump to where the person's mouse was.
+- Another window of the same program that opened above the one the AI works in got into its picture, on Windows 11 24H2.
+- A browser tells the names in a page only some time after it was asked for them. While the picture stayed the same, Lightsuit
+  never asked again, so an AI could not fill in a form by the names of its fields.
 
 To repeat it, on a computer that nobody is working at: set `CI=1` and start `tests/real_desktop.py`.
 
 ## What the automatic tests check
 
-About 400 smaller tests run there as well. They check among other things that no AI can press its own
+About 660 smaller tests run there as well. They check among other things that no AI can press its own
 Allow button, reach a terminal or see another window, that the person's keys and clicks stay theirs, and that
-an update leaves the old version alone until the new one works. Hundreds of random programs run in the small
-language that AIs write their reflexes in and in Python itself, and both have to say the same. Before each
-release, a computer that has never seen Lightsuit installs it, updates to it and removes it again.
+an update leaves the old version alone until the new one works. The small language that AIs write their reflexes in has to
+do the same as real Python did in 2,357 programs, and 290 programs that were written to do harm have to end without any.
+Before each release, a computer that has never seen Lightsuit installs it, updates to it and removes it again.
 
 They cannot tell whether an app that nobody has tried works. That is
 [what is still open](../README.md#a-lot-is-still-to-be-tested).

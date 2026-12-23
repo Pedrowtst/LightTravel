@@ -1,6 +1,7 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 """Draws the film of an AI that finds its own way in a game, from the log of a real run in docs/runs.
 
+    python -m pip install --require-hashes -r tests/requirements.txt
     python tests/replay.py learn.mp4                 needs Chrome or Edge, and ffmpeg, and also writes a smaller learn.webp
     python tests/replay.py learn.jpg --still 23.4    one picture of it, after that many seconds
 

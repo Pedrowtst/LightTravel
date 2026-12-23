@@ -1,6 +1,8 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-"""How many clicks a minute, the way another AI app would make them: through the MCP server.
+"""How many clicks a minute, the way another AI app would make them: through Lightsuit's connector.
 
+    cargo build --release --bins
+    python -m pip install --require-hashes -r tests/requirements.txt
     python tests/bench_clicks.py [--unseen] [look:60] [color:60] [one:30] [board:11]
 
 look   the grid test of docs/grid.html, with the rules of the one that OpenAI shows for Skydive.
@@ -10,17 +12,22 @@ color  the same page, with a reflex: Lightsuit is told the colour once and no mo
 one    Pairs, a card at a time: every click needs a thought.
 board  Pairs, everything on the table at once.
 
-The person at the computer allows it once for all the rounds and goes on working meanwhile. It
-uses neither their mouse nor their keyboard, and in the end it says how much they used them. The
-only picture it can get is that of the test's own window. With --unseen nobody is asked and
-nothing shows: Pairs lies behind the window the person works in, the page beyond the edge of the
-screen, in a browser that is told to stay awake there.
+Lightsuit asks the person at the computer, as it does for every AI app: once whether this test may use the computer,
+and once for each kind of round whether it may click on its own. They go on working meanwhile. It uses neither their
+mouse nor their keyboard, and in the end it says how much they used them. With --unseen, Pairs lies behind the window
+that they work in, and the page beyond the edge of the screen. Two of its pixels show in a corner then, because a
+browser that nobody sees falls asleep.
 
-Page and window keep time and score on their own, in their own process. Between rounds there is
-a minute's rest, because the model's free plan counts what it reads per minute.
+No model gets to see anything but the race. There is only one, Lightsuit's quick model, and it gets something only
+while Lightsuit follows a rule. That happens in one window, the one in the last picture that Lightsuit gave: the model
+gets a part of that window's own picture, without what lies over it or beside it, and nothing any more once it has
+closed. So before every rule, Race.do() makes sure that the last picture is one of the race, and that the window which
+was opened for it is the only one with that name. Pictures for this test itself go no further.
+
+Page and window keep time and score on their own, in their own process. Between rounds there is a minute's rest, because
+the model's free plan counts what it reads per minute.
 """
 
-import asyncio
 import base64
 import ctypes
 import io
@@ -36,29 +43,22 @@ import time
 import winreg
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import MagicMock
+from typing import NamedTuple
 
 import numpy as np
 from PIL import Image
-
-os.environ["LIGHTSUIT_PIPE"] = r"\\.\pipe\lightsuit-pairs-race"
-
-from lightsuit import desk as D  # noqa: E402
-from lightsuit import host as H  # noqa: E402
-from lightsuit.audit import AuditLog  # noqa: E402
-from lightsuit.config import Settings  # noqa: E402
-from lightsuit.fast_input import MARKER, ensure_dpi_aware  # noqa: E402
-from lightsuit.judge import make_judge  # noqa: E402
-from lightsuit.overlay import ScreenOverlay  # noqa: E402
-from lightsuit.win_control import (  # noqa: E402
+from windows import (
+    count_in_pixels,
     frame_of,
-    is_shell,
+    last_input,
     open_windows,
+    pointer,
     program_of,
-    showing,
     title_of,
 )
-from lightsuit.window_screen import Unseen  # noqa: E402
+
+PIPE = r"\\.\pipe\lightsuit-pairs-race"  # a host of its own, also while Lightsuit is open
+os.environ["LIGHTSUIT_PIPE"] = PIPE
 
 # What an AI would write after one look at the window. No hints about the kinds of pairs.
 RULES = {
@@ -67,6 +67,8 @@ RULES = {
     "look": "Click the Start button if there is one. Otherwise click the lit square.",
 }
 REST_S = 60.0
+PATIENCE_S = 900.0  # so long the person may take to answer
+STOPS = re.compile(r"The person (said no|stopped|paused|has paused|closed|has not answered|uses)")
 PAGE = Path(__file__).parents[1] / "docs" / "grid.html"
 LINES = 0x2C, 0x3D, 0x5E  # the colour of the grid's lines
 FIREFOX = """\
@@ -78,16 +80,29 @@ user_pref("termsofuse.bypassNotification", true);
 """  # straight to the page and nothing sent, as in the tests of its makers
 
 
-class App:
-    """Stands in for Claude, ChatGPT and so on. It only knows the MCP server."""
+class Programs(NamedTuple):
+    connector: str  # what an AI app starts. It starts the host by itself, as on any computer
+    bar: str
+    commands: str  # check, pairs and so on
 
-    def __init__(self, *connector: str) -> None:
-        self.server = subprocess.Popen(
-            connector or [sys.executable, "-m", "lightsuit.mcp_server"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        )  # fmt: skip
+
+def programs() -> Programs:
+    """As cargo has built them."""
+    about = subprocess.run(
+        ["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"], capture_output=True, check=True,
+        cwd=Path(__file__).parents[1],
+    )  # fmt: skip
+    built = Path(json.loads(about.stdout)["target_directory"]) / "release"
+    return Programs(*(str(built / f"lightsuit{name}.exe") for name in ("-mcp", "-bar", "")))
+
+
+class App:
+    """Stands in for Claude, ChatGPT and so on. It only knows the connector."""
+
+    def __init__(self, name: str = "claude-ai") -> None:
+        self.server = subprocess.Popen([programs().connector], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.count = 0
-        hello = {"name": "claude-ai", "version": "1"}
+        hello = {"name": name, "version": "1"}
         self.ask("initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo=hello)
 
     def ask(self, method: str, **params):
@@ -100,6 +115,7 @@ class App:
     def call(self, tool: str, **args) -> str:
         result = self.ask("tools/call", name=tool, arguments=args)
         self.picture = next((c["data"] for c in result["content"] if c["type"] == "image"), "")
+        self.refused = result.get("isError", False)
         return result["content"][0]["text"]
 
     def close(self) -> None:
@@ -107,54 +123,91 @@ class App:
         self.server.wait(5)
 
 
-class OnlyTheRace:
-    """In place of the whole screen: what the person has open is none of the race's business."""
-
-    def grab(self):
-        raise Unseen("The race window has closed.")
+class No(Exception):
+    """The person does not want this, or not any more."""
 
 
-class Meanwhile:
-    """How much the person used their own mouse and keyboard. Never what they did with them."""
+def called(title: str) -> list[int]:
+    return [window for window in open_windows() if title_of(window) == title]
 
-    def __init__(self, watch) -> None:
-        self.watch, self.see = watch, watch._see
-        watch._see = self.count
+
+class Race:
+    """The window of one round, and Lightsuit at work in it and nowhere else."""
+
+    def __init__(self, app: App, title: str) -> None:
+        self.app, self.title, self.window, self.said = app, title, 0, ""
+        if called(title):
+            raise SystemExit(f"There is a “{title}” already. Close it, or Lightsuit could take it for the race.")
+
+    def begin(self, hidden: bool = False) -> None:
+        """Until it is there, Lightsuit looks at it, and there is something to press."""
+        end = time.monotonic() + 30
+        while not (self.window and self.is_all_that_it_sees()):
+            if time.monotonic() > end:
+                raise SystemExit("The race did not open. Lightsuit says: " + self.said[:300])
+            time.sleep(0.3)
+            if not self.window and (found := called(self.title)):
+                self.window = found[0]
+                if hidden:
+                    hide(self.window)
+            if self.window:
+                self.do("look", window=self.title)
+        for _ in range(5):  # some windows take a while to say what is in them
+            if "1. Done" in self.do("act", steps=[{"do": "wait_for", "text": "Start"}]):
+                break
+
+    def is_all_that_it_sees(self) -> bool:
+        return f"of “{self.title}”, the window you work in" in self.said and called(self.title) == [self.window]
+
+    def do(self, tool: str, **args) -> str:
+        """What Lightsuit says to that. The person may take their time to allow it."""
+        end = time.monotonic() + PATIENCE_S
+        while True:
+            if tool == "react" and not self.is_all_that_it_sees():
+                raise SystemExit("Lightsuit does not look at the race any more, so no model gets to see what it sees.")
+            said = self.app.call(tool, **args)
+            if not (self.app.refused and STOPS.search(said)):
+                self.said = said
+                return said
+            if "all this again" not in said or time.monotonic() > end:  # they have only not answered yet
+                raise No(said)
+
+
+class Meanwhile(threading.Thread):
+    """For how long the person used their own mouse and keyboard. Never what they did with them."""
+
+    def __init__(self) -> None:
+        super().__init__(name="meanwhile", daemon=True)
+        self.begin()
         self.start()
 
-    def start(self) -> None:
-        self.moving, self.clicks, self.keys = set(), 0, 0
+    def begin(self) -> None:
+        self.moved = self.used = 0  # tenths of a second
 
-    def count(self, event) -> None:
-        mouse, key = event.data.mouse, event.data.keyboard
-        if event.header.type == 0 and mouse.extra != MARKER:
-            if mouse.dx or mouse.dy:
-                self.moving.add(int(time.monotonic() * 10))
-            pressed = 0x1 | 0x4 | 0x10
-            self.clicks += bool(mouse.buttons & pressed)
-        elif event.header.type == 1 and key.extra != MARKER:
-            self.keys += not key.flags & 1
-        self.see(event)
+    def run(self) -> None:
+        now = pointer(), last_input()
+        while True:
+            time.sleep(0.1)
+            before, now = now, (pointer(), last_input())
+            self.moved += before[0] != now[0]
+            self.used += before[1] != now[1]
 
     def __str__(self) -> str:
-        return (
-            f"their mouse moved for {len(self.moving) / 10:.1f} s, "
-            f"{self.clicks} clicks, {self.keys} keys"
-        )
+        used, moved = self.used / 10, self.moved / 10
+        return f"they used their mouse or keyboard for {used:.1f} s, and their mouse moved for {moved:.1f} s"
 
 
 def hide(window: int) -> None:
-    """Put the race at the very back, where one of the person's windows covers all of it."""
+    """At the very back, where one of the person's windows covers all of it. Beyond the edge of the screen, no window of
+    Pairs would draw itself."""
     left, top, right, bottom = frame_of(window)
-    width, height = right - left, bottom - top
-    for other, (left, top, right, bottom) in showing():
-        room = right - left - width, bottom - top - height
-        if other != window and min(room) >= 0 and not is_shell(other):
-            x, y = left + room[0] // 2, top + room[1] // 2
-            at_the_back, same_size_not_active = 1, 0x1 | 0x10
-            ctypes.windll.user32.SetWindowPos(
-                window, at_the_back, x, y, 0, 0, same_size_not_active
-            )
+    width, height, at_the_back, same_size_not_active = right - left, bottom - top, 1, 0x1 | 0x10
+    for other in open_windows():
+        left, top, right, bottom = frame_of(other)
+        x, y = (left + right - width) // 2, (top + bottom - height) // 2
+        if x >= left and y >= top and other != window and title_of(other) != "Program Manager":  # that is the desktop
+            put = ctypes.windll.user32.SetWindowPos
+            put(ctypes.c_void_p(window), ctypes.c_void_p(at_the_back), x, y, 0, 0, same_size_not_active)
             return
     raise SystemExit("No open window is large enough to hide the race.")
 
@@ -256,135 +309,98 @@ def grid_in(picture: str) -> list[int]:
     return [int(across[0]), int(down[0]), int(across[-1]) + 1, int(down[-1]) + 1]
 
 
-def grid(mode: str, seconds: float, unseen: bool, meanwhile: Meanwhile) -> dict:
-    page, app = Page(seconds, unseen), App()
-    try:
-        end = time.monotonic() + 30
-        while "of “Grid test”" not in (said := app.call("look", window="Grid test")):
-            if time.monotonic() > end:
-                raise SystemExit("The page did not open. Lightsuit says: " + said[:300])
-            time.sleep(0.3)
-        app.call("act", steps=[{"do": "wait_for", "text": "Start"}])
-        area = grid_in(app.picture)
-        print(f"The grid is at {area} in the picture that the AI gets.")
-        meanwhile.start()
-        # One call covers the start and the whole minute.
-        what = {"when": {"color": "#00d5f5"}}
-        if mode == "look":
-            what = {"rule": RULES["look"], "see": True, "unsure": "guess"}
-        done, left = 0, seconds + 2
-        while not page.reports.qsize() and left > 0:  # a reflex lasts 40 or 60 seconds at most
-            began = time.monotonic()
-            said = app.call("react", area=area, seconds=min(left, 60), times=2000, **what)
-            left -= time.monotonic() - began
-            print("Lightsuit says:  ", said.split("Screenshot")[0].strip())
-            done += 1
-        print("The person:      ", meanwhile)
-        report = page.reports.get(timeout=15)
-        report.pop("log")
-        return report | {"calls": done}
-    finally:
-        app.close()
-        page.close()
+class Rounds:
+    """One app plays all of them, so that the person has to allow it only once."""
 
+    def __init__(self, app: App, commands: str, unseen: bool = False) -> None:
+        self.app, self.commands, self.unseen, self.meanwhile = app, commands, unseen, Meanwhile()
 
-def race(mode: str, seconds: float, unseen: bool, meanwhile: Meanwhile) -> dict:
-    out = Path(tempfile.mkdtemp()) / "score.json"
-    command = [sys.executable, "-m", "lightsuit.pairs", "--seconds", str(seconds), "--out", str(out)]
-    command += ["--board"] * (mode == "board") + ["--unseen"] * unseen
-    window = subprocess.Popen(command)
-    app = App()
-    try:
-        end = time.monotonic() + 20
-        while not (table := [w for w in open_windows() if title_of(w) == "Pairs"]):
-            if time.monotonic() > end or window.poll() is not None:
-                raise SystemExit("The race window did not open.")
-            time.sleep(0.1)
-        if unseen:
-            hide(table[0])
-        app.call("look", window="Pairs")
-        said = app.call("act", steps=[{"do": "wait_for", "text": "Start"}])
-        size = re.search(r"Screenshot (\d+)x\d+ of “Pairs”, the window you work in", said)
-        start = re.search(r"“Start” (\d+),(\d+)", said)
-        if not size or not start:
-            raise SystemExit("Lightsuit does not see the race. It says: " + said[:300])
-        x, y = int(start[1]), int(start[2])
-        unit = int(size[1]) / 853  # the window's width before Windows makes it larger
-        # The cards around the button, without the score and the clock below them.
-        area = [x - 406 * unit, y - (184 if mode == "one" else 80) * unit]
-        area += [x + 406 * unit, y + 172 * unit]
-        said = app.call("act", steps=[{"do": "click", "target": "Start"}])
-        if "1. Done" not in said:
-            raise SystemExit("The race did not start. Lightsuit says: " + said[:300])
-        meanwhile.start()
-        pairs = {"pairs": True} if mode == "board" else {}
-        rules = {"rule": RULES[mode], "unsure": "guess", **pairs}  # a game, so guessing is fine
-        said = app.call("react", area=area, seconds=seconds, times=2000, **rules)
-        print("Lightsuit says:  ", said.split("Screenshot")[0].strip())
-        print("The person:      ", meanwhile)
-        window.wait(30)
-        return json.loads(out.read_text())
-    finally:
-        app.close()
-        if window.poll() is None:
-            window.kill()
+    def play(self, mode: str, seconds: float) -> dict:
+        return (self.grid if mode in {"look", "color"} else self.pairs)(mode, seconds)
 
-
-async def main() -> None:
-    unseen = "--unseen" in sys.argv
-    rounds = [a.split(":") for a in sys.argv[1:] if ":" in a] or [["look", "60"], ["one", "30"]]
-    minutes = (sum(float(s) + 6 for _, s in rounds) + REST_S * (len(rounds) - 1)) / 60
-    loop = asyncio.get_running_loop()
-    if unseen:
-        overlay = MagicMock()
-        overlay.act.return_value = 0.0
-    else:
-        overlay = ScreenOverlay(True, loop=loop, assistant=False)
-        await asyncio.to_thread(overlay.start, 12)
-    audit = AuditLog(Path(tempfile.mkdtemp()) / "race.sqlite3")
-    desk = D.Desk(overlay, audit, OnlyTheRace(), make_judge(Settings.load()))
-    if unseen:
-        desk.awake = MagicMock()  # that browser stays awake by itself
-        desk.awake.keep.return_value = False
-    meanwhile = Meanwhile(desk.watch)
-    if not unseen:
-        overlay.set_event_handler(desk.on_event, loop)
-        desk._driver = D.Session("The clicking test")
-        detail = (
-            f"It takes about {max(minutes, 1):.0f} minutes. Keep using your mouse, it has its own. "
-            "It sees only the test's own window. Hold Esc to stop it."
-        )
-        D.ANSWER_LIMIT_S = 900.0
+    def grid(self, mode: str, seconds: float) -> dict:
+        race, page = Race(self.app, "Grid test"), Page(seconds, self.unseen)
         try:
-            await desk._ask(desk._driver, "", "Start the clicking test now?", detail, "ask")
-        except D.Halt as no:
-            print("Not started.", no)
-            desk.watch.stop()
-            overlay.stop()
-            return
+            race.begin()
+            area = grid_in(self.app.picture)
+            print(f"The grid is at {area} in the picture that the AI gets.")
+            self.meanwhile.begin()
+            what = {"when": {"color": "#00d5f5"}}
+            if mode == "look":
+                what = {"rule": RULES["look"], "see": True, "unsure": "guess"}
+            # One call covers the start and the whole minute.
+            done, left = 0, seconds + 2
+            while not page.reports.qsize() and left > 0:  # a reflex lasts 40 or 60 seconds at most
+                said = race.do("react", area=area, seconds=min(left, 60), times=2000, **what)
+                print("Lightsuit says:  ", said.split("Screenshot")[0].strip())
+                ran = re.search(r" in ([\d.]+) seconds", said)  # without the time in which the person was asked
+                if not ran:
+                    raise SystemExit("It did not go on.")
+                left, done = left - max(float(ran[1]), 1), done + 1
+            print("The person:      ", self.meanwhile)
+            report = page.reports.get(timeout=15)
+            report.pop("log"), report.pop("beside")
+            return report | {"calls": done}
+        except queue.Empty:
+            raise SystemExit("The page has not counted anything.") from None
+        finally:
+            page.close()
 
-    async def agreed(*_args, **_more):
-        """The answer on the card covers this whole race."""
+    def pairs(self, mode: str, seconds: float) -> dict:
+        race, out = Race(self.app, "Pairs"), Path(tempfile.mkdtemp()) / "score.json"
+        command = [self.commands, "pairs", "--seconds", str(seconds), "--out", str(out)]
+        game = subprocess.Popen(command + ["--board"] * (mode == "board") + ["--unseen"] * self.unseen)
+        try:
+            race.begin(self.unseen)
+            size, start = re.search(r"Screenshot (\d+)x", race.said), re.search(r"“Start” (\d+),(\d+)", race.said)
+            if not size or not start:
+                raise SystemExit("Lightsuit does not see the cards. It says: " + race.said[:300])
+            x, y = int(start[1]), int(start[2])
+            unit = int(size[1]) / 853  # the window's width before Windows makes it larger
+            rule = {"rule": RULES[mode], "unsure": "guess"} | ({"pairs": True} if mode == "board" else {})  # a game
+            # The question to the person comes before the clock runs. Under the button there is nothing to click yet.
+            race.do("react", area=[x - 40 * unit, y + 60 * unit, x + 40 * unit, y + 100 * unit], seconds=1, **rule)
+            if "1. Done" not in race.do("act", steps=[{"do": "click", "target": "Start"}]):
+                raise SystemExit("The race did not start. Lightsuit says: " + race.said[:300])
+            self.meanwhile.begin()
+            # The cards around the button, without the score and the clock below them.
+            area = [x - 406 * unit, y - (184 if mode == "one" else 80) * unit, x + 406 * unit, y + 172 * unit]
+            said = race.do("react", area=area, seconds=seconds, times=2000, **rule)
+            print("Lightsuit says:  ", said.split("Screenshot")[0].strip())
+            print("The person:      ", self.meanwhile)
+            game.wait(seconds + 30)
+            if not out.exists():
+                raise SystemExit("The game has not counted anything.")
+            return json.loads(out.read_text())
+        finally:
+            game.kill()
 
-    desk._ask = agreed
-    H.Host(desk, loop, stay=True).open()
+
+def main(words: list[str]) -> None:
+    rounds = [word.split(":") for word in words if ":" in word] or [["look", "60"], ["one", "30"]]
+    minutes = (sum(float(seconds) + 6 for _, seconds in rounds) + REST_S * (len(rounds) - 1)) / 60
+    print(
+        "Lightsuit asks at the top of your screen whether “The clicking test” may use this computer, and then whether\n"
+        "it may click on its own. With “Allow all like this”, it asks only once for each kind of round.\n"
+        f"It takes about {max(minutes, 1):.0f} minutes. Keep using your mouse, it has its own. It sees only the test's\n"
+        "own window. Hold Esc to pause it.", flush=True,
+    )  # fmt: skip
+    app = App("The clicking test")
+    play = Rounds(app, programs().commands, "--unseen" in words)
     try:
         for i, (mode, seconds) in enumerate(rounds):
-            if i:
-                overlay.drive()
-                await asyncio.sleep(REST_S)
+            time.sleep(REST_S if i else 0)
             print(f"--- {mode}, {seconds} s", flush=True)
             try:
-                play = grid if mode in ("look", "color") else race
-                score = await asyncio.to_thread(play, mode, float(seconds), unseen, meanwhile)
-                print("The test says:   ", json.dumps(score), flush=True)
+                print("The test says:   ", json.dumps(play.play(mode, float(seconds))), flush=True)
             except SystemExit as trouble:
                 print("Round lost:", trouble, flush=True)
+    except No as no:
+        print("That was all.", no)
     finally:
-        desk.watch.stop()
-        overlay.stop()
+        app.close()
 
 
 if __name__ == "__main__":
-    ensure_dpi_aware()
-    asyncio.run(main())
+    count_in_pixels()
+    main(sys.argv[1:])

@@ -18,7 +18,7 @@ Do you have a model on your own computer, or a key for one that is not in
 [the table](README.md#which-models-work-best)? Get the source and run:
 
 ```
-uv run python tests/bench_models.py model-name@http://127.0.0.1:11434/v1
+cargo run --release -p lightsuit-judge --example models -- model-name@http://127.0.0.1:11434/v1
 ```
 
 Then paste the result into [this form](https://github.com/Pedrowtst/lightsuit/issues/new?template=model.yml).
@@ -31,12 +31,12 @@ For anything bigger than a small repair, please open an issue first, so that nob
 ```
 git clone https://github.com/Pedrowtst/lightsuit
 cd lightsuit
-uv sync
-uv run python -m unittest discover -s tests
+cargo test --workspace
 ```
 
-The tests need no screen, no model and no key, and take about a minute. [How it works](docs/how-it-works.md) says
-where to find what.
+You need [Rust](https://rustup.rs) for it, with the C++ build tools that its installer offers you. The tests need no model
+and no key. Those that open windows, click or type run only on GitHub's machine, so they do not disturb you.
+[How it works](docs/how-it-works.md) says where to find what.
 
 For every change, GitHub also starts a machine with a real desktop. There, `tests/real_desktop.py` works in
 Notepad, Settings, Explorer, Chrome, Edge and Firefox the way an AI would. What it saw is attached to
@@ -51,8 +51,8 @@ What matters here:
 - **The person comes first.** Nothing may take their mouse, their keyboard or their front window away while they work.
 - **Little code.** No new library without a good reason. Remove what is no longer needed.
 - **A test for every repair**, one that fails without it.
-- **The first line of every file stays.** It names Pedro as the developer, and Lightsuit does not start without it.
-  A new file gets the same line, and its name goes into the list in `src/lightsuit/credit.py`. Git keeps your name
+- **The first line of every file stays.** It names Pedro as the developer, and Lightsuit cannot be built without it.
+  A new file gets the same line, and its name goes into the list in `crates/app/credit.txt`. Git keeps your name
   with what you change.
 - **Only your own work.** Nothing taken out of other companies' programs, also not from Skydive.
 
@@ -61,6 +61,6 @@ Any AI may help you write it, as long as you have read, understood and tried it 
 ## Make a release
 
 For those who maintain Lightsuit: write what is new into `CHANGELOG.md`, change the number in
-`src/lightsuit/__init__.py`, and push a tag such as `v0.4.1`. GitHub tests it, builds the package, installs it
+`Cargo.toml`, and push a tag such as `v0.6.1`. GitHub tests it, builds the package, installs it
 on a clean computer, updates the version before to it, and publishes it only if all of that works. From then
 on, every Lightsuit offers it within a day.

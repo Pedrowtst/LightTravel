@@ -1,0 +1,52 @@
+# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+[package]
+name = "lightsuit"
+description = "Lightsuit as one program: the bar, the host, the assistant, the installer and the command line"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "lightsuit"
+path = "src/main.rs"
+
+[[test]] # it also plays the versions that it installs, so it has a main of its own
+name = "update"
+harness = false
+
+[dependencies]
+lightsuit-bar = { path = "../bar" }
+lightsuit-host = { path = "../host" }
+lightsuit-settings = { path = "../settings" }
+lightsuit-voice = { path = "../voice" }
+lightsuit-web = { path = "../web" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Foundation_Numerics",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]

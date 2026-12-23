@@ -1,0 +1,14 @@
+# Catch the yellow drops and keep away from the blue ones
+while look():
+    bowl = things("#16202e", inside=[0, 720, 1280, 800])
+    good = things("#e0a11f", inside=[0, 0, 1280, 740], least=500)
+    bad = things("#1f7ae0", inside=[0, 500, 1280, 790], least=500)
+    if not bowl:
+        continue
+    x = bowl[0].x
+    near = [d for d in bad if abs(d.x - x) < 90]
+    to = max(good, key=lambda d: d.y).x if good else x
+    if near:
+        hold("left" if near[0].x > x else "right")
+    else:
+        hold("left" if to < x else "right")
