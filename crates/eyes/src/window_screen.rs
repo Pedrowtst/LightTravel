@@ -18,6 +18,7 @@ use windows::Graphics::Capture::{
     Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
 };
 use windows::Graphics::DirectX::DirectXPixelFormat;
+use windows::Graphics::SizeInt32;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromWindow};
@@ -62,9 +63,10 @@ struct Now {
     print_at: f64,
     first: bool, // there is a picture
     size: (usize, usize),
-    frames: u64, // so many pictures until now
-    when: f64,   // and when the last one was drawn
-    read: u64,   // which of them the last shot is
+    needs: SizeInt32, // the window in its last picture, which may have had no room for all of it
+    frames: u64,      // so many pictures until now
+    when: f64,        // and when the last one was drawn
+    read: u64,        // which of them the last shot is
     last: Option<Shot>,
 }
 
@@ -83,6 +85,7 @@ impl WindowScreen {
             print_at: 0.0,
             first: false,
             size: (0, 0),
+            needs: SizeInt32::default(),
             frames: 0,
             when: 0.0,
             read: 0,
@@ -102,6 +105,12 @@ impl WindowScreen {
         self.eye.now().title.clone()
     }
 
+    /// So many recordings until now.
+    #[cfg(test)]
+    pub fn turn(&self) -> u64 {
+        self.eye.now().turn
+    }
+
     #[cfg(test)]
     pub fn is_recorded(&self) -> bool {
         self.eye.now().recording.is_some()
@@ -113,7 +122,8 @@ impl WindowScreen {
             return Err(now.stopped());
         }
         now.turn += 1;
-        let recording = if now.beside { None } else { Recording::of(self.window, &self.eye, now.turn).ok() };
+        let begin = || Recording::of(self.window, &self.eye, now.turn, now.needs).ok();
+        let recording = if now.beside { None } else { begin() };
         let session = recording.map(|recording| {
             let session = recording.session.clone();
             now.recording = Some(recording); // before it begins, or the first picture would find nobody
@@ -246,8 +256,7 @@ impl WindowScreen {
         if !title.is_empty() {
             now.title = title;
         }
-        // More room for the next pictures would not do, because nobody knows whether the window draws once more. A new
-        // recording begins with a picture in any case.
+        // A new recording begins with a picture of all of the window, whether or not that one draws once more.
         let over = now.recording.as_ref().is_some_and(|recording| recording.outgrown || recording.gpu.is_lost());
         if (inside, beside) == (now.inside, now.beside) && !over {
             return Ok(());
@@ -310,8 +319,10 @@ impl Eye {
         let now = &mut *self.now();
         let Some(recording) = now.recording.as_mut().filter(|_| now.turn == turn) else { return };
         while let Some(kept) = recording.next() {
-            let Ok((size, when)) = kept else { continue }; // the next one will do
-            (now.size, now.when, now.first) = (size, when, true);
+            let Ok((needs, when)) = kept else { continue }; // the next one will do
+            let part = |all: i32, room: u32| all.clamp(0, room as i32) as usize;
+            now.size = (part(needs.Width, recording.room.0), part(needs.Height, recording.room.1));
+            (now.needs, now.when, now.first) = (needs, when, true);
             now.frames += 1;
         }
         self.news.notify_all();
@@ -351,7 +362,7 @@ thread_local! {
 
 impl Recording {
     /// It has not begun yet.
-    fn of(window: Window, eye: &Arc<Eye>, turn: u64) -> Done<Recording> {
+    fn of(window: Window, eye: &Arc<Eye>, turn: u64, needs: SizeInt32) -> Done<Recording> {
         #[cfg(test)]
         if REFUSES.get() {
             return Err(Error::empty());
@@ -359,7 +370,9 @@ impl Recording {
         let gpu = gpu()?;
         let items = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
         let item: GraphicsCaptureItem = unsafe { items.CreateForWindow(handle(window))? };
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&gpu.winrt, PIXELS, 2, item.Size()?)?;
+        let size = item.Size()?;
+        let room = SizeInt32 { Width: size.Width.max(needs.Width), Height: size.Height.max(needs.Height) };
+        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&gpu.winrt, PIXELS, 2, room)?;
         let eye = Arc::downgrade(eye);
         let arrived = move || eye.upgrade().iter().for_each(|eye| eye.arrived(turn));
         pool.FrameArrived(&TypedEventHandler::<_, IInspectable>::new(move |_, _| {
@@ -375,8 +388,8 @@ impl Recording {
         Ok(Recording { gpu, pool, session, copy: None, room: (0, 0), outgrown: false })
     }
 
-    /// Copies the next picture that Windows has for us. Says how large it is, and when it was drawn.
-    fn next(&mut self) -> Option<Done<((usize, usize), f64)>> {
+    /// Copies the next picture that Windows has for us. Says how large the window was, and when it was drawn.
+    fn next(&mut self) -> Option<Done<(SizeInt32, f64)>> {
         let gpu = self.gpu.clone();
         gpu.with(|context| {
             let frame = self.pool.TryGetNextFrame().ok()?;
@@ -386,7 +399,7 @@ impl Recording {
         })
     }
 
-    fn keep(&mut self, frame: &Direct3D11CaptureFrame, context: &ID3D11DeviceContext) -> Done<((usize, usize), f64)> {
+    fn keep(&mut self, frame: &Direct3D11CaptureFrame, context: &ID3D11DeviceContext) -> Done<(SizeInt32, f64)> {
         let (whole, when) = (frame.ContentSize()?, frame.SystemRelativeTime()?);
         let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
         let mut like = D3D11_TEXTURE2D_DESC::default();
@@ -400,10 +413,9 @@ impl Recording {
             }
             context.CopyResource(self.copy.as_ref().ok_or_else(Error::empty)?, &picture);
         }
-        let size = (whole.Width.clamp(0, self.room.0 as i32), whole.Height.clamp(0, self.room.1 as i32));
-        self.outgrown = size != (whole.Width, whole.Height);
+        self.outgrown = whole.Width > self.room.0 as i32 || whole.Height > self.room.1 as i32;
         // Windows can name the moment at which the screen is going to show it.
-        Ok(((size.0 as usize, size.1 as usize), since_began(when).min(now())))
+        Ok((whole, since_began(when).min(now())))
     }
 
     /// Room for a picture that the processor can read.
