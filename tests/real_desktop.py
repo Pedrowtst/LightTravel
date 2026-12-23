@@ -176,6 +176,19 @@ class Trial:
         self.keep(name)
         return said
 
+    def first(self, name: str, title: str, *steps: dict) -> str:
+        """The same for the first thing that is found by its name in a page. A browser tells what is in a page only some
+        time after somebody has asked, so this asks again, up to five times, as an AI does that sees it in the picture."""
+        for _ in range(5):
+            said = self.do(name, *steps)
+            if "is not in “" not in said:
+                break
+            time.sleep(1)
+            # While a page looks the same, Lightsuit goes on with the names of its first look, unless it looks elsewhere.
+            self.app.call("look", window="screen")
+            self.app.call("look", window=title)
+        return said
+
     def keep(self, name: str) -> None:
         if self.app.picture:
             file = self.folder / f"{name}.jpg"
@@ -317,6 +330,11 @@ def first_start(trial: Trial, name: str) -> None:
 def opened(trial: Trial, title: str = "Grid test") -> str:
     """Until the page is there, and until its browser is done with its own first start."""
     end = time.monotonic() + 40
+    with contextlib.suppress(TimeoutError):  # then Lightsuit says what is there instead
+        wait_until(lambda: any(title_of(w).startswith(title) for w in open_windows()), 30)
+    # No AI is quicker. And Firefox 162 never tells what is in a page when it was asked too early: within the first third
+    # of a second in 11 of 30 tries, after a second in none of 16.
+    time.sleep(1)
     while f"of “{title}" not in (said := trial.app.call("look", window=title)):
         if time.monotonic() > end:
             return said
@@ -337,8 +355,7 @@ def grid(trial: Trial, name: str, seconds: float = 10) -> None:
     app = trial.app
     try:
         said = opened(trial)
-        app.call("act", steps=[{"do": "wait_for", "text": "Start"}])
-        trial.keep(f"grid {name}")
+        trial.first(f"grid {name}", "Grid test", {"do": "wait_for", "text": "Start"})
         area = B.grid_in(app.picture)
         said = app.call("react", when={"color": "#00d5f5"}, area=area, seconds=seconds + 2, times=2000)
         report = page.reports.get(timeout=15)
@@ -366,9 +383,9 @@ def form(trial: Trial, name: str) -> None:
     page = B.Page(1, False, installed(name), FORM)
     try:
         said = opened(trial)
+        trial.first(f"form {name}", "Grid test", {"do": "wait_for", "text": "Your city"})
         said = trial.do(
             f"form {name}",
-            {"do": "wait_for", "text": "Your city"},
             {"do": "click", "target": "Your name"},
             {"do": "type", "text": "Peter Müller 🚀"},
             {"do": "press", "keys": "tab"},
@@ -392,7 +409,8 @@ def playground(trial: Trial, name: str) -> None:
     log = {}
     try:
         said = opened(trial, "Mail")
-        said = trial.do(f"tab {name}", {"do": "focus", "target": "Grid test playground"}, {"do": "wait_for", "text": "I am done"})
+        said = trial.first(f"tab {name}", "Grid test playground",
+                           {"do": "focus", "target": "Grid test playground"}, {"do": "wait_for", "text": "I am done"})  # fmt: skip
         trial.check(f"{name}: it finds the page in a hidden tab", "of “Grid test playground" in said, said)
         frame = (abs(B.pixels_of(trial.app.picture) - (0x70, 0x48, 0xE8)) < 40).all(axis=2)
         down, across = np.flatnonzero(frame.sum(axis=1) > 250), np.flatnonzero(frame.sum(axis=0) > 120)
@@ -454,7 +472,7 @@ def behind(trial: Trial, name: str) -> None:
             trial.person.click((left + right) // 2, (top + bottom) // 2)
 
         raise_window(window)
-        said = trial.do(f"field {name}", {"do": "click", "target": "Some words"})
+        said = trial.first(f"field {name}", "Grid test playground", {"do": "click", "target": "Some words"})
         turn_away()
         said += trial.do(f"behind {name}", {"do": "type", "text": "Bread"}, {"do": "press", "keys": "right", "seconds": 1})
         stays = front_window() == letter
@@ -488,6 +506,7 @@ class Model:
 
     def __init__(self) -> None:
         self.bright, self.words, model = [], [], self  # how much of each picture is bright, and all texts
+        self.guesses = 0
         cards = (Path(__file__).parents[1] / "crates" / "app" / "src" / "pairs.rs").read_text("utf-8")
         pairs = re.findall(r"(\w+)-(\w+)", cards)
         self.partners = dict(pairs) | {b: a for a, b in pairs}
@@ -531,7 +550,9 @@ class Model:
         cards = re.split(r" \| |\n", screen)
         if "first line" in rule:
             other = self.partner(cards[0])
-            return other if other in cards else cards[-1]  # something was misread, and a guess brings new cards
+            if other not in cards:  # something was misread, and a guess brings new cards
+                self.guesses, other = self.guesses + 1, cards[-1]
+            return other
         both = [f"{card} = {self.partner(card)}" for card in cards if self.partner(card) in set(cards) - {""}]
         return "\n".join(both) or "none"
 
@@ -552,12 +573,13 @@ def races(trial: Trial, commands: str, papers: Path) -> None:
     rounds, model, person, mode = B.Rounds(trial.app, commands), trial.model, trial.person, ""
     try:
         for mode, unseen in ("look", False), ("color", True), ("one", False), ("board", True):
-            rounds.unseen, asked = unseen, person.answers
+            rounds.unseen, asked, guesses = unseen, person.answers, model.guesses
             score = rounds.play(mode, 6)
             trial.keep(f"race {mode}")
-            print("      ", score)
+            guesses = model.guesses - guesses  # those of the stand-in are no misses of Lightsuit
+            print("      ", score, f"The stand-in had to guess {guesses} times." if guesses else "")
             hits, misses = score.get("clicks", score.get("right")), score.get("missed", score.get("wrong"))
-            trial.check(f"races: it hits in “{mode}”", hits > 5 > misses, str(score))
+            trial.check(f"races: it hits in “{mode}”", hits > 5 > misses - guesses, str(score))
             if person.answers == asked:  # or their own click on the bar counts, too
                 trial.check(f"races: and leaves the person's mouse and keyboard alone in “{mode}”",
                             not rounds.meanwhile.used, str(rounds.meanwhile))  # fmt: skip
