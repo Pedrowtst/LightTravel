@@ -299,6 +299,7 @@ class Stage(T.Shared):
             shown=[[args[1], args[3], args[2], k["hidden"], k["programs"]] if args else ["", 0, [], False, []] for args, k in drives],
             drawn=[mark for c in self.overlay.draw.call_args_list for mark in c.args[0]], known=self.known,
             stay=sum(c.args[1] for c in self.overlay.draw.call_args_list), given=json.loads(json.dumps(self.given)), light=light,
+            order=[self.desktop.front, *(w.id for w in self.desktop.windows)],
             used=self.used | {name: len(call[name]) - len(left) for name, left in (("hands", self.now["hands"]), ("answers", self.answers))},
         ))  # fmt: skip
 
@@ -314,7 +315,7 @@ class Chance(random.Random):
 
     def number(self, usual) -> object:
         """What an AI writes where a number belongs."""
-        return usual if self.often(0.93) else self.choice((None, "5", "five", 0, -3, True, [1], 1e9, "", 2.5))
+        return usual if self.often(0.93) else self.choice((None, "5", "five", 0, -3, True, [1], 1e9, "", 2.5, "nan", "-inf", " 1_0 ", 0.5))
 
     def window(self, id: int) -> dict:
         left, top = self.randrange(-20, 400), self.randrange(0, 200)
@@ -480,6 +481,7 @@ def by_hand() -> list[dict]:
     menus = [form | dict(id=n, title="", area=[60 + 50 * n, 80, 80 + 50 * n, 92], look="menu", shade=200, controls=[]) for n in range(2, 8)]
     menu = menus[0] | dict(area=[120, 80, 160, 110])
     shell = form | dict(id=9, title="Shell", area=[420, 60, 620, 160], program=9, kind="ConsoleWindowClass", app="conhost")
+    notes = form | dict(id=3, title="Notes", area=[200, 100, 500, 300], program=3, app="notepad")
     named = lambda letters, id=1: form | dict(id=id, title=f"{id:x}" * letters)  # noqa: E731
     from_to = lambda x, y, to_x, to_y: {"do": "drag", "x": x, "y": y, "to_x": to_x, "to_y": to_y}  # noqa: E731
     reacts = [
@@ -503,6 +505,13 @@ def by_hand() -> list[dict]:
         story([form], look, *(("show", {"notes": [{"x": 9, "y": 9, "say": "a" * 241}] * 9, "seconds": seconds}) for seconds in (1, 100))),
         story([form], look, act({"do": "press", "keys": "a", "times": 41}), act({"do": "press", "keys": "a", "times": 0}, {"do": "press", "keys": "a", "seconds": 11}),
               act({"do": "scroll", "amount": 31}, {"do": "scroll", "amount": 0}, {"do": "click", "x": 9, "y": 9, "seconds": 11})),
+        # numbers that are none
+        *(story([form], look, act({"do": "click", "x": 9, "y": 9, "seconds": odd}), act({"do": "press", "keys": "a", "seconds": odd}),
+                act({"do": "wait", "seconds": odd}), act({"do": "scroll", "amount": odd}), act({"do": "press", "keys": "a", "times": odd}),
+                act({"do": "click", "x": odd, "y": 9}), act({"do": "drag", "path": [[9, 9], [odd, 9]]}), ("look", {"area": [0, 0, odd, 9]}),
+                ("show", {"notes": [{"x": 9, "y": odd, "say": "a"}]}), ("show", {"notes": [{"x": 9, "y": 9, "say": "a"}], "seconds": odd}),
+                *(("react", {"program": "look()", name: odd}, yes) for name in ("seconds", "times")), ("react", {"rule": "a", "seconds": odd}, yes))
+          for odd in ("nan", "inf", "-inf", "1e999", " 1_0 ", "", None, True, [1])),
         story([form], look, ("look", {"area": [0, 0, 300, 200]}, dict(before=[["open", m["id"], m] for m in menus]))),
         story([form], look, ("react", {"program": "look()"}, yes | dict(before=[["open", 2, menu]], left=ran))),
         # what it must not do, and what the person has to allow
@@ -516,6 +525,11 @@ def by_hand() -> list[dict]:
             [("react", how, yes) for how in ({"rule": "a"}, {"when": {"color": "#969696"}}, {"program": "look()"})],
         )),
         story([form], look, ("react", {"rule": "a"}, dict(before=[["kind", 1, "ConsoleWindowClass"]])), act({"do": "press", "keys": "a"})),
+        story([form], look, *(("react", how | {"press": keys}, yes) for how, keys in (
+            ({"rule": "a"}, "win+r"), ({"when": {"color": "#969696"}}, " Ctrl + Esc "), ({"when": {"color": "#969696"}}, "ctrl+a"),
+        ))),
+        story([form, notes], look, *(act({"do": "focus", "target": "Notes"}, busy_elsewhere=busy) for busy in (True, False))),
+        story([form, notes | dict(minimized=True)], look, act({"do": "focus", "target": "Notes"}, busy_elsewhere=True)),
         story([form], act(send), act(send, notices=2)),
         story([form | dict(area=[0, 0, 640, 360])], act(send, notices=2)),
         story([form | dict(app="chrome")], act({"do": "focus", "target": "bank"})),

@@ -21,7 +21,9 @@ use lightsuit_sight::{ColorFinder, Image, ImageFinder, Picture, Rgb, Thing, edge
 use lightsuit_windows::Window;
 use serde_json::{Value, json};
 
-use crate::asked::{Done, No, any_text, first, float, halt, in_one_line, is, is_there, number, strip, text, whole};
+use crate::asked::{
+    Done, No, any_text, between, first, float, halt, in_one_line, is, is_there, number, strip, text, whole,
+};
 use crate::desk::{Desk, Job};
 use crate::parts::{Rule, Sight, Start};
 use crate::seeing::{FILM_BYTES, View, colors, say, spot};
@@ -147,7 +149,7 @@ impl Job<'_> {
         }
         let by_rule = given[0];
         let times = whole(args, "times", 100)?.clamp(1, 2000) as u32;
-        let seconds = number(args, "seconds", 15.0)?.min(if by_rule { 60.0 } else { 40.0 }).max(1.0);
+        let seconds = between(1.0, number(args, "seconds", 15.0)?, if by_rule { 60.0 } else { 40.0 });
         let (pairs, see) = (is_there(args, "pairs"), is_there(args, "see"));
         if pairs && see {
             return halt("Matching pairs works with words only, so leave out see.");
@@ -269,7 +271,7 @@ impl Job<'_> {
             reads: uses(&program::reading()),
         };
         let least = if known.explores { EXPLORE } else { 1.0 }; // an AI cannot know how long that takes
-        let seconds = number(args, "seconds", 15.0)?.min(PLAY_LIMIT).max(least);
+        let seconds = between(least, number(args, "seconds", 15.0)?, PLAY_LIMIT);
         let view = match self.own.view.clone() {
             Some(view) => view,
             None => self.see(true, None)?,
@@ -594,7 +596,7 @@ impl Job<'_> {
                 ..talk::Item::default()
             });
         }
-        let seconds = number(args, "seconds", 14.0)?.min(60.0).max(3.0);
+        let seconds = between(3.0, number(args, "seconds", 14.0)?, 60.0);
         // The notes look for a place that has no words yet.
         let map = parts.eyes.base64(&edge_density(everything.view(), 1280));
         desk.parts.bar.send(Command::Density { map });
