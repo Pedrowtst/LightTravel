@@ -44,20 +44,21 @@ pub fn data() -> PathBuf {
 /// One of Lightsuit's own programs, under an address that stays right after an update.
 pub fn own(name: &str) -> PathBuf {
     match &HERE.home {
-        Some(home) => home.join("current").join(".venv").join("Scripts").join(name),
+        Some(home) => home.join("current").join(name),
         None => HERE.beside.join(name),
     }
 }
 
 fn place_of(file: &Path) -> Place {
     let mut beside = file.parent().unwrap_or(file);
+    let versions = beside.parent().filter(|folder| folder.ends_with("versions"));
+    let home = versions.and_then(Path::parent).filter(|home| home.join("data").is_dir());
     if beside.ends_with("deps") || beside.ends_with("examples") {
         beside = beside.parent().unwrap_or(beside); // where cargo puts tests and examples
     }
-    // Programs lie two folders deep, in .venv\Scripts or in target\release.
-    let program = beside.ancestors().nth(2).unwrap_or(beside);
-    let versions = program.parent().filter(|folder| folder.ends_with("versions"));
-    let home = versions.and_then(Path::parent).filter(|home| home.join("data").is_dir());
+    // Only cargo has a folder of its own for programs, below that of the source.
+    let target = beside.ancestors().skip(1).take(2).find(|folder| folder.ends_with("target"));
+    let program = target.and_then(Path::parent).unwrap_or(beside);
     Place { program: program.into(), home: home.map(Into::into), beside: beside.into() }
 }
 
@@ -79,14 +80,21 @@ mod tests {
     fn what_belongs_to_the_person_lies_beside_the_versions() {
         let home = env::temp_dir().join(format!("lightsuit-settings-{}", std::process::id()));
         let own = home.join("versions").join("0.6.0");
-        let program = own.join(".venv").join("Scripts").join("lightsuit.exe");
+        let program = own.join("lightsuit.exe");
         let place = place_of(&program);
         assert_eq!((&place.program, &place.home), (&own, &None), "a folder that is only called like that");
         fs::create_dir_all(home.join("data")).unwrap();
         let place = place_of(&program);
         assert_eq!((&place.program, &place.home), (&own, &Some(home.clone())));
         fs::remove_dir_all(&home).unwrap();
-        for built in ["release/lightsuit.exe", "debug/deps/place-1234.exe", "debug/examples/host.exe"] {
+        let place = place_of(&home.join("Downloads").join("Lightsuit").join("lightsuit.exe"));
+        assert_eq!((&place.program, &place.home), (&home.join("Downloads").join("Lightsuit"), &None), "only unpacked");
+        for built in [
+            "release/lightsuit.exe",
+            "debug/deps/place-1234.exe",
+            "debug/examples/host.exe",
+            "x86_64-pc-windows-msvc/release/lightsuit.exe",
+        ] {
             let place = place_of(&home.join("target").join(built));
             assert_eq!((&place.program, &place.home), (&home, &None), "{built}");
         }

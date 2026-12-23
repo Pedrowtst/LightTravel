@@ -4,10 +4,6 @@
 //! Every version has a folder of its own under "versions". A new one is laid out and tries itself out beside the one in use.
 //! Only then does "current", which every shortcut and every AI app goes through, lead to it. So an update never touches
 //! what is running, and when something goes wrong the version that was there simply stays.
-//!
-//! The versions before 0.6 were made in Python. They get this one by their own updater, which cannot be changed any more.
-//! So folders and files are called as they were there: the programs are in .venv\Scripts, and
-//! src\lightsuit\__init__.py says which version it is.
 
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
@@ -29,17 +25,19 @@ use crate::json::Json;
 use crate::{Bar, Tell, Trouble, sys, zip};
 
 const LISTED: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lightsuit";
-const OURS: [&str; 6] = ["versions", "python", "cache", "data", "uv.exe", "update.lock"]; // all that is ever deleted
+const OURS: [&str; 3] = ["versions", "data", "update.lock"]; // all that is ever deleted
 const LARGEST: usize = 80_000_000;
-/// The programs of a download, and what they are called in a version. The last two names are in shortcuts and in the
-/// settings of AI apps, so they never change.
-const PROGRAMS: [(&str, &str); 3] = [
-    ("lightsuit.exe", "lightsuit.exe"),
-    ("lightsuit.exe", "lightsuit-gui.exe"),
-    ("lightsuit-mcp.exe", "lightsuit-mcp.exe"),
+/// All of a version. Shortcuts and the settings of AI apps lead to the two programs, so their names never change.
+const PARTS: [&str; 8] = [
+    "lightsuit.exe",
+    "lightsuit-mcp.exe",
+    "assets/lightsuit.ico",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "THIRD-PARTY.md",
+    "version.txt",
 ];
-const REST: [&str; 6] =
-    ["LICENSE", "NOTICE", "README.md", "THIRD-PARTY.md", "assets/lightsuit.ico", "src/lightsuit/__init__.py"];
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Release {
@@ -54,11 +52,6 @@ fn page() -> String {
     PAGE.into()
 }
 
-/// Where shortcuts and the settings of all AI apps look for the programs.
-fn scripts(home: &Path) -> PathBuf {
-    home.join("current").join(".venv").join("Scripts")
-}
-
 /// 1.10 is newer than 1.9.
 pub fn order(version: &str) -> Vec<u64> {
     let parts = version.split(|c: char| !c.is_ascii_digit()).filter(|part| !part.is_empty());
@@ -71,11 +64,10 @@ fn is_version(text: &str) -> bool {
 
 /// The version of the program in this folder.
 pub fn version_in(folder: &Path) -> Result<String, Trouble> {
-    let text = fs::read_to_string(folder.join("src").join("lightsuit").join("__init__.py")).unwrap_or_default();
-    let version =
-        text.split_once("__version__ = \"").and_then(|(_, rest)| rest.split_once('"')).map(|(version, _)| version);
-    let version = version.filter(|version| is_version(version)).map(str::to_string);
-    version.ok_or_else(|| Trouble(format!("There is no Lightsuit in {}.", folder.display())))
+    let version = fs::read_to_string(folder.join("version.txt")).unwrap_or_default().trim().to_string();
+    is_version(&version)
+        .then_some(version)
+        .ok_or_else(|| Trouble(format!("There is no Lightsuit in {}.", folder.display())))
 }
 
 // --- what is new ----------------------------------------------------------------------------
@@ -196,16 +188,7 @@ fn lay(file: &Path, data: &[u8]) -> io::Result<()> {
 /// Copies the parts of a download to where they belong. Only what is in them: Windows would remember beside each file that it
 /// came from the internet, and then warn at every start.
 fn lay_out(source: &Path, folder: &Path) -> io::Result<()> {
-    let programs = folder.join(".venv").join("Scripts");
-    for (part, name) in PROGRAMS {
-        let (data, file) = (fs::read(source.join(part))?, programs.join(name));
-        // Two names for one file take the space of one, where the drive can do that.
-        if part != name && !file.exists() && fs::hard_link(programs.join(part), &file).is_ok() {
-            continue;
-        }
-        lay(&file, &data)?;
-    }
-    REST.iter().try_for_each(|name| lay(&folder.join(name), &fs::read(source.join(name))?))
+    PARTS.iter().try_for_each(|name| lay(&folder.join(name), &fs::read(source.join(name))?))
 }
 
 /// Runs inside a new version before anybody uses it: is every part of it there, and does it start?
@@ -234,9 +217,8 @@ fn try_out() -> Result<(), Trouble> {
 
 /// Whoever comes first makes the key by which the host and the connectors know each other.
 fn host_key(data: &Path) -> io::Result<()> {
-    let folder = data.join(".noca-creds");
-    fs::create_dir_all(&folder)?;
-    match File::create_new(folder.join("host-key")) {
+    fs::create_dir_all(data)?;
+    match File::create_new(data.join("host-key")) {
         Ok(mut new) => new.write_all(&sys::random::<32>()?),
         Err(no) if no.kind() == io::ErrorKind::AlreadyExists => Ok(()),
         Err(no) => Err(no),
@@ -260,7 +242,7 @@ fn put(source: &Path, home: &Path, tell: Tell) -> Result<String, Trouble> {
         Trouble(format!("The new version could not be prepared. See {}.", log.display()))
     })?;
     tell("Trying it out");
-    let program = folder.join(".venv").join("Scripts").join("lightsuit.exe");
+    let program = folder.join("lightsuit.exe");
     let tried = run(&program, &["update".as_ref(), "--try".as_ref()], home, &log, 240);
     if !tried.is_ok_and(|(went_well, said)| went_well && said == version) {
         return Err(Trouble(format!("The new version does not start here. See {}.", log.display())));
@@ -283,7 +265,7 @@ fn install(source: &Path, tell: Tell) -> Result<(), Trouble> {
     let version = put(source, &home, tell)?;
     if !is_portable() {
         let what = sys::Shortcut {
-            program: &scripts(&home).join("lightsuit-gui.exe"),
+            program: &home.join("current").join("lightsuit.exe"),
             folder: &home,
             icon: &home.join("current").join("assets").join("lightsuit.ico"),
             about: "Any AI puts it on and works on your computer while you watch",
@@ -324,7 +306,7 @@ fn lead_to(home: &Path, version: &str) -> Result<(), Trouble> {
 /// Returns to the version from before the last update.
 fn back(home: &Path) -> Result<String, Trouble> {
     let version = before(home);
-    if !is_version(&version) || !home.join("versions").join(&version).join(".venv").is_dir() {
+    if !is_version(&version) || !home.join("versions").join(&version).join("lightsuit.exe").is_file() {
         return Err(Trouble::new("There is no earlier version to go back to."));
     }
     lead_to(home, &version)?;
@@ -347,18 +329,11 @@ fn tidy(home: &Path) {
         return; // nobody knows what is needed
     }
     let versions = fs::read_dir(home.join("versions")).into_iter().flatten().flatten();
-    let mut versions: Vec<PathBuf> = versions.map(|version| version.path()).collect();
+    let versions: Vec<PathBuf> = versions.map(|version| version.path()).collect();
     let is_kept =
         |folder: &Path| folder.file_name().is_some_and(|name| name == now.as_str() || name == before.as_str());
-    versions.retain(|folder| is_kept(folder) || !clear(folder));
-    // All versions before 0.6 shared one Python, which was brought by uv. The connectors that AI apps have open still use it.
-    let is_old = |folder: &PathBuf| folder.join(".venv").join("pyvenv.cfg").is_file();
-    if !is_old(&home.join("current")) {
-        let _ = fs::remove_file(home.join("uv.exe"));
-        let _ = fs::remove_dir_all(home.join("cache"));
-        if !versions.iter().any(is_old) {
-            clear(&home.join("python"));
-        }
+    for folder in versions.iter().filter(|folder| !is_kept(folder)) {
+        clear(folder);
     }
 }
 
@@ -409,7 +384,7 @@ fn list(home: &Path, version: &str) {
         return;
     }
     let icon = home.join("current").join("assets").join("lightsuit.ico");
-    let remove = format!("\"{}\" remove", scripts(home).join("lightsuit.exe").display());
+    let remove = format!("\"{}\" remove", home.join("current").join("lightsuit.exe").display());
     for (name, value) in [
         ("DisplayName", "Lightsuit"),
         ("DisplayVersion", version),
@@ -628,7 +603,7 @@ impl Updates {
 }
 
 fn start(home: &Path, updated: bool) {
-    let program = scripts(home).join("lightsuit-gui.exe");
+    let program = home.join("current").join("lightsuit.exe");
     let words = [program.as_os_str(), OsStr::new("--updated")];
     let _ = sys::start(&words[..1 + usize::from(updated)], home, &[]);
 }
@@ -901,7 +876,7 @@ mod tests {
             (home.names("versions"), home.names("")),
             (vec!["1.0".into(), "1.1".into()], vec!["uv.exe".into(), "versions".to_string()])
         );
-        home.put("current/src/lightsuit/__init__.py", "__version__ = \"1.1\"");
+        home.put("current/version.txt", "1.1");
         tidy(&home);
         assert_eq!(
             (home.names("versions"), home.names("")),
@@ -928,7 +903,7 @@ mod tests {
     fn it_finds_its_own_shortcuts() {
         let folder = Folder::new();
         let home = Path::new(r"C:\Users\José\AppData\Local\Programs\Lightsuit");
-        let text = r"xC:\Users\JOSÉ\AppData\Local\Programs\Lightsuit\current\.venv";
+        let text = r"xC:\Users\JOSÉ\AppData\Local\Programs\Lightsuit\current\data";
         let wide = |text: &str| text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
         for (data, own) in [
             (wide(text), true),
