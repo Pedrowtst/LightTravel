@@ -370,6 +370,7 @@ impl Job<'_> {
                     if still > STILL {
                         // It hears nothing any more, not even Stop, and it still has hands. So it has to end with all else.
                         lightsuit_settings::log::note("A program of an AI does not end, so Lightsuit does.");
+                        hands::let_go();
                         process::exit(1);
                     }
                 }

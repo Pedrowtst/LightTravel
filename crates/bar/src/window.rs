@@ -103,8 +103,10 @@ impl Windows {
                 None,
             )?;
             SetLayeredWindowAttributes(glass, COLORREF(0), 255, LWA_ALPHA)?;
+            // Without the last one, Windows takes the keyboard from the window in front with every click on the bar,
+            // also when the bar does not want it, and then nobody has it.
             let bar = CreateWindowExW(
-                WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+                WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                 CLASS,
                 TITLE,
                 WS_POPUP,
@@ -222,10 +224,7 @@ impl Windows {
 
     pub fn activate(&self) {
         remember(self.bar);
-        unsafe {
-            let _ = SetForegroundWindow(self.bar);
-            let _ = SetFocus(Some(self.bar));
-        }
+        take_keyboard(self.bar);
     }
 
     pub fn give_back(&self) {
@@ -440,6 +439,13 @@ fn remember(ours: HWND) {
     }
 }
 
+fn take_keyboard(ours: HWND) {
+    unsafe {
+        let _ = SetForegroundWindow(ours);
+        let _ = SetFocus(Some(ours));
+    }
+}
+
 fn pressed(key: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(key.0 as i32) < 0 }
 }
@@ -460,11 +466,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
     match message {
         WM_MOUSEACTIVATE => {
             remember(window);
-            let mut at = POINT::default();
-            let typing = with(|post| post.typing);
-            let _ = unsafe { GetCursorPos(&mut at) };
-            let writes = at.x >= typing.left && at.x < typing.right && at.y >= typing.top && at.y < typing.bottom;
-            LRESULT(if writes { MA_ACTIVATE } else { MA_NOACTIVATE } as isize)
+            LRESULT(MA_NOACTIVATE as isize)
         }
         WM_SETFOCUS => post(Input::Active(true)),
         WM_KILLFOCUS => post(Input::Active(false)),
@@ -486,6 +488,10 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
         }
         WM_LBUTTONDOWN => {
             let at = spot();
+            let typing = with(|post| post.typing);
+            if at.x >= typing.left && at.x < typing.right && at.y >= typing.top && at.y < typing.bottom {
+                take_keyboard(window); // nothing else on the bar does that
+            }
             unsafe { SetCapture(window) };
             let again = with(|post| {
                 let (when, there, count) = post.last_click;
