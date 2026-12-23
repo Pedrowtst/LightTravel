@@ -46,6 +46,7 @@ from lightsuit.win_control import (  # noqa: E402
 )
 
 BROWSERS = "chrome.exe", "msedge.exe", "firefox.exe"
+BUSY_S = 10.5  # so long after somebody has clicked or typed, Lightsuit works behind their windows
 FORM = b"""<!doctype html><meta charset="utf-8"><title>Grid test</title>
 <body style="font: 22px system-ui; margin: 60px">
 <p><label>Your name <input id="name" style="font: inherit"></label></p>
@@ -237,7 +238,7 @@ def the_bar(trial: Trial, program: str = "") -> None:
         trial.person.away = False
         bar.stop()
         ctypes.windll.user32.PostMessageW(letter, 0x10, 0, 0)
-        time.sleep(1)
+        time.sleep(BUSY_S)
 
 
 def wait_until(there: Callable, seconds: float = 20) -> Any:
@@ -487,7 +488,7 @@ def behind(trial: Trial, name: str) -> None:
         page.close()
         trial.witness.noticed += map(tuple, log.get("noticed", []))
         user32.PostMessageW(letter, 0x10, 0, 0)
-        time.sleep(1)
+        time.sleep(BUSY_S)
 
 
 class Person(threading.Thread):
