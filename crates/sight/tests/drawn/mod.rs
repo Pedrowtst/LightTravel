@@ -61,7 +61,8 @@ impl Canvas {
     /// size: that of one square of a letter.
     pub fn words(&mut self, mut x: usize, y: usize, size: usize, text: &str, color: Rgb) -> &mut Self {
         for letter in text.chars() {
-            let rows = LETTERS.split_whitespace().find(|known| known.starts_with(letter)).map_or("", |known| &known[2..]);
+            let rows =
+                LETTERS.split_whitespace().find(|known| known.starts_with(letter)).map_or("", |known| &known[2..]);
             for (row, bits) in rows.bytes().enumerate() {
                 for column in (0..3).filter(|column| (bits - b'0') >> (2 - column) & 1 == 1) {
                     self.fill(x + column * size, y + row * size, size, size, color);
@@ -118,11 +119,15 @@ fn ground(chance: &mut Chance, (width, height): (usize, usize)) -> Canvas {
         let (x, y) = (n % width, n / width);
         let (at, all) = if across { (x, width) } else { (y, height) };
         let mix = |a: u8, b: u8| ((usize::from(a) * (all - at) + usize::from(b) * at) / all) as u8;
-        canvas.dot(x, y, match kind {
-            0..6 => a,
-            6..9 => (mix(a.0, b.0), mix(a.1, b.1), mix(a.2, b.2)),
-            _ => [0; 3].map(|_| 100 + chance.below(16) as u8).into(),
-        });
+        canvas.dot(
+            x,
+            y,
+            match kind {
+                0..6 => a,
+                6..9 => (mix(a.0, b.0), mix(a.1, b.1), mix(a.2, b.2)),
+                _ => [0; 3].map(|_| 100 + chance.below(16) as u8).into(),
+            },
+        );
     }
     canvas
 }
@@ -165,7 +170,11 @@ fn moving(chance: &mut Chance, size: (usize, usize), many: usize) -> Vec<Canvas>
     let ground = ground(chance, size);
     let things: Vec<_> = (0..2 + chance.below(5))
         .map(|_| {
-            let place = (chance.below(size.0), chance.below(size.1), chance.of(&[(24, 24), (60, 14), (40, 70), (34, 34), (9, 9)]));
+            let place = (
+                chance.below(size.0),
+                chance.below(size.1),
+                chance.of(&[(24, 24), (60, 14), (40, 70), (34, 34), (9, 9)]),
+            );
             let way = (chance.of(&[0, 0, 2, 9, 40]), chance.of(&[0, 0, 3, 8]), chance.below(many));
             (place, way, (chance.of(&[0, 0, 2]), chance.of(&[99, 99, 3])), chance.color(), chance.below(4))
         })
@@ -194,12 +203,18 @@ fn moving(chance: &mut Chance, size: (usize, usize), many: usize) -> Vec<Canvas>
 /// follow each other.
 pub fn pictures(seed: u64) -> Vec<Arc<Image>> {
     let (mut chance, mut all) = (Chance(seed), vec![]);
-    for sizes in [&[(1, 1), (2, 3), (7, 5), (33, 17)][..], &[(96, 54), (97, 55), (200, 150)], &[(301, 171), (320, 240), (480, 270)]] {
+    for sizes in [
+        &[(1, 1), (2, 3), (7, 5), (33, 17)][..],
+        &[(96, 54), (97, 55), (200, 150)],
+        &[(301, 171), (320, 240), (480, 270)],
+    ] {
         let size = chance.of(sizes);
         let canvas = game(&mut chance, size);
         let mut other = canvas.clone();
         let (from, more) = (chance.below(size.0 * size.1), chance.of(&[8, 24, 32, 255]));
-        other.pixels[from * 4..].chunks_exact_mut(4).for_each(|pixel| pixel[..3].iter_mut().for_each(|channel| *channel ^= more));
+        other.pixels[from * 4..]
+            .chunks_exact_mut(4)
+            .for_each(|pixel| pixel[..3].iter_mut().for_each(|channel| *channel ^= more));
         all.extend([canvas, other]);
     }
     all.extend([(240, 160), (321, 183)].map(|size| unkind(&mut chance, size)));

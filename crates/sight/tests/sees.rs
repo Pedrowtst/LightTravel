@@ -86,7 +86,8 @@ fn squares(spots: &[(usize, usize)]) -> Vec<usize> {
 #[test]
 fn the_next_square_is_hit_while_the_last_one_is_still_lit() {
     let (mut finder, mut chance) = (ColorFinder::new(BLUE, 26), Chance(7));
-    let mut pairs: Vec<_> = (0..600).map(|_| (chance.below(SIDE * SIDE), chance.below(SIDE * SIDE))).filter(|(a, b)| a != b).collect();
+    let mut pairs: Vec<_> =
+        (0..600).map(|_| (chance.below(SIDE * SIDE), chance.below(SIDE * SIDE))).filter(|(a, b)| a != b).collect();
     pairs.extend([0, 17, 119].iter().flat_map(|n| [1, SIDE, SIDE + 1].map(|far| (*n, n + far))));
     for (last, lit) in pairs {
         let mut done = vec![];
@@ -136,7 +137,11 @@ fn a_thing_right_beside_the_old_one_gets_its_click_too() {
 /// A button as high as its ends are round, with a word on it.
 fn button(color: Rgb, word: Rgb) -> Canvas {
     let mut canvas = Canvas::new(400, 300);
-    canvas.disc(100, 100, 48, color).disc(148, 100, 48, color).fill(124, 100, 48, 48, color).words(120, 114, 3, "START", word);
+    canvas
+        .disc(100, 100, 48, color)
+        .disc(148, 100, 48, color)
+        .fill(124, 100, 48, 48, color)
+        .words(120, 114, 3, "START", word);
     canvas
 }
 
@@ -154,7 +159,11 @@ fn what_lights_up_where_the_start_button_was_gets_its_click() {
     // What is still the same button gets no second one: it is covered for a moment, or turns into an outline or into words.
     let (mut covered, words, mut outline) = (start.clone(), button(GROUND, BLUE), start.clone());
     covered.fill(150, 90, 110, 70, GROUND);
-    outline.disc(102, 102, 44, GROUND).disc(150, 102, 44, GROUND).fill(124, 102, 48, 44, GROUND).words(120, 114, 3, "START", BLUE);
+    outline
+        .disc(102, 102, 44, GROUND)
+        .disc(150, 102, 44, GROUND)
+        .fill(124, 102, 48, 44, GROUND)
+        .words(120, 114, 3, "START", BLUE);
     for after in [[&covered, &start], [&outline, &outline], [&words, &words]] {
         assert_eq!(clicked(&[&start, after[0], after[1], after[1]], 0.001).len(), 1);
     }
@@ -167,7 +176,11 @@ fn what_belongs_together_is_one_thing() {
         draw(&mut canvas);
         clicked(&[&canvas], 0.03).len()
     };
-    assert_eq!(many(&|canvas| _ = canvas.fill(60, 60, 7, 25, BLUE).fill(74, 60, 7, 25, BLUE)), 1, "a pause sign: two clicks would pause and go on");
+    assert_eq!(
+        many(&|canvas| _ = canvas.fill(60, 60, 7, 25, BLUE).fill(74, 60, 7, 25, BLUE)),
+        1,
+        "a pause sign: two clicks would pause and go on"
+    );
     assert_eq!(many(&|canvas| _ = canvas.disc(60, 60, 61, BLUE).disc(134, 60, 61, BLUE)), 2, "balloons");
     // Letters are mostly empty, and so are these rings. Between two words there is more room than between two letters.
     for size in (12..34).step_by(2) {
@@ -244,7 +257,8 @@ fn walked(mask: &Mask) -> Vec<(usize, usize, usize, usize, usize, i64, i64)> {
                 }
             }
         }
-        let [xs, ys] = [|at: usize, wide| at % wide, |at, wide| at / wide].map(|part: fn(usize, usize) -> usize| patch.iter().map(|at| part(*at, mask.width)).collect::<Vec<_>>());
+        let [xs, ys] = [|at: usize, wide| at % wide, |at, wide| at / wide]
+            .map(|part: fn(usize, usize) -> usize| patch.iter().map(|at| part(*at, mask.width)).collect::<Vec<_>>());
         let middle = |all: &[usize]| (all.iter().sum::<usize>() as f64 / all.len() as f64 * 1e6).round() as i64;
         let ends = |all: &[usize]| (*all.iter().min().unwrap(), all.iter().max().unwrap() + 1);
         found.push((ends(&xs).0, ends(&ys).0, ends(&xs).1, ends(&ys).1, patch.len(), middle(&xs), middle(&ys)));
@@ -258,11 +272,15 @@ fn the_same_patches_as_by_walking_from_pixel_to_pixel() {
     let mut chance = Chance(5);
     for _ in 0..400 {
         let (width, height, full) = (1 + chance.below(21), 1 + chance.below(21), chance.of(&[5, 30, 50, 62, 90]));
-        let mask = Mask { cells: (0..width * height).map(|_| u8::from(chance.below(100) < full)).collect(), width, height };
+        let mask =
+            Mask { cells: (0..width * height).map(|_| u8::from(chance.below(100) < full)).collect(), width, height };
         let found = patches(&mask, 1.0);
         assert!(found.windows(2).all(|two| two[0].size >= two[1].size), "the largest first");
         let millionths = |number: f64| (number * 1e6).round() as i64;
-        let mut found: Vec<_> = found.iter().map(|p| (p.left, p.top, p.right, p.bottom, p.size, millionths(p.x), millionths(p.y))).collect();
+        let mut found: Vec<_> = found
+            .iter()
+            .map(|p| (p.left, p.top, p.right, p.bottom, p.size, millionths(p.x), millionths(p.y)))
+            .collect();
         found.sort_unstable();
         assert_eq!(found, walked(&mask));
     }
@@ -272,9 +290,19 @@ fn the_same_patches_as_by_walking_from_pixel_to_pixel() {
 #[test]
 fn the_colour_that_comes_closest() {
     let (mut picture, mut edge) = (Canvas::new(80, 60), Canvas::new(2, 2));
-    picture.fill(0, 0, 80, 60, (255, 255, 255)).fill(10, 10, 20, 20, (0x1F, 0x7A, 0xE0)).fill(40, 40, 2, 2, (0x3B, 0x82, 0xF6));
+    picture.fill(0, 0, 80, 60, (255, 255, 255)).fill(10, 10, 20, 20, (0x1F, 0x7A, 0xE0)).fill(
+        40,
+        40,
+        2,
+        2,
+        (0x3B, 0x82, 0xF6),
+    );
     let guess = (0x3B, 0x82, 0xF6);
-    assert_eq!(nearest_color(picture.view(), guess, 12), Some((0x1F, 0x7A, 0xE0)), "four pixels of an edge are no colour");
+    assert_eq!(
+        nearest_color(picture.view(), guess, 12),
+        Some((0x1F, 0x7A, 0xE0)),
+        "four pixels of an edge are no colour"
+    );
     assert_eq!(nearest_color(picture.view(), (0, 160, 0), 12), None, "that is another colour, and no wrong guess");
     assert_eq!(nearest_color(edge.fill(0, 0, 2, 2, guess).view(), guess, 12), None);
 }
@@ -283,9 +311,16 @@ fn the_colour_that_comes_closest() {
 #[test]
 fn each_thing_has_its_own_colour() {
     let mut picture = Canvas::new(200, 120);
-    picture.fill(0, 0, 200, 120, (255, 255, 255)).fill(0, 0, 200, 20, (0x1F, 0x20, 0x20)).fill(60, 100, 40, 10, (0x16, 0x20, 0x2E));
+    picture.fill(0, 0, 200, 120, (255, 255, 255)).fill(0, 0, 200, 20, (0x1F, 0x20, 0x20)).fill(
+        60,
+        100,
+        40,
+        10,
+        (0x16, 0x20, 0x2E),
+    );
     let made = made_of(picture.view(), 16, 20.0);
-    let found: Vec<_> = made.iter().map(|(color, all)| (name(*color), all.iter().map(|p| (p.x, p.y)).collect::<Vec<_>>())).collect();
+    let found: Vec<_> =
+        made.iter().map(|(color, all)| (name(*color), all.iter().map(|p| (p.x, p.y)).collect::<Vec<_>>())).collect();
     assert_eq!((found.len(), &*found[0].0), (3, "#ffffff"));
     assert_eq!(found[1..], [("#1f2020".into(), vec![(99.5, 9.5)]), ("#16202e".into(), vec![(79.5, 104.5)])]);
 }
@@ -432,7 +467,9 @@ fn each_copy_gets_one_click_even_when_one_moves() {
         canvas
     };
     let (mut finder, mut done, mut spots) = (ImageFinder::new(icon.view(), 0.9).unwrap(), vec![], vec![]);
-    for picture in [with(&[]), with(&[(60, 150)]), with(&[(66, 146)]), with(&[(72, 142), (200, 40)]), with(&[(200, 40)])] {
+    for picture in
+        [with(&[]), with(&[(60, 150)]), with(&[(66, 146)]), with(&[(72, 142), (200, 40)]), with(&[(200, 40)])]
+    {
         while let Some(thing) = finder.find(picture.view(), &mut done) {
             spots.push(thing.spot);
             done.push(thing);
