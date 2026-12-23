@@ -1038,9 +1038,10 @@ class Bar(QWidget):
             return
         if state != self.news[0]:
             self._changed_at = time.monotonic()
-        self.news = (state, version, note)
-        self._dress("news")
-        self.open_card("news")
+        self.news, self.card = (state, version, note), "news"
+        if self._pick_view() == "news":  # or "Update" would stand on the button that allows an AI something
+            self._dress("news")
+        self._sync()
 
     def _press_app(self, row: int) -> None:
         app = self.apps[row]

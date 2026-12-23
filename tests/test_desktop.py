@@ -507,6 +507,10 @@ class UI(unittest.TestCase):
         self.assertEqual((bar.view, bar.allow.text()), ("news", "Done"))
         bar.set_drive(Drive("Claude", "ask", [], 0, "Let Claude use this computer?", id="1"))
         self.assertEqual((bar.view, bar.allow.text(), bar.deny.text()), ("ask", "Allow", "Not now"))
+        bar.show_news("new", "0.6.0")  # while the AI waits: "Update" must never stand on a button that says yes to it
+        self.assertEqual((bar.view, bar.allow.text(), bar.deny.text()), ("ask", "Allow", "Not now"))
+        bar.set_drive(Drive())
+        self.assertEqual((bar.view, bar.allow.text(), bar.deny.text()), ("news", "Update", "Not now"))
         bar.deleteLater()
 
     def test_words_stay_readable_where_a_card_lies_half_over_white(self):
