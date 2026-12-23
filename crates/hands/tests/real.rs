@@ -355,6 +355,36 @@ fn the_person_is_noticed_and_escape_stops_the_ai() {
     assert_eq!(work.escapes.load(SeqCst), 1);
 }
 
+/// Chrome drops every key when another window comes to the front, held or typed.
+#[test]
+fn a_browser_goes_on_after_the_person_has_turned_away() {
+    let Some(_turn) = a_desktop_for_us() else { return };
+    let app = App::start("Chrome_LightsuitTest", "Page", &[]);
+    let (theirs, work) = (their_window(), Work::new());
+    assert_eq!(work.hands.write(app.window, "Bread"), Ok(Way::Message));
+    for letter in "Bread".chars() {
+        app.says(&format!("char {:#x}", letter as u32));
+    }
+    raise_window(app.window);
+    until("the page is in front", || front_window() == app.window);
+    app.said();
+    work.hands.hold(app.window, &keys("right")).unwrap();
+    app.says("key 0x27");
+    raise_window(theirs.window);
+    app.says("forgets its keys");
+    for _ in 0..60 {
+        work.hands.keep().unwrap();
+        sleep(Duration::from_millis(5));
+    }
+    work.hands.hold(app.window, &[]).unwrap();
+    app.says("is active");
+    let again = app.says("key 0x27");
+    let about: u32 = again.split([',', ' ']).nth(3).unwrap().parse().unwrap();
+    assert_eq!(about & 0x4000, 0, "games take no notice of a key that is only repeated: {again}");
+    app.says("key up 0x27");
+    assert_eq!(front_window(), theirs.window);
+}
+
 /// Messages come before real keys, however late they are sent. So the hands wait until the app has read those.
 #[test]
 fn no_message_overtakes_what_was_typed() {

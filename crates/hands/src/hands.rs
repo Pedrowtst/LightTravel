@@ -31,6 +31,7 @@ const FORWARD_S: f64 = 3.0; // how long a window may take to come forward, as bo
 const HELD_S: f64 = 0.5; // when a key that stays down begins to repeat,
 const AGAIN_S: f64 = 0.034; // and how often
 const APART_S: f64 = 0.025; // between two presses of one key, or they would look like a single long one
+const TURNED_S: f64 = 0.1; // until an app has surely heard that its window is no longer in front
 const PICTURE_S: f64 = 0.017; // most apps take in one place of the mouse for each picture they draw
 
 const WINDOWS_KEYS: [u16; 2] = [0x5B, 0x5C];
@@ -57,8 +58,8 @@ pub trait Person: Send + Sync {
 
 /// Controls that are used without a mouse, through the interface for screen readers.
 ///
-/// An error means that nobody knows whether it was done: the app was asked to, and did not answer. Then it is not tried
-/// another way, because a button that is pressed twice can do harm.
+/// An error means that nobody knows whether it was done: the app was asked to, and has not answered. The AI is told that,
+/// and nothing else is tried, because a button that is pressed twice can send a letter twice.
 pub trait Controls: Send + Sync {
     /// Which kind of control it was, "field" if a click would only have put the caret there, or nothing if this place
     /// needs a real mouse. With heard, that includes the boxes that change without telling an app that waits for the click.
@@ -85,13 +86,15 @@ struct Held {
     key: u16,
     focus: Window, // the control that got it as a message, or NONE for a real key
     window: Window,
-    due: f64, // when it repeats
+    due: f64,      // when it repeats
+    is_lost: bool, // its app may have let go of it
 }
 
 #[derive(Default)]
 struct State {
     field: Option<(Window, i32, i32)>, // clicked, and filled without focus
-    down: Vec<Held>,                   // what hold() keeps down
+    down: Vec<Held>,                   // what hold() keeps down,
+    in_front: bool,                    // and whether its window was in front a moment ago
     up: Option<Later>,                 // brings up what tap() has pressed
     tapped: u16,                       // which key that was,
     again: Arc<Mutex<f64>>,            // and when it may be pressed again
@@ -235,9 +238,13 @@ impl Hands {
                 let letters = part.trim_end_matches(['\n', '\t']);
                 if !letters.is_empty() {
                     self.own_keys(focus, Self::wait)?;
+                    self.on.remind(focus)?;
                     let units: Vec<u16> = letters.encode_utf16().collect();
                     self.on.as_if_held(focus, &[], false, &*self.stopped, || {
-                        for piece in units.chunks(PIECE) {
+                        for (i, piece) in units.chunks(PIECE).enumerate() {
+                            if i > 0 {
+                                self.on.remind(focus)?; // they may have turned away meanwhile
+                            }
                             for unit in piece {
                                 self.go_on()?;
                                 self.on.tell(focus, CHAR, *unit as usize, 1)?;
@@ -250,6 +257,7 @@ impl Hands {
                 }
                 for key in part[letters.len()..].chars().map(|c| if c == '\n' { ENTER } else { TAB }) {
                     self.own_keys(focus, Self::wait)?;
+                    self.on.remind(focus)?;
                     self.on.tap(focus, key, &[], &*self.stopped)?;
                 }
             }
@@ -279,6 +287,7 @@ impl Hands {
         let quiet = !MODIFIERS.contains(&key) && held.iter().all(|code| side_of(*code).is_some());
         if quiet && focus.is_some() && self.on.takes_messages(focus) {
             self.own_keys(focus, Self::wait)?;
+            self.on.remind(focus)?;
             if held.is_empty() {
                 self.strike_one(state, focus, key)?;
             } else {
@@ -369,8 +378,10 @@ impl Hands {
         let desk = self.on.desk();
         let focus = self.on.typing_in(window);
         let focus = if focus.is_some() && self.on.takes_messages(focus) { focus } else { Window::NONE };
+        state.in_front = desk.front_window() == window;
         if focus.is_some() {
             self.own_keys(focus, Self::wait)?;
+            self.on.remind(focus)?;
         } else if desk.front_window() != window {
             return Err(unreachable(format!(
                 "“{}” only takes real keys, so its window has to be in front. Use focus first.",
@@ -379,7 +390,7 @@ impl Hands {
         }
         for key in new {
             self.on.hold_down(focus, key, Does::Down, &*self.stopped)?;
-            state.down.push(Held { key, focus, window, due: desk.now() + HELD_S });
+            state.down.push(Held { key, focus, window, due: desk.now() + HELD_S, is_lost: false });
         }
         Ok(())
     }
@@ -398,9 +409,11 @@ impl Hands {
             return self.hold_only(state, Window::NONE, &[]);
         }
         let desk = self.on.desk();
-        let now = desk.now();
+        let (now, front) = (desk.now(), desk.front_window());
+        let in_front = state.down.iter().any(|held| held.window == front);
+        let turned_away = std::mem::replace(&mut state.in_front, in_front) && !in_front;
         for i in 0..state.down.len() {
-            let Held { key, focus, window, due } = state.down[i];
+            let Held { key, focus, window, due, is_lost } = state.down[i];
             if !focus.is_some() && desk.front_window() != window {
                 self.hold_only(state, window, &[])?;
                 return Err(unreachable(format!(
@@ -408,9 +421,16 @@ impl Hands {
                     desk.title_of(window)
                 )));
             }
-            if now >= due {
-                state.down[i].due = now + AGAIN_S;
-                self.on.hold_down(focus, key, Does::Again, &*self.stopped)?;
+            if turned_away && focus.is_some() {
+                // Many games let go of all keys then, and take no notice of one that is repeated.
+                (state.down[i].due, state.down[i].is_lost) = (now + TURNED_S, true);
+            } else if now >= due {
+                (state.down[i].due, state.down[i].is_lost) = (now + AGAIN_S, false);
+                if is_lost {
+                    self.on.remind(focus)?;
+                }
+                let does = if is_lost { Does::Down } else { Does::Again };
+                self.on.hold_down(focus, key, does, &*self.stopped)?;
             }
         }
         Ok(())
