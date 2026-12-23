@@ -286,9 +286,11 @@ fn it_leaves_when_nobody_needs_it() {
     ended.recv_timeout(Duration::from_secs(10)).unwrap();
 }
 
+#[derive(Default)]
 struct Update {
     busy: AtomicU32,
     heard: std::sync::Mutex<Vec<Event>>,
+    closed: AtomicU32,
 }
 
 impl More for Update {
@@ -300,6 +302,9 @@ impl More for Update {
     }
     fn connected(&self) -> Vec<String> {
         vec!["Claude".into()]
+    }
+    fn close(&self) {
+        self.closed.fetch_add(1, SeqCst);
     }
 }
 
@@ -321,7 +326,7 @@ fn the_bar_opens_pages() {
 #[test]
 fn nobody_is_left_alone_with_half_an_update() {
     let small = Small::open(&name(), false, Duration::from_secs(1));
-    let update = Arc::new(Update { busy: AtomicU32::new(1), heard: Default::default() });
+    let update = Arc::new(Update { busy: AtomicU32::new(1), ..Default::default() });
     small.host.add(update.clone());
     small.host.hear(&Event::UpdateLook);
     assert_eq!(*locked(&update.heard), [Event::UpdateLook]);
@@ -329,6 +334,8 @@ fn nobody_is_left_alone_with_half_an_update() {
     assert!(ended.recv_timeout(Duration::from_millis(1500)).is_err());
     update.busy.store(0, SeqCst);
     ended.recv_timeout(Duration::from_secs(10)).unwrap();
+    drop(small);
+    assert!(soon(|| update.closed.load(SeqCst) == 1), "it learns of the end, once");
 }
 
 #[test]
