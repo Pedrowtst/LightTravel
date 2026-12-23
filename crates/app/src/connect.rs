@@ -328,7 +328,7 @@ fn object(fields: &[(String, String)]) -> String {
     format!("{{{}}}", fields.join(", "))
 }
 
-/// One thing in each line, as Python writes it with indent=2.
+/// One thing in each line, as these apps write it themselves.
 fn pretty(value: Json, line: &str, out: &mut String) {
     let (inner, mut any) = (format!("{line}  "), false);
     let mut next = |out: &mut String, begin| {
@@ -510,10 +510,10 @@ mod tests {
         assert_eq!(places.apps()[0].file, file);
     }
 
-    /// expected/make.py has asked connect.py: what the file is after connecting, connecting again and disconnecting, and why
-    /// nothing was changed.
+    /// Settings of AI apps, what they are after connecting, connecting again and disconnecting, and why nothing was
+    /// changed. The Python version of commit 1690d00 wrote it down.
     #[test]
-    fn every_change_is_the_one_that_python_makes() {
+    fn every_change_is_as_recorded() {
         type Found = (bool, String, Option<String>);
         let asked: Vec<(String, Found, Found, Found, Found)> =
             serde_json::from_str(include_str!("../tests/expected/connect.json")).unwrap();

@@ -1,11 +1,8 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The assistant that the person talks to: Gemini Live hears, sees the screen, and works on it. From live_agent.py,
-//! tools.py, dialogue.py, media.py, grounder.py and objects.py.
+//! The assistant that the person talks to: Gemini Live hears, sees the screen, and works on it.
 
 mod agent;
 mod around;
-#[cfg(test)]
-mod as_in_python;
 mod asked;
 mod device;
 mod dialogue;
@@ -17,6 +14,8 @@ mod marks;
 mod objects;
 mod offers;
 mod real;
+#[cfg(test)]
+mod recorded;
 mod screen;
 #[cfg(test)]
 #[path = "../../web/tests/server/mod.rs"]

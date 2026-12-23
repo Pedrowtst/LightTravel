@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Drawings on the screen: where they belong, found by the words that Windows reads in the newest picture. From vision.py.
+//! Drawings on the screen: where they belong, found by the words that Windows reads in the newest picture.
 
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;

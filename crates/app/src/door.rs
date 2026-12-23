@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Only one Lightsuit is open at a time. It holds a door on this computer. Opening Lightsuit again shows the one there is,
-//! unless this one is newer: then the older one closes and leaves its place. The words are those of the version in Python,
-//! because each of the two may meet the other.
+//! unless this one is newer: then the older one closes and leaves its place. The words never change, because any version
+//! may meet any other one.
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};

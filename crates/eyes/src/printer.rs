@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Prints a window into memory, for what Windows does not record. From printer.py.
+//! Prints a window into memory, for what Windows does not record.
 //!
 //! Many versions of Windows record only windows that have a button in the taskbar. A dialog such as "Save as" has none,
 //! and older versions also leave out the menus and lists that a window has open. Any window can be asked to print

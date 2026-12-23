@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The tool that measures quick models, with replies that are made up. For the same seed it has to ask the same as the
-//! one in Python, and to say the same about it (see expected/make_models.py).
+//! The tool that measures quick models, with replies that are made up. For the same seed it has to ask the same as ever
+//! and to say the same about it, or nobody could compare its numbers. The Python version of commit 1690d00 wrote it down.
 
 #[path = "../examples/models.rs"]
 #[allow(dead_code)]
@@ -38,7 +38,7 @@ fn without_times(said: &str) -> String {
 }
 
 #[test]
-fn it_asks_and_counts_as_in_python() {
+fn it_asks_and_counts_as_recorded() {
     for case in list(&expected()["runs"]) {
         let (address, talk) = service();
         let here = |text: &str| text.replace(HERE, &format!("http://{address}"));

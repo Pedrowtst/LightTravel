@@ -1,8 +1,16 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Draws the bar over pictures of a desktop, without a screen and with a clock of its own. For
-//! tests/compare.py, which puts them beside those of the Python version.
+//! Draws the bar over pictures of a desktop, without a screen and with a clock of its own. Windows leaves Lightsuit out
+//! of every screenshot, so that no AI sees it, and this is how pictures of it are made all the same.
 //!
-//!     pictures <folder>        reads scenes.json there and writes a picture for each scene
+//!     cargo run --release -p lightsuit-bar --example pictures -- FOLDER
+//!
+//! It reads scenes.json in that folder and writes NAME.png for each scene:
+//!
+//!     {"width": 1920, "height": 1080, "scale": 1.25, "scenes": [{"name": "asks", "desk": "desk.bgra", "assistant": false,
+//!      "commands": [{"cmd": "drive", "who": "Claude", "state": "ask", "question": "May it?"}, {"wait": 0.5}], "seconds": 2}]}
+//!
+//! desk is the desktop behind it: blue, green, red and 255 for each pixel. The commands are those of src/talk.rs, or
+//! what a person does, such as {"point": [768, 40]} or {"type": "hello"}. The clock stops after so many seconds.
 
 use std::fs::read;
 use std::path::Path;
@@ -72,7 +80,7 @@ fn main() {
                 let voice = App { key: "voice".into(), name: "Talk to it yourself".into(), on: false };
                 bar.show_apps(vec![voice], String::new());
                 bar.click(Control::App(0));
-                (bar.active, bar.focus) = (false, None); // the Python one has no window here
+                (bar.active, bar.focus) = (false, None); // nobody has the keyboard here
             } else if command.get("write").is_some() {
                 (bar.active, bar.focus) = (true, Some(Control::Field));
             } else if let Some(words) = command.get("draft") {
@@ -104,6 +112,6 @@ fn main() {
             }
             over[3] = 255;
         }
-        picture::save(&folder.join(format!("{}.rust.png", text("name"))), &seen, w as usize, h as usize).unwrap();
+        picture::save(&folder.join(format!("{}.png", text("name"))), &seen, w as usize, h as usize).unwrap();
     }
 }

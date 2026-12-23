@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The tests of tests/test_desktop.py that belong to the voice assistant, and those for what is new here. No real desktop,
-//! no microphone and nobody on the internet.
+//! What a sentence asks for, and what the tools do on a made-up desktop. Without a microphone, and with nobody on the
+//! internet.
 
 use std::sync::{Arc, Mutex};
 use std::thread;

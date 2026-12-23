@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The logic of win_control.py: which window is which, what covers what, and what is never to be touched.
+//! Which window is which, what covers what, and what is never to be touched.
 
 use std::collections::HashSet;
 
@@ -190,8 +190,8 @@ impl dyn Desktop + '_ {
         self.class(window)
     }
 
-    /// An AI must never be able to press Allow. The bar in Rust has classes that begin like those of the one in Python.
-    /// The menus of both do not say whose they are, but a program that has the bar has no windows for anybody else.
+    /// An AI must never be able to press Allow. The classes of the bar begin with Qt, as they did before 0.6, because an
+    /// older one can still be open. Menus do not say whose they are, but a program with a bar has no windows for others.
     pub fn is_ours(&self, window: Window) -> bool {
         let class = self.class(window);
         self.is_named_ours(window, &class)

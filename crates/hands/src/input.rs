@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The real mouse and keyboard, for the apps that accept nothing else, and the names of keys. From fast_input.py.
+//! The real mouse and keyboard, for the apps that accept nothing else, and the names of keys.
 //!
 //! What is sent to Windows in one go is never mixed with the person's own input. So the pointer goes there, clicks and is
 //! back in one piece, and the hand on the mouse notices nothing.

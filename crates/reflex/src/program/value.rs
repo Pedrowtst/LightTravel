@@ -15,7 +15,7 @@ pub fn number_or(args: Args, at: usize, name: &str, usual: f64) -> Result<f64, F
     args.get(at, name).map_or(Ok(usual), number)
 }
 
-/// The same without a fraction, as int() in Python does it.
+/// The same without what comes behind the point.
 pub fn whole_or(args: Args, at: usize, name: &str, usual: i64) -> Result<i64, Fault> {
     match args.get(at, name) {
         None => Ok(usual),
@@ -94,7 +94,7 @@ pub fn rgb(color: &str) -> Result<Rgb, Fault> {
     }
 }
 
-/// round(number, places) as Python does it: to the nearest one that is written like that.
+/// The nearest number with so many places behind the point.
 pub fn rounded(number: f64, places: usize) -> f64 {
     let unit = [1.0, 10.0, 100.0, 1000.0][places];
     let many = number * unit;

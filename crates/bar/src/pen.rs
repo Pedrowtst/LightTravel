@@ -46,8 +46,8 @@ impl Pen {
             context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let brush = context.CreateSolidColorBrush(&color_of(BLACK), None)?;
             let round = factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&round, None)?;
-            // The grey of the edges as it comes, not made stronger for black on white. That is how the
-            // Python version draws, and it also is what looks the same on dark and on light glass.
+            // The grey of the edges as it comes, not made stronger for black on white. So it looks the same on
+            // dark and on light glass.
             let writer: IDWriteFactory3 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let how = |mode| {
                 let flat = DWRITE_PIXEL_GEOMETRY_FLAT;

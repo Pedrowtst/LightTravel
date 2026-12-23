@@ -175,7 +175,7 @@ fn times(a: &Value, b: &Value) -> Result<Value, Fault> {
     let is_row = |value: &Value| matches!(value, Value::Str(_) | Value::List(_) | Value::Pair(..) | Value::Tuple(_) | Value::Deque(_));
     for (row, often) in [(a, b), (b, a)] {
         let Some(times) = often.as_whole().filter(|_| is_row(row)) else { continue };
-        let times = times.max(0) as usize;
+        let times = if row.len() == Some(0) { 0 } else { times.max(0) as usize }; // nothing stays nothing
         if row.len().unwrap_or(0).saturating_mul(times) > MOST {
             return too_long();
         }

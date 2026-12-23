@@ -401,7 +401,7 @@ def measure() -> None:
         times.append(round((time.perf_counter() - began) * 1000))
         wait("it is open", is_open)
     print(f"  from opening it to the window of its bar: {sorted(times)[2]} ms, the middle one of {times}")
-    # The bar in Rust also says itself when it has drawn its first picture.
+    # The bar also says itself when it has drawn its first picture.
     log = (HOME / "data" / "logs" / "lightsuit-gui.log").read_text(encoding="utf-8", errors="replace")
     if drawn := sorted(float(ms) for ms in re.findall(r"([\d.]+) ms .* first picture", log)):
         print(f"  from opening it to its first picture: {drawn[len(drawn) // 2]:.0f} ms, the middle one of {drawn}", flush=True)

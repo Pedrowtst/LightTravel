@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The AI's own mouse and keyboard, beside the person's. From hands.py, fast_input.py, takeover.py, awake.py and
-//! app_launcher.py. Every number of milliseconds in there was measured in real programs, so they stay as they are.
+//! The AI's own mouse and keyboard, beside the person's. Every number of milliseconds in here was measured in real
+//! programs, so change none without measuring again.
 //!
 //! All that talks to Windows is in sys.rs, behind the traits in computer.rs and open.rs. The tests go through everything
 //! else with a computer that is made up.
@@ -29,7 +29,7 @@ pub use way::way_along;
 
 use lightsuit_windows::Window;
 
-/// Which way an action took. In Python these are the words message, control, real, changed and crossed.
+/// Which way an action took.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
     Message,

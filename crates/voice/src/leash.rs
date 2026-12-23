@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 pub enum Stop {
     /// Nobody waits for it any more.
     Cut,
-    /// Something that should not have happened, by the name that Python has for it. That is all the model gets to know.
+    /// Something that should not have happened, in one word such as KeyError. That is all the model gets to know.
     Fault(&'static str),
 }
 

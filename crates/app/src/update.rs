@@ -5,9 +5,9 @@
 //! Only then does "current", which every shortcut and every AI app goes through, lead to it. So an update never touches
 //! what is running, and when something goes wrong the version that was there simply stays.
 //!
-//! The version in Python did the same, and gets this one by its own updater, which cannot be changed any more. So folders
-//! and files are called as they were there: the programs are in .venv\Scripts, and src\lightsuit\__init__.py says which
-//! version it is.
+//! The versions before 0.6 were made in Python. They get this one by their own updater, which cannot be changed any more.
+//! So folders and files are called as they were there: the programs are in .venv\Scripts, and
+//! src\lightsuit\__init__.py says which version it is.
 
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
@@ -351,12 +351,12 @@ fn tidy(home: &Path) {
     let is_kept =
         |folder: &Path| folder.file_name().is_some_and(|name| name == now.as_str() || name == before.as_str());
     versions.retain(|folder| is_kept(folder) || !clear(folder));
-    // All versions in Python shared one Python, which was brought by uv. The connectors that AI apps have open still use it.
-    let is_python = |folder: &PathBuf| folder.join(".venv").join("pyvenv.cfg").is_file();
-    if !is_python(&home.join("current")) {
+    // All versions before 0.6 shared one Python, which was brought by uv. The connectors that AI apps have open still use it.
+    let is_old = |folder: &PathBuf| folder.join(".venv").join("pyvenv.cfg").is_file();
+    if !is_old(&home.join("current")) {
         let _ = fs::remove_file(home.join("uv.exe"));
         let _ = fs::remove_dir_all(home.join("cache"));
-        if !versions.iter().any(is_python) {
+        if !versions.iter().any(is_old) {
             clear(&home.join("python"));
         }
     }

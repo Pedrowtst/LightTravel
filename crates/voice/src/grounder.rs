@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Asks a quick model where a small thing without a name is on the screen. From grounder.py.
+//! Asks a quick model where a small thing without a name is on the screen.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

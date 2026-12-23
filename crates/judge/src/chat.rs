@@ -216,7 +216,7 @@ impl Judge for Chat {
     }
 }
 
-/// Where splitlines() cuts in Python.
+/// Whatever a model may take for the end of a line.
 fn is_line_end(c: char) -> bool {
     matches!(c, '\n'..='\r' | '\x1c'..='\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }

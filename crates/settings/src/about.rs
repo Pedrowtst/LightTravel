@@ -80,7 +80,7 @@ fn limit_memory_to(room: usize) -> Result<()> {
     }
 }
 
-/// How people call this Windows. platform.release() in Python.
+/// How people call this Windows.
 fn release(build: &str, is_server: bool) -> &'static str {
     match (is_server, build.parse().unwrap_or(0)) {
         (false, 22000..) => "11",
@@ -206,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn windows_goes_by_the_name_that_python_gives_it() {
+    fn windows_goes_by_the_name_that_people_give_it() {
         for (build, is_server, name) in [
             ("19045", false, "10"),
             ("26300", false, "11"),

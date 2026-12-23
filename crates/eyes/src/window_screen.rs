@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The picture of one window, also while other windows cover it. From window_screen.py.
+//! The picture of one window, also while other windows cover it.
 //!
 //! Windows hands over a new picture each time the window draws, with its open menus and lists in it. No other window can
 //! ever be part of it. So an AI that works beside the person sees the window it works in, and nothing of theirs.

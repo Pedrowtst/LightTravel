@@ -55,7 +55,7 @@ fn answer(line: &TcpStream, talks: &Mutex<Talk>) -> Option<()> {
     (&*line).write_all(whole.as_bytes()).ok() // at once, or the network waits between its parts
 }
 
-/// Python makes its files of pictures with another encoder, and for Google in another format.
+/// When this was recorded, the files of pictures came from another encoder, and those for Google had another format.
 pub fn without_pictures(body: &str) -> String {
     let mut body = body.replace("image/webp", "image/jpeg");
     for before in ["\"data\":\"", ";base64,"] {

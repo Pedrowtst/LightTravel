@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Plays the stories that the Python version has played (see tests/expected/stories.py), over a real web socket with a
-//! server that behaves like Gemini Live, and compares what the server hears and what the person sees.
+//! Plays recorded stories over a real web socket, with a server that behaves like Gemini Live, and compares what the server
+//! hears and what the person sees.
 
 use std::io::Result;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -135,7 +135,7 @@ fn event(what: &Value, desk: &Desk) -> Event {
     }
 }
 
-/// How the bar is told what Python tells it. A number of an approval is another one each time.
+/// What the bar is told in a story. The number of an approval is another one each time.
 fn command(what: &Value) -> Command {
     if what["cmd"] == "plays" {
         return Command::Snapshot { path: what["sound"].to_string(), target: what["size"].to_string() };
@@ -265,7 +265,7 @@ impl Stage {
     }
 }
 
-/// What is different from what Python did, or nothing.
+/// What is different from what was recorded, or nothing.
 fn play(story: &Value) -> std::result::Result<(), String> {
     let steps = story["steps"].as_array().unwrap();
     let kinds = steps.iter().filter(|step| ["connect", "knock", "refuse"].iter().any(|kind| step[0] == *kind));
@@ -314,7 +314,7 @@ fn play(story: &Value) -> std::result::Result<(), String> {
 
     let heard = lock(&heard.all).0.clone();
     if json!(heard) != story["heard"] {
-        return Err(format!("the server heard\n  {}\n  in Python {}", json!(heard), story["heard"]));
+        return Err(format!("the server heard\n  {}\n  and not\n  {}", json!(heard), story["heard"]));
     }
     let (mut shares, mut seen) = (vec![], vec![]);
     for command in desk.seen() {
@@ -332,7 +332,7 @@ fn play(story: &Value) -> std::result::Result<(), String> {
         return Err("a question stays on the bar".to_owned());
     }
     if json!(shares) != story["shares"] {
-        return Err(format!("the picture was shared at other times: {shares:?}, in Python {}", story["shares"]));
+        return Err(format!("the picture was shared at other times: {shares:?}, and not {}", story["shares"]));
     }
     // The same words once more change nothing on the bar.
     let said_again = |one: &mut Command, before: &mut Command| one == before && matches!(one, Command::Status { .. });
@@ -340,13 +340,13 @@ fn play(story: &Value) -> std::result::Result<(), String> {
     wanted.dedup_by(said_again);
     if seen != wanted {
         let list = |all: &[Command]| all.iter().map(|one| format!("    {one:?}")).collect::<Vec<_>>().join("\n");
-        return Err(format!("the person saw\n{}\n  in Python\n{}", list(&seen), list(&wanted)));
+        return Err(format!("the person saw\n{}\n  and not\n{}", list(&seen), list(&wanted)));
     }
     Ok(())
 }
 
 #[test]
-fn it_talks_with_gemini_as_the_python_version_does() {
+fn it_talks_with_gemini_as_recorded() {
     let stories: Value = serde_json::from_str(include_str!("../tests/expected/stories.json")).unwrap();
     let stories = stories.as_array().unwrap();
     // Most of the time they wait, so all of them at once take no longer than the longest one.

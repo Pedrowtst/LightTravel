@@ -1,6 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What was read in a picture: which words belong together, and which of them somebody means. From vision.py, with
-//! _norm() from app_launcher.py and meant() from uia.py.
+//! What was read in a picture: which words belong together, and which of them somebody means.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -40,7 +39,7 @@ pub struct Item {
 }
 
 impl Item {
-    /// Rounded as Python does it: a half goes to the even one.
+    /// Rounded to whole pixels. A half goes to the even one.
     pub fn middle(&self) -> (i32, i32) {
         (
             (self.left + self.width / 2.0).round_ties_even() as i32,
@@ -111,7 +110,7 @@ pub fn phrases(rows: &[Vec<Label>], image: Picture) -> Vec<Item> {
     items
 }
 
-/// find() in vision.py: the labels that a target means.
+/// The labels that a target means.
 pub fn labels_of(rows: &[Vec<Label>], target: &str) -> Vec<Label> {
     let wanted = norm(target);
     let wanted: Vec<&str> = wanted.split_terminator(' ').collect();
@@ -137,7 +136,7 @@ pub fn meant(title: &str, names: &[String]) -> Option<usize> {
         .or_else(|| first(&|name| name.contains(&wanted)))
 }
 
-/// _norm() in app_launcher.py: how two names are compared, without accents, capitals and signs.
+/// How two names are compared: without accents, capitals and signs.
 pub fn norm(text: &str) -> String {
     let mut plain = String::with_capacity(text.len());
     for c in text.chars() {
@@ -164,17 +163,17 @@ static LETTERS: LazyLock<HashMap<char, &str>> = LazyLock::new(|| {
     letters
 });
 
-/// What Python takes for a space: the same as Rust, and four more.
+/// Four more signs count as a space than Rust has.
 pub(crate) fn is_space(c: char) -> bool {
     c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
 }
 
-/// split() in Python.
+/// The words between the spaces.
 pub(crate) fn split(text: &str) -> impl Iterator<Item = &str> {
     text.split(is_space).filter(|part| !part.is_empty())
 }
 
-/// casefold() in Python: for comparing words, whatever their capitals are.
+/// For comparing words, whatever their capitals are.
 fn folded(text: &str) -> String {
     let mut plain = String::with_capacity(text.len());
     for c in text.chars() {
