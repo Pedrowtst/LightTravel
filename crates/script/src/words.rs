@@ -259,7 +259,7 @@ static MATH: &[Word] = &[
     word("ceil", "number", 1, 1, |_, _, args| args.given[0].as_whole().map_or_else(|| from_float(real(&args.given[0])?.ceil()), |n| Ok(Value::Int(n)))),
     word("exp", "number", 1, 1, |_, _, args| {
         let (number, result) = (real(&args.given[0])?, real(&args.given[0])?.exp());
-        if result.is_infinite() && number.is_finite() { too_large() } else { Ok(Value::Float(result)) }
+        if result.is_infinite() && number.is_finite() { Err(Fault::called("OverflowError", "that number is too large")) } else { Ok(Value::Float(result)) }
     }),
     word("log", "number, base", 1, 2, |_, _, args| {
         let log = |value: &Value| real(value).and_then(|number| if number <= 0.0 { said("expected a positive input") } else { Ok(number.ln()) });

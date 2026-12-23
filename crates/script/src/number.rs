@@ -86,6 +86,7 @@ pub fn two(how: Two, a: &Value, b: &Value) -> Result<Value, Fault> {
         };
     }
     match how {
+        Two::LShift if b.as_f64().is_some_and(|often| often > 100.0) => too_large(),
         Two::Add => add(a, b),
         Two::Mult => times(a, b),
         Two::Pow => power(a, b),
@@ -198,10 +199,10 @@ fn times(a: &Value, b: &Value) -> Result<Value, Fault> {
 }
 
 pub fn power(a: &Value, b: &Value) -> Result<Value, Fault> {
-    let (Some(x), Some(y)) = (a.as_f64(), b.as_f64()) else { return unsupported(Two::Pow, a, b) };
-    if y.abs() > 100.0 {
+    if b.as_f64().is_some_and(|power| power.abs() > 100.0) {
         return said("that power is too large");
     }
+    let (Some(x), Some(y)) = (a.as_f64(), b.as_f64()) else { return unsupported(Two::Pow, a, b) };
     if let (Some(x), Some(y @ 0..)) = (a.as_whole(), b.as_whole()) {
         return whole(x.checked_pow(y as u32));
     }
@@ -212,7 +213,7 @@ pub fn power(a: &Value, b: &Value) -> Result<Value, Fault> {
         return said("a negative number has no real power with a fraction");
     }
     let result = x.powf(y);
-    if result.is_infinite() && x.is_finite() { too_large() } else { Ok(Value::Float(result)) }
+    if result.is_infinite() && x.is_finite() { Err(Fault::called("OverflowError", "that number is too large")) } else { Ok(Value::Float(result)) }
 }
 
 pub fn one(how: One, value: &Value) -> Result<Value, Fault> {
