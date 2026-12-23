@@ -174,7 +174,11 @@ def prepare(folder: Path, home: Path, tell: Tell = print) -> None:
     if not Path(uv).is_file():
         raise Trouble(f"This copy cannot install itself. Download Lightsuit from {PAGE}/releases/latest")
     tell("Getting its Python and libraries ready. The first time takes a few minutes.")
-    done = _run(home, uv, "sync", "--project", folder, "--frozen", "--no-dev", "--compile-bytecode", wait=1800)
+    # The exact version: for a mere 3.14, uv 0.11 makes a pythonw.exe that opens a black window.
+    exact = (folder / ".python-version").read_text(encoding="utf-8").strip()
+    done = _run(
+        home, uv, "sync", "--project", folder, "--python", exact, "--frozen", "--no-dev", "--compile-bytecode", wait=1800
+    )  # fmt: skip
     if done.returncode:
         _note(home, done.stderr)
         raise Trouble(f"The new version could not be prepared. See {home / 'data' / 'logs' / 'update.log'}.")
