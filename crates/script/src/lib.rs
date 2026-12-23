@@ -7,6 +7,7 @@
 //!
 //! The host gives its own words to a script with [`World`], and things that a script can ask for their parts with
 //! [`Thing`]. All values of a script belong to one thread, which needs a stack of 2 MB, as Rust gives it to a new one.
+#![forbid(unsafe_code)]
 
 mod chance;
 mod compare;
