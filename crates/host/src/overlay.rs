@@ -6,9 +6,9 @@
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, Once, OnceLock, Weak};
 use std::time::Duration;
-use std::{process, thread};
+use std::{panic, process, thread};
 
 use lightsuit_bar::Options;
 use lightsuit_bar::talk::{Command, Event, Kind};
@@ -62,6 +62,27 @@ struct Ears {
     early: Vec<Event>,
 }
 
+/// The threads that the bar starts for itself, as far as they have a name.
+const ITS_THREADS: &[&str] = &["lightsuit-commands", "lightsuit-desktop", "lightsuit-tray"];
+static LINES: Mutex<Vec<Weak<Line>>> = Mutex::new(vec![]);
+
+/// A panic ends only its thread. In the bar that may be the one that makes the pictures, and then nobody would see any
+/// more what an AI does. So a panic anywhere in there ends all of it.
+fn mind_panics() {
+    let before = panic::take_hook();
+    panic::set_hook(Box::new(move |why| {
+        before(why);
+        let named = thread::current().name().is_some_and(|name| ITS_THREADS.contains(&name));
+        if named || why.location().is_some_and(|at| is_of_the_bar(at.file())) {
+            locked(&LINES).iter().filter_map(Weak::upgrade).for_each(|line| line.lost_meanwhile());
+        }
+    }));
+}
+
+fn is_of_the_bar(file: &str) -> bool {
+    file.replace('\\', "/").contains("crates/bar/")
+}
+
 /// On each thread without which there is no bar. However such a thread ends, even by a panic, this notices.
 struct Watched(Arc<Line>);
 
@@ -72,10 +93,21 @@ impl Drop for Watched {
 }
 
 impl Line {
-    fn lost(self: &Arc<Self>) {
+    /// First of all the hands stop, before anybody hears of it.
+    fn halt(&self) {
         self.gone.store(true, SeqCst);
-        // First of all the hands stop, before anybody hears of it.
         locked(&self.stops).iter().for_each(|flag| flag.store(true, SeqCst));
+    }
+
+    /// The same as lost(), for a thread that may hold something which others need for their end.
+    fn lost_meanwhile(self: &Arc<Self>) {
+        self.halt();
+        let line = self.clone();
+        thread::spawn(move || line.lost());
+    }
+
+    fn lost(self: &Arc<Self>) {
+        self.halt();
         if !self.opened.load(SeqCst) || self.stopping.swap(true, SeqCst) {
             return;
         }
@@ -105,7 +137,10 @@ impl Overlay {
     /// Waits until the bar is there, however long this computer takes. It is started once more if it ends before that.
     ///
     /// calm: start without taking the keyboard from what the person does.
+    /// Whoever keeps a log has to begin with it before.
     pub fn open(assistant: bool, calm: bool) -> Result<Arc<Overlay>, String> {
+        static ONCE: Once = Once::new();
+        ONCE.call_once(mind_panics);
         Overlay::open_with(Options { guest: !assistant, calm, ..Options::default() }, run_the_bar)
     }
 
@@ -127,6 +162,7 @@ impl Overlay {
         let (events, said) = channel::<Event>();
         let (end, ended) = channel();
         let line = Arc::new(Line::default());
+        locked(&LINES).push(Arc::downgrade(&line));
         let its = Watched(line.clone());
         let bar = move || {
             let _end = end; // goes last, so whoever waits for the end finds the bar gone
@@ -171,7 +207,10 @@ impl Overlay {
             Command::Assistant => self.assistant.store(true, SeqCst),
             _ => {}
         }
-        let _ = locked(&self.commands).send(command);
+        let heard = locked(&self.commands).send(command);
+        if heard.is_err() {
+            self.line.lost_meanwhile(); // whoever took the commands for the bar has gone
+        }
     }
 
     /// Another part of Lightsuit that wants to know what the person pressed. It comes on a thread of its own, one after
@@ -282,6 +321,59 @@ mod tests {
             panic!("no fonts");
         }
         assert_eq!(Overlay::open_with(CALM, broken).err().unwrap(), "The bar ended before it was there.");
+    }
+
+    /// In a process of its own, because the rule is for all of one.
+    #[test]
+    #[ignore = "a_panic_anywhere_in_the_bar_ends_all_of_it() starts this one"]
+    fn a_panic_beside_the_bar() {
+        fn blind(_: Options, commands: Receiver<Command>, events: Sender<Event>) -> Result<(), String> {
+            there(&events);
+            for command in commands {
+                match command {
+                    Command::Quit => break,
+                    // Such as the one that makes the pictures. The bar goes on without it, and takes every command.
+                    Command::Rest => _ = thread::Builder::new().name(ITS_THREADS[1].into()).spawn(|| panic!("no card")),
+                    _ => {}
+                }
+            }
+            Ok(())
+        }
+        mind_panics();
+        let (bar, stop, (tell, told)) = (Overlay::open_with(CALM, blind).unwrap(), Arc::default(), channel());
+        bar.stops(Arc::clone(&stop));
+        bar.listen(Box::new(move |event| _ = tell.send(event.clone())));
+        assert!(thread::spawn(|| panic!("in a program of an AI")).join().is_err());
+        assert!(bar.is_there(), "that is no reason to end");
+        bar.send(Command::Rest);
+        assert_eq!(told.recv_timeout(Duration::from_secs(20)), Ok(Event::Close));
+        assert!(stop.load(SeqCst) && !bar.is_there());
+    }
+
+    #[test]
+    fn a_panic_anywhere_in_the_bar_ends_all_of_it() {
+        assert!(is_of_the_bar(r"crates\bar\src\show.rs") && !is_of_the_bar("crates/host/src/desk.rs"));
+        let name = "overlay::tests::a_panic_beside_the_bar";
+        let done =
+            process::Command::new(std::env::current_exe().unwrap()).args(["--ignored", "--exact", name]).output();
+        let said = String::from_utf8_lossy(&done.unwrap().stdout).into_owned();
+        assert!(said.contains("1 passed"), "{said}");
+    }
+
+    #[test]
+    fn a_bar_that_hears_nothing_any_more_has_gone() {
+        fn deaf(_: Options, commands: Receiver<Command>, events: Sender<Event>) -> Result<(), String> {
+            there(&events);
+            drop(commands);
+            thread::sleep(Duration::from_secs(1)); // it is still there, and shows something old
+            Ok(())
+        }
+        let bar = Overlay::open_with(CALM, deaf).unwrap();
+        let _ = bar.line.end.set(|| ()); // and not the tests
+        assert!(soon(|| {
+            bar.send(Command::Rest);
+            !bar.is_there()
+        }));
     }
 
     #[test]
