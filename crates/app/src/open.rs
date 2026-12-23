@@ -26,7 +26,7 @@ pub fn open(version: &'static str, settings: Settings, updated: bool) -> u8 {
     sys::name_this_app();
     let _ = fs::create_dir_all(&settings.data).and_then(|()| env::set_current_dir(&settings.data));
     let Some(held) = door::hold(door::door(), version) else { return 0 };
-    log::begin(&settings, LOG);
+    log::begin(&settings.data, LOG);
     limit_memory();
     let file = settings.data.join("logs").join(LOG);
     let done = catch_unwind(AssertUnwindSafe(|| run(version, settings, held, updated)));
@@ -97,9 +97,7 @@ impl Body for Real {
         self.links.open(Press::Open, note);
     }
     fn settings(&self) -> Settings {
-        let settings = Settings::load();
-        log::begin(&settings, LOG); // which has to know the new key, so that it never writes it down
-        settings
+        Settings::load()
     }
     fn talk(&self, settings: &Settings, early: Vec<Event>) -> Result<(), String> {
         lightsuit_voice::talk(settings, self.overlay.clone(), self.desk.clone(), early)
