@@ -66,6 +66,16 @@ struct State {
     pipes: Vec<Weak<Pipe>>,
 }
 
+/// An app that is connected. However its thread ends, its AI stops then, and nobody waits for that app any more.
+struct Guest(Arc<Inside>, Session);
+
+impl Drop for Guest {
+    fn drop(&mut self) {
+        self.0.desk.leave(&self.1);
+        self.0.count(-1);
+    }
+}
+
 /// Everything that AI apps need, behind a bar that is on the screen already. desktop() in Python.
 pub struct Host(Arc<Inside>);
 
@@ -293,6 +303,7 @@ impl Inside {
         if !self.arrive(&pipe) {
             return;
         }
+        let _guest = Guest(self.clone(), session.clone());
         let calls: Arc<Mutex<HashMap<String, Arc<Ticket>>>> = Arc::default();
         while let Some(message) = read(&pipe) {
             if let Some(key) = message.get("cancel") {
@@ -321,8 +332,6 @@ impl Inside {
         // The app has gone, so nobody wants to know any more what became of its calls.
         let left: Vec<_> = locked(&calls).drain().collect();
         left.iter().for_each(|(_, ticket)| self.desk.cancel(&session, ticket));
-        self.desk.leave(&session);
-        self.count(-1);
     }
 
     fn run(&self, session: &Session, message: &Value, ticket: &Ticket) -> Result<Vec<Value>, Halt> {
