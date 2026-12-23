@@ -25,7 +25,7 @@ use crate::live::{self, Call, Content, from_base64};
 use crate::marks::{Frame, Labels};
 use crate::objects::{self, locate};
 use crate::screen::Streamer;
-use crate::sound::{OpensSound, Sound};
+use crate::sound::{Ear, OpensSound, Silence, Sound};
 use crate::tools::{Tools, items};
 
 const JUST_NOW_S: f64 = 10.0; // holding Escape pauses it this long after it did something
@@ -33,6 +33,7 @@ const CONNECT_S: f64 = 20.0;
 const LOOK_S: f64 = 0.25; // between two looks at what only time can change
 const PICTURE_FIRST_S: f64 = 0.25; // how long a sentence waits for a new picture to go before it
 const LEVEL_S: f64 = 0.05;
+const MICROPHONE: &str = "microphone"; // the number of the question whether Lightsuit may hear the person
 
 /// These happen once for each request, also when the model asks for them twice.
 const ONCE: [&str; 6] = ["open_app", "window_control", "click_coordinates", "drag_along", "ui_action", "type_text"];
@@ -43,7 +44,7 @@ pub enum News {
     Escaped,
     Picture(Frame),
     /// 40 ms from the microphone, and how loud they are.
-    Heard(Vec<u8>, f64),
+    Heard(Ear),
     Line(u64, In),
     Done(u64, Value),
     Drawn(u64, Drawing),
@@ -109,6 +110,7 @@ pub struct Agent {
     local: Option<(u64, Arc<Leash>)>,
     heard: VecDeque<Vec<u8>>,
     level_at: f64,
+    silence: Silence,
     ink_until: f64,
     active_at: f64,
 
@@ -156,7 +158,7 @@ fn forgets(words: &str) -> bool {
 impl Agent {
     pub fn new(around: Around, settings: &Settings, live: &str, google: &str, opens_sound: OpensSound) -> Agent {
         let (tell, news) = channel();
-        let voice_active = settings.voice_start && !settings.text_only;
+        let voice_active = settings.voice_start && settings.may_hear && !settings.text_only;
         let screen = Streamer::new(around.eyes.clone(), settings, !voice_active);
         let grounder = Grounder::new(google, &settings.gemini_key, &settings.grounding_model);
         let session = around.diary.begin(&settings.live_model, &settings.grounding_model);
@@ -186,6 +188,7 @@ impl Agent {
             local: None,
             heard: VecDeque::new(),
             level_at: 0.0,
+            silence: Silence::default(),
             ink_until: 0.0,
             active_at: now,
             phase: Phase::Nothing,
@@ -217,6 +220,9 @@ impl Agent {
         if self.voice_active && !self.open_sound() {
             self.voice_active = false;
             self.around.bar.send(Command::MicState { active: false });
+        }
+        if self.settings.voice_start && !self.settings.may_hear && !self.settings.text_only {
+            self.ask_to_hear();
         }
         early.into_iter().for_each(|event| self.on_bar(event));
         let tell = self.tell.clone();
@@ -270,7 +276,15 @@ impl Agent {
                 }
             }
             News::Picture(frame) => self.on_picture(frame),
-            News::Heard(sound, level) => self.on_sound(sound, level),
+            News::Heard(Ear::Sound(sound, level)) => self.on_sound(sound, level),
+            News::Heard(Ear::TurnedUp { was_off: true, .. }) => {
+                self.notice("Your microphone was off in Windows. Lightsuit has switched it on.");
+            }
+            News::Heard(Ear::TurnedUp { before, now, .. }) => {
+                self.notice(&format!(
+                    "Your microphone was at {before} % in Windows. Lightsuit has turned it up to {now} %."
+                ));
+            }
             News::Line(number, what) if number == self.lines => self.on_line(what),
             News::Line(..) => {} // one that was closed already
             News::Done(number, result) => self.on_done(number, result),
@@ -297,6 +311,16 @@ impl Agent {
                 }
                 self.around.bar.send(Command::PauseState { paused });
                 self.around.status(if paused { "PAUSED" } else { "LISTENING" }, "");
+            }
+            Event::ApprovalResponse { id, approved } if id == MICROPHONE => {
+                if approved && !self.voice_active {
+                    if let Err(why) = self.settings.allow_to_hear() {
+                        note(&format!(
+                            "Lightsuit will ask for the microphone again, because this could not be saved: {why}"
+                        ));
+                    }
+                    self.toggle_voice(false);
+                }
             }
             Event::ApprovalResponse { id, approved } => self.tools.answer(&id, approved),
             _ => {}
@@ -347,12 +371,25 @@ impl Agent {
 
     fn open_sound(&mut self) -> bool {
         let tell = self.tell.clone();
-        let heard = Box::new(move |sound, level| drop(tell.send(News::Heard(sound, level))));
+        let heard = Box::new(move |ear| drop(tell.send(News::Heard(ear))));
         match (self.opens_sound)(self.settings.echo_suppression, heard) {
             Ok(sound) => self.sound = Some(sound),
             Err(why) => note(&format!("Mic/speaker unavailable ({why}).")),
         }
         self.sound.is_some()
+    }
+
+    /// Only once on this computer, before the first time.
+    fn ask_to_hear(&self) {
+        self.around.bar.send(Command::MicState { active: false });
+        self.around.bar.send(Command::ApprovalRequest {
+            id: MICROPHONE.into(),
+            summary: "May Lightsuit hear you?".into(),
+            detail:
+                "Only while you see the five dots. What you say goes to Google, like what you write. If Windows has \
+                     turned your microphone down too far or off, Lightsuit turns it up."
+                    .into(),
+        });
     }
 
     fn toggle_voice(&mut self, force_off: bool) {
@@ -362,12 +399,16 @@ impl Agent {
         }
         self.heard.clear();
         if !self.voice_active && !force_off {
+            if !self.settings.may_hear {
+                return self.ask_to_hear();
+            }
             if self.sound.is_none() && !self.open_sound() {
                 self.notice("Microphone unavailable. You can still type.");
                 return self.around.bar.send(Command::MicState { active: false });
             }
             self.sound.iter().for_each(|sound| sound.mute(false));
             self.voice_active = true;
+            self.silence.begins(now());
             self.mark_activity();
             self.screen.look_now();
             self.around.bar.send(Command::MicState { active: true });
@@ -675,6 +716,12 @@ impl Agent {
     fn on_sound(&mut self, sound: Vec<u8>, level: f64) {
         if !self.voice_active {
             return;
+        }
+        if self.silence.is_noticed(if self.model_speaking { 1.0 } else { level }, now()) {
+            self.notice(
+                "Nothing at all comes from your microphone. Is it switched on, and is the right one chosen in the sound \
+                 settings of Windows?",
+            );
         }
         if self.heard.len() >= SOUNDS {
             self.heard.pop_front();

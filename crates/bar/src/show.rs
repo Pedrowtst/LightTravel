@@ -90,7 +90,7 @@ pub fn hear(command: Command, bar: &mut Bar, ink: &mut Ink) {
         Command::AssistantChunk { text } => ink.append_answer(&text, bar.bar.moved(bar.place), &mut bar.stage),
         Command::AssistantDone => ink.finish_answer(),
         Command::ClearAnswer => ink.clear_answer(&mut bar.stage),
-        Command::ApprovalRequest { id, summary } => bar.show_approval(id, summary),
+        Command::ApprovalRequest { id, summary, detail } => bar.show_question(id, summary, detail),
         Command::ApprovalClear { id } => bar.clear_approval(&id),
         Command::Act { kind, x, y, w, h, press, glide } if !bar.quiet => {
             bar.stage.act(&Act { kind, x, y, w, h, press, glide });

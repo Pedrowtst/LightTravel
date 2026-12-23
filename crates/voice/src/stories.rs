@@ -17,7 +17,7 @@ use crate::agent::{Agent, News};
 use crate::leash::lock;
 use crate::live::from_base64;
 use crate::server::{BINARY, CLOSE, Peer, Server, say};
-use crate::sound::Sound;
+use crate::sound::{Ear, Sound};
 use crate::stand_ins::Desk;
 
 const PATIENCE: Duration = Duration::from_secs(20); // with a computer that is busy
@@ -154,7 +154,9 @@ fn command(what: &Value) -> Command {
 
 fn without_number(command: Command) -> Command {
     match command {
-        Command::ApprovalRequest { summary, .. } => Command::ApprovalRequest { id: String::new(), summary },
+        Command::ApprovalRequest { summary, detail, .. } => {
+            Command::ApprovalRequest { id: String::new(), summary, detail }
+        }
         Command::ApprovalClear { .. } => Command::ApprovalClear { id: String::new() },
         other => other,
     }
@@ -221,7 +223,7 @@ impl Stage {
                 "mic" => {
                     for number in step[1].as_array().unwrap() {
                         let sound = vec![number.as_u64().unwrap() as u8; 1280];
-                        lock(&self.mic).as_ref().unwrap()(sound, 0.2);
+                        lock(&self.mic).as_ref().unwrap()(Ear::Sound(sound, 0.2));
                     }
                 }
                 "connect" | "knock" => {
@@ -296,6 +298,7 @@ fn play(story: &Value) -> std::result::Result<(), String> {
     settings.standby_s = story["settings"]["standby"].as_f64().unwrap_or(settings.standby_s);
     settings.text_only = story["settings"]["text_only"] == true;
     settings.voice_start = story["settings"]["voice"] == true;
+    settings.may_hear = true;
     settings.approval_mode = story["settings"]["approval"].as_str().unwrap_or("smart").to_owned();
     settings.thinking = story["settings"]["thinking"].as_str().unwrap_or("minimal").to_owned();
     let mic = Arc::<Mutex<Option<crate::sound::Hears>>>::default();
@@ -348,6 +351,42 @@ fn play(story: &Value) -> std::result::Result<(), String> {
         return Err(format!("the person saw\n{}\n  and not\n{}", list(&seen), list(&wanted)));
     }
     Ok(())
+}
+
+/// Before the first time, the person is asked. After a no they are asked again when they want to talk again, and after a yes
+/// never more on this computer.
+#[test]
+fn it_hears_nobody_before_they_have_allowed_it() {
+    let data = std::env::temp_dir().join(format!("lightsuit-hears-{}", std::process::id()));
+    std::fs::create_dir_all(&data).unwrap();
+    let told = |settings: &Settings, does: Vec<Event>| {
+        let (desk, opened) = (Arc::new(Desk::default()), Arc::new(Mutex::new(0)));
+        let (speaker, count) = (desk.clone(), opened.clone());
+        let opens = Box::new(move |_, _| {
+            *lock(&count) += 1;
+            Ok::<_, String>(Box::new(Speaker(speaker.clone())) as Box<dyn Sound>)
+        });
+        Agent::new(desk.around(), settings, "ws://127.0.0.1:9", "http://127.0.0.1:9", opens).run(does);
+        let seen = desk.seen();
+        let many = |is_it: fn(&&Command) -> bool| seen.iter().filter(is_it).count();
+        let asked = many(|one| matches!(one, Command::ApprovalRequest { id, .. } if id == "microphone"));
+        (asked, many(|one| matches!(one, Command::MicState { active: true })), *lock(&opened))
+    };
+    let answer = |approved| Event::ApprovalResponse { id: "microphone".into(), approved };
+    let mut settings = Settings { data: data.clone(), ..settings() };
+    assert_eq!(told(&settings, vec![Event::ToggleMic, answer(false), Event::Close]), (1, 0, 0));
+    settings.voice_start = true;
+    assert_eq!(
+        told(&settings, vec![answer(false), Event::Close]),
+        (1, 0, 0),
+        "also when it shall listen from the start"
+    );
+    settings.voice_start = false;
+    let twice = vec![Event::ToggleMic, answer(false), Event::ToggleMic, answer(true), Event::Close];
+    assert_eq!(told(&settings, twice), (2, 1, 1), "and it goes on at once");
+    settings.may_hear = data.join("microphone-allowed").is_file();
+    assert_eq!(told(&settings, vec![Event::ToggleMic, Event::Close]), (0, 1, 1), "it is remembered");
+    std::fs::remove_dir_all(data).unwrap();
 }
 
 #[test]

@@ -45,6 +45,8 @@ pub enum Command {
         id: String,
         #[serde(default)]
         summary: String,
+        #[serde(default)]
+        detail: String,
     },
     ApprovalClear {
         #[serde(default)]

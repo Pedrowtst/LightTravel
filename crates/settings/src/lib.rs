@@ -9,7 +9,7 @@ pub mod place;
 
 use std::path::PathBuf;
 use std::str::FromStr;
-use std::{env, fmt, fs};
+use std::{env, fmt, fs, io};
 
 #[cfg(windows)]
 pub use about::{feedback_page, limit_memory, setup};
@@ -17,6 +17,8 @@ use dotenv::is_space;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PAGE: &str = "https://github.com/Pedrowtst/lightsuit";
+
+const MAY_HEAR: &str = "microphone-allowed"; // a file, so that nobody finds it among the things that they may set
 
 /// Everything that can be set. .env.example explains those that people may want to change.
 #[derive(Clone, PartialEq)]
@@ -47,6 +49,8 @@ pub struct Settings {
     pub overlay: bool,
     pub text_only: bool,
     pub voice_start: bool,
+    /// The person has allowed the microphone.
+    pub may_hear: bool,
     pub browser: Option<PathBuf>,
 }
 
@@ -70,7 +74,14 @@ impl Settings {
         let outside = |name: &str| Some(env::var_os(name)?.to_string_lossy().into_owned());
         let settings = Settings::read(&String::from_utf8_lossy(&file), outside);
         [&settings.gemini_key, &settings.quick_key].into_iter().for_each(|key| log::keep_out(key));
-        Settings { browser: browser(settings.browser), ..settings }
+        let may_hear = settings.data.join(MAY_HEAR).is_file();
+        Settings { browser: browser(settings.browser), may_hear, ..settings }
+    }
+
+    /// From now on, also after a new start. Only an answer of the person may lead here.
+    pub fn allow_to_hear(&mut self) -> io::Result<()> {
+        self.may_hear = true;
+        fs::write(self.data.join(MAY_HEAR), "The person has allowed Lightsuit to use the microphone.\r\n")
     }
 
     /// text: what the file .env says. outside: the environment, which counts more.
@@ -118,6 +129,7 @@ impl Settings {
             overlay: yes("OVERLAY", true),
             text_only: yes("TEXT_ONLY", false),
             voice_start: yes("VOICE_START", false),
+            may_hear: false,
             browser: Some(strip(&of("BROWSER_EXECUTABLE_PATH").unwrap_or_default()).into()),
         }
     }

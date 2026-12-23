@@ -221,9 +221,9 @@ pub struct Bar {
     pub level: f64,
     mic_on: bool,
     mic_was_set: bool,
-    approval: Option<(String, String)>, // its number, and the question
-    card: Option<View>,                 // what the person opened: apps, key, or news about updates
-    news: (News, String, String),       // which, about which version, and what else there is to say
+    approval: Option<(String, String, String)>, // its number, the question, and what else there is to know
+    card: Option<View>,                         // what the person opened: apps, key, or news about updates
+    news: (News, String, String),               // which, about which version, and what else there is to say
     apps_note: String,
     asked: Vec<bool>, // for each app, whether its button waits for an answer
 
@@ -450,7 +450,7 @@ impl Bar {
         let made = |says: &'static str, name: &str, does: Deed| Some((says, name.to_owned(), does));
         let plain = |says: &'static str, does: Deed| made(says, says, does);
         let answer = |says, name, answer| match &self.approval {
-            Some((id, _)) => made(says, name, Deed::Approve { id: id.clone(), approved: answer != Answer::Deny }),
+            Some((id, ..)) => made(says, name, Deed::Approve { id: id.clone(), approved: answer != Answer::Deny }),
             None => made(says, name, Deed::Answer { id: self.drive.id.clone(), answer }),
         };
         let news = self.news.0;
@@ -562,7 +562,7 @@ impl Bar {
     }
 
     pub fn title(&self) -> String {
-        if let Some((_, question)) = &self.approval {
+        if let Some((_, question, _)) = &self.approval {
             return question.clone();
         }
         match self.view {
@@ -575,13 +575,15 @@ impl Bar {
     }
 
     pub fn detail(&self) -> String {
+        if let Some((_, _, detail)) = &self.approval {
+            return detail.clone();
+        }
         match self.view {
             View::Apps if !self.apps_note.is_empty() => self.apps_note.clone(),
             View::Apps if self.apps.is_empty() => ABOUT_NO_APPS.to_owned(),
             View::Apps => ABOUT_APPS.to_owned(),
             View::News if !self.news.2.is_empty() => self.news.2.clone(),
             View::News => news_words(self.news.0).1.replace("{}", &self.news.1),
-            _ if self.approval.is_some() => String::new(),
             View::Key => ABOUT_THE_KEY.to_owned(),
             _ => self.drive.detail.clone(),
         }
@@ -598,8 +600,6 @@ impl Bar {
         Some(button.name.clone() + shortcut)
     }
 
-    pub fn button(&self, control: Control) -> Option<&Button> {
-        self.shown.iter().find(|button| button.control == control)
     /// Where the five dots of the voice begin: in the middle between the helmet and the button on the right.
     pub fn dots(&self) -> [f64; 5] {
         let right = self.button(Control::Stop).map_or(self.bar.x + self.bar.w, |stop| stop.area.x);
@@ -607,6 +607,8 @@ impl Bar {
         [-2.0, -1.0, 0.0, 1.0, 2.0].map(|place| middle + place * DOTS - DOT / 2.0)
     }
 
+    pub fn button(&self, control: Control) -> Option<&Button> {
+        self.shown.iter().find(|button| button.control == control)
     }
 
     pub fn rect_of(&self, control: Control) -> Option<Rect> {
@@ -1169,12 +1171,16 @@ impl Bar {
     }
 
     pub fn show_approval(&mut self, id: String, question: String) {
-        self.approval = Some((id, question));
+        self.show_question(id, question, String::new());
+    }
+
+    pub fn show_question(&mut self, id: String, question: String, detail: String) {
+        self.approval = Some((id, question, detail));
         self.sync();
     }
 
     pub fn clear_approval(&mut self, id: &str) {
-        if self.approval.as_ref().is_some_and(|(mine, _)| mine == id) {
+        if self.approval.as_ref().is_some_and(|(mine, ..)| mine == id) {
             self.approval = None;
             self.sync();
         }

@@ -259,7 +259,8 @@ impl Tools {
             id
         };
         let summary = policy::review_text(name, args);
-        let asked = leash.show(|| self.around.bar.send(Command::ApprovalRequest { id: id.clone(), summary }));
+        let asked = leash
+            .show(|| self.around.bar.send(Command::ApprovalRequest { id: id.clone(), summary, detail: String::new() }));
         let answer = asked.and_then(|()| leash.answer_within(ANSWER_S));
         lock(&self.state).waits = None;
         self.around.bar.send(Command::ApprovalClear { id });
