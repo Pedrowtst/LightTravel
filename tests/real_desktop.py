@@ -351,8 +351,10 @@ def grid(trial: Trial, name: str, seconds: float = 10) -> None:
         said = app.call("react", when={"color": "#00d5f5"}, area=area, seconds=seconds + 2, times=2000)
         report = page.reports.get(timeout=15)
         trial.keep(f"grid {name} afterwards")
-        log = report.pop("log")
+        log, beside = report.pop("log"), report.pop("beside")
         print("      ", report)
+        for miss in beside:
+            print("       a click beside:", miss)
         waits = sorted(((wait, at) for at, _, wait in log if wait), reverse=True)[:4]
         print("       longest waits:", ", ".join(f"{wait:.0f} ms at {at / 1000:.1f} s" for wait, at in waits))
         for n, (at, square, wait) in enumerate(log):
@@ -536,23 +538,23 @@ class Person(threading.Thread):
         self.answers, self.seen = self.answers + 1, 0.0
 
 
-def connector(version: str) -> list[str]:
-    """What an AI app starts. It starts the host by itself, as on any computer."""
+def programs(version: str) -> tuple[list[str], str]:
+    """What an AI app starts, which starts the host by itself, as on any computer. And the bar, if it is a program of its own."""
     if version == "python":
-        return [sys.executable, "-m", "lightsuit.mcp_server"]
+        return [sys.executable, "-m", "lightsuit.mcp_server"], ""
     about = json.loads(subprocess.run(
         ["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"], capture_output=True, check=True,
         cwd=Path(__file__).parents[1],
     ).stdout)  # fmt: skip
     built = Path(about["target_directory"]) / "release"
-    os.environ["LIGHTSUIT_HOST"] = f'"{built / "lightsuit.exe"}" host'
-    return [str(built / "lightsuit-mcp.exe")]
+    return [str(built / "lightsuit-mcp.exe")], str(built / "lightsuit-bar.exe")
 
 
 def main(folder: Path, version: str, only: list[str]) -> int:
     print(about.setup(Settings.load()))
     print(f"The version in {version.capitalize()}.")
-    trial, papers = Trial(folder, connector(version)), Path(tempfile.mkdtemp())
+    connector, bar = programs(version)
+    trial, papers = Trial(folder, connector), Path(tempfile.mkdtemp())
     person = trial.person = Person(trial.witness)
     person.start()
     began = time.monotonic()
@@ -561,7 +563,7 @@ def main(folder: Path, version: str, only: list[str]) -> int:
     print(f"From the first question of the AI to its first picture: {time.monotonic() - began:.1f} s, with {person.answers} answers")
     try:
         for name, part, *more in (
-            ("The bar", the_bar), ("Notepad", notepad, papers), ("Settings", settings_app),
+            ("The bar", the_bar, bar), ("Notepad", notepad, papers), ("Settings", settings_app),
             ("Explorer", explorer, papers), ("Paint", paint),
             *((name, part, name) for name in filter(installed, BROWSERS)
               for part in (first_start, grid, form, playground, behind)),
@@ -579,9 +581,8 @@ def main(folder: Path, version: str, only: list[str]) -> int:
     finally:
         trial.app.close()
         host._ask_to_leave()
-    for log in ("overlay.stderr.log", "host.log"):
-        if (file := DATA / "logs" / log).exists():
-            print(f"--- {log}\n" + file.read_text(encoding="utf-8", errors="replace")[-2500:])
+    for log in sorted((DATA / "logs").glob("*.log")):
+        print(f"--- {log.name}\n" + log.read_text(encoding="utf-8", errors="replace")[-2500:])
     print("Everything worked." if not trial.failed else f"{len(trial.failed)} did not work: {'; '.join(trial.failed)}")
     return bool(trial.failed)
 

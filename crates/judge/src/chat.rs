@@ -9,7 +9,7 @@ use lightsuit_web::Client;
 use serde::{Deserialize, Serialize};
 
 use crate::map::Map;
-use crate::question::{checked, needed, post, reachable, were_apart};
+use crate::question::{checked, needed, post, were_apart};
 use crate::{Apart, Choice, Judge, TIMEOUT, Trouble};
 
 const TASK: &str = "You control a mouse. You get a rule and the words now on the screen, row by row. ";
@@ -106,7 +106,7 @@ impl Chat {
         Chat {
             name: if here { format!("{model} on this computer") } else { model.into() },
             model: model.into(),
-            web: Client::new(&reachable(url.trim_end_matches('/')), headers, timeout),
+            web: Client::chosen(url.trim_end_matches('/'), headers, timeout),
             way: Mutex::new(Way { options: 0, room: 0 }),
         }
     }

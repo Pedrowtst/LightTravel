@@ -281,7 +281,7 @@ def grid(mode: str, seconds: float, unseen: bool, meanwhile: Meanwhile) -> dict:
             done += 1
         print("The person:      ", meanwhile)
         report = page.reports.get(timeout=15)
-        report.pop("log")
+        report.pop("log"), report.pop("beside")
         return report | {"calls": done}
     finally:
         app.close()

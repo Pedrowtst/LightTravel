@@ -248,7 +248,6 @@ fn this_computer_has_two_names() {
         (judge.name(), judge.pick("r", "hot", &["hot".into()])),
         ("m on this computer", Ok(Choice::of([["hot"]], 1.0)))
     );
-    assert_eq!(question::reachable("http://localhost:80/v1"), "http://127.0.0.1:80/v1");
 }
 
 #[test]
