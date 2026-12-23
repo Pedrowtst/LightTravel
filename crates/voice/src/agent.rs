@@ -122,6 +122,7 @@ pub struct Agent {
     look_at: f64,
     backoff_s: f64,
     failures: u32,
+    failed: bool, // the bar says why, until the person goes on
     stopped: bool,
     ended: &'static str,
 }
@@ -202,6 +203,7 @@ impl Agent {
             look_at: 0.0,
             backoff_s: 1.0,
             failures: 0,
+            failed: false,
             stopped: false,
             ended: "completed",
         }
@@ -511,7 +513,8 @@ impl Agent {
                 (self.in_standby, self.rests) = (false, false);
                 self.screen.sleep(false);
             } else {
-                if !std::mem::replace(&mut self.rests, true) && self.local.is_none() {
+                let failed = std::mem::take(&mut self.failed);
+                if !std::mem::replace(&mut self.rests, true) && self.local.is_none() && !failed {
                     self.around.status("LISTENING", "Ready");
                 }
                 self.in_standby = true;
@@ -641,6 +644,7 @@ impl Agent {
                 self.toggle_voice(true);
             }
             self.stop_work();
+            self.failed = true;
             return self.around.status("ERROR", why);
         }
         if uptime < 5.0 || forgets(words) {
@@ -737,7 +741,8 @@ impl Agent {
         }
         if let Some(go_away) = message.go_away {
             log!("Server GoAway — finishing active turn before seamless resume...");
-            if !self.model_busy && self.jobs.is_empty() {
+            // What the person has asked for already still gets its answer.
+            if !self.model_busy && self.jobs.is_empty() && self.turn.request.is_empty() {
                 return self.on_end("go_away");
             }
             self.go_away_at = Some(self.now() + (go_away.seconds() - 5.0).clamp(1.0, 8.0));
@@ -808,7 +813,7 @@ impl Agent {
                 _ => {}
             }
         }
-        let is_direct = self.turn.direct_answer() && self.jobs.is_empty();
+        let is_direct = self.turn.direct_answer() && !self.works();
         if !chunk.is_empty() {
             self.turn.text += &chunk;
             if is_direct && !self.turn.voice && self.turn.should_publish() {
@@ -823,9 +828,9 @@ impl Agent {
         let thinks = self.settings.thinking != "minimal";
         if status.contains("IDLE") || (content.turn_complete == Some(true) && !(thinks && goes_on)) {
             self.turn.finished = true;
-            if self.jobs.is_empty() {
+            if !self.works() {
                 self.finish_turn();
-                if self.go_away_at.is_some() {
+                if self.go_away_at.is_some() && self.jobs.is_empty() {
                     self.on_end("go_away");
                 }
             }
@@ -948,9 +953,14 @@ impl Agent {
 
     /// The model may have said all before its last tool was through.
     fn after(&mut self, job: &Job) {
-        if job.turn == self.turns && self.turn.finished && self.jobs.is_empty() {
+        if job.turn == self.turns && self.turn.finished && !self.works() {
             self.finish_turn();
         }
+    }
+
+    /// Whether a tool of this turn still works. One of an older turn holds nothing up.
+    fn works(&self) -> bool {
+        self.jobs.iter().any(|job| job.turn == self.turns)
     }
 }
 

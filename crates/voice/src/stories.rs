@@ -245,6 +245,17 @@ impl Stage {
                     }
                 }
                 "look" => self.until_shared()?,
+                "still" => {
+                    thread::sleep(Duration::from_millis(300));
+                    let seen = lock(&self.desk.seen);
+                    let now = seen.iter().rev().find_map(|command| match command {
+                        Command::Status { state, .. } => Some(state.as_str()),
+                        _ => None,
+                    });
+                    if now != Some(text(1)) {
+                        return Err(format!("the bar says {now:?} and not {}: {seen:?}", text(1)));
+                    }
+                }
                 "wait" => thread::sleep(Duration::from_secs_f64(step[1].as_f64().unwrap())),
                 other => panic!("{other}"),
             }
@@ -258,7 +269,8 @@ fn play(story: &Value) -> std::result::Result<(), String> {
     let steps = story["steps"].as_array().unwrap();
     let kinds = steps.iter().filter(|step| ["connect", "knock", "refuse"].iter().any(|kind| step[0] == *kind));
     let refusals = Mutex::new(kinds.map(|step| step[1].as_u64().map(|status| status as u16)).collect::<Vec<_>>());
-    let (desk, heard) = (Arc::new(Desk::default()), Arc::new(Heard::default()));
+    let desk = Desk { blind: story["settings"]["blind"] == true, ..Default::default() };
+    let (desk, heard) = (Arc::new(desk), Arc::new(Heard::default()));
     let ((new_line, lines), (refuses, refused)) = (channel(), channel());
     let doors = Mutex::new((new_line, refuses));
     let ears = heard.clone();

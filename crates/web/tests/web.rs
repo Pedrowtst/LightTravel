@@ -3,9 +3,11 @@
 
 mod server;
 
+use std::collections::HashSet;
 use std::io::Write;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex};
 use std::thread::{scope, sleep};
 use std::time::{Duration, Instant};
 
@@ -14,6 +16,7 @@ use server::{BINARY, CLOSE, PING, PONG, Peer, Server, TEXT, say};
 
 const PATIENCE: Duration = Duration::from_secs(20); // with a computer that is busy
 const KEY: &str = "a-key-that-nobody-may-see";
+const MOVED: [u16; 2] = [302, 307];
 
 fn client(server: &Server) -> Client {
     Client::new(&server.at("http"), &[], PATIENCE)
@@ -61,6 +64,34 @@ fn a_line_that_the_server_has_closed_meanwhile_is_opened_again() {
         sleep(Duration::from_millis(wait));
         assert_eq!(client.get("/").unwrap().status, 200);
     }
+}
+
+/// A server may close a resting line in the very moment when the next question goes out. This one always does.
+#[test]
+fn a_question_that_meets_a_closing_line_goes_over_another_one() {
+    let used = Mutex::new(HashSet::new());
+    let server = Server::new(move |request, to| {
+        let is_new = used.lock().unwrap().insert(to.peer_addr()?);
+        if is_new { say(to, 200, "", &request.body) } else { Ok(false) }
+    });
+    let client = client(&server);
+    for i in 0..10 {
+        assert_eq!(client.post("/", &i.to_string()).unwrap().body, i.to_string().as_bytes());
+        assert_eq!(client.get("/").unwrap().status, 200);
+    }
+}
+
+/// When a new line breaks off, the server has read the question, so it is not asked a second time.
+#[test]
+fn a_question_that_ends_a_server_is_asked_once() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let asked = count.clone();
+    let server = Server::new(move |_, _| {
+        asked.fetch_add(1, Ordering::SeqCst);
+        Ok(false)
+    });
+    assert!(client(&server).post("/", "{}").is_err());
+    assert_eq!(count.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -199,6 +230,67 @@ fn it_goes_where_it_is_sent_but_never_with_a_key() {
     assert!(broken(client(&server).get("/round")).contains("in circles"));
 }
 
+fn is_on_github() -> bool {
+    std::env::var_os("CI").is_some_and(|ci| !ci.is_empty())
+}
+
+/// By its number, by its name, whichever of its two numbers a server listens at, and by the longer one.
+#[test]
+fn this_computer_has_three_names() {
+    for (listens, name) in
+        [("127.0.0.1", "127.0.0.1"), ("127.0.0.1", "localhost"), ("[::1]", "localhost"), ("[::1]", "[::1]")]
+    {
+        let server = Server::on(listens, |request, to| {
+            let host = request.header("host").unwrap_or("-").to_owned();
+            if request.header("upgrade").is_some() {
+                Peer::welcome(request, to)?.say(&host)?;
+            }
+            say(to, 200, "", host.as_bytes())
+        });
+        let Ok(server) = server else {
+            assert!(!is_on_github(), "every Windows has [::1]");
+            continue;
+        };
+        let place = format!("{name}:{}", server.port);
+        let ask = |_| {
+            let start = Instant::now();
+            let reply = Client::new(&format!("http://{place}"), &[], PATIENCE).get("/").unwrap();
+            assert_eq!(String::from_utf8(reply.body).unwrap(), place);
+            start.elapsed()
+        };
+        let fastest = (0..3).map(ask).min().unwrap();
+        assert!(fastest < Duration::from_millis(1500), "{listens} as {name}: {fastest:?}");
+        assert_eq!(text(&Socket::open(&format!("ws://{place}/"), &[]).unwrap()), place);
+    }
+}
+
+/// Such as a model on another computer in the same house. A server that others can reach makes Windows ask the person
+/// whether it may, so this is only for GitHub's machine.
+#[test]
+fn an_address_that_the_person_has_chosen() {
+    if !is_on_github() {
+        return;
+    }
+    // Nothing is sent there. It only shows which address this computer has for others.
+    let way = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    way.connect("192.0.2.1:9").unwrap();
+    let own = way.local_addr().unwrap().ip().to_string();
+    let server = Server::on(&own, |request, to| match request.path.as_str() {
+        "/v1/away" => say(to, 302, "Location: https://example.com/\r\n", b""),
+        "/v1/round" => say(to, 307, "Location: /v1/chat\r\n", b""),
+        _ => say(to, 200, "", request.header("authorization").unwrap_or("-").as_bytes()),
+    });
+    let base = server.unwrap().at("http") + "/v1";
+    assert!(broken(Client::new(&base, &[], PATIENCE).get("/chat")).contains("safe connections"));
+    let answer = |client: Client, path: &str| client.post(path, "{}").map(|reply| (reply.status, reply.body)).unwrap();
+    assert_eq!(answer(Client::chosen(&base, &[], PATIENCE), "/chat"), (200, b"-".to_vec()));
+    assert_eq!(answer(Client::chosen(&base, &[("Authorization", KEY)], PATIENCE), "/chat"), (200, KEY.into()));
+    for path in ["/away", "/round"] {
+        assert!(MOVED.contains(&answer(Client::chosen(&base, &[], PATIENCE), path).0), "nobody has chosen that one");
+    }
+    assert!(broken(Client::chosen("somewhere", &[], PATIENCE).get("/")).contains("no address"));
+}
+
 #[test]
 fn no_error_tells_a_key() {
     let server = Server::new(|_, _| Ok(false));
@@ -222,7 +314,7 @@ fn no_error_tells_a_key() {
 /// Once on GitHub's machine, because the certificates and the way to the internet are not ours.
 #[test]
 fn a_safe_connection_to_a_real_server() {
-    if std::env::var_os("CI").is_none_or(|ci| ci.is_empty()) {
+    if !is_on_github() {
         return;
     }
     let client = Client::new("https://api.github.com", &[], PATIENCE);

@@ -8,6 +8,7 @@
 use std::cell::UnsafeCell;
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -36,6 +37,7 @@ type Done = Result<(usize, Kind), u32>;
 /// handle, however early we lose interest.
 struct Ears {
     socket: bool,
+    is_new: AtomicBool, // a line had to be opened for this request, none was open already
     done: Mutex<[Option<Done>; 3]>,
     rang: Condvar,
     going: UnsafeCell<Vec<u8>>,  // only touched while nothing is being sent
@@ -71,6 +73,7 @@ unsafe extern "system" fn hear(_: *mut c_void, ears: usize, what: u32, about: *m
         WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE | WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE => {
             (Work::Send, Ok(nothing))
         }
+        WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER => return ears.is_new.store(true, Ordering::Release),
         WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE => (Work::Receive, Ok(nothing)),
         WINHTTP_CALLBACK_STATUS_CLOSE_COMPLETE => (Work::Close, Ok(nothing)),
         // SAFETY: that is what Windows sends along with this.
@@ -172,7 +175,7 @@ pub struct Session(Handle);
 
 impl Session {
     pub fn open(to: &Address) -> Result<Session, Trouble> {
-        let proxy = if to.safe { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY } else { WINHTTP_ACCESS_TYPE_NO_PROXY };
+        let proxy = if to.here { WINHTTP_ACCESS_TYPE_NO_PROXY } else { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY };
         let open = || {
             // SAFETY: the name is a constant.
             let session = Handle::new(unsafe { WinHttpOpen(w!("lightsuit"), proxy, None, None, WINHTTP_FLAG_ASYNC) })?;
@@ -182,6 +185,9 @@ impl Session {
             session.set(WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, Some(&u32::MAX.to_ne_bytes()))?;
             // Whoever is sent on goes there by themselves, see Client::ask().
             session.set(WINHTTP_OPTION_REDIRECT_POLICY, Some(&WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_ne_bytes()))?;
+            // "localhost" is [::1] first. Where nobody listens there, Windows would try that for two seconds before it goes on
+            // to 127.0.0.1. An older Windows does not know this option, and is only slower.
+            let _ = session.set(WINHTTP_OPTION_IPV6_FAST_FALLBACK, Some(&1u32.to_ne_bytes()));
             Ok(Session(session))
         };
         open().map_err(trouble)
@@ -210,7 +216,8 @@ pub struct Line {
 impl Line {
     fn new(handle: Handle, server: Handle, socket: bool, body: &str) -> Result<(Line, usize), u32> {
         let (going, coming) = (body.as_bytes().to_vec().into(), vec![0; ROOM].into());
-        let ears = Arc::new(Ears { socket, done: Mutex::default(), rang: Condvar::new(), going, coming });
+        let (is_new, done, rang) = Default::default();
+        let ears = Arc::new(Ears { socket, is_new, done, rang, going, coming });
         let theirs = handle.attend(&ears)?;
         let (sends, receives) = Default::default();
         Ok((Line { handle: Mutex::new(Some(handle)), ears, sends, receives, server }, theirs))
@@ -218,18 +225,35 @@ impl Line {
 
     /// Asks, and waits until the answer begins.
     pub fn ask(session: &Session, to: &Address, ask: &Ask, end: Option<Instant>) -> Result<Line, Trouble> {
-        let (line, ears) = Line::request(session, to, ask).map_err(trouble)?;
+        const BROKE_OFF: [u32; 2] = [ERROR_WINHTTP_CONNECTION_ERROR, ERROR_WINHTTP_INVALID_SERVER_RESPONSE];
+        let mut again = 0..10; // several lines may rest, and all of them may close
+        loop {
+            let (line, ears) = Line::request(session, to, ask).map_err(trouble)?;
+            match line.begin(ask, ears, end) {
+                // A server may close a resting line in the very moment when it is used again. Then the question goes over
+                // another line, as in every browser.
+                Err(no) if BROKE_OFF.contains(&no) && !line.is_new() && again.next().is_some() => {}
+                other => return other.map(|()| line).map_err(trouble),
+            }
+        }
+    }
+
+    fn is_new(&self) -> bool {
+        self.ears.is_new.load(Ordering::Acquire)
+    }
+
+    fn begin(&self, ask: &Ask, ears: usize, end: Option<Instant>) -> Result<(), u32> {
         let headers: Vec<u16> = ask.headers.encode_utf16().collect();
         let headers = Some(&headers[..]).filter(|headers| !headers.is_empty());
         // SAFETY: the body lies in the ears, so it stays as long as the handle, and nothing changes it any more.
-        line.run(Work::Send, end, |handle| unsafe {
-            let body = &*line.ears.going.get();
+        self.run(Work::Send, end, |handle| unsafe {
+            let body = &*self.ears.going.get();
             let (start, size) = ((!body.is_empty()).then_some(body.as_ptr().cast()), body.len() as u32);
             WinHttpSendRequest(handle, headers, start, size, size, ears).map_err(number)
         })?;
         // SAFETY: the handle is open.
-        line.run(Work::Receive, end, |handle| unsafe { WinHttpReceiveResponse(handle, null_mut()).map_err(number) })?;
-        Ok(line)
+        self.run(Work::Receive, end, |handle| unsafe { WinHttpReceiveResponse(handle, null_mut()).map_err(number) })?;
+        Ok(())
     }
 
     fn request(session: &Session, to: &Address, ask: &Ask) -> Result<(Line, usize), u32> {
@@ -257,22 +281,16 @@ impl Line {
     }
 
     /// Begins something, and waits until Windows is done with it.
-    fn run(
-        &self,
-        work: Work,
-        end: Option<Instant>,
-        begin: impl FnOnce(*mut c_void) -> Result<(), u32>,
-    ) -> Result<(usize, Kind), Trouble> {
+    fn run(&self, work: Work, end: Option<Instant>, begin: impl FnOnce(*mut c_void) -> Result<(), u32>) -> Done {
         lock(&self.ears.done)[work as usize] = None;
         match &*lock(&self.handle) {
-            Some(handle) => begin(handle.0),
-            None => Err(ERROR_WINHTTP_OPERATION_CANCELLED),
+            Some(handle) => begin(handle.0)?,
+            None => return Err(ERROR_WINHTTP_OPERATION_CANCELLED),
         }
-        .map_err(trouble)?;
         let mut all = lock(&self.ears.done);
         loop {
             if let Some(done) = all[work as usize] {
-                return done.map_err(trouble);
+                return done;
             }
             let left = end.map(|end| end.saturating_duration_since(Instant::now()));
             all = match left {
@@ -283,7 +301,7 @@ impl Line {
         }
         drop(all);
         self.let_go(); // Windows still works on it, so nobody may begin anything else here
-        Err(Trouble::TookTooLong)
+        Err(ERROR_WINHTTP_TIMEOUT)
     }
 
     fn let_go(&self) {
@@ -324,13 +342,13 @@ impl Line {
         let _turn = lock(&self.sends);
         // SAFETY: it is our turn, and what was sent before is through. So nobody uses this memory but us, and then
         // Windows. It stays as long as the handle.
-        self.run(Work::Send, None, |handle| unsafe {
+        let sent = self.run(Work::Send, None, |handle| unsafe {
             let going = &mut *self.ears.going.get();
             going.clear();
             going.extend(text.as_bytes());
             fine(WinHttpWebSocketSend(handle, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE, Some(going)))
-        })?;
-        Ok(())
+        });
+        sent.map(|_| ()).map_err(trouble)
     }
 
     /// The next part of what comes in. An answer ends with an empty one.
@@ -340,7 +358,7 @@ impl Line {
             // Without this question it may wait until the room is full, and not only until something comes.
             // SAFETY: the handle is open.
             let ask = |handle| unsafe { WinHttpQueryDataAvailable(handle, null_mut()).map_err(number) };
-            size = self.run(Work::Receive, end, ask)?.0.min(ROOM);
+            size = self.run(Work::Receive, end, ask).map_err(trouble)?.0.min(ROOM);
             if size == 0 {
                 // For Windows it is over as well when the line broke off in the middle.
                 let whole = self.header(WINHTTP_QUERY_CONTENT_LENGTH).and_then(|size| size.trim().parse().ok());
@@ -351,7 +369,7 @@ impl Line {
             }
         }
         // SAFETY: as in send().
-        let (size, kind) = self.run(Work::Receive, end, |handle| unsafe {
+        let came = self.run(Work::Receive, end, |handle| unsafe {
             let (room, size) = ((&mut *self.ears.coming.get()).as_mut_ptr().cast(), size as u32);
             if self.ears.socket {
                 let (mut came, mut kind) = Default::default(); // hear() gets both once they are known
@@ -359,7 +377,8 @@ impl Line {
             } else {
                 WinHttpReadData(handle, room, size, null_mut()).map_err(number)
             }
-        })?;
+        });
+        let (size, kind) = came.map_err(trouble)?;
         *so_far += size as u64;
         // SAFETY: Windows is done with it, and it is still our turn.
         let came = unsafe { &*self.ears.coming.get() };
