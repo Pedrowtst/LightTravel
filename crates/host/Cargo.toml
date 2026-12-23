@@ -1,0 +1,37 @@
+# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+[package]
+name = "lightsuit-host"
+description = "The one process that owns the desktop, the bar and the rules, for every AI app"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lightsuit-bar = { path = "../bar" }
+lightsuit-eyes = { path = "../eyes" }
+lightsuit-hands = { path = "../hands" }
+lightsuit-judge = { path = "../judge" }
+lightsuit-policy = { path = "../policy" }
+lightsuit-reflex = { path = "../reflex" }
+lightsuit-script = { path = "../script" }
+lightsuit-settings = { path = "../settings" }
+lightsuit-sight = { path = "../sight" }
+lightsuit-windows = { path = "../windows" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_LibraryLoader",
+]

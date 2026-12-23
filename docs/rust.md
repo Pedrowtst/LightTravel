@@ -58,7 +58,7 @@ Each step leaves a Lightsuit that works.
    `lightsuit.overlay`, so the Python host can already use it.
    **What AI apps start** (`crates/connector`), **the language for programs** (`crates/script`) and **finding things in
    pictures** (`crates/sight`).
-2. **Windows** (`crates/windows-hands`): seeing windows, reading them, clicking, typing, noticing the person. Then
+2. **Windows** (`crates/windows`, `eyes`, `hands`): seeing windows, reading them, clicking, typing, noticing the person. Then
    **the host** with all rules (`crates/host`).
 3. **Talking to Lightsuit yourself**, installing, updating, connecting apps, the command line and the matching game.
 4. The same trial in real programs as before, on GitHub's machine, for both versions side by side. Then Python goes.
@@ -75,6 +75,55 @@ changed any more. So the first Rust package has to look like a Python one from o
 
 The connectors that AI apps have open go on running from the old folder, often for days, and talk to the new host. So the
 line between the two stays as it is. Python, its libraries and uv can only be deleted once the last of them has ended.
+
+## Working on steps 2 to 4
+
+Five people or sessions work at the same time. Every part has a crate, and somebody who owns it. The crates are there
+already, with their interfaces and `todo!()` inside, so all of them compile from the beginning.
+
+| Who | Crates | From these Python files |
+|---|---|---|
+| hands | `windows`, then `hands` | win_control, hands, fast_input, takeover, awake, app_launcher |
+| eyes | `eyes`, then `judge` | window_screen, screen, printer, uia, vision, judge |
+| host | `settings`, `policy`, then `host` | config, place, about, guard, interaction, desk, host, audit, the parent side of overlay |
+| voice | `web`, then `voice` | live_agent, tools, dialogue, media, grounder, objects |
+| reflex | `reflex`, then `app` | reflex, program, gui_launcher, cli, update, connect, pairs, and the packing in `tools` |
+
+**What others wait for comes first.** `windows`, `settings`, `policy` and `web` are small, and all others need them: push each
+as soon as it works, before it is perfect.
+
+**Interfaces.** Change only your own crates. If something in the interface of your own crate is wrong or missing, change it,
+push at once, and begin the message of that commit with `Interface:`. If you need something from another crate, add what is
+missing in your own until its owner has it, and say so in your report.
+
+**Branches.** Begin at `rust`, not at `main`: `git fetch origin && git checkout -B YOUR-BRANCH origin/rust`. Push to your own
+branch, early and often. Merge `origin/rust` into it before each larger push. Whoever leads merges your branch into `rust`
+whenever its tests pass. Conflicts in `Cargo.lock`: take theirs and let `cargo check` add your part.
+
+**On Linux** Windows code can be checked but not run:
+```
+rustup target add x86_64-pc-windows-msvc
+cargo check --target x86_64-pc-windows-msvc --tests -p lightsuit-YOURS
+```
+What needs no Windows, such as rules, texts and arithmetic, belongs into modules without it. Then `cargo test` runs it
+right there, and the comparison with Python too (`uv sync` leaves out what only Windows has).
+
+**On Windows** GitHub tests every push. It takes a while, so push something worth testing, and look for the result every few
+minutes and not more often, because GitHub allows only 60 questions an hour without a login:
+```
+curl -s https://api.github.com/repos/Pedrowtst/lightsuit/commits/COMMIT/check-runs
+curl -s https://api.github.com/repos/Pedrowtst/lightsuit/check-runs/ID/annotations
+```
+That machine has a real desktop, which nobody works at. Tests that open windows, click or type go into the `tests` folder of
+a crate and run only when `CI` is set, because on somebody's own computer they would disturb. With `[real]` in the message of
+a commit, the trial in real programs runs as well.
+
+**Tests.** Every test of the Python file that you take over becomes one in Rust, with the same name where that makes sense. For
+rules and texts, compare with Python itself: a script makes the expected answers, and they lie beside it as small files.
+Anything that runs programs made by chance gets at most 1 GB (`tests/locked_in.py`).
+
+**Done** is: no `todo!()` left in your crates, the tests pass on GitHub's machine, numbers for what was measured in Python (see
+`docs/tests.md`), and a report with what is open. Files get `cargo fmt -p` of your own crates only.
 
 ## Rules
 

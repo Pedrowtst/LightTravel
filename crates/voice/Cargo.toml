@@ -1,0 +1,36 @@
+# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+[package]
+name = "lightsuit-voice"
+description = "The assistant that the person talks to"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lightsuit-bar = { path = "../bar" }
+lightsuit-eyes = { path = "../eyes" }
+lightsuit-hands = { path = "../hands" }
+lightsuit-host = { path = "../host" }
+lightsuit-policy = { path = "../policy" }
+lightsuit-settings = { path = "../settings" }
+lightsuit-sight = { path = "../sight" }
+lightsuit-web = { path = "../web" }
+lightsuit-windows = { path = "../windows" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_Media_Audio",
+    "Win32_Media_KernelStreaming",
+    "Win32_Media_Multimedia",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+]

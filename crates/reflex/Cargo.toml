@@ -1,0 +1,28 @@
+# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+[package]
+name = "lightsuit-reflex"
+description = "Loops fast enough to live beside a window, and the world of the programs that an AI writes"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lightsuit-eyes = { path = "../eyes" }
+lightsuit-hands = { path = "../hands" }
+lightsuit-judge = { path = "../judge" }
+lightsuit-policy = { path = "../policy" }
+lightsuit-script = { path = "../script" }
+lightsuit-sight = { path = "../sight" }
+lightsuit-windows = { path = "../windows" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+]
