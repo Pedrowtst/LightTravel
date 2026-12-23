@@ -10,7 +10,7 @@ mod line;
 mod server;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Networking::WinHttp::{
@@ -48,20 +48,17 @@ pub struct Reply {
 /// Keeps its line open between two requests, because opening one takes as long as an answer. From any thread.
 pub struct Client {
     base: String,
-    headers: String,
+    headers: Result<String, Trouble>,
     timeout: Duration,
-    session: Result<Session, Trouble>,
+    /// One for this computer itself, and one for everybody else.
+    sessions: [OnceLock<Result<Session, Trouble>>; 2],
 }
 
 impl Client {
     /// Every path is put behind the base, so without a base it has to be a whole address. The timeout is for the whole of
     /// a request, and in a download for each part of it.
     pub fn new(base: &str, headers: &[(&str, &str)], timeout: Duration) -> Client {
-        let (headers, session) = match lines(headers) {
-            Ok(headers) => (headers, Session::open()),
-            Err(no) => (String::new(), Err(no)),
-        };
-        Client { base: base.to_owned(), headers, timeout, session }
+        Client { base: base.to_owned(), headers: lines(headers), timeout, sessions: Default::default() }
     }
 
     pub fn get(&self, path: &str) -> Result<Reply, Trouble> {
@@ -107,12 +104,17 @@ impl Client {
 
     /// Goes where an answer sends it, as Python does. But with headers it never does, because a key may be in them.
     fn ask(&self, verb: &str, path: &str, body: &str, end: Option<Instant>) -> Result<Line, Trouble> {
-        let session = self.session.as_ref().map_err(Clone::clone)?;
         let kind = if body.is_empty() { "" } else { "Content-Type: application/json\r\n" };
-        let headers = format!("{}{kind}", self.headers);
+        let headers = self.headers.clone()? + kind;
         let mut to = allowed(Address::of(&format!("{}{path}", self.base)))?;
         for _ in 0..10 {
-            let line = Line::ask(session, &to, &Ask { verb, headers: &headers, body, socket: false }, end)?;
+            let session = self.sessions[usize::from(to.safe)].get_or_init(|| Session::open(&to));
+            let line = Line::ask(
+                session.as_ref().map_err(Clone::clone)?,
+                &to,
+                &Ask { verb, headers: &headers, body, socket: false },
+                end,
+            )?;
             if !headers.is_empty() || !MOVED.contains(&line.status()?) {
                 return Ok(line);
             }
@@ -144,7 +146,8 @@ pub struct Socket {
 
 impl Socket {
     pub fn open(address: &str, headers: &[(&str, &str)]) -> Result<Socket, Trouble> {
-        let (to, headers, session) = (allowed(Address::of(address))?, lines(headers)?, Session::open()?);
+        let (to, headers) = (allowed(Address::of(address))?, lines(headers)?);
+        let session = Session::open(&to)?;
         let ask = Ask { verb: "GET", headers: &headers, body: "", socket: true };
         let line = Line::ask(&session, &to, &ask, Some(Instant::now() + OPENING))?;
         match line.status()? {

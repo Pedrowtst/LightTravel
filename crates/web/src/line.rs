@@ -163,16 +163,16 @@ fn trouble(number: u32) -> Trouble {
     Trouble::Broken(format!("{words} (error {number})"))
 }
 
-/// What the requests of one client share: the lines that are open, and the proxy of the person.
+/// What the requests of one client share: the lines that are open, and the proxy of the person. No proxy stands before
+/// this computer itself.
 pub struct Session(Handle);
 
 impl Session {
-    pub fn open() -> Result<Session, Trouble> {
+    pub fn open(to: &Address) -> Result<Session, Trouble> {
+        let proxy = if to.safe { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY } else { WINHTTP_ACCESS_TYPE_NO_PROXY };
         let open = || {
             // SAFETY: the name is a constant.
-            let session = Handle::new(unsafe {
-                WinHttpOpen(w!("lightsuit"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, WINHTTP_FLAG_ASYNC)
-            })?;
+            let session = Handle::new(unsafe { WinHttpOpen(w!("lightsuit"), proxy, None, None, WINHTTP_FLAG_ASYNC) })?;
             // Only our own clock counts.
             // SAFETY: the handle is open.
             unsafe { WinHttpSetTimeouts(session.0, 0, 0, 0, 0) }.map_err(number)?;
@@ -235,11 +235,6 @@ impl Line {
         // SAFETY: both handles are open, and the texts live until the end of this function.
         let server = Handle::new(unsafe { WinHttpConnect(session.0.0, &host, to.port, 0) })?;
         let request = Handle::new(unsafe { WinHttpOpenRequest(server.0, &verb, &path, None, None, null(), how) })?;
-        if !to.safe {
-            let mut direct = [0; size_of::<WINHTTP_PROXY_INFO>()]; // no proxy stands before this computer itself
-            direct[0] = WINHTTP_ACCESS_TYPE_NO_PROXY.0 as u8;
-            request.set(WINHTTP_OPTION_PROXY, Some(&direct))?;
-        }
         // Nobody gets the person's Windows password, or learns that we have been there before.
         let never = WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_COOKIES;
         request.set(WINHTTP_OPTION_DISABLE_FEATURE, Some(&never.to_ne_bytes()))?;
@@ -400,9 +395,10 @@ mod tests {
             }
             _ => say(to, 200, "", b"hello"),
         });
-        let (session, mut left) = (Session::open().unwrap(), vec![]);
+        let (at, mut left) = (|path: &str| Address::of(&(server.at("http") + path)).unwrap(), vec![]);
+        let session = Session::open(&at("/")).unwrap();
         for path in ["/", "/", "/never", "/socket", "/socket"] {
-            let to = Address::of(&(server.at("http") + path)).unwrap();
+            let to = at(path);
             let ask = Ask { verb: "GET", socket: path == "/socket", ..Default::default() };
             let end = Duration::from_millis(if path == "/never" { 200 } else { 20_000 });
             let (line, _) = Line::request(&session, &to, &ask).unwrap();
