@@ -2,8 +2,11 @@
 //! Gives the program its icon, its name and its version, as Windows shows them. Microsoft's linker takes them from a
 //! resource file, which is simple enough to be written here.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::{env, fs};
+
+#[path = "src/credit.rs"]
+mod credit;
 
 const ICON: &str = "../../assets/lightsuit.ico";
 /// Buttons as everywhere in Windows, sharp letters on every screen, and paths of any length.
@@ -27,6 +30,12 @@ const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?
 "#;
 
 fn main() {
+    let (root, files) = (Path::new("../.."), include_str!("credit.txt"));
+    if let Some(file) = credit::lost(root, files) {
+        panic!("{} It is missing in {file}.", credit::GONE);
+    }
+    files.lines().for_each(|file| println!("cargo:rerun-if-changed=../../{file}"));
+    println!("cargo:rerun-if-changed=credit.txt");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={ICON}");
     let file = PathBuf::from(env::var("OUT_DIR").unwrap()).join("lightsuit.res");
