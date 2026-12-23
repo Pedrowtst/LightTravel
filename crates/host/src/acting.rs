@@ -13,8 +13,8 @@ use lightsuit_windows::{Listed, Window};
 use serde_json::{Value, json};
 
 use crate::asked::{
-    Done, No, any_text, capitalized, first, float, halt, in_one_line, is, is_there, number, number_or_none, strip,
-    text, whole,
+    Done, No, any_text, between, capitalized, first, float, halt, in_one_line, is, is_there, number, number_or_none,
+    rounded, strip, text, whole,
 };
 use crate::desk::Job;
 use crate::parts::Body;
@@ -271,10 +271,10 @@ impl Job<'_> {
             "scroll" => self.scroll(step)?,
             "drag" => return self.drag(step),
             "wait_for" => {
-                let limit = number(step, "seconds", 10.0)?.min(30.0).max(0.5);
+                let limit = between(0.5, number(step, "seconds", 10.0)?, 30.0);
                 self.await_item(&any_text(step, "text"), limit)?;
             }
-            "wait" => self.desk.pause(number(step, "seconds", 1.0)?.min(5.0).max(0.0))?,
+            "wait" => self.desk.pause(between(0.0, number(step, "seconds", 1.0)?, 5.0))?,
             _ => match step.get("do").filter(|_| is_there(step, "do")) {
                 Some(what) => return halt(format!("There is no step called {}.", quoted(what))),
                 None => return halt("It has no \"do\", such as \"click\"."),
@@ -439,7 +439,7 @@ impl Job<'_> {
             if same_spot(place.shot.view(), place.spot(), now.view(), place.spot()) {
                 let at = (place.x + now.left, place.y + now.top); // the window may have been moved
                 let plain = (button, count) == ("left", 1);
-                let seconds = if plain { number_or_none(step, "seconds")?.min(10.0) } else { 0.0 };
+                let seconds = if plain { between(0.0, number_or_none(step, "seconds")?, 10.0) } else { 0.0 };
                 let done = self.with_hands(|hands| match seconds > 0.0 {
                     true => hands.hold_button(place.window, at, seconds),
                     false => hands.click(place.window, at, button, count),
@@ -526,7 +526,7 @@ impl Job<'_> {
             self.review(&format!("{shown} {title}"), &format!("Press {shown}?"), &title)?;
         }
         self.ready(window)?;
-        let seconds = number_or_none(step, "seconds")?.min(10.0);
+        let seconds = between(0.0, number_or_none(step, "seconds")?, 10.0);
         if seconds > 0.0 {
             let window = self.here()?;
             return self.with_hands(|hands| hands.hold_for(window, &keys, seconds));
@@ -717,6 +717,7 @@ impl Job<'_> {
             let (at, scale) = (floats(start.on_screen()), seen.scale());
             let (x, y) = (at.0 - points[0].0 * scale, at.1 - points[0].1 * scale);
             let points: Vec<_> = points.iter().map(|(a, b)| (x + a * scale, y + b * scale)).collect();
+            points.iter().try_for_each(|(a, b)| rounded(*a).and(rounded(*b)).map(drop))?;
             let way = self.desk.parts.body.way_along(&points, is_there(step, "curve"));
             let area = self.desk.parts.windows.frame_of(start.window);
             if way.iter().any(|(a, b, _)| !area.holds((*a).into(), (*b).into())) {
