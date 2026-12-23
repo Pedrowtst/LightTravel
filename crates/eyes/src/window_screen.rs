@@ -101,6 +101,12 @@ impl WindowScreen {
     }
 
     #[cfg(test)]
+    pub fn menus(&self) -> &'static str {
+        let too = self.eye.now().recording.as_ref().is_some_and(|recording| recording.menus_too);
+        if too { "with menus" } else { "without menus" }
+    }
+
+    #[cfg(test)]
     pub fn is_recorded(&self) -> bool {
         self.eye.now().recording.is_some()
     }

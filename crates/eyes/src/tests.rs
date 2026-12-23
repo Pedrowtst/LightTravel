@@ -95,6 +95,13 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
                 }
                 LRESULT(0)
             }
+            _ if message == WM_APP + 7 => {
+                let menu = CreatePopupMenu().unwrap();
+                for (n, name) in [w!("Cut"), w!("Copy"), w!("Paste as plain text")].into_iter().enumerate() {
+                    AppendMenuW(menu, MF_STRING, n + 1, name).unwrap();
+                }
+                LRESULT(TrackPopupMenuEx(menu, 0, 100, 100, window, None).0 as isize)
+            }
             _ => DefWindowProcW(window, message, w, l),
         }
     }
@@ -200,6 +207,31 @@ fn shows(eye: &WindowScreen, color: Rgb) -> bool {
     (0..inner.height).all(|y| (0..inner.width).all(|x| inner.color(x, y) == color))
 }
 
+/// Its size, and which colours are where, the most frequent ones first. For a test that fails.
+fn told(shot: &Shot) -> String {
+    let mut colors = BTreeMap::<Rgb, (usize, [usize; 4])>::new();
+    for (y, row) in shot.view().rows().enumerate() {
+        for (x, p) in row.iter().enumerate() {
+            let (count, [left, top, right, bottom]) = colors.entry((p[2], p[1], p[0])).or_insert((0, [x, y, x, y]));
+            *count += 1;
+            (*left, *right, *top, *bottom) = (x.min(*left), x.max(*right), y.min(*top), y.max(*bottom));
+        }
+    }
+    let mut colors: Vec<_> = colors.into_iter().collect();
+    colors.sort_by_key(|(_, (count, _))| std::cmp::Reverse(*count));
+    colors.truncate(6);
+    format!("{} x {}, number {}: {colors:?}", shot.width(), shot.height(), shot.number)
+}
+
+/// Waits until a window has this colour.
+fn turns(eye: &WindowScreen, color: Rgb) {
+    let end = now() + 3.0;
+    while !shows(eye, color) {
+        assert!(now() < end, "it does not turn {color:?}, but is {}", told(&eye.grab().unwrap()));
+        sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn it_outlives_the_thread_that_warmed_it_up() {
     alone("it_outlives_the_thread_that_warmed_it_up", || {
@@ -240,7 +272,7 @@ fn it_sees_what_a_window_draws_and_how_large_it_is() {
                     new.inspect(|_| assert_eq!((picture.width, picture.height), (40, 20)))
                 });
                 assert!(before <= when && when <= now(), "drawn at {when}, and that is between {before} and {}", now());
-                within(3.0, || shows(&eye, color).then_some(()));
+                turns(&eye, color);
             }
             let (first, second) = (eye.grab().unwrap(), eye.grab().unwrap());
             assert_eq!(first.number, second.number, "nothing has changed");
@@ -344,9 +376,8 @@ fn an_app_that_moves_into_its_frame_later_is_seen() {
         let eye = recorded(frame);
         let before = eye.grab().unwrap();
         assert_ne!(unsafe { SendMessageW(handle(frame), MOVE_IN, None, None) }, LRESULT(0));
-        within(3.0, || {
-            (eye.watch((0, 0, 9, 9), u64::MAX).unwrap().is_some() && shows(&eye, (250, 250, 250))).then_some(())
-        });
+        within(3.0, || eye.watch((0, 0, 9, 9), u64::MAX).unwrap());
+        turns(&eye, (250, 250, 250));
         let after = eye.grab().unwrap();
         assert_eq!((after.width(), after.height()), (200, 120));
         assert_ne!(after.number, before.number);
@@ -381,7 +412,7 @@ fn a_window_behind_another_one_goes_on_being_seen() {
         let eye = recorded(window);
         for color in [(200, 40, 40), (40, 200, 40), (31, 122, 224)] {
             paint(window, color);
-            within(3.0, || shows(&eye, color).then_some(()));
+            turns(&eye, color);
         }
     });
 }
@@ -801,86 +832,78 @@ fn in_python(window: Window) -> BTreeMap<String, Vec<f64>> {
     })
 }
 
-// TEMPORARY: what of a window arrives when it stands on the screen, beside it, or behind another one?
+// TEMPORARY: what is in the picture of a recorded window? It always fails, so that nobody joins this commit.
 #[test]
-fn what_arrives() {
-    alone("what_arrives", || {
-        let app = App::start("answers");
-        for (name, (x, y), covered) in
-            [("on the screen", (60, 60), false), ("beside it", (9000, 100), false), ("covered", (60, 60), true)]
-        {
-            place(app.1, (x, y, 900, 600));
-            if covered {
-                let above = Look { place: (40, 40, 980, 700), how: QUIET | WS_EX_TOPMOST, ..PLAIN };
-                stage(move || open(above, Window::NONE, 0));
-            }
-            sleep(Duration::from_millis(500));
-            let eye = recorded(app.1);
-            eye.grab().unwrap();
-            let said = [70, 140, 210].map(|shade| {
-                let (began, mut seen) = (now(), 0);
-                unsafe { PostMessageW(Some(handle(app.1)), CHANGE, WPARAM(shade), LPARAM(0)) }.unwrap();
-                while now() < began + 2.0 {
-                    if let Some((picture, _, number)) = eye.watch((400, 300, 420, 320), seen).unwrap() {
-                        seen = number;
-                        if picture.view().color(9, 9) == (shade as u8, 90, 160) {
-                            return format!("{:.0} ms", (now() - began) * 1000.0);
-                        }
-                    }
-                    sleep(Duration::from_millis(1));
-                }
-                "never".to_owned()
-            });
-            drop(eye);
+fn what_is_in_the_picture() {
+    alone("what_is_in_the_picture", || {
+        let python = |window: Window| {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
             let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
             let script = r#"
-import ctypes, sys, time
+import sys, time
+import numpy as np
 from lightsuit.fast_input import ensure_dpi_aware
 from lightsuit.window_screen import WindowScreen, prepare
 ensure_dpi_aware(); prepare()
-window, message = map(int, sys.argv[1:3])
-eye, said = WindowScreen(window), []
-eye.grab()
-for shade in (80, 150, 220):
-    began, seen, came = time.perf_counter(), 0, False
-    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(window), message, shade, 0)
-    while not came and time.perf_counter() < began + 2:
-        if news := eye.watch((400, 300, 420, 320), seen):
-            seen, came = news[2], news[0][2] == shade
-        time.sleep(0.001)
-    said.append(f"{(time.perf_counter() - began) * 1000:.0f} ms" if came else "never")
-print(said, "printed" if eye._prints else "recorded")
+eye = WindowScreen(int(sys.argv[1]))
+eye.grab(); time.sleep(0.5)
+shot = eye.grab()
+pixels = np.frombuffer(bytes(shot.pixels), np.uint8).reshape(shot.height, shot.width, 4)[..., 2::-1]
+colors, where, count = np.unique(pixels.reshape(-1, 3), axis=0, return_inverse=True, return_counts=True)
+where, said = where.reshape(shot.height, shot.width), []
+for i in np.argsort(-count)[:6]:
+    ys, xs = np.nonzero(where == i)
+    said.append(f"{tuple(map(int, colors[i]))}: {count[i]} in {[int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())]}")
+print("printed" if eye._prints else "recorded", "with menus" if eye._menus_too else "without menus", shot.width, "x", shot.height, "; ".join(said))
 "#;
-            python.args(["-X", "utf8", "-c", script, &app.1.0.to_string(), &CHANGE.to_string()]);
-            let done = python.env("PYTHONPATH", root.join("src")).current_dir(&root).output().unwrap();
-            let theirs = String::from_utf8_lossy(&[done.stdout, done.stderr].concat()).trim().replace('\n', " | ");
-            println!("{TELL}{name}: in Rust {said:?} recorded, in Python {theirs}");
+            python.args(["-X", "utf8", "-c", script, &window.0.to_string()]);
+            let done = python.env("PYTHONPATH", root.join("src")).current_dir(&root).output();
+            let said = done.map_or_else(|why| why.to_string().into(), |done| [done.stdout, done.stderr].concat());
+            String::from_utf8_lossy(&said).trim().replace(['\r', '\n'], " | ")
+        };
+        let tell = |what: &str, window: Window| {
+            crate::window_screen::REFUSES.set(false);
+            let eye = recorded(window);
+            eye.grab().unwrap();
+            sleep(Duration::from_millis(500));
+            println!("{TELL}{what}, in Rust {} {}", eye.menus(), told(&eye.grab().unwrap()));
+            println!("{TELL}{what}, in Python {}", python(window));
+            crate::window_screen::REFUSES.set(true);
+            println!("{TELL}{what}, printed {}", told(&WindowScreen::new(window).unwrap().grab().unwrap()));
+        };
+        let window = stage(|| open(PLAIN, Window::NONE, 0));
+        paint(window, (200, 40, 40));
+        sleep(Duration::from_millis(300));
+        tell("a red window", window);
+        let eye = {
+            crate::window_screen::REFUSES.set(false);
+            recorded(window)
+        };
+        paint(window, (40, 200, 40));
+        for wait in [20, 80, 400, 1000] {
+            sleep(Duration::from_millis(wait));
+            println!("{TELL}{wait} ms after it was painted green: {}", told(&eye.grab().unwrap()));
         }
-    });
-}
+        drop(eye);
+        close(window);
 
-// TEMPORARY: lets GitHub measure once in the release build. It always fails, so that nobody joins this commit.
-#[test]
-fn measure_once() {
-    if env::var_os("CI").is_none() || !cfg!(debug_assertions) {
-        return;
-    }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let cargo = |more: &[&str]| {
-        let mut command = Command::new(env!("CARGO"));
-        command.args(["test", "--release", "--locked", "-p", "lightsuit-eyes", "--lib"]).args(more).current_dir(&root);
-        command.env("CARGO_PROFILE_RELEASE_LTO", "off").env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16");
-        let done = command.env("CARGO_TARGET_DIR", root.join("target/measure")).output().unwrap();
-        let said = String::from_utf8_lossy(&[done.stdout, done.stderr].concat()).into_owned();
-        assert!(done.status.success(), "{said}");
-        said
-    };
-    cargo(&["--no-run"]);
-    sleep(Duration::from_secs(5));
-    for _ in 0..1 {
-        let said = cargo(&["--", "--exact", "tests::how_long_a_look_takes", "--nocapture"]);
-        said.lines().filter_map(|l| l.split_once(TELL)).for_each(|(_, line)| _ = writeln!(stderr(), "{TELL}{line}"));
-    }
-    panic!("this is measured now, and red on purpose");
+        let menu =
+            Look { class: "A test menu", title: "", how: QUIET | WS_EX_TOPMOST, place: (160, 120, 400, 300), ..PLAIN };
+        let (page, own) = stage(move || {
+            let page = open(PLAIN, Window::NONE, 0);
+            (page, open(menu, page, 0))
+        });
+        paint(page, (10, 90, 10));
+        paint(own, (200, 200, 20));
+        sleep(Duration::from_millis(300));
+        tell("a menu of its own", page);
+        close(own);
+        unsafe { PostMessageW(Some(handle(page)), WM_APP + 7, WPARAM(0), LPARAM(0)) }.unwrap();
+        sleep(Duration::from_millis(700));
+        let menus =
+            lightsuit_windows::menus_of(page).into_iter().map(|w| (lightsuit_windows::class_of(w), outline_of(w)));
+        println!("{TELL}menus of the page: {:?}", menus.collect::<Vec<_>>());
+        tell("a menu of Windows", page);
+        panic!("this is known now, and red on purpose");
+    });
 }
