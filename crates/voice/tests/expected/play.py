@@ -73,13 +73,16 @@ class Bar(ScreenOverlay):
 
 
 class Screen:
-    """Has a new picture whenever somebody asks for one."""
+    """Has a new picture whenever somebody asks for one, or never."""
 
     frames_sent = frames_skipped = 0
     standby, queue = False, None
 
+    def __init__(self, blind: bool) -> None:
+        self.blind = blind
+
     def request_immediate_frame(self) -> None:
-        if self.queue and not self.standby and not self.queue.full():
+        if self.queue and not self.standby and not self.blind and not self.queue.full():
             self.queue.put_nowait(self.single_frame())
 
     def single_frame(self) -> ScreenFrame:
@@ -208,7 +211,7 @@ async def play(steps: list, settings: dict) -> dict:
                 voice_start_active=settings.get("voice", False), approval_mode=settings.get("approval", "smart"),
             )  # fmt: skip
             agent = live_agent.LiveAgent(known, None, Console(file=io.StringIO()), bar)
-            agent.screen, agent.desk = Screen(), Desk()
+            agent.screen, agent.desk = Screen(settings.get("blind", False)), Desk()
             agent.screen.standby = agent._in_standby
             running = asyncio.create_task(agent.run())
             await bar.seen.until(lambda what: what["cmd"] == "mic_state", "the start")
@@ -240,6 +243,11 @@ async def play(steps: list, settings: dict) -> dict:
                         await heard.until(lambda w: what[0] in w, what[0])
                     case "see":
                         await bar.seen.until(lambda w: w["cmd"] == what[0] and what[1] in (None, w.get("state")), str(what))
+                    case "still":
+                        await asyncio.sleep(0.3)
+                        now = [w["state"] for w in bar.seen.all if w["cmd"] == "status"][-1]
+                        if now != what[0]:
+                            raise RuntimeError(f"the bar says {now} and not {what[0]}: {bar.seen.all}")
                     case "close":
                         await line.close(*what)
                     case "drop":

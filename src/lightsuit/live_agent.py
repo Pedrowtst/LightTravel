@@ -14,7 +14,7 @@ import uuid
 from typing import Any
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 from rich.console import Console
 from rich.panel import Panel
 
@@ -93,6 +93,21 @@ def _is_resumption_reset_error(exc: Exception) -> bool:
             "inactivity",
         )
     )
+
+
+def _take_errors(line) -> None:
+    """Google's library trips over an error that comes as a message, so it is taken from the line before."""
+    receive = line.recv
+
+    async def recv(*args, **kwargs):
+        message = await receive(*args, **kwargs)
+        if '"error"' in str(message[:20]):
+            error = json.loads(message).get("error")
+            if isinstance(error, dict):
+                raise errors.APIError(error.get("code"), error)
+        return message
+
+    line.recv = recv
 
 
 def _parse_go_away_seconds(go_away: Any) -> float:
@@ -184,6 +199,10 @@ class LiveAgent:
         acts = self._dispatcher
         if acts and not acts.paused and time.monotonic() - acts.acted_at < JUST_NOW_S:
             self._handle_hud_event({"event": "toggle_pause"})
+
+    def _works(self, turn: Turn) -> bool:
+        """Whether a tool of this turn still works. One of an older turn holds nothing up."""
+        return any(task.turn is turn for task in self._inflight_tools.values())
 
     def _mark_activity(self) -> None:
         self._last_activity_at = time.monotonic()
@@ -540,6 +559,7 @@ class LiveAgent:
         status_end = "completed"
         backoff_s = 1.0
         consecutive_failures = 0
+        failed = False  # the bar says why, until the person goes on
 
         try:
             while not self._stop_event.is_set():
@@ -549,8 +569,9 @@ class LiveAgent:
                         self._in_standby = False
                         self.screen.standby = False
                         continue
-                    if not self._local_job:
+                    if not self._local_job and not failed:
                         self.overlay.set_status("LISTENING", "Ready")
+                    failed = False
                     wait_stop = asyncio.create_task(self._stop_event.wait())
                     wait_wake = asyncio.create_task(self._wake_event.wait())
                     done, pending = await asyncio.wait(
@@ -637,6 +658,7 @@ class LiveAgent:
                             self._toggle_voice(loop, force_off=True)
                         self._stop_work()
                         self.overlay.set_status("ERROR", fatal_msg)
+                        failed = True
                         continue
 
                     if uptime < 5.0 or _is_resumption_reset_error(exc):
@@ -706,6 +728,8 @@ class LiveAgent:
 
         ctx_mgr = client.aio.live.connect(model=self.settings.live_model, config=config)
         session = await asyncio.wait_for(ctx_mgr.__aenter__(), timeout=20.0)
+        if line := getattr(session, "_ws", None):
+            _take_errors(line)
         try:
             self._last_activity_at = time.monotonic()
             self._model_speaking = False
@@ -785,8 +809,13 @@ class LiveAgent:
                     if not previous or time.monotonic() - previous.timestamp > 0.25:
                         last_frame.clear()
                         self.screen.request_immediate_frame()
-                    with contextlib.suppress(asyncio.TimeoutError):
-                        await asyncio.wait_for(last_frame.wait(), 0.25)
+                    try:
+                        with contextlib.suppress(asyncio.TimeoutError):
+                            await asyncio.wait_for(last_frame.wait(), 0.25)
+                    except asyncio.CancelledError:
+                        if not self._reset:  # the line has gone before it was sent
+                            text_queue.put_nowait(msg)
+                        raise
                     await safe_send_realtime(text=msg)
 
             async def watchdog_loop() -> None:
@@ -917,7 +946,7 @@ class LiveAgent:
                     if (
                         turn.finished
                         and self._turn is turn
-                        and not self._inflight_tools
+                        and not self._works(turn)
                         and not reconnect_event.is_set()
                     ):
                         finish_turn(turn)
@@ -985,7 +1014,11 @@ class LiveAgent:
                             self.console.print(
                                 f"[yellow]Server GoAway ({msg.go_away.time_left}) — finishing active turn before seamless resume...[/yellow]"
                             )
-                            if not model_busy and not self._inflight_tools:
+                            if (
+                                not model_busy
+                                and not self._inflight_tools
+                                and not self._turn.request  # which still gets its answer
+                            ):
                                 outcome = "go_away"
                                 reconnect_event.set()
                                 return
@@ -1040,9 +1073,11 @@ class LiveAgent:
                             for call in msg.tool_call.function_calls:
                                 key = call.id or uuid.uuid4().hex
                                 if key not in self._inflight_tools:
-                                    self._inflight_tools[key] = asyncio.create_task(
+                                    task = asyncio.create_task(
                                         execute_tool_async(call, key, turn)
                                     )
+                                    task.turn = turn
+                                    self._inflight_tools[key] = task
                         if not sc:
                             continue
                         status = getattr(sc, "interaction_status", None)
@@ -1076,7 +1111,7 @@ class LiveAgent:
                             if (
                                 turn.direct_answer
                                 and not turn.voice
-                                and not self._inflight_tools
+                                and not self._works(turn)
                                 and turn.should_publish()
                             ):
                                 self.overlay.append_assistant_chunk(chunk)
@@ -1086,7 +1121,7 @@ class LiveAgent:
                             and turn.voice
                             and turn.audio
                             and turn.should_publish()
-                            and not self._inflight_tools
+                            and not self._works(turn)
                         ):
                             publish(turn)
                         background = self.settings.thinking_level != "minimal"
@@ -1096,10 +1131,10 @@ class LiveAgent:
                         )
                         if finished:
                             turn.finished = True
-                            if self._inflight_tools:
+                            if self._works(turn):
                                 continue
                             finish_turn(turn)
-                            if go_away_deadline is not None:
+                            if go_away_deadline is not None and not self._inflight_tools:
                                 outcome = "go_away"
                                 reconnect_event.set()
                                 return
