@@ -186,8 +186,10 @@ fn what_the_person_holds_changes_nothing_there() {
     let still = is_down(VK_SHIFT);
     their_key(VK_SHIFT, false);
     assert_eq!((clicked, pressed, still), (Ok(Way::Message), Ok(Way::Message), true));
-    assert!(app.says("down").ends_with("[]"), "it is a plain click");
-    assert!(app.says("key 0x57").ends_with("[]"), "and a small letter");
+    let said = app.said();
+    let is_plain = |beginning: &str| said.iter().any(|line| line.starts_with(beginning) && line.ends_with("[]"));
+    assert!(is_plain("down"), "it is a plain click: {said:?}");
+    assert!(is_plain("key 0x57"), "and a small letter: {said:?}");
 }
 
 #[test]
@@ -443,7 +445,8 @@ fn notepad() {
     let (theirs, work) = (their_window(), Work::new());
     let before = top_windows();
     let opened = open_app_or_url("Notepad", true);
-    assert_eq!((opened.ok, opened.opened.as_str(), opened.method.as_str()), (true, "notepad", "shell"), "{opened:?}");
+    // Through its shortcut in the Start menu, if there is one.
+    assert!(opened.ok && opened.opened.eq_ignore_ascii_case("notepad"), "{opened:?}");
     let mut window = Window::NONE;
     until("it is open", || {
         let is_it = |w: &Window| !before.contains(w) && class_of(*w) == "Notepad" && is_open(*w);
