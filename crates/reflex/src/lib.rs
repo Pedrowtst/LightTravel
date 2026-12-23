@@ -2,11 +2,15 @@
 //! Loops fast enough to live beside a window: see a change, decide, click. From reflex.py. The world of the programs
 //! that an AI writes itself is in program.rs, from program.py.
 
+mod needs;
 pub mod program;
 
+pub use needs::{Fingers, Scene};
+
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use lightsuit_eyes::{Item, Part, Unseen, WindowScreen};
+use lightsuit_eyes::{Item, Part, Unseen};
 use lightsuit_judge::Judge;
 use lightsuit_sight::{Picture, Thing};
 
@@ -42,11 +46,12 @@ pub struct Limits<'a> {
 
 /// The newest picture of one area of one window, wherever that window is.
 pub struct Eye<'a> {
-    _source: &'a WindowScreen,
+    _scene: &'a dyn Scene,
 }
 
 impl<'a> Eye<'a> {
-    pub fn new(_source: &'a WindowScreen, _part: Part, _theirs: Theirs<'a>) -> Result<Eye<'a>, Unseen> {
+    /// scene is a WindowScreen, or a made-up window in a test.
+    pub fn new(_scene: &'a dyn Scene, _part: Part, _theirs: Theirs<'a>) -> Result<Eye<'a>, Unseen> {
         todo!()
     }
 }
@@ -54,9 +59,10 @@ impl<'a> Eye<'a> {
 pub fn on_sight(_eye: &mut Eye, _find: Find, _act: Act, _limits: Limits) -> Run {
     todo!()
 }
+/// The model is shared, because an answer that is lost for long must not hold up the end.
 pub fn by_rule(
     _eye: &mut Eye,
-    _judge: &dyn Judge,
+    _judge: &Arc<dyn Judge>,
     _rule: &str,
     _pairs: bool,
     _guess: bool,
@@ -65,6 +71,6 @@ pub fn by_rule(
 ) -> Run {
     todo!()
 }
-pub fn by_look(_eye: &mut Eye, _judge: &dyn Judge, _rule: &str, _guess: bool, _act: Act, _limits: Limits) -> Run {
+pub fn by_look(_eye: &mut Eye, _judge: &Arc<dyn Judge>, _rule: &str, _guess: bool, _act: Act, _limits: Limits) -> Run {
     todo!()
 }

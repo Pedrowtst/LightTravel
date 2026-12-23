@@ -5,18 +5,18 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use lightsuit_eyes::Part;
-use lightsuit_hands::Hands;
 use lightsuit_judge::Judge;
 use lightsuit_script::{Map, Script};
 use lightsuit_sight::Image;
 use lightsuit_windows::Window;
 
-use crate::{Eye, Run};
+use crate::{Eye, Fingers, Run};
 
 /// One window for one run of a script. The fields are those of World.__init__ in Python, and mean the same.
 pub struct Start<'a> {
     pub eye: Eye<'a>,
-    pub hands: &'a Hands,
+    /// Hands, or in a test something that writes down what it was told.
+    pub hands: &'a dyn Fingers,
     pub window: Window,
     pub last: Arc<Image>,
     pub scale: f64,
@@ -36,6 +36,8 @@ pub struct Played {
     pub run: Run,
     /// What it said when it stopped itself.
     pub why: String,
+    /// The line of the break that ended its last loop, if one did.
+    pub broke: u32,
     pub looks: u32,
     pub settled: u32,
     pub moves: u32,
@@ -60,7 +62,12 @@ pub fn reading() -> Vec<&'static str> {
 pub fn play(_script: &Script, _memory: &mut Map, _start: Start) -> Played {
     todo!()
 }
+/// Every key that it can press, because it stands there as a text of its own.
 pub fn keys_in(_script: &Script) -> Vec<String> {
+    todo!()
+}
+/// The functions of its own that go before Lightsuit's with the same name, in order.
+pub fn own_words(_script: &Script) -> Vec<String> {
     todo!()
 }
 /// What it can do, for the card that asks the person.
