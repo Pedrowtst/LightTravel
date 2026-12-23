@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use lightsuit_bar::area::Rect;
-use lightsuit_bar::bar::{Bar, Control, Input, Pointer, View, Wish};
+use lightsuit_bar::bar::{Bar, Control, DOT, HELMET, Input, Pointer, View, Wish};
 use lightsuit_bar::motion::Of;
 use lightsuit_bar::talk::{Answer, App, Drive, Event, News, State};
 use lightsuit_bar::text::Fonts;
@@ -301,6 +301,18 @@ fn a_press_answers_only_the_question_it_began_on() {
     p.wait(0.4);
     p.click(Control::Allow);
     assert_eq!(p.said(), [Event::DriveAnswer { id: "3".into(), answer: Answer::Allow }]);
+}
+
+#[test]
+fn the_five_dots_of_the_voice_are_in_the_middle() {
+    let mut p = Person::new(true);
+    p.bar.set_mic(true);
+    p.wait(1.0);
+    assert_eq!(p.bar.view, View::Voice);
+    let (dots, stop) = (p.bar.dots(), p.bar.button(Control::Stop).unwrap().area);
+    let left = dots[0] - f64::from(p.bar.bar.x + HELMET);
+    let right = f64::from(stop.x) - (dots[4] + DOT);
+    assert!((left - right).abs() < 0.01 && left > 10.0, "{left} on the left, {right} on the right");
 }
 
 #[test]

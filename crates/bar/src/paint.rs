@@ -2,7 +2,7 @@
 //! What the bar and the notes look like, apart from their glass.
 
 use crate::area::{Area, Rect};
-use crate::bar::{BAR, Bar, Button, CARD, Control, FIELD_EDGE, PILL, ROW, TOP, View, WORDS, step_text};
+use crate::bar::{BAR, Bar, Button, CARD, Control, DOT, FIELD_EDGE, PILL, ROW, TOP, View, WORDS, step_text};
 use crate::color::{BLACK, Color, WHITE};
 use crate::field;
 use crate::ink::{Form, Ink, Mark, edge};
@@ -152,12 +152,12 @@ impl Brush<'_> {
         }
     }
 
+    /// Five dots, which grow with the voice of the person.
     fn voice(&self) {
-        let middle = self.bar.bar.y as f64 + PILL as f64 / 2.0;
-        for (i, share) in [0.5, 0.85, 1.0, 0.7, 0.4].iter().enumerate() {
-            let h = 4.0 + 17.0 * share * (self.bar.level * 1.6).min(1.0);
-            let x = (self.bar.bar.x + 45 + i as i32 * 8) as f64;
-            self.pen.fill(Area::new(x, middle - h / 2.0, 3.4, h), 1.7, self.ink().at(0.96));
+        let (middle, lively) = (self.bar.bar.y as f64 + PILL as f64 / 2.0, lively(self.bar.level));
+        for (x, share) in self.bar.dots().into_iter().zip([0.5, 0.85, 1.0, 0.7, 0.4]) {
+            let h = 4.0 + 17.0 * share * lively;
+            self.pen.fill(Area::new(x, middle - h / 2.0, DOT, h), DOT / 2.0, self.ink().at(0.96));
         }
     }
 
@@ -408,4 +408,22 @@ pub fn reach(bar: &Bar) -> Rect {
     }
     let tip = if bar.tip().is_some() { 40 } else { 0 };
     Rect::new(bar.bar.x - 40, 0, bar.bar.w + 80, TOP + bar.bar.h + 8 + tip).moved(bar.place)
+}
+/// How far the dots grow, from 0 to 1. Ears hear in steps of ten, so a quiet voice shows as well, and a silent room does not.
+fn lively(level: f64) -> f64 {
+    (1.0 + level.max(1e-6).log10() / 2.2).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lively;
+
+    #[test]
+    fn the_dots_show_a_quiet_voice_and_no_silent_room() {
+        let level = |loudness: f64| loudness * 5.2; // as the assistant says it
+        assert_eq!((lively(0.0), lively(level(0.0008))), (0.0, 0.0));
+        assert!((0.25..0.4).contains(&lively(level(0.007))), "somebody far away");
+        assert!((0.5..0.7).contains(&lively(level(0.02))), "somebody who talks as usual");
+        assert!(lively(level(0.1)) > 0.8 && lively(1.0) <= 1.0);
+    }
 }

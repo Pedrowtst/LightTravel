@@ -22,6 +22,9 @@ use crate::text::{Font, Fonts, Wrap};
 pub const STAGE_WIDTH: i32 = 620;
 pub const TOP: i32 = 12; // space above the bar
 pub const BAR: i32 = 48; // heights
+pub const HELMET: i32 = 35; // up to its right edge
+const DOTS: f64 = 8.0; // from one dot of the voice to the next
+pub const DOT: f64 = 3.4; // and how wide it is
 pub const PILL: i32 = 42;
 pub const CARD: i32 = 420; // a card: its width, and where its words start
 pub const WORDS: i32 = 62;
@@ -597,6 +600,13 @@ impl Bar {
 
     pub fn button(&self, control: Control) -> Option<&Button> {
         self.shown.iter().find(|button| button.control == control)
+    /// Where the five dots of the voice begin: in the middle between the helmet and the button on the right.
+    pub fn dots(&self) -> [f64; 5] {
+        let right = self.button(Control::Stop).map_or(self.bar.x + self.bar.w, |stop| stop.area.x);
+        let middle = f64::from(self.bar.x + HELMET + right) / 2.0;
+        [-2.0, -1.0, 0.0, 1.0, 2.0].map(|place| middle + place * DOTS - DOT / 2.0)
+    }
+
     }
 
     pub fn rect_of(&self, control: Control) -> Option<Rect> {
