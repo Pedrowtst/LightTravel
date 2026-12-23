@@ -414,6 +414,7 @@ fn try_all(dist: &Path, place: &Path, witness: &Arc<Witness>, person: &Person) -
 /// Whether everything went well.
 pub fn run_all(words: &[String]) -> Done<bool> {
     let [dist] = words else { return lost(format!("Where are {PACKAGE} and {LATEST}?")) };
+    let dist = std::path::absolute(dist)?; // what is started here works in another folder
     if home().exists() {
         return lost(format!("{} is already there.", home().display()));
     }
@@ -427,7 +428,7 @@ pub fn run_all(words: &[String]) -> Done<bool> {
         explain(&own);
         process::exit(1);
     });
-    let done = try_all(Path::new(dist), &place, &witness, &person);
+    let done = try_all(&dist, &place, &witness, &person);
     match &done {
         Ok(()) => println!("The person has allowed something {} times.\nEverything worked.", person.answers()),
         Err(why) => {
