@@ -1,14 +1,42 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Requests and web sockets, with what Windows has for them (WinHTTP), so that no library is needed. Windows checks the
-//! certificates, and the proxy of the person counts.
+//! certificates, and the proxy of the person counts. Only https and this computer itself (http://127.0.0.1:PORT) can be
+//! reached, and nothing in here ever writes a key into an error.
 
-use std::time::Duration;
+mod address;
+mod line;
+#[cfg(test)]
+#[path = "../tests/server/mod.rs"]
+mod server;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use windows::Win32::Networking::WinHttp::{
+    WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE, WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE,
+    WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
+};
+
+use address::Address;
+use line::{Ask, Line, Session};
+
+const LARGEST: usize = 64 << 20; // more than that is no answer, and would fill the memory
+const OPENING: Duration = Duration::from_secs(20);
+const GOODBYE: Duration = Duration::from_secs(1);
+const MOVED: [u16; 5] = [301, 302, 303, 307, 308];
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Trouble {
     TookTooLong,
     /// No connection, or it broke off. The words are for the log.
     Broken(String),
+}
+
+impl Trouble {
+    fn say(words: &str) -> Trouble {
+        Trouble::Broken(words.to_owned())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -18,43 +46,158 @@ pub struct Reply {
 }
 
 /// Keeps its line open between two requests, because opening one takes as long as an answer. From any thread.
-pub struct Client {}
+pub struct Client {
+    base: String,
+    headers: String,
+    timeout: Duration,
+    session: Result<Session, Trouble>,
+}
 
 impl Client {
-    /// The timeout is for the whole of a request.
-    pub fn new(_base: &str, _headers: &[(&str, &str)], _timeout: Duration) -> Client {
-        todo!()
+    /// Every path is put behind the base, so without a base it has to be a whole address. The timeout is for the whole of
+    /// a request, and in a download for each part of it.
+    pub fn new(base: &str, headers: &[(&str, &str)], timeout: Duration) -> Client {
+        let (headers, session) = match lines(headers) {
+            Ok(headers) => (headers, Session::open()),
+            Err(no) => (String::new(), Err(no)),
+        };
+        Client { base: base.to_owned(), headers, timeout, session }
     }
-    pub fn get(&self, _path: &str) -> Result<Reply, Trouble> {
-        todo!()
+
+    pub fn get(&self, path: &str) -> Result<Reply, Trouble> {
+        self.whole("GET", path, "")
     }
-    pub fn post(&self, _path: &str, _json: &str) -> Result<Reply, Trouble> {
-        todo!()
+
+    pub fn post(&self, path: &str, json: &str) -> Result<Reply, Trouble> {
+        self.whole("POST", path, json)
     }
-    /// A large file, in parts as they come. The function says false to end it.
-    pub fn download(&self, _path: &str, _part: &mut dyn FnMut(&[u8]) -> bool) -> Result<u16, Trouble> {
-        todo!()
+
+    /// A large file, in parts as they come. The function says false to end it, and hears nothing of an answer that is
+    /// not the file, such as 404.
+    pub fn download(&self, path: &str, part: &mut dyn FnMut(&[u8]) -> bool) -> Result<u16, Trouble> {
+        let line = self.ask("GET", path, "", self.end())?;
+        let status = line.status()?;
+        while (200..300).contains(&status) {
+            let (came, _) = line.next(self.end())?;
+            if came.is_empty() || !part(&came) {
+                break;
+            }
+        }
+        Ok(status)
+    }
+
+    /// Nothing for a timeout that no clock can hold.
+    fn end(&self) -> Option<Instant> {
+        Instant::now().checked_add(self.timeout)
+    }
+
+    fn whole(&self, verb: &str, path: &str, body: &str) -> Result<Reply, Trouble> {
+        let end = self.end();
+        let line = self.ask(verb, path, body, end)?;
+        let mut reply = Reply { status: line.status()?, body: vec![] };
+        while reply.body.len() <= LARGEST {
+            let (came, _) = line.next(end)?;
+            if came.is_empty() {
+                return Ok(reply);
+            }
+            reply.body.extend(came);
+        }
+        Err(Trouble::say("the answer is far too large"))
+    }
+
+    /// Goes where an answer sends it, as Python does. But with headers it never does, because a key may be in them.
+    fn ask(&self, verb: &str, path: &str, body: &str, end: Option<Instant>) -> Result<Line, Trouble> {
+        let session = self.session.as_ref().map_err(Clone::clone)?;
+        let kind = if body.is_empty() { "" } else { "Content-Type: application/json\r\n" };
+        let headers = format!("{}{kind}", self.headers);
+        let mut to = allowed(Address::of(&format!("{}{path}", self.base)))?;
+        for _ in 0..10 {
+            let line = Line::ask(session, &to, &Ask { verb, headers: &headers, body, socket: false }, end)?;
+            if !headers.is_empty() || !MOVED.contains(&line.status()?) {
+                return Ok(line);
+            }
+            to = allowed(line.onward().and_then(|onward| to.onward(&onward)))?;
+        }
+        Err(Trouble::say("it is sent round in circles"))
     }
 }
 
+fn allowed(address: Option<Address>) -> Result<Address, Trouble> {
+    address.ok_or_else(|| Trouble::say("Lightsuit only uses safe connections, or servers on this computer"))
+}
+
+fn lines(headers: &[(&str, &str)]) -> Result<String, Trouble> {
+    let headers: Vec<String> = headers.iter().map(|(name, value)| format!("{name}: {value}")).collect();
+    if headers.iter().any(|header| header.contains(char::is_control)) {
+        return Err(Trouble::say("a header has a line break in it"));
+    }
+    Ok(headers.iter().map(|header| format!("{header}\r\n")).collect())
+}
+
 /// A web socket. One thread may send while another one waits for what comes.
-pub struct Socket {}
+pub struct Socket {
+    line: Line,
+    over: AtomicBool,
+    why: Mutex<(u16, String)>,
+    _session: Session,
+}
 
 impl Socket {
-    pub fn open(_address: &str, _headers: &[(&str, &str)]) -> Result<Socket, Trouble> {
-        todo!()
+    pub fn open(address: &str, headers: &[(&str, &str)]) -> Result<Socket, Trouble> {
+        let (to, headers, session) = (allowed(Address::of(address))?, lines(headers)?, Session::open()?);
+        let ask = Ask { verb: "GET", headers: &headers, body: "", socket: true };
+        let line = Line::ask(&session, &to, &ask, Some(Instant::now() + OPENING))?;
+        match line.status()? {
+            101 => {}
+            other => return Err(Trouble::Broken(format!("server rejected WebSocket connection: HTTP {other}"))),
+        }
+        let why = Mutex::new((1006, String::new())); // the number for a line that broke off
+        Ok(Socket { line: line.into_socket()?, over: AtomicBool::new(false), why, _session: session })
     }
-    pub fn send(&self, _text: &str) -> Result<(), Trouble> {
-        todo!()
+
+    pub fn send(&self, text: &str) -> Result<(), Trouble> {
+        self.line.send(text)
     }
-    /// The next whole message, or nothing once the other side has closed. Then why() has its reason.
+
+    /// The next whole message, or nothing once one side has closed. Then why() has its reason.
     pub fn receive(&self) -> Result<Option<Vec<u8>>, Trouble> {
-        todo!()
+        let mut message = vec![];
+        while message.len() <= LARGEST {
+            let (part, kind) = match self.line.next(None) {
+                Err(_) if self.over.load(Ordering::Acquire) => return Ok(None),
+                other => other?,
+            };
+            message.extend(part);
+            match kind {
+                WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE => {
+                    let why = self.line.why();
+                    self.end(why);
+                    return Ok(None);
+                }
+                WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE | WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE => {
+                    return Ok(Some(message));
+                }
+                _ => {}
+            }
+        }
+        self.close();
+        Err(Trouble::say("a message is far too large"))
     }
+
+    /// The number and the words with which it was closed.
     pub fn why(&self) -> (u16, String) {
-        todo!()
+        self.why.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
+
+    /// Says goodbye and waits a moment for the answer. Whoever waits in receive() gets nothing then.
     pub fn close(&self) {
-        todo!()
+        self.end((1000, String::new()));
+    }
+
+    fn end(&self, why: (u16, String)) {
+        if !self.over.swap(true, Ordering::AcqRel) {
+            *self.why.lock().unwrap_or_else(PoisonError::into_inner) = why;
+            self.line.close(Instant::now() + GOODBYE);
+        }
     }
 }
