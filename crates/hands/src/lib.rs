@@ -23,7 +23,7 @@ mod way;
 pub use awake::Awake;
 pub use hands::{Controls, Hands};
 pub use lightsuit_windows::MARKER;
-pub use open::Opened;
+pub use open::{Opened, address, full_name};
 pub use watch::HumanWatch;
 pub use way::way_along;
 
@@ -92,6 +92,17 @@ pub fn rescue() {
 pub fn open_app_or_url(query: &str, own_window: bool) -> Opened {
     let query = query.to_owned();
     sys::beside(move |shell| shell.open(&query, own_window))
+}
+
+/// The page of something that most people use in their browser, unless it is installed here.
+pub fn site(name: &str) -> Option<String> {
+    let name = name.to_owned();
+    sys::beside(move |shell| shell.site(&name))
+}
+
+/// What the browser is called that opens pages by itself.
+pub fn browser_name() -> String {
+    sys::beside(|shell| shell.browser_name())
 }
 
 pub fn open_page(address: &str, own_window: bool) -> bool {

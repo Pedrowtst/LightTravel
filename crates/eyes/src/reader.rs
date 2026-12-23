@@ -169,6 +169,11 @@ impl Reader {
         read.unwrap_or_default()
     }
 
+    /// The buttons of a window with the names that its maker gave them. Those are the same in every language.
+    pub fn with_ids(&self, window: Window) -> Vec<(String, Control)> {
+        self.ask(ANSWER, move |asker, _| Ok(asker.with_ids(window)?)).unwrap_or_default()
+    }
+
     /// Does what a click there would do, and says which kind of control it was.
     ///
     /// Nothing is pressed for a field, because write() fills it without a click. An empty answer means that this place
@@ -288,6 +293,19 @@ impl Asker {
             }
         }
         Ok(controls)
+    }
+
+    fn with_ids(&self, window: Window) -> Done<Vec<(String, Control)>> {
+        let mut named = Vec::new();
+        for element in self.find(window, &self.live, &self.wanted, 400)? {
+            let area = place_of(&element)?;
+            let id = String::from_utf16_lossy(&unsafe { element.CurrentAutomationId()? });
+            if !id.is_empty() && area.width() > 3 && area.height() > 3 {
+                let kind = kind_of(unsafe { element.CachedControlType()? });
+                named.push((id, Control { kind, name: name_of(&element)?, area }));
+            }
+        }
+        Ok(named)
     }
 
     /// The tabs by their names.
