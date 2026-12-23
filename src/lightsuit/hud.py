@@ -399,7 +399,7 @@ class Bar(QWidget):
             "plan": {self.stop},
             "review": {self.allow, self.deny, self.always},
             "ask": {self.allow, self.deny},
-            "apps": {self.allow, *self.app_buttons},
+            "apps": {self.allow, *self.app_buttons[: len(self.apps)]},
             "key": {self.input, self.allow, self.always, self.deny},
             "paused": {self.resume, self.close_button},
             "trouble": {self.close_button},

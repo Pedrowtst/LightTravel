@@ -474,6 +474,8 @@ class UI(unittest.TestCase):
         bar._changed_at -= 1
         bar.allow.click()
         self.assertEqual((bar.view, len(events)), ("hidden", 2))
+        bar.show_apps(apps[:1])  # the others have been removed from the computer
+        self.assertEqual([b.isVisibleTo(bar) for b in bar.app_buttons], [True, False, False])
         bar.deleteLater()
 
     @patch("lightsuit.hud.Bar._own_click", return_value=False)
