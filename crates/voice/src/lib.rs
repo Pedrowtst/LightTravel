@@ -7,6 +7,7 @@ mod around;
 #[cfg(test)]
 mod as_in_python;
 mod asked;
+mod device;
 mod dialogue;
 mod grounder;
 mod leash;

@@ -32,6 +32,19 @@ pub type Hears = Box<dyn Fn(Vec<u8>, f64) + Send>;
 /// Opens both. The first one says whether the echo has to be kept out.
 pub type OpensSound = Box<dyn Fn(bool, Hears) -> Result<Box<dyn Sound>, String> + Send>;
 
+/// Cuts sound that comes in pieces of any size into blocks of 40 ms.
+#[derive(Default)]
+pub struct Blocks(Vec<i16>);
+
+impl Blocks {
+    pub fn add(&mut self, sound: &[i16], each: impl FnMut(&[i16])) {
+        self.0.extend(sound);
+        let whole = self.0.len() / HEARD * HEARD;
+        self.0[..whole].chunks_exact(HEARD).for_each(each);
+        self.0.drain(..whole);
+    }
+}
+
 struct State {
     muted: bool,
     to_say: VecDeque<Vec<u8>>,
@@ -62,6 +75,10 @@ impl Mixer {
 
     pub fn mute(&self, muted: bool) {
         lock(&self.state).muted = muted;
+    }
+
+    pub fn is_muted(&self) -> bool {
+        lock(&self.state).muted
     }
 
     /// What goes on of what the microphone has heard, and how loud that is. Nothing while it is muted.
@@ -121,5 +138,46 @@ impl Mixer {
     pub fn is_playing(&self, now: f64) -> bool {
         let state = lock(&self.state);
         now - state.speaks_at < 0.30 || !state.to_say.is_empty() || !state.saying.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sound_comes_in_pieces_and_goes_on_in_blocks() {
+        let (mut blocks, mut all, mut sizes) = (Blocks::default(), vec![], vec![]);
+        let sound: Vec<i16> = (0..5000).collect();
+        for piece in sound.chunks(441) {
+            blocks.add(piece, |block| {
+                all.extend_from_slice(block);
+                sizes.push(block.len());
+            });
+        }
+        assert_eq!((sizes, &all[..]), (vec![HEARD; 7], &sound[..HEARD * 7]));
+    }
+
+    #[test]
+    fn parts_of_any_size_are_said_without_a_gap() {
+        let (mixer, sound) = (Mixer::new(true), (1..3000i16).flat_map(i16::to_le_bytes).collect::<Vec<u8>>());
+        sound.chunks(1001).for_each(|part| mixer.play(part.to_vec())); // also in the middle of a number
+        let mut said = vec![];
+        while mixer.is_playing(0.0) && said.len() < 10_000 {
+            let mut room = [7; SPOKEN];
+            mixer.speak(&mut room, -1.0);
+            said.extend(room);
+        }
+        assert_eq!(said[..2999], (1..3000).collect::<Vec<i16>>());
+        assert!(said[2999..].iter().all(|number| *number == 0));
+    }
+
+    #[test]
+    fn it_does_not_remember_for_ever() {
+        let mixer = Mixer::new(true);
+        (0..1000).for_each(|_| mixer.play(vec![1; 100]));
+        assert_eq!(lock(&mixer.state).to_say.len(), MOST_WAITING);
+        mixer.clear();
+        assert!(!mixer.is_playing(0.0));
     }
 }
