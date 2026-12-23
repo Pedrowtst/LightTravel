@@ -18,7 +18,7 @@ use dotenv::is_space;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PAGE: &str = "https://github.com/Pedrowtst/lightsuit";
 
-/// Everything that can be set. .env.example says what each of them means.
+/// Everything that can be set. .env.example explains those that people may want to change.
 #[derive(Clone, PartialEq)]
 pub struct Settings {
     pub data: PathBuf,

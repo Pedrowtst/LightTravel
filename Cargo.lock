@@ -77,6 +77,7 @@ dependencies = [
  "lightsuit-script",
  "lightsuit-settings",
  "lightsuit-sight",
+ "lightsuit-web",
  "lightsuit-windows",
  "serde_json",
  "windows",
@@ -169,7 +170,6 @@ dependencies = [
 name = "lightsuit-windows"
 version = "0.6.0"
 dependencies = [
- "serde",
  "serde_json",
  "windows",
 ]

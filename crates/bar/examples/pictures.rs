@@ -2,9 +2,9 @@
 //! Draws the bar over pictures of a desktop, without a screen and with a clock of its own. Windows leaves Lightsuit out
 //! of every screenshot, so that no AI sees it, and this is how pictures of it are made all the same.
 //!
-//!     cargo run --release -p lightsuit-bar --example pictures -- FOLDER
+//!     cargo run --release -p lightsuit-bar --example pictures -- compare
 //!
-//! It reads scenes.json in that folder and writes NAME.png for each scene:
+//! It reads scenes.json in that folder, which git leaves out, and writes NAME.png for each scene:
 //!
 //!     {"width": 1920, "height": 1080, "scale": 1.25, "scenes": [{"name": "asks", "desk": "desk.bgra", "assistant": false,
 //!      "commands": [{"cmd": "drive", "who": "Claude", "state": "ask", "question": "May it?"}, {"wait": 0.5}], "seconds": 2}]}

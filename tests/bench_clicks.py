@@ -152,7 +152,9 @@ class Race:
                     hide(self.window)
             if self.window:
                 self.do("look", window=self.title)
-        self.do("act", steps=[{"do": "wait_for", "text": "Start"}])
+        for _ in range(5):  # some windows take a while to say what is in them
+            if "1. Done" in self.do("act", steps=[{"do": "wait_for", "text": "Start"}]):
+                break
 
     def is_all_that_it_sees(self) -> bool:
         return f"of “{self.title}”, the window you work in" in self.said and called(self.title) == [self.window]
