@@ -3,6 +3,7 @@
 
 use std::ffi::{CStr, c_char, c_void};
 use std::path::Path;
+use std::{ptr, slice};
 
 /// The most shapes that are drawn in one go, as in src/glass.rs.
 const MAX_SHAPES: &CStr = c"24";
