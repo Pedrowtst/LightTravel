@@ -6,6 +6,7 @@ use std::env;
 use std::io::{BufRead, BufReader, Write, stderr};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::RwLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::thread::{self, sleep};
@@ -31,6 +32,7 @@ const QUIET: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0 | WS_EX_TOOLWI
 const SHOWN: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_VISIBLE.0);
 
 const TELL: &str = "measured: "; // what follows this gets into the log on GitHub
+const MEASURES: &str = "how_long_a_look_takes";
 
 /// Once more in a program of its own, where nothing else has touched COM, the graphics card or the desktop.
 fn alone(name: &str, test: fn()) {
@@ -42,6 +44,9 @@ fn alone(name: &str, test: fn()) {
         count_in_pixels();
         return test();
     }
+    // Whatever is measured has the computer to itself.
+    static QUIET: RwLock<()> = RwLock::new(());
+    let (_all, _some) = if name == MEASURES { (Some(QUIET.write()), None) } else { (None, Some(QUIET.read())) };
     let name_here = format!("tests::{name}");
     let program = env::current_exe().unwrap();
     let done = Command::new(program).args(["--exact", &name_here, "--nocapture"]).env(TOLD, name).output().unwrap();
@@ -624,21 +629,29 @@ fn an_app_that_hangs_holds_nobody_up() {
 }
 
 /// Not a test, but numbers for docs/tests.md: the same looks at the same window in Rust and in Python (tests/looks.py).
+///
+///     cargo test --release -p lightsuit-eyes how_long -- --nocapture        on Windows, with CI set
 #[test]
 fn how_long_a_look_takes() {
-    alone("how_long_a_look_takes", || {
+    if cfg!(debug_assertions) {
+        return; // that would say nothing about the finished program
+    }
+    alone(MEASURES, || {
         gpu().map(drop).unwrap();
         let (app, reader) = (App::start("answers"), Reader::new());
         let (window, limit) = (app.1, Duration::from_millis(500));
         reader.controls(window, limit);
         let mut times = [("first", vec![]), ("next", vec![]), ("change", vec![])];
-        let mut timed = |n: usize, work: &mut dyn FnMut()| {
-            let began = now();
-            work();
-            times[n].1.push((now() - began) * 1000.0);
-        };
         let picture = |shot: &Shot| base64(&jpeg(shot.small(1280).view(), 74));
-        for _ in 0..6 {
+        for round in 0..7 {
+            if round == 1 {
+                times.iter_mut().for_each(|(_, times)| times.clear()); // the first one only warms up
+            }
+            let mut timed = |n: usize, work: &mut dyn FnMut()| {
+                let began = now();
+                work();
+                times[n].1.push((now() - began) * 1000.0);
+            };
             let mut eye = None;
             timed(0, &mut || {
                 let new = WindowScreen::new(window).unwrap();
@@ -693,4 +706,26 @@ fn how_long_a_look_takes() {
             println!("{TELL}{name:<7} in Rust {}, in Python {}", told(&mut own), told(&mut theirs));
         }
     });
+}
+
+// TEMPORARY: lets GitHub measure once in the release build.
+#[test]
+fn measure_once() {
+    if env::var_os("CI").is_none() || !cfg!(debug_assertions) {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cargo = |more: &[&str]| {
+        let mut command = Command::new(env!("CARGO"));
+        command.args(["test", "--release", "--locked", "-p", "lightsuit-eyes", "--lib"]).args(more).current_dir(&root);
+        command.env("CARGO_PROFILE_RELEASE_LTO", "off").env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16");
+        let done = command.env("CARGO_TARGET_DIR", root.join("target/measure")).output().unwrap();
+        let said = String::from_utf8_lossy(&[done.stdout, done.stderr].concat()).into_owned();
+        assert!(done.status.success(), "{said}");
+        said
+    };
+    cargo(&["--no-run"]);
+    sleep(Duration::from_secs(5));
+    let said = cargo(&["--", "--exact", "tests::how_long_a_look_takes", "--nocapture"]);
+    said.lines().filter_map(|line| line.split_once(TELL)).for_each(|(_, line)| _ = writeln!(stderr(), "{TELL}{line}"));
 }

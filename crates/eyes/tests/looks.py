@@ -58,7 +58,9 @@ def main() -> None:
         times[name].append(round((time.perf_counter() - began) * 1000, 2))
         return done
 
-    for _ in range(6):
+    for round in range(7):
+        if round == 1:
+            times = {name: [] for name in times}  # the first one only warms up
         eye = timed("first", lambda: asyncio.run(first(window, reader)))
         for _ in range(5):
             timed("next", lambda: picture(eye.grab()))
