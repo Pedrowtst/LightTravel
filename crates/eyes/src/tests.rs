@@ -14,7 +14,7 @@ use std::thread::{self, sleep};
 use std::time::Duration;
 
 use lightsuit_sight::{Image, Picture, Rgb};
-use lightsuit_windows::{Area, Window, frame_of, menus_of, outline_of, title_of};
+use lightsuit_windows::{Area, Window, frame_of, menus_of, outline_of, title_of, window_at};
 use windows::Media::Ocr::OcrEngine;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -410,16 +410,27 @@ fn turning_from_one_window_to_another_is_safe_at_any_moment() {
     });
 }
 
+/// Nothing but this window can get into its picture, not even another one of the same program.
 #[test]
-fn a_window_behind_another_one_goes_on_being_seen() {
-    alone("a_window_behind_another_one_goes_on_being_seen", || {
-        let above = Look { place: (40, 40, 400, 300), how: QUIET | WS_EX_TOPMOST, ..PLAIN };
-        let (window, above) = stage(move || (open(PLAIN, Window::NONE, 0), open(above, Window::NONE, 0)));
-        paint(above, (250, 250, 250));
-        let eye = recorded(window);
-        for color in [(200, 40, 40), (40, 200, 40), (31, 122, 224)] {
-            paint(window, color);
-            turns(&eye, color);
+fn a_window_behind_others_goes_on_being_seen_alone() {
+    alone("a_window_behind_others_goes_on_being_seen_alone", || {
+        let above = Look { title: "Another window", place: (40, 40, 400, 300), ..PLAIN };
+        let (window, own) = stage(move || (open(PLAIN, Window::NONE, 0), open(above, Window::NONE, 0)));
+        let app = App::start("answers");
+        for above in [own, app.1] {
+            unsafe {
+                SetWindowPos(handle(above), Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+            }
+            .unwrap();
+            within(3.0, || (window_at(160.0, 120.0) == above).then_some(()));
+            for prints in [false, true] {
+                crate::window_screen::REFUSES.set(prints);
+                let eye = if prints { WindowScreen::new(window).unwrap() } else { recorded(window) };
+                for color in [(200, 40, 40), (31, 122, 224)] {
+                    paint(window, color);
+                    turns(&eye, color);
+                }
+            }
         }
     });
 }
@@ -856,4 +867,74 @@ fn in_python(window: Window) -> BTreeMap<String, Vec<f64>> {
         println!("{TELL}nothing from Python: {:?}", String::from_utf8_lossy(&trouble));
         BTreeMap::new()
     })
+}
+
+// TEMPORARY: which other windows get into a picture with IncludeSecondaryWindows? It always fails, so that nobody joins
+// this commit.
+#[test]
+fn who_else_is_in_the_picture() {
+    alone("who_else_is_in_the_picture", || {
+        let python = |window: Window| {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
+            let script = r#"
+import sys, time
+import numpy as np
+from lightsuit.fast_input import ensure_dpi_aware
+from lightsuit.window_screen import WindowScreen, prepare
+ensure_dpi_aware(); prepare()
+eye = WindowScreen(int(sys.argv[1]))
+eye.grab(); time.sleep(0.5)
+shot = eye.grab()
+pixels = np.frombuffer(bytes(shot.pixels), np.uint8).reshape(shot.height, shot.width, 4)[..., 2::-1]
+colors, count = np.unique(pixels.reshape(-1, 3), axis=0, return_counts=True)
+print("printed" if eye._prints else "recorded", [(tuple(map(int, colors[i])), int(count[i])) for i in np.argsort(-count)[:5]])
+"#;
+            python.args(["-X", "utf8", "-c", script, &window.0.to_string()]);
+            let done = python.env("PYTHONPATH", root.join("src")).current_dir(&root).output();
+            let said = done.map_or_else(|why| why.to_string().into(), |done| [done.stdout, done.stderr].concat());
+            String::from_utf8_lossy(&said).trim().replace(['\r', '\n'], " | ")
+        };
+        let above = |how| Look { title: "Another window", place: (100, 80, 400, 300), how, ..PLAIN };
+        let (window, own, tool) = stage(move || {
+            let window = open(PLAIN, Window::NONE, 0);
+            (window, open(above(LISTED), Window::NONE, 0), open(above(QUIET), Window::NONE, 0))
+        });
+        [own, tool].into_iter().for_each(|above| paint(above, (250, 250, 20)));
+        let app = App::start("answers");
+        let mut notepad = Command::new("notepad.exe").spawn();
+        sleep(Duration::from_secs(4));
+        let all = lightsuit_windows::list_top_windows();
+        println!("{TELL}open: {:?}", all.iter().map(|one| (&one.title, &one.app)).collect::<Vec<_>>());
+        let foreign = all.iter().find(|one| one.app.to_lowercase().contains("notepad")).map(|one| one.window);
+        paint(window, (200, 40, 40));
+        let kinds = [
+            ("nothing", None),
+            ("a window of the same process", Some(own)),
+            ("one of it without a button in the taskbar", Some(tool)),
+            ("another process of the same program", Some(app.1)),
+            ("another program (Notepad)", foreign),
+        ];
+        for (name, above) in kinds {
+            for other in [Some(own), Some(tool), Some(app.1), foreign].into_iter().flatten() {
+                place(other, (9000, 80, 400, 300)); // out of the way
+            }
+            if let Some(above) = above {
+                let how = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+                unsafe { SetWindowPos(handle(above), Some(HWND_TOP), 100, 80, 400, 300, how) }.unwrap();
+            }
+            sleep(Duration::from_millis(700));
+            for with in [false, true] {
+                crate::window_screen::SECONDARY.set(with);
+                let eye = recorded(window);
+                eye.grab().unwrap();
+                sleep(Duration::from_millis(500));
+                let (seen, there) = (told(&eye.grab().unwrap()), window_at(180.0, 120.0) == above.unwrap_or(window));
+                println!("{TELL}above it {name} ({there}), in Rust {}: {seen}", if with { "with" } else { "without" });
+            }
+            println!("{TELL}above it {name}, in Python {}", python(window));
+        }
+        _ = notepad.as_mut().map(|notepad| notepad.kill());
+        panic!("this is known now, and red on purpose");
+    });
 }

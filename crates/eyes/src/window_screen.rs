@@ -207,7 +207,6 @@ impl WindowScreen {
         now.last = Some(shot.clone());
         let printed = now.prints; // and its menus with it
         drop(now);
-        // Windows 11 24H2 takes the wish to record menus as well, and then leaves them out all the same.
         if printed || menus_of(self.window).is_empty() {
             return Ok(shot);
         }
@@ -356,6 +355,7 @@ struct Recording {
 
 #[cfg(test)]
 thread_local! {
+    pub static SECONDARY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Many versions of Windows do not record dialogs. With this, none does, so that the tests run on all of them.
     pub static REFUSES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -383,7 +383,10 @@ impl Recording {
         // Newer versions of Windows have more of these settings. An error means that this one does not.
         _ = session.SetIsCursorCaptureEnabled(false); // the person's pointer in the picture
         _ = session.SetIsBorderRequired(false); // a yellow border on the screen
-        _ = session.SetIncludeSecondaryWindows(true); // its open menus
+        #[cfg(test)]
+        if SECONDARY.get() {
+            session.SetIncludeSecondaryWindows(true)?;
+        }
         _ = session.SetMinUpdateInterval(TimeSpan { duration: 10_000 }); // up to 1,000 pictures a second
         Ok(Recording { gpu, pool, session, copy: None, room: (0, 0), outgrown: false })
     }
