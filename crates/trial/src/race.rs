@@ -223,15 +223,15 @@ impl Drop for Game {
 }
 
 /// One app plays all of them, so that the person has to allow it only once.
-pub struct Rounds<'a> {
-    programs: &'a Programs,
+pub struct Rounds {
+    programs: Arc<Programs>,
     pub unseen: bool,
     meanwhile: Arc<Meanwhile>,
 }
 
-impl Rounds<'_> {
-    pub fn new(programs: &Programs, unseen: bool) -> Rounds<'_> {
-        Rounds { programs, unseen, meanwhile: Meanwhile::watch() }
+impl Rounds {
+    pub fn new(programs: &Arc<Programs>, unseen: bool) -> Rounds {
+        Rounds { programs: programs.clone(), unseen, meanwhile: Meanwhile::watch() }
     }
 
     /// How the person used their mouse and keyboard in the last round, and whether they did at all.
@@ -241,11 +241,7 @@ impl Rounds<'_> {
 
     /// The score, as the page or the window has counted it.
     pub fn play(&self, app: &mut App, mode: &str, seconds: f64) -> Done<Value> {
-        if ["look", "color"].contains(&mode) {
-            self.grid(app, mode, seconds)
-        } else {
-            self.pairs(app, mode, seconds)
-        }
+        if ["look", "color"].contains(&mode) { self.grid(app, mode, seconds) } else { self.pairs(app, mode, seconds) }
     }
 
     fn grid(&self, app: &mut App, mode: &str, seconds: f64) -> Done<Value> {

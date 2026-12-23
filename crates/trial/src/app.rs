@@ -33,7 +33,8 @@ impl App {
         let (said, picture, version) = Default::default();
         let output = BufReader::new(output);
         let mut app = App { connector, input: Some(input), output, count: 0, version, said, picture, refused: false };
-        let hello = json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": name, "version": "1"}});
+        let hello =
+            json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": name, "version": "1"}});
         let answer = app.ask("initialize", hello)?;
         app.version = answer["serverInfo"]["version"].as_str().unwrap_or_default().into();
         Ok(app)

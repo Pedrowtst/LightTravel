@@ -101,7 +101,8 @@ impl Window {
     pub fn frame(self) -> Area {
         let (mut seen, size) = (RECT::default(), size_of::<RECT>() as u32);
         unsafe {
-            if DwmGetWindowAttribute(self.handle(), DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut seen).cast(), size).is_err() {
+            if DwmGetWindowAttribute(self.handle(), DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut seen).cast(), size).is_err()
+            {
                 let _ = GetWindowRect(self.handle(), &mut seen);
             }
         }

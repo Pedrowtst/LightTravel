@@ -218,9 +218,11 @@ fn at_the_bar(trial: &mut Trial, bar: &mut Bar, letter: Window) -> Done {
 
 fn notepad(trial: &mut Trial, _: &str) -> Done {
     let file = trial.papers.join("shopping list.txt");
-    let said = trial.act("notepad", json!([{"do": "open", "target": "notepad"}, {"do": "type", "text": "Bread\nMilk"}]))?;
+    let said =
+        trial.act("notepad", json!([{"do": "open", "target": "notepad"}, {"do": "type", "text": "Bread\nMilk"}]))?;
     trial.check("it opens Notepad and types", said.contains("Notepad") && said.contains("1. Done"), &said);
-    let said = trial.act("save as", json!([{"do": "press", "keys": "ctrl+s"}, {"do": "wait_for", "text": "File name"}]))?;
+    let said =
+        trial.act("save as", json!([{"do": "press", "keys": "ctrl+s"}, {"do": "wait_for", "text": "File name"}]))?;
     trial.check("it sees the dialog that opens", said.contains("of “Save") && said.contains("Cancel"), &said);
     let said = trial.act("saved", json!([{"do": "type", "text": file}, {"do": "press", "keys": "enter"}]))?;
     let text = fs::read_to_string(&file).unwrap_or_default();
@@ -544,7 +546,11 @@ fn behind(trial: &mut Trial, name: &str) -> Done {
 
         let (words, keys) = (&log["words"], &log["keys"]);
         let types_on = words == "Bread";
-        trial.check(format!("{name}: it types on after the person has turned away"), types_on, format!("{words}\n{said}"));
+        trial.check(
+            format!("{name}: it types on after the person has turned away"),
+            types_on,
+            format!("{words}\n{said}"),
+        );
         let right = keys.as_array().into_iter().flatten().filter(|key| key["key"] == "ArrowRight");
         let held: Vec<f64> = right.filter_map(|key| key["seconds"].as_f64()).collect();
         let said = format!("{keys}\n{said}");
@@ -578,7 +584,8 @@ fn races(trial: &mut Trial, _: &str) -> Done {
             let score = rounds.play(&mut trial.app, mode, 6.0)?;
             trial.keep(&format!("race {mode}"))?;
             let guesses = trial.model.shown().guesses - guesses; // those of the stand-in are no misses of Lightsuit
-            let guessed = if guesses > 0 { format!(" The stand-in had to guess {guesses} times.") } else { String::new() };
+            let guessed =
+                if guesses > 0 { format!(" The stand-in had to guess {guesses} times.") } else { String::new() };
             println!("       {score}{guessed}");
             let count = |names: [&str; 2]| names.iter().find_map(|name| score[*name].as_i64());
             let (hits, misses) = (count(["clicks", "right"]), count(["missed", "wrong"]));

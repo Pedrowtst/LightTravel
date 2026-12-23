@@ -42,8 +42,12 @@ impl Reader {
             windows.SetConnectionTimeout(PATIENCE_MS)?;
             windows.SetTransactionTimeout(PATIENCE_MS)?;
             let wanted = windows.CreateCacheRequest()?;
-            let about =
-                [UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId];
+            let about = [
+                UIA_NamePropertyId,
+                UIA_ControlTypePropertyId,
+                UIA_BoundingRectanglePropertyId,
+                UIA_IsEnabledPropertyId,
+            ];
             about.into_iter().try_for_each(|what| wanted.AddProperty(what))?;
             wanted.SetAutomationElementMode(AutomationElementMode_None)?; // only what it says about itself is much faster
             let shown = windows.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &false.into())?;
@@ -56,7 +60,10 @@ impl Reader {
         unsafe {
             let whole = self.windows.ElementFromHandle(window.handle())?;
             let found = whole.FindAllBuildCache(TreeScope_Descendants, &self.shown, &self.wanted)?;
-            (0..found.Length()?).map(|i| found.GetElement(i)).filter_map(|one| one.and_then(|one| read(&one)).transpose()).collect()
+            (0..found.Length()?)
+                .map(|i| found.GetElement(i))
+                .filter_map(|one| one.and_then(|one| read(&one)).transpose())
+                .collect()
         }
     }
 }
@@ -66,7 +73,7 @@ fn read(one: &IUIAutomationElement) -> Result<Option<Control>> {
     // SAFETY: as above.
     let (kind, works, area, name) = unsafe {
         let area: Area = one.CachedBoundingRectangle()?.into();
-        (one.CachedControlType()?, one.CachedIsEnabled()?.as_bool(), area, one.CachedName()?.to_string())
+        (one.CachedControlType()?, one.CachedIsEnabled()?.as_bool(), area, String::from_utf16_lossy(&one.CachedName()?))
     };
     let kind = match kind {
         _ if !works || area.width() <= 3 || area.height() <= 3 => return Ok(None),

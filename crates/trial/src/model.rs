@@ -142,7 +142,10 @@ mod tests {
         let (partners, mut guesses) = (partners(PAIRS), 0);
         let mut said = |asked: &str| reads(asked, &partners, &mut guesses);
         assert_eq!(said("The first line is a card.\nScreen:\nhot\nday | cold | Paris"), "cold");
-        assert_eq!(said("Every card belongs with one.\nScreen:\nhot | France\nx | Paris"), "France = Paris\nParis = France");
+        assert_eq!(
+            said("Every card belongs with one.\nScreen:\nhot | France\nx | Paris"),
+            "France = Paris\nParis = France"
+        );
         assert_eq!(said("Every card belongs with one.\nScreen:\nhot | x"), "none");
         assert_eq!(said("The first line is a card.\nScreen:\nhqt\nday | cold"), "cold");
         assert_eq!(guesses, 1);

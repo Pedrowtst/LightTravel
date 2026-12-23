@@ -10,7 +10,7 @@ use std::{env, fs, process};
 use windows::Win32::System::JobObjects::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE;
-use windows::core::{BOOL, HSTRING, PWSTR, Result};
+use windows::core::{BOOL, PWSTR, Result};
 
 use crate::desktop::{Window, beyond_the_edge, open_windows};
 use crate::patience::{Done, lost, until};
@@ -49,7 +49,8 @@ impl Browser {
         } else {
             for_chrome(&folder, tabs, page, unseen)
         };
-        let line: Vec<String> = [program.to_owned()].into_iter().chain(words).map(|word| format!("\"{word}\"")).collect();
+        let line: Vec<String> =
+            [program.to_owned()].into_iter().chain(words).map(|word| format!("\"{word}\"")).collect();
         match start(&line.join(" ")) {
             Ok(job) => Ok(Browser { job, folder }),
             Err(why) => {
@@ -134,12 +135,11 @@ fn start(line: &str) -> Result<OwnedHandle> {
     let mut made = PROCESS_INFORMATION::default();
     // SAFETY: everything that Windows gets a pointer to is a local variable here. The handles are new, and only ours.
     unsafe {
-        let job = own(CreateJobObjectW(None, None::<&HSTRING>)?);
+        let job = own(CreateJobObjectW(None, None)?);
         let (kind, size) = (JobObjectExtendedLimitInformation, size_of_val(&limits) as u32);
         SetInformationJobObject(raw(&job), kind, (&raw const limits).cast(), size)?;
-        let line = Some(PWSTR(line.as_mut_ptr()));
-        let (none, still) = (None::<&HSTRING>, CREATE_SUSPENDED); // until the job has it
-        CreateProcessW(none, line, None, None, false, still, None, none, &how, &mut made)?;
+        let (line, still) = (Some(PWSTR(line.as_mut_ptr())), CREATE_SUSPENDED); // until the job has it
+        CreateProcessW(None, line, None, None, false, still, None, None, &how, &mut made)?;
         let (process, thread) = (own(made.hProcess), own(made.hThread));
         if let Err(no) = AssignProcessToJobObject(raw(&job), raw(&process)) {
             let _ = TerminateProcess(raw(&process), 1);
