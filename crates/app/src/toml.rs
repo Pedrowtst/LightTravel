@@ -364,8 +364,8 @@ fn date(text: &[u8]) -> Option<usize> {
 
 /// 07:32:00, with or without a part of a second.
 fn time(text: &[u8]) -> Option<usize> {
-    (digits(text, 0, 2, 0, 23)?, digits(text, 3, 2, 0, 59)?, digits(text, 6, 2, 0, 59)?);
-    if text[2] != b':' || text[5] != b':' {
+    let parts = digits(text, 0, 2, 0, 23).and(digits(text, 3, 2, 0, 59)).and(digits(text, 6, 2, 0, 59));
+    if parts.is_none() || text[2] != b':' || text[5] != b':' {
         return None;
     }
     let part = text[8..].strip_prefix(b".").map_or(0, |rest| rest.iter().take_while(|c| c.is_ascii_digit()).count());

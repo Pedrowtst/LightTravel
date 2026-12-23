@@ -117,6 +117,7 @@ fn value<T: FromStr>(words: &[String], name: &str, usual: T) -> Result<T, String
 }
 
 /// lightsuit run: what counts this time, whatever the settings say.
+#[allow(clippy::manual_clamp)] // clamp() would keep what is not a number
 fn options(words: &[String], mut settings: Settings) -> Result<Settings, String> {
     let mut words = words.iter();
     while let Some(word) = words.next() {
