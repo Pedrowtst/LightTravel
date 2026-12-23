@@ -200,6 +200,24 @@ class WhatItCannotDo(unittest.TestCase):
             with self.subTest(text), self.assertRaises(Trouble):
                 run(text)
 
+    def test_nothing_in_a_single_step_can_grow_without_end(self):
+        """Between two steps it can be stopped. In the middle of one, nobody can."""
+        for text in ("deque([1]) * 10 ** 18", "10 ** 18 * deque([1])", "[1] * 10 ** 18", "'a' * 10 ** 18"):
+            with self.subTest(text), self.assertRaisesRegex(Trouble, "longer than 20000"):
+                run(f"note({text})")
+        for change in ("q *= 10 ** 18", "q += q\n" * 20):
+            with self.subTest(change), self.assertRaisesRegex(Trouble, "longer than 20000"):
+                run(f"q = deque([1])\n{change}")
+        far = "note(round(15, -10 ** 18), round(1.5, 10 ** 18), round(2.345, 2), round(1234, ndigits=-2), round(2.5))"
+        self.assertEqual(run(far), [(0, 1.5, round(2.345, 2), 1200, 2)])
+        self.assertEqual(run("q = deque([0]) * 3\nnote(len(q))"), [(3,)])
+        endless = "a = [7]\nfor i in range(60): a = [a, a]\n"  # 60 lists, and a text of them would fill the world
+        self.assertEqual(run(endless + "note(len(numbers(a)))"), [(0,)])
+
+    def test_one_that_is_too_deep_is_refused_in_words(self):
+        with self.assertRaisesRegex(Trouble, "nested too deeply"):
+            Script("x = " + "+".join(["1"] * 7000))
+
     def test_a_loop_that_waits_for_the_next_picture_may_last(self):
         """look() takes time by itself, so the steps are counted between two looks."""
         looks = 0
