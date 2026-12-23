@@ -506,6 +506,22 @@ hold("left")
 wait(0.3)
 """),
     "there is no quick model": dict(board=TABLE, model=False, program="look()\nask('Which?', ['a', 'b'])"),
+    "a refusal has no name of its own": dict(
+        board=board(piece(DARK, (60, 12), (150, 186)), label(1, "Send it", (60, 20))), model=False, program="""
+tries = [
+    lambda: click("Send it"), lambda: type("powershell"), lambda: ask("a", ["b", "c"]), lambda: press("no" + "ne"),
+    lambda: things("red"), lambda: click(400, 5), lambda: color([7]), lambda: click(None), lambda: like([1, 2]), lambda: read(5),
+    lambda: color("ab"), lambda: like([20, 100, 90, 120]), lambda: type(""), lambda: words()[9], lambda: things("#16202e")[0].z,
+]
+for n, attempt in enumerate(tries):
+    try: attempt()
+    except IndexError as e: note(n, "index", e)
+    except (TypeError, AttributeError) as e: note(n, "type", e)
+    except ValueError as e: note(n, "value", e)
+    except Exception as e: note(n, "other", e)
+    else: note(n, "fine")
+tries = attempt = None
+"""),
     "the person comes in between": dict(board=GAME, theirs=[[0.3, 0.9], [1.2, 1.25]], program="""
 hold("left")
 while look():

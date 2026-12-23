@@ -289,7 +289,7 @@ impl World<'_> {
     fn think(&mut self, about: Vec<String>, picture: &Image, question: Question) -> Result<Option<Choice>, Fault> {
         self.use_eyes()?;
         let Some(asks) = &self.asks else {
-            return Err(Fault::new("find() and ask() need the quick model, and Lightsuit has none yet"));
+            return Err(Fault::called("", "find() and ask() need the quick model, and Lightsuit has none yet"));
         };
         let mut hash = DefaultHasher::new();
         (picture.width, picture.height).hash(&mut hash);
@@ -308,7 +308,7 @@ impl World<'_> {
                 return Err(no);
             }
             if !self.run.trouble.is_empty() {
-                return Err(Fault::new(&*self.run.trouble));
+                return Err(Fault::called("", &*self.run.trouble));
             }
             if let Some(choice) = choice {
                 self.answers.insert(about.clone(), choice);

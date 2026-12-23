@@ -223,7 +223,7 @@ impl Reins<'_> {
 
 fn refused(no: No) -> Fault {
     let (No::Unreachable(why) | No::Late(why)) = no;
-    Fault::new(why)
+    Fault::called("", why)
 }
 
 /// One window for one run of a script.
@@ -484,7 +484,7 @@ impl<'a> World<'a> {
 impl lightsuit_script::World for World<'_> {
     fn over(&mut self) -> Result<bool, Fault> {
         if memory_used() > self.full {
-            return Err(Fault::new("it keeps far too much in its lists"));
+            return Err(Fault::called("", "it keeps far too much in its lists"));
         }
         Ok(self.reins.is_over(&self.eye))
     }

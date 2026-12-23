@@ -74,6 +74,15 @@ fn change(kind: T) -> Option<Two> {
     })
 }
 
+/// The names in an expression, such as those of errors.
+fn names_in(e: &E) -> Vec<Text> {
+    let names = walk([Node::Expr(e)]).into_iter().filter_map(|node| match node {
+        Node::Expr(e) => if let Kind::Name(name, _) = &e.kind { Some(name.clone()) } else { None },
+        Node::Stmt(_) => None,
+    });
+    names.collect()
+}
+
 fn no<X>(line: u32, text: impl Into<String>) -> Got<X> {
     Err(Wrong::new(line, text))
 }
@@ -194,16 +203,14 @@ impl<'a> Parser<'a> {
             T::While => {
                 self.at += 1;
                 let (test, body) = (self.named()?, self.block("'while' statement", line)?);
-                self.else_()?; // which does nothing after a loop here
-                Do::While(test, body)
+                Do::While(test, body, self.else_()?)
             }
             T::For => {
                 self.at += 1;
                 let target = self.targets()?;
                 self.need(T::In)?;
                 let (iter, body) = (self.values()?, self.block("'for' statement", line)?);
-                self.else_()?;
-                Do::For(target, iter, body)
+                Do::For(target, iter, body, self.else_()?)
             }
             T::Try => self.try_()?,
             T::Def => {
@@ -285,30 +292,28 @@ impl<'a> Parser<'a> {
     fn try_(&mut self) -> Got<Do> {
         let line = self.line();
         self.at += 1;
-        let (body, mut rescue) = (self.block("'try' statement", line)?, None);
+        let (body, mut rescues) = (self.block("'try' statement", line)?, Vec::new());
         while self.is(T::Except) {
-            let (line, mut name) = (self.line(), None);
+            let (line, mut kinds, mut name) = (self.line(), None, None);
             self.at += 1;
             if self.is(T::Star) {
                 return no(line, "there is no “try star” in this language");
             }
-            // Which kinds of errors it names makes no difference: the first one gets them all.
             if !self.is(T::Colon) {
-                self.values()?;
+                kinds = Some(names_in(&self.values()?));
                 if self.take(T::As) {
                     name = Some(self.name()?);
                 }
             }
-            let body = self.block("'except' statement", line)?;
-            rescue = rescue.or(Some((name, body)));
+            rescues.push(Rescue { kinds, name, body: self.block("'except' statement", line)? });
         }
-        let good = if rescue.is_none() { Vec::new() } else { self.else_()? };
+        let good = if rescues.is_empty() { Vec::new() } else { self.else_()? };
         let line = self.line();
         let last = if self.take(T::Finally) { self.block("'finally' statement", line)? } else { Vec::new() };
-        if rescue.is_none() && last.is_empty() {
+        if rescues.is_empty() && last.is_empty() {
             return no(self.line(), "expected 'except' or 'finally' block");
         }
-        Ok(Do::Try { body, rescue, good, last })
+        Ok(Do::Try { body, rescues, good, last })
     }
 
     fn simple(&mut self) -> Got<Do> {

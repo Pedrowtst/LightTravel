@@ -24,6 +24,7 @@ import random
 import re
 import subprocess
 import sys
+import textwrap
 import unittest
 import warnings
 from pathlib import Path
@@ -335,6 +336,15 @@ def of_words(pick: random.Random, count: int) -> list[str]:
     return [HEAD + text for text in (all_ if len(all_) <= count else pick.sample(all_, count))]
 
 
+ERRORS = "IndexError KeyError ZeroDivisionError OverflowError NameError AttributeError RecursionError TypeError ValueError Exception".split()
+
+
+def of_mistakes(pick: random.Random, count: int) -> list[str]:
+    """What each mistake is called, for a script that has several "except"."""
+    excepts = "".join(f"\nexcept {kind}: note('{kind}')" for kind in ERRORS)
+    return [f"{HEAD}try:\n{textwrap.indent(text.removeprefix(HEAD), '    ')}{excepts}" for text in of_words(pick, count)]
+
+
 CHANGES = ["q.pop()", "q.append(8)", "q.sort()", "q.clear()", "d.pop('a')", "d.update({'c': 9})", "d['b'].append(1)", "s.add(9)", "s.clear()", "t.popleft()",
            "up()", "(n := 40)", "(q := [0, 9])", "small(1.0)", "1 / 0", "q[77]"]  # fmt: skip
 SEEN = ["q", "d", "s", "t", "n", "d['b']", "q[0]", "len(q)", "q[:2]", "g(q)", "str(q)"]
@@ -458,6 +468,9 @@ class Writer:
     def place(self, deep: int) -> str:
         return f"({self.number(deep)}, {self.number(deep)})"
 
+    def error(self) -> str:
+        return self.one_of(*ERRORS, "(IndexError, KeyError)", "LookupError", "ArithmeticError", "errors.Nothing", "(TypeError, zz)")
+
     def set(self, deep: int) -> str:
         if deep <= 0:
             return self.one_of("u", "v", "{1, 2}", "set()", "{(1, 2), (0, 1)}", "{'a', 'b', 'c'}")
@@ -500,6 +513,8 @@ class Writer:
                     lambda: f"if {self.test(2)}:\n{inner()}", lambda: f"for {name()} in {self.list(2)}[:5]:\n{inner(True)}",
                     lambda: f"for i, (x, y) in enumerate([{self.place(1)}, {self.place(1)}]):\n{inner(True)}", lambda: f"for z in {self.value(2)}:\n{inner(True)}",
                     lambda: f"n{level} = 0\n{space}while n{level} < 4:\n{space}    n{level} += 1\n{inner(True)}", lambda: f"while look():\n{inner(True)}",
+                    lambda: f"for {name()} in {self.list(2)}[:5]:\n{inner(True)}\n{space}else:\n{inner()}", lambda: f"while look():\n{inner(True)}\n{space}else:\n{inner()}",
+                    lambda: f"try:\n{inner()}\n{space}except {self.error()}:\n{inner()}\n{space}except {self.error()} as e:\n{inner()}\n{space}{self.one_of('', 'finally:', 'except:')}",
                     lambda: f"try:\n{inner()}\n{space}except Exception{self.one_of('', ' as e')}:\n{inner()}\n{space}{self.one_of('', 'finally:', 'else:')}",
                     lambda: f"try:\n{inner()}\n{space}finally:\n{inner()}", lambda: f"try:\n{inner()}\n{space}except: note('no')\n{space}else:\n{inner()}\n{space}finally:\n{inner()}",
                 ]  # fmt: skip
@@ -508,7 +523,7 @@ class Writer:
             if in_def:
                 ways.append(lambda: f"if {self.test(1)}: return {self.value(1)}")
             line = self.pick(*ways)
-            if line.endswith(("finally:", "else:")):
+            if line.endswith(("finally:", "else:", "except:")):
                 line += f"\n{inner()}"
             lines.append(space + line)
         return "\n".join(lines)
@@ -613,6 +628,7 @@ def main() -> None:
     for name, make in {
         "Programs of the tests and the documentation": lambda: whole,
         "Words with all kinds of values": lambda: of_words(pick, count),
+        "Mistakes by their names": lambda: of_mistakes(pick, count),
         "Values that change meanwhile": lambda: of_values(pick, count),
         "Random programs": lambda: [write.program() for _ in range(count)],
         "Damaged programs": lambda: damaged(pick, count, whole),

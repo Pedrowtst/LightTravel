@@ -133,11 +133,11 @@ impl World<'_> {
         let words = self.beside.read(self.eye.scene, self.eye.image.view(), x, y).map_err(Fault::new)?;
         let target = json!({"target_description": words});
         if blocked("click_visual_target", &target) {
-            return Err(Fault::new("Lightsuit does not click there"));
+            return Err(Fault::called("", "Lightsuit does not click there"));
         }
         if sensitive("click_visual_target", &target) {
             let words: String = words.chars().take(60).collect();
-            return Err(Fault::new(format!("“{words}” needs the person's OK. Click it with act")));
+            return Err(Fault::called("", format!("“{words}” needs the person's OK. Click it with act")));
         }
         let done = self.act(&name, |hands, window| {
             if seconds > 0.0 {
@@ -211,11 +211,12 @@ impl World<'_> {
     pub(super) fn write(&mut self, text: &str) -> Result<bool, Fault> {
         let long = text.chars().count();
         if long == 0 || long > LONGEST || !is_plain(text) {
-            return Err(Fault::new("type() takes one line of up to 500 letters. Use act for more"));
+            let why = "type() takes one line of up to 500 letters. Use act for more";
+            return Err(Fault::called("ValueError", why));
         }
         let what = json!({"text": text});
         if blocked("type_text", &what) || sensitive("type_text", &what) {
-            return Err(Fault::new("Lightsuit does not type that on its own. Use act"));
+            return Err(Fault::called("", "Lightsuit does not type that on its own. Use act"));
         }
         let done = self.act("", |hands, window| hands.write(window, text).map(drop))?;
         self.run.keys += if done { long as u32 } else { 0 };
