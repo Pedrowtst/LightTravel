@@ -162,7 +162,10 @@ impl Keeper {
             let mut state = open(&self.state);
             let before = state.moved.clone();
             for (window, was) in &before {
-                if desk.front_window() == *window || !desk.is_open(*window) {
+                // Beyond the edge of the screen nobody can see it, and keep() would only fetch it again. Python does that
+                // ten times a second, and a picture of a window that is just moving can go wrong.
+                let wanted = desk.front_window() == *window && is_on_a_screen(desk, was.area);
+                if wanted || !desk.is_open(*window) {
                     self.bring_back(&mut state, *window, true);
                 } else if beat.is_multiple_of(8)
                     && (desk.in_full_screen(&open(&self.home)) || would_show(desk, *window, was))
@@ -178,6 +181,10 @@ impl Keeper {
         }
         over
     }
+}
+
+fn is_on_a_screen(desk: &dyn Desktop, area: Area) -> bool {
+    desk.screens().iter().any(|(screen, _)| uncovered(area, *screen, &[]) > 0)
 }
 
 fn would_show(desk: &dyn Desktop, window: Window, was: &Moved) -> bool {
@@ -357,6 +364,19 @@ mod tests {
         it.until_it_is_at(HOME);
         assert_eq!((it.made.front(), it.made.order()), (1, vec![8, 1, 2]));
         assert!(!it.page().on_top);
+    }
+
+    #[test]
+    fn beyond_the_edge_of_the_screen_nobody_wants_it() {
+        let (it, beyond) = (Covered::new(), (WIDTH + 200, 60, WIDTH + 500, 260));
+        it.made.change(1, |page| page.area = area(beyond));
+        it.made.raise(1);
+        assert_eq!(it.keep(1), Ok(true));
+        (1..100).for_each(|beat| _ = it.awake.0.look(beat));
+        assert_eq!(it.page().area.corner(), CORNER, "or it goes back and forth for as long as it is in front");
+        assert_eq!(it.keep(1), Ok(false));
+        it.awake.back(Window::NONE, false);
+        assert_eq!(it.page().area, area(beyond));
     }
 
     #[test]
