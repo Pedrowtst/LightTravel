@@ -11,12 +11,12 @@
 
 use std::cell::Cell;
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use lightsuit_eyes::Reader;
 use lightsuit_windows::Window;
 
-use crate::computer::{Button, Computer, Finally, Later, unreachable};
+use crate::computer::{Button, Computer, Finally, Later, open, unreachable};
 use crate::input::TAP_S;
 use crate::messages::*;
 use crate::{Asks, HumanWatch, No, Step, Way};
@@ -104,10 +104,6 @@ pub struct Hands {
     stopped: Arc<dyn Fn() -> bool + Send + Sync>,
     home: Mutex<HashSet<u32>>,
     state: Mutex<State>,
-}
-
-fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
-    lock.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
 /// down, up, second down, and what is held.

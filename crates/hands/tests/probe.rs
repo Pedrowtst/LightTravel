@@ -63,6 +63,27 @@ fn share_keys(thread: u32, share: bool) -> bool {
     unsafe { AttachThreadInput(GetCurrentThreadId(), thread, share) }.as_bool()
 }
 
+/// The person has let go of ctrl right before a click, and no thread is joined.
+#[test]
+fn what_an_app_believes_right_after_a_key_came_up() {
+    let Some(_turn) = a_desktop_for_us() else { return };
+    let app = App::start("Chrome_LightsuitTest", "Page", &[]);
+    let theirs = App::start("LightsuitTheirs", "Their letter", &[]);
+    raise_window(theirs.window);
+    until("theirs is in front", || front_window() == theirs.window);
+    let (mut plain, mut held) = (0, 0);
+    for _ in 0..25 {
+        key(VK_CONTROL, true);
+        ms(5);
+        post(app.window, WM_LBUTTONDOWN, 1); // so that it knows of the key
+        app.says("down");
+        key(VK_CONTROL, false);
+        post(app.window, WM_LBUTTONDOWN, 1);
+        if app.says("down").ends_with("[]") { plain += 1 } else { held += 1 }
+    }
+    say(&format!("right after a key came up, not joined: plain {plain}, with ctrl {held}"));
+}
+
 /// The person presses ctrl right before each of these clicks, which have to be plain ones.
 #[test]
 fn how_often_an_app_has_to_be_asked() {
@@ -74,7 +95,8 @@ fn how_often_an_app_has_to_be_asked() {
     let window = app.window;
     let thread = unsafe { GetWindowThreadProcessId(hwnd(window), None) };
     app.said();
-    for (times, pause) in [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (1, 4), (4, 4)] {
+    // 101 and more: our own thread asks Windows for a key instead, and the app is not asked at all.
+    for (times, pause) in [(0, 0), (1, 0), (2, 0), (3, 0), (4, 4), (101, 0), (102, 0), (103, 0), (104, 0)] {
         let (mut plain, mut held) = (0, 0);
         for turn in 0..25 {
             let shortcut = turn % 5 == 4; // then only ctrl is to be believed, and the person has just let go of it
@@ -83,9 +105,17 @@ fn how_often_an_app_has_to_be_asked() {
                 key(VK_CONTROL, false);
             }
             share_keys(thread, true);
-            for _ in 0..times {
-                asked(window, 1);
-                ms(pause);
+            match times {
+                101 => _ = unsafe { GetKeyState(0xE8) },
+                102 => _ = unsafe { GetKeyState(VK_CONTROL.0 as i32) },
+                103 => _ = unsafe { GetKeyboardState(&mut [0; 256]) },
+                104 => _ = unsafe { PeekMessageW(&mut MSG::default(), None, 0, 0, PM_NOREMOVE) },
+                _ => {
+                    for _ in 0..times {
+                        asked(window, 1);
+                        ms(pause);
+                    }
+                }
             }
             believe(if shortcut { &[VK_CONTROL] } else { &[] });
             post(window, WM_LBUTTONDOWN, 1);

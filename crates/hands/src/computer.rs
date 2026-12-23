@@ -2,7 +2,7 @@
 //! What only Windows can tell or do about the mouse and the keyboard, one question at a time. The logic asks through this
 //! trait, so the tests run through all of it with a made-up computer, on which nothing real is clicked.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use lightsuit_windows::{Area, Desktop, Window};
 
@@ -136,6 +136,11 @@ impl<F: FnMut()> Drop for Finally<F> {
     fn drop(&mut self) {
         (self.0)();
     }
+}
+
+/// Also when somebody has fallen over with it in the hand.
+pub fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
 pub fn unreachable(text: impl Into<String>) -> No {

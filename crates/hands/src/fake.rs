@@ -10,7 +10,7 @@ use lightsuit_windows::fake::{BEGAN, INSIDE, Made, Pane};
 use lightsuit_windows::{Desktop, Window};
 use serde_json::{Value, json};
 
-use crate::computer::{Button, Computer, Event, Keyboard, Later, TIMED_OUT};
+use crate::computer::{Button, Computer, Event, Keyboard, Later, TIMED_OUT, open};
 use crate::hands::{Controls, Person};
 use crate::messages::KEY_UP;
 
@@ -57,7 +57,7 @@ impl Fake {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|broken| broken.into_inner())
+        open(&self.state)
     }
 
     pub fn with<T>(&self, use_: impl FnOnce(&mut State) -> T) -> T {

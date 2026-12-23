@@ -7,14 +7,14 @@
 //! own windows are never touched.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use lightsuit_eyes::Unseen;
 use lightsuit_windows::{Area, Desktop, NOT_ON_TOP, ON_TOP, Window, uncovered};
 
 use crate::Tells;
-use crate::computer::Computer;
+use crate::computer::{Computer, open};
 
 pub const DOT: i32 = 2; // pixels of the window that stay on the screen, across and down
 const NOTE: &str = "Lightsuit place"; // kept on the window itself, for when Lightsuit ends without a goodbye
@@ -44,10 +44,6 @@ struct Keeper {
 
 /// Works from any thread. changed() is called after a window has moved.
 pub struct Awake(Arc<Keeper>);
-
-fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
-    lock.lock().unwrap_or_else(|broken| broken.into_inner())
-}
 
 impl Awake {
     pub fn new(changed: Tells) -> Awake {

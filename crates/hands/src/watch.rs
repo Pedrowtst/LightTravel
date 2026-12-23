@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use lightsuit_windows::{MARKER, Window};
 
 use crate::Tells;
-use crate::computer::Computer;
+use crate::computer::{Computer, open};
 use crate::hands::Person;
 
 /// Keys and clicks with these marks are not the person's. The second mark says "MSAA": to open a menu
@@ -28,6 +28,7 @@ const MOST: usize = 40; // windows that are remembered
 
 /// What Windows tells about a mouse or a keyboard. The mark is what its sender has put on it.
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum Input {
     Mouse { buttons: u32, mark: u32 },
     Key { key: u16, up: bool, mark: u32 },
@@ -97,7 +98,7 @@ impl HumanWatch {
     }
 
     fn noticed(&self) -> MutexGuard<'_, Noticed> {
-        self.noticed.lock().unwrap_or_else(|broken| broken.into_inner())
+        open(&self.noticed)
     }
 
     /// Without ears it cannot know what the person does. So they are always busy then, and no AI gets in their way.

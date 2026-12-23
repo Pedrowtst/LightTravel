@@ -26,7 +26,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Interface, PCWSTR, w};
 
-use crate::computer::{Button, Computer, Event, Keyboard, Later};
+use crate::computer::{Button, Computer, Event, Keyboard, Later, open};
 use crate::input::EXTENDED;
 use crate::open::Shell as Opens;
 use crate::watch::Input;
@@ -174,7 +174,7 @@ impl Computer for Real {
                 }));
             });
         }
-        let mut down = DOWN.lock().unwrap_or_else(|broken| broken.into_inner());
+        let mut down = open(&DOWN);
         let taken = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) as usize };
         events[..taken].iter().for_each(|event| event.keep_book(&mut down));
         taken
@@ -184,7 +184,7 @@ impl Computer for Real {
         let what = Arc::new(Mutex::new(Some(what)));
         let run = move || {
             thread::sleep(Duration::from_secs_f64(seconds));
-            let what = what.lock().unwrap_or_else(|broken| broken.into_inner()).take();
+            let what = open(&what).take();
             if let Some(what) = what {
                 what();
             }
