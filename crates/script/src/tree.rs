@@ -143,14 +143,24 @@ pub enum Do {
     Change(E, Two, E), // x += 1
     Delete(Vec<(E, E)>),
     If(E, Vec<Stmt>, Vec<Stmt>),
-    While(E, Vec<Stmt>),
-    For(E, E, Vec<Stmt>),
-    /// rescue: what "except" does, and the name that it gives to the mistake.
-    Try { body: Vec<Stmt>, rescue: Option<(Option<Text>, Vec<Stmt>)>, good: Vec<Stmt>, last: Vec<Stmt> },
+    /// The last block is that of "else", which comes when no break has ended the loop.
+    While(E, Vec<Stmt>, Vec<Stmt>),
+    For(E, E, Vec<Stmt>, Vec<Stmt>),
+    Try { body: Vec<Stmt>, rescues: Vec<Rescue>, good: Vec<Stmt>, last: Vec<Stmt> },
     Global(Vec<Text>),
     Import(Vec<Alias>),
     From(Text, Vec<Alias>),
     Def(Rc<Def>),
+}
+
+/// An "except".
+#[derive(Debug)]
+pub struct Rescue {
+    /// The errors that it names, or nothing when it is for all of them.
+    pub kinds: Option<Vec<Text>>,
+    /// The name that it gives to the mistake.
+    pub name: Option<Text>,
+    pub body: Vec<Stmt>,
 }
 
 #[derive(Clone, Copy)]
@@ -174,10 +184,10 @@ impl Stmt {
             Do::Change(target, _, value) => (vec![target, value], vec![]),
             Do::Delete(parts) => (parts.iter().flat_map(|(whole, key)| [whole, key]).collect(), vec![]),
             Do::If(test, body, other) => (vec![test], vec![body, other]),
-            Do::While(test, body) => (vec![test], vec![body]),
-            Do::For(target, iter, body) => (vec![target, iter], vec![body]),
-            Do::Try { body, rescue, good, last } => {
-                (vec![], [body].into_iter().chain(rescue.as_ref().map(|(_, body)| body)).chain([good, last]).collect())
+            Do::While(test, body, other) => (vec![test], vec![body, other]),
+            Do::For(target, iter, body, other) => (vec![target, iter], vec![body, other]),
+            Do::Try { body, rescues, good, last } => {
+                (vec![], [body].into_iter().chain(rescues.iter().map(|one| &one.body)).chain([good, last]).collect())
             }
             Do::Def(def) => match &def.body {
                 Body::Block(body) => (def.presets().collect(), vec![body]),
