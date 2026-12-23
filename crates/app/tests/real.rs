@@ -175,5 +175,5 @@ fn only_one_is_open_and_a_newer_one_takes_its_place() {
 /// Why something may have gone wrong. In a checkout, the logs are in its own folder.
 fn log() -> String {
     let logs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../logs");
-    fs::read_to_string(logs.join("lightsuit-gui.log")).unwrap_or_default()
+    fs::read_to_string(logs.join("lightsuit.log")).unwrap_or_default()
 }

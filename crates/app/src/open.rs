@@ -19,7 +19,7 @@ use crate::update::{Installed, Updates};
 use crate::{Bar, door, sys};
 
 const EXAMPLE: &str = include_str!("../../../.env.example");
-const LOG: &str = "lightsuit-gui.log";
+const LOG: &str = "lightsuit.log";
 
 /// updated: right after an update, so it does not get in the way of what the person does.
 pub fn open(version: &'static str, settings: Settings, updated: bool) -> u8 {

@@ -34,6 +34,6 @@ body:
     attributes:
       label: What the log says
       description: |
-        The last lines of host.log or lightsuit-gui.log in %LOCALAPPDATA%\Programs\Lightsuit\data\logs
+        The last lines of host.log or lightsuit.log in %LOCALAPPDATA%\Programs\Lightsuit\data\logs
         They hold nothing that was typed, but they can contain your name and the names of windows. Have a look before you paste them.
       render: text
