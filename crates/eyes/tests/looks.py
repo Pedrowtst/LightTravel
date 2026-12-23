@@ -14,6 +14,7 @@ import io
 import json
 import sys
 import time
+from collections import defaultdict
 
 from lightsuit.fast_input import ensure_dpi_aware
 from lightsuit.uia import Reader
@@ -27,12 +28,27 @@ def picture(shot) -> str:
     return base64.b64encode(out.getvalue()).decode()
 
 
+times = defaultdict(list)
+
+
+def timed(name: str, work):
+    began = time.perf_counter()
+    done = work()
+    times[name].append((time.perf_counter() - began) * 1000)
+    return done
+
+
+async def words(shot) -> None:
+    began = time.perf_counter()
+    phrases(await read_labels(shot), shot)
+    times["words"].append((time.perf_counter() - began) * 1000)
+
+
 async def first(window: int, reader: Reader) -> WindowScreen:
-    eye = WindowScreen(window)
-    shot = eye.grab()
-    await asyncio.gather(asyncio.to_thread(reader.controls, window), rows := asyncio.ensure_future(read_labels(shot)))
-    phrases(rows.result(), shot)
-    picture(shot)
+    eye = timed("open", lambda: WindowScreen(window))
+    shot = timed("picture", eye.grab)
+    await asyncio.gather(asyncio.to_thread(timed, "controls", lambda: reader.controls(window)), words(shot))
+    timed("file", lambda: picture(shot))
     return eye
 
 
@@ -51,26 +67,18 @@ def main() -> None:
     window, message = map(int, sys.argv[1:])
     ensure_dpi_aware()
     prepare()
-    reader, times = Reader(), {"first": [], "next": [], "file": [], "change": [], "arrival": []}
+    reader = Reader()
     reader.controls(window)
-
-    def timed(name: str, work):
-        began = time.perf_counter()
-        done = work()
-        times[name].append((time.perf_counter() - began) * 1000)
-        return done
-
     for turn in range(7):
         if turn == 1:
-            for some in times.values():
-                some.clear()  # the first one only warms up
+            times.clear()  # the first one only warms up
         eye = timed("first", lambda: asyncio.run(first(window, reader)))
-        for _ in range(5):
-            timed("next", lambda: picture(eye.grab()))
-            shot = eye.grab()
-            timed("file", lambda: picture(shot))
         for n in range(20):
             times["arrival"].append(timed("change", lambda: change(eye, window, message, 60 + 7 * n)))
+            shot = timed("copy", eye.grab)
+            timed("file", lambda: picture(shot))
+            timed("next", lambda: picture(eye.grab()))
+        times["printed"].append(float(eye._prints))
         eye.close()
     print(json.dumps(times))
 

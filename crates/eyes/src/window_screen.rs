@@ -100,6 +100,11 @@ impl WindowScreen {
         self.eye.now().title.clone()
     }
 
+    #[cfg(test)]
+    pub fn is_recorded(&self) -> bool {
+        self.eye.now().recording.is_some()
+    }
+
     fn open(&self) -> Result<(), Unseen> {
         let mut now = self.eye.now();
         if now.closed {

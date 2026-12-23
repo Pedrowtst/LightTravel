@@ -2,18 +2,20 @@
 //! What needs real windows. Most of them are tiny and stand beside the screen. They run only on GitHub's machine, or
 //! wherever CI is set, and each test in a program of its own.
 
+use std::collections::BTreeMap;
 use std::env;
 use std::io::{BufRead, BufReader, Write, stderr};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::RwLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
+use std::sync::{Mutex, RwLock};
 use std::thread::{self, sleep};
 use std::time::Duration;
 
 use lightsuit_sight::{Image, Rgb};
 use lightsuit_windows::{Area, Window, frame_of, outline_of, title_of};
+use windows::Media::Ocr::OcrEngine;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::CoGetApartmentType;
@@ -23,10 +25,13 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::gpu::gpu;
 use crate::paper::Paper;
+use crate::reading::bitmap_of;
 use crate::win::{count_in_pixels, handle};
 use crate::*;
 
 const OURS: &str = "A test";
+/// With a button in the taskbar, because many versions of Windows record no other windows, and without one.
+const LISTED: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0 | WS_EX_APPWINDOW.0);
 const QUIET: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0);
 const SHOWN: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_VISIBLE.0);
 
@@ -79,6 +84,9 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             }
             WM_COMMAND if w.0 >> 16 == BN_CLICKED as usize => {
                 CLICKED.store(w.0 & 0xFFFF, Ordering::Release);
+                if w.0 & 0xFFFF == ONLY_ONCE {
+                    _ = DestroyWindow(HWND(l.0 as *mut _));
+                }
                 if env::var("LIGHTSUIT_WINDOW").as_deref() == Ok("slow") {
                     static COUNT: AtomicUsize = AtomicUsize::new(1);
                     let title = HSTRING::from(format!("pressed {}", COUNT.fetch_add(1, Ordering::Relaxed)));
@@ -91,6 +99,9 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
         }
     }
 }
+
+/// The number of a button that goes away with its first click.
+const ONLY_ONCE: usize = 16;
 
 /// The number of the button that was clicked last.
 static CLICKED: AtomicUsize = AtomicUsize::new(0);
@@ -105,7 +116,7 @@ struct Look {
 }
 
 const PLAIN: Look =
-    Look { class: OURS, title: "A test window", style: SHOWN, how: QUIET, place: (9000, 100, 200, 120) };
+    Look { class: OURS, title: "A test window", style: SHOWN, how: LISTED, place: (9000, 100, 200, 120) };
 
 /// Only on the thread that answers for the window from then on.
 fn open(look: Look, parent: Window, number: usize) -> Window {
@@ -172,6 +183,13 @@ fn within<T>(seconds: f64, mut done: impl FnMut() -> Option<T>) -> T {
     }
 }
 
+/// Looks at a window that Windows records. A printed one would pass most tests, too, and nobody would notice.
+fn recorded(window: Window) -> WindowScreen {
+    let eye = WindowScreen::new(window).unwrap();
+    assert!(eye.is_recorded(), "Windows does not record this one");
+    eye
+}
+
 fn why<T>(no: Result<T, Unseen>) -> String {
     no.err().expect("no picture").text
 }
@@ -191,7 +209,7 @@ fn it_outlives_the_thread_that_warmed_it_up() {
         let com = on_a_thread(|| unsafe { CoGetApartmentType(&mut Default::default(), &mut Default::default()) });
         com.expect("Windows takes its capture objects away with the last thread that uses COM");
         let window = stage(|| open(PLAIN, Window::NONE, 0));
-        let eye = on_a_thread(|| WindowScreen::new(window)).unwrap();
+        let eye = on_a_thread(|| recorded(window));
         let shot = on_a_thread(|| eye.grab()).unwrap();
         assert_eq!((shot.width(), shot.height(), shot.left, shot.top), (200, 120, 9000, 100));
         place(window, (9100, 150, 200, 120));
@@ -208,46 +226,52 @@ fn it_outlives_the_thread_that_warmed_it_up() {
 #[test]
 fn it_sees_what_a_window_draws_and_how_large_it_is() {
     alone("it_sees_what_a_window_draws_and_how_large_it_is", || {
-        let window = stage(|| open(PLAIN, Window::NONE, 0));
-        let eye = WindowScreen::new(window).unwrap();
-        for color in [(200, 40, 40), (40, 200, 40), (31, 122, 224)] {
-            let (part, before) = ((60, 40, 100, 60), now());
-            let mut seen = eye.watch(part, 0).unwrap().map_or(0, |(.., seen)| seen);
-            paint(window, color);
-            let when = within(3.0, || {
-                let (picture, when, number) = eye.watch(part, seen).unwrap()?;
-                seen = number;
-                let new = (picture.view().color(5, 5) == color).then_some(when);
-                new.inspect(|_| assert_eq!((picture.width, picture.height), (40, 20)))
-            });
-            assert!(before <= when && when <= now(), "drawn at {when}, and that is between {before} and {}", now());
-            within(3.0, || shows(&eye, color).then_some(()));
-        }
-        let (first, second) = (eye.grab().unwrap(), eye.grab().unwrap());
-        assert_eq!(first.number, second.number, "nothing has changed");
-        assert!(second.at >= first.at);
+        for prints in [false, true] {
+            let window = stage(|| open(PLAIN, Window::NONE, 0));
+            crate::window_screen::REFUSES.set(prints);
+            let eye = if prints { WindowScreen::new(window).unwrap() } else { recorded(window) };
+            for color in [(200, 40, 40), (40, 200, 40), (31, 122, 224)] {
+                let (part, before) = ((60, 40, 100, 60), now());
+                let mut seen = eye.watch(part, 0).unwrap().map_or(0, |(.., seen)| seen);
+                paint(window, color);
+                let when = within(3.0, || {
+                    let (picture, when, number) = eye.watch(part, seen).unwrap()?;
+                    seen = number;
+                    let new = (picture.view().color(5, 5) == color).then_some(when);
+                    new.inspect(|_| assert_eq!((picture.width, picture.height), (40, 20)))
+                });
+                assert!(before <= when && when <= now(), "drawn at {when}, and that is between {before} and {}", now());
+                within(3.0, || shows(&eye, color).then_some(()));
+            }
+            let (first, second) = (eye.grab().unwrap(), eye.grab().unwrap());
+            assert_eq!(first.number, second.number, "nothing has changed");
+            assert!(second.at >= first.at);
 
-        for (width, height) in [(420, 260), (150, 90)] {
-            place(window, (9000, 100, width, height));
-            within(3.0, || {
-                let shot = eye.grab().unwrap();
-                ((shot.width(), shot.height()) == (width as usize, height as usize)).then_some(())
-            });
+            for (width, height) in [(420, 260), (150, 90)] {
+                place(window, (9000, 100, width, height));
+                within(3.0, || {
+                    let shot = eye.grab().unwrap();
+                    ((shot.width(), shot.height()) == (width as usize, height as usize)).then_some(())
+                });
+            }
+            assert_eq!(why(eye.watch((0, 0, 420, 9), 0)), "“A test window” has become smaller.");
+            unsafe { SetWindowTextW(handle(window), w!("Another name")) }.unwrap();
+            eye.grab().unwrap();
+            assert_eq!(eye.title(), "Another name");
+            assert!(eye.wake(&mut || true) && !eye.wake(&mut || false));
+            close(window);
+            assert_eq!(
+                why(eye.watch((0, 0, 420, 9), 0)),
+                "“Another name” was closed.",
+                "and not that it is smaller now"
+            );
         }
-        assert_eq!(why(eye.watch((0, 0, 420, 9), 0)), "“A test window” has become smaller.");
-        unsafe { SetWindowTextW(handle(window), w!("Another name")) }.unwrap();
-        eye.grab().unwrap();
-        assert_eq!(eye.title(), "Another name");
-        assert!(eye.wake(&mut || true) && !eye.wake(&mut || false));
-        close(window);
-        assert_eq!(why(eye.watch((0, 0, 420, 9), 0)), "“Another name” was closed.", "and not that it is smaller now");
     });
 }
 
 #[test]
 fn a_dialog_is_printed_where_windows_does_not_record_it() {
     alone("a_dialog_is_printed_where_windows_does_not_record_it", || {
-        crate::window_screen::REFUSES.set(true);
         let (dialog, label) = stage(|| {
             let page = open(Look { title: "A page", place: (9000, 100, 80, 40), ..PLAIN }, Window::NONE, 0);
             let ask = Look {
@@ -268,6 +292,8 @@ fn a_dialog_is_printed_where_windows_does_not_record_it() {
             (ask, open(inside, ask, 1))
         });
         sleep(Duration::from_millis(500)); // Windows gives its frame the last colours a moment later
+        println!("{TELL}this Windows records dialogs: {}", WindowScreen::new(dialog).unwrap().is_recorded());
+        crate::window_screen::REFUSES.set(true);
         let eye = WindowScreen::new(dialog).unwrap();
         let (shot, frame) = (eye.grab().unwrap(), frame_of(dialog));
         assert_eq!((shot.width() as i32, shot.height() as i32), (frame.width(), frame.height()));
@@ -316,7 +342,7 @@ fn an_app_that_moves_into_its_frame_later_is_seen() {
             unsafe { RegisterClassW(&class) };
             open(Look { class: "A frame", ..PLAIN }, Window::NONE, 0)
         });
-        let eye = WindowScreen::new(frame).unwrap();
+        let eye = recorded(frame);
         let before = eye.grab().unwrap();
         assert_ne!(unsafe { SendMessageW(handle(frame), MOVE_IN, None, None) }, LRESULT(0));
         within(3.0, || {
@@ -335,7 +361,7 @@ fn turning_from_one_window_to_another_is_safe_at_any_moment() {
             stage(|| [0, 1].map(|n| open(Look { place: (9000, 100 + 200 * n, 200, 120), ..PLAIN }, Window::NONE, 0)));
         for n in 0..60u8 {
             let window = windows[usize::from(n) % 2];
-            let eye = WindowScreen::new(window).unwrap();
+            let eye = recorded(window);
             thread::scope(|scope| {
                 scope.spawn(|| (0..20).for_each(|shade| paint(window, (shade * 10, n, 90))));
                 for _ in 0..n % 5 {
@@ -363,9 +389,9 @@ fn an_open_menu_is_in_the_picture() {
         });
         paint(page, (10, 90, 10));
         paint(menu, (200, 200, 20));
-        for refuses in [false, true] {
-            crate::window_screen::REFUSES.set(refuses);
-            let eye = WindowScreen::new(page).unwrap();
+        for prints in [false, true] {
+            crate::window_screen::REFUSES.set(prints);
+            let eye = if prints { WindowScreen::new(page).unwrap() } else { recorded(page) };
             within(3.0, || {
                 let shot = eye.grab().unwrap();
                 let there = [shot.view().color(50, 30), shot.view().color(150, 90)];
@@ -503,7 +529,7 @@ fn controls_are_read_and_pressed() {
             how: Default::default(),
             place: (20, y, 200, 28),
         };
-        let [form, save, tick, field, fixed] = stage(move || {
+        let [form, save, tick, field, fixed, once] = stage(move || {
             let form = open(form, Window::NONE, 0);
             [
                 form,
@@ -511,10 +537,11 @@ fn controls_are_read_and_pressed() {
                 open(part("BUTTON", "Remember me", BS_AUTOCHECKBOX, 60), form, 12),
                 open(part("EDIT", "Ana", 0, 100), form, 13),
                 open(part("EDIT", "fixed", ES_READONLY, 140), form, 14),
+                open(part("BUTTON", "Only once", BS_PUSHBUTTON, 180), form, ONLY_ONCE),
             ]
         });
         let reader = Reader::new();
-        let seen = within(10.0, || Some(reader.controls(form, Duration::from_secs(2))).filter(|seen| seen.len() >= 4));
+        let seen = within(10.0, || Some(reader.controls(form, Duration::from_secs(2))).filter(|seen| seen.len() >= 5));
         let named = |kind, name: &str| {
             seen.iter()
                 .find(|c| c.kind == kind && c.name.starts_with(name))
@@ -537,6 +564,9 @@ fn controls_are_read_and_pressed() {
         assert_eq!(reader.press(form, x, y, false, false).unwrap(), "checkbox");
         within(2.0, || ticked().then_some(()));
         assert_eq!(reader.press(form, 65, 350, false, true).unwrap(), "", "nothing is there");
+        let (x, y) = middle(once);
+        assert_eq!(reader.press(form, x, y, true, true).unwrap(), "button", "no real mouse may click there now");
+        within(2.0, || (CLICKED.load(Ordering::Acquire) == ONLY_ONCE).then_some(()));
 
         let ((x, y), (fixed_x, fixed_y)) = (middle(field), middle(fixed));
         assert_eq!(reader.press(form, x, y, false, true).unwrap(), "field");
@@ -549,7 +579,7 @@ fn controls_are_read_and_pressed() {
         assert_eq!(reader.tabs(form).unwrap(), [""; 0]);
         assert_eq!(reader.choose(form, "Save").unwrap(), "");
 
-        let bar = Look { class: "Qt of Lightsuit", title: "Lightsuit", place: (500, 60, 200, 60), ..PLAIN };
+        let bar = Look { class: "Qt of Lightsuit", title: "Lightsuit", how: QUIET, place: (500, 60, 200, 60), ..PLAIN };
         let allow = part("BUTTON", "Allow", BS_PUSHBUTTON, 10);
         let (bar, allow) = stage(move || {
             let bar = open(bar, Window::NONE, 0);
@@ -570,7 +600,8 @@ const CHANGE: u32 = WM_APP + 2; // makes a window of ours as light as w says
 fn another_app() {
     let Ok(hangs) = env::var("LIGHTSUIT_WINDOW") else { return };
     count_in_pixels();
-    let form = Look { title: "Another app", style: SHOWN | WS_CAPTION, place: (60, 60, 900, 600), ..PLAIN };
+    let kind = if hangs == "dialog" { QUIET } else { LISTED };
+    let form = Look { title: "Another app", style: SHOWN | WS_CAPTION, how: kind, place: (60, 60, 900, 600), ..PLAIN };
     let window = open(form, Window::NONE, 0);
     for (n, title) in ["Go", "Open", "Save as", "Export", "Find a customer", "Help"].into_iter().enumerate() {
         let place = (20, 60 + 50 * n as i32, 200, 34);
@@ -648,12 +679,21 @@ fn a_press_that_takes_long_is_made_only_once() {
     });
 }
 
-/// How long something takes, in milliseconds.
-fn timed<T>(times: &mut Vec<f64>, work: impl FnOnce() -> T) -> T {
-    let began = now();
-    let done = work();
-    times.push((now() - began) * 1000.0);
-    done
+/// How long things take, in milliseconds, by their names.
+#[derive(Default)]
+struct Times(Mutex<BTreeMap<&'static str, Vec<f64>>>);
+
+impl Times {
+    fn add(&self, name: &'static str, time: f64) {
+        self.0.lock().unwrap().entry(name).or_default().push(time);
+    }
+
+    fn of<T>(&self, name: &'static str, work: impl FnOnce() -> T) -> T {
+        let began = now();
+        let done = work();
+        self.add(name, (now() - began) * 1000.0);
+        done
+    }
 }
 
 /// Lets a window change its colour and waits for the picture. Says how many milliseconds ago that was drawn.
@@ -677,7 +717,9 @@ fn change(eye: &WindowScreen, window: Window, shade: usize) -> f64 {
 ///
 ///     cargo test --release -p lightsuit-eyes how_long -- --nocapture        on Windows, with CI set
 ///
-/// "change" begins when the window is told to look different, and "arrival" when Windows has drawn that.
+/// A first look is a picture, then the words and the controls at the same time, and then the file for the AI. "reader" is
+/// the part of the words that Windows needs. "change" begins when the window is told to look different, "arrival" when
+/// it has drawn that, and "copy" is the whole picture after that.
 #[test]
 fn how_long_a_look_takes() {
     if cfg!(debug_assertions) {
@@ -685,56 +727,62 @@ fn how_long_a_look_takes() {
     }
     alone(MEASURES, || {
         gpu().map(drop).unwrap();
-        let (app, reader) = (App::start("answers"), Reader::new());
-        let (window, limit) = (app.1, Duration::from_millis(500));
-        reader.controls(window, limit);
-        let mut times = ["first", "next", "file", "change", "arrival"].map(|name| (name, vec![]));
-        let file = |shot: &Shot| base64(&jpeg(shot.small(1280).view(), 74));
-        for round in 0..7 {
-            if round == 1 {
-                times.iter_mut().for_each(|(_, times)| times.clear()); // the first one only warms up
-            }
-            let [(_, first), (_, next), (_, files), (_, changes), (_, arrivals)] = &mut times;
-            let eye = timed(first, || {
-                let eye = WindowScreen::new(window).unwrap();
-                let shot = eye.grab().unwrap();
-                thread::scope(|scope| {
-                    scope.spawn(|| reader.controls(window, limit));
-                    phrases(&read_labels(shot.view()).unwrap_or_default(), shot.view());
+        for how in ["answers", "dialog"] {
+            let (app, reader) = (App::start(how), Reader::new());
+            let (window, limit, mut times) = (app.1, Duration::from_millis(500), Times::default());
+            reader.controls(window, limit);
+            for round in 0..7 {
+                if round == 1 {
+                    times = Times::default(); // the first one only warms up
+                }
+                let file = |shot: &Shot| times.of("file", || base64(&jpeg(shot.small(1280).view(), 74)));
+                let (eye, shot) = times.of("first", || {
+                    let eye = times.of("open", || WindowScreen::new(window).unwrap());
+                    let shot = times.of("picture", || eye.grab().unwrap());
+                    thread::scope(|scope| {
+                        scope.spawn(|| times.of("controls", || reader.controls(window, limit)));
+                        let words = || phrases(&read_labels(shot.view()).unwrap_or_default(), shot.view());
+                        times.of("words", words);
+                    });
+                    file(&shot);
+                    (eye, shot)
                 });
-                file(&shot);
-                eye
-            });
-            for _ in 0..5 {
-                timed(next, || file(&eye.grab().unwrap()));
-                let shot = eye.grab().unwrap();
-                timed(files, || file(&shot));
+                if let Ok(engine) = OcrEngine::TryCreateFromUserProfileLanguages() {
+                    let bitmap = bitmap_of(shot.view()).unwrap();
+                    times.of("reader", || engine.RecognizeAsync(&bitmap).unwrap().join().unwrap());
+                }
+                for n in 0..20 {
+                    times.add("arrival", times.of("change", || change(&eye, window, 60 + 7 * n)));
+                    let shot = times.of("copy", || eye.grab().unwrap());
+                    file(&shot);
+                    times.of("next", || file(&eye.grab().unwrap()));
+                }
+                times.add("printed", f64::from(u8::from(!eye.is_recorded())));
             }
-            for n in 0..20 {
-                arrivals.push(timed(changes, || change(&eye, window, 60 + 7 * n)));
+            let theirs = in_python(window);
+            for (name, own) in &mut *times.0.lock().unwrap() {
+                let mut theirs = theirs.get(*name).cloned().unwrap_or_default();
+                println!("{TELL}{how}: {name:<8} in Rust {}, in Python {}", usual(own), usual(&mut theirs));
             }
-        }
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let python = Command::new(root.join(".venv/Scripts/python.exe"))
-            .args(["-X", "utf8", "crates/eyes/tests/looks.py", &window.0.to_string(), &CHANGE.to_string()])
-            .env("PYTHONPATH", root.join("src"))
-            .current_dir(&root)
-            .output();
-        let python: Option<serde_json::Value> = python.ok().and_then(|done| {
-            let times = serde_json::from_slice(&done.stdout);
-            times
-                .inspect_err(|_| println!("{TELL}nothing from Python: {:?}", String::from_utf8_lossy(&done.stderr)))
-                .ok()
-        });
-        for (name, mut own) in times {
-            let of = |v: &serde_json::Value| v[name].as_array().unwrap().iter().filter_map(|t| t.as_f64()).collect();
-            let mut theirs: Vec<f64> = python.as_ref().map_or(vec![], of);
-            let told = |all: &mut Vec<f64>| {
-                all.sort_by(f64::total_cmp);
-                let at = |share: f64| all.get((all.len() as f64 * share) as usize).copied().unwrap_or(f64::NAN);
-                format!("{:.1} ({:.1} to {:.1})", at(0.5), at(0.0), at(0.95))
-            };
-            println!("{TELL}{name:<7} in Rust {}, in Python {}", told(&mut own), told(&mut theirs));
         }
     });
+}
+
+/// The one in the middle, the least, and what only one in twenty is above.
+fn usual(times: &mut [f64]) -> String {
+    times.sort_by(f64::total_cmp);
+    let at = |share: f64| times.get((times.len() as f64 * share) as usize).copied().unwrap_or(f64::NAN);
+    format!("{:.1} ({:.1} to {:.1})", at(0.5), at(0.0), at(0.95))
+}
+
+fn in_python(window: Window) -> BTreeMap<String, Vec<f64>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
+    python.args(["-X", "utf8", "crates/eyes/tests/looks.py", &window.0.to_string(), &CHANGE.to_string()]);
+    let done = python.env("PYTHONPATH", root.join("src")).current_dir(&root).output();
+    let (said, trouble) = done.map_or_else(|why| (vec![], why.to_string().into()), |done| (done.stdout, done.stderr));
+    serde_json::from_slice(&said).unwrap_or_else(|_| {
+        println!("{TELL}nothing from Python: {:?}", String::from_utf8_lossy(&trouble));
+        BTreeMap::new()
+    })
 }
