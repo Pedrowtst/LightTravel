@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use app::{App, a_desktop_for_us, until};
 use lightsuit_windows::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
 
 #[test]
@@ -38,90 +37,48 @@ impl lightsuit_hands::Controls for NoControls {
     }
 }
 
-/// Right after a window has come out from under another one.
+/// A window has just come forward and shows. How long until the real mouse reaches it?
 #[test]
-fn where_the_wheel_goes() {
+fn how_long_until_the_mouse_reaches_a_window() {
     let Some(_turn) = a_desktop_for_us() else { return };
     let app = App::start("LightsuitDraws", "Beside", &[]);
     let theirs = App::start("LightsuitTheirs", "Their letter", &[]);
-    raise_window(theirs.window);
-    until("theirs is in front", || front_window() == theirs.window);
     let watch = lightsuit_hands::HumanWatch::new(Box::new(|| ()));
-    let hands = lightsuit_hands::Hands::new(watch.clone(), std::sync::Arc::new(NoControls), Box::new(|| false));
-    let button = |down: bool| {
-        let flags = if down { MOUSEEVENTF_LEFTDOWN } else { MOUSEEVENTF_LEFTUP };
-        let mi = MOUSEINPUT { dwFlags: flags, ..Default::default() };
-        unsafe { SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32) };
-    };
-    let only = |of: &App, what: &str| {
-        let lines = of.said().into_iter().filter(|line| line.starts_with(what));
-        lines.map(|line| line.split(' ').take(3).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()
-    };
-    let middle = |window: Window| {
-        let area = outline_of(window);
-        ((area.left + area.right) / 2, (area.top + area.bottom) / 2)
-    };
-    // How it comes out from under theirs.
-    for how in ["moved", "moved and theirs raised", "on top", "on top there", "raised", "by the hands"] {
-        for (clicked, wait) in [(false, 0), (false, 50), (false, 500), (true, 0)] {
-            if clicked && how == "by the hands" {
-                continue; // the person would be busy then, and it stays where it is
-            }
-            for turn in 0..2 {
-                place_window(app.window, Some((100, 100)), Window::NONE);
-                for window in [app.window, theirs.window] {
-                    raise_window(window);
-                    until("it is in front", || front_window() == window);
-                }
-                until("it is covered", || !is_visible_at(app.window, 300.0, 230.0));
-                unsafe { SetCursorPos(320, 230) }.unwrap();
-                if clicked {
-                    button(true);
-                    button(false);
-                    theirs.says("up");
-                    until("it is known", || watch.last_used().0 == theirs.window);
-                } else if how == "by the hands" {
-                    until("nobody is busy", || watch.last_used().1 > 10.5);
-                }
-                ms(100);
-                match how {
-                    "moved" => place_window(app.window, Some((620, 80)), Window::NONE),
-                    "moved and theirs raised" => {
-                        place_window(app.window, Some((620, 80)), Window::NONE);
-                        raise_window(theirs.window);
-                    }
-                    "on top" => {
-                        place_window(app.window, Some((620, 80)), ON_TOP);
-                        place_window(app.window, None, NOT_ON_TOP);
-                    }
-                    "on top there" => {
-                        place_window(app.window, None, ON_TOP);
-                        place_window(app.window, None, NOT_ON_TOP);
-                    }
-                    "raised" => raise_window(app.window),
-                    _ => {}
-                }
-                let (x, y) = middle(app.window);
-                unsafe { SetCursorPos(180, 330) }.unwrap();
-                ms(wait);
+    let hands = lightsuit_hands::Hands::new(watch, std::sync::Arc::new(NoControls), Box::new(|| false));
+    unsafe { SetCursorPos(180, 330) }.unwrap();
+    let began = std::time::Instant::now();
+    // Below 0: so many times DwmFlush instead of milliseconds.
+    for wait in [0, 5, 10, 15, 20, 30, 40, 60, 90, -1, -2, -3] {
+        for what in ["wheel", "down"] {
+            let (mut it, mut they, mut slow) = (0, 0, 0.0_f64);
+            for _ in 0..5 {
+                raise_window(theirs.window);
+                until("theirs is in front", || front_window() == theirs.window);
                 app.said();
                 theirs.said();
-                let mut line = format!("wheel, {how}, clicked {clicked}, {wait} ms, turn {turn}:");
-                for one in ["first", "second", "click"] {
-                    let there = window_at(x as f64, y as f64) == app.window;
-                    let (way, what) = match one {
-                        "click" => (hands.click(app.window, x, y, "left", 1), "down"),
-                        _ => (hands.scroll(app.window, x, y, "down", 2), "wheel"),
-                    };
-                    ms(120);
-                    let way = way.map_or_else(|no| no.to_string().chars().take(25).collect(), |way| format!("{way:?}"));
-                    line +=
-                        &format!(" {one} {way} {there} it {:?} theirs {:?};", only(&app, what), only(&theirs, what));
+                raise_window(app.window);
+                while window_at(320.0, 230.0) != app.window || front_window() != app.window {
+                    std::thread::yield_now();
                 }
-                say(&line);
+                let since = std::time::Instant::now();
+                match wait {
+                    0 => {}
+                    1.. => ms(wait as u64),
+                    _ => (0..-wait).for_each(|_| _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }),
+                }
+                slow = slow.max(since.elapsed().as_secs_f64() * 1e3);
+                match what {
+                    "wheel" => hands.scroll(app.window, 320, 230, "down", 1),
+                    _ => hands.click(app.window, 320, 230, "left", 1),
+                }
+                .unwrap();
+                it += app.said().iter().any(|line| line.starts_with(what)) as i32;
+                they += theirs.said().iter().any(|line| line.starts_with(what)) as i32;
             }
+            say(&format!("after {wait:>3} (at most {slow:.1} ms): {what} arrived {it} of 5, in theirs {they}"));
         }
     }
+    say(&format!("it took {:.0} s", began.elapsed().as_secs_f64()));
 }
 
 /// A menu of Qt, such as in VLC or OBS. Whether a click could find it.
