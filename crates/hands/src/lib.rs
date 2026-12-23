@@ -2,8 +2,8 @@
 //! The AI's own mouse and keyboard, beside the person's. From hands.py, fast_input.py, takeover.py, awake.py and
 //! app_launcher.py. Every number of milliseconds in there was measured in real programs, so they stay as they are.
 //!
-//! All that talks to Windows is in sys.rs, behind the traits [`computer::Computer`] and [`open::Shell`]. The tests go
-//! through everything else with a computer that is made up.
+//! All that talks to Windows is in sys.rs, behind the traits in computer.rs and open.rs. The tests go through everything
+//! else with a computer that is made up.
 
 mod awake;
 mod computer;

@@ -346,9 +346,10 @@ impl dyn Desktop + '_ {
         part
     }
 
+    /// Tips and shadows are windows, too. The menus of Qt have a shadow in their name, and are menus all the same.
     fn can_be_clicked(&self, window: Window) -> bool {
         let class = self.class(window).to_lowercase();
-        !class.contains("tooltip") && !class.contains("shadow")
+        !class.contains("tooltip") && (class.starts_with("qt") || !class.contains("shadow"))
     }
 
     pub fn menus_of(&self, window: Window) -> Vec<Window> {

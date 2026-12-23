@@ -31,8 +31,9 @@ use crate::input::EXTENDED;
 use crate::open::Shell as Opens;
 use crate::watch::Input;
 
-/// The computer of the person.
+/// The computer of the person. Whoever asks for it counts in pixels from then on.
 pub fn this_computer() -> Arc<dyn Computer> {
+    this_desktop();
     Arc::new(Real)
 }
 

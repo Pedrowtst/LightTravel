@@ -345,6 +345,24 @@ fn the_person_is_noticed_and_escape_stops_the_ai() {
     assert_eq!(work.escapes.load(SeqCst), 1);
 }
 
+/// Messages come before real keys, however late they are sent. So the hands wait until the app has read those.
+#[test]
+fn no_message_overtakes_what_was_typed() {
+    let Some(_turn) = a_desktop_for_us() else { return };
+    let app = App::start("MozillaLightsuitTest", "Form", &[]);
+    let work = Work::new();
+    for busy in [0, 400, 0] {
+        if busy > 0 {
+            app.hang(busy);
+        }
+        assert_eq!(work.hands.write(app.window, "Peter 🙂"), Ok(Way::Real), "it puts halves together only in front");
+        assert_eq!(work.hands.press(app.window, &keys("tab")), Ok(Way::Message));
+        let said = app.said();
+        let place = |what: &str| said.iter().rposition(|line| line.starts_with(what));
+        assert!(place("char 0xde42").is_some() && place("char 0xde42") < place("key 0x9"), "{said:?}");
+    }
+}
+
 #[test]
 fn nothing_is_typed_after_a_stop() {
     let Some(_turn) = a_desktop_for_us() else { return };

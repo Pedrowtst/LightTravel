@@ -157,19 +157,34 @@ fn where_the_wheel_goes() {
         ms(200);
         say(&format!("wheel, {name}: under it {:?}, theirs {:?}", app.said(), theirs.said()));
     };
-    unsafe { SetCursorPos(300, 200) }.unwrap();
-    heard("before");
-    for n in 1..4 {
-        let way = hands.scroll(app.window, 820, 230, "down", n);
-        heard(&format!("{way:?} {n}"));
+    let button = |down: bool| {
+        let flags = if down { MOUSEEVENTF_LEFTDOWN } else { MOUSEEVENTF_LEFTUP };
+        let mi = MOUSEINPUT { dwFlags: flags, ..Default::default() };
+        unsafe { SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32) };
+    };
+    for (name, clicks, wait, points) in [
+        ("they only pointed", false, 0, true),
+        ("right after they clicked", true, 0, false),
+        ("after they clicked and pointed", true, 0, true),
+        ("300 ms after they clicked and pointed", true, 300, true),
+        ("1200 ms after they clicked and pointed", true, 1200, true),
+    ] {
+        for turn in 0..2 {
+            unsafe { SetCursorPos(320, 230) }.unwrap();
+            if clicks {
+                button(true);
+                button(false);
+                theirs.says("up");
+            }
+            if points {
+                unsafe { SetCursorPos(300, 200) }.unwrap();
+            }
+            ms(wait);
+            heard(&format!("{name} ({turn}), before"));
+            let way = hands.scroll(app.window, 820, 230, "down", 2);
+            heard(&format!("{name} ({turn}), {way:?}"));
+        }
     }
-    ms(1000);
-    let way = hands.scroll(app.window, 820, 230, "up", 1);
-    heard(&format!("{way:?} after a second"));
-    let way = hands.click(app.window, 820, 230, "left", 1);
-    heard(&format!("{way:?} a click"));
-    let way = hands.scroll(app.window, 820, 230, "down", 2);
-    heard(&format!("{way:?} after a click"));
 }
 
 /// A menu of Qt, such as in VLC or OBS. Whether a click could find it.
