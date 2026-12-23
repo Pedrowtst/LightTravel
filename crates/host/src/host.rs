@@ -251,7 +251,7 @@ impl Inside {
     /// That takes a moment, and the next thing that the person presses may be Stop.
     fn open_page(self: &Arc<Self>, address: fn(&Inside) -> String) {
         let inside = self.clone();
-        thread::spawn(move || hands::open_page(&address(&inside), false));
+        thread::spawn(move || inside.desk.parts.body.open_page(&address(&inside)));
     }
 
     /// Opens the door for apps. Access is denied when another host already has it open.
@@ -396,7 +396,7 @@ fn reply_to(key: Value, reply: Result<Vec<Value>, Halt>) -> Vec<u8> {
 /// add: what the app brings to it, such as updates.
 pub fn serve(add: impl FnOnce(&Host, &Arc<Overlay>, &Settings) -> Arc<dyn More>) -> Result<(), String> {
     let settings = Settings::load();
-    log::begin(&settings.data, "host.log");
+    log::begin(&settings, "host.log");
     limit_memory();
     let served = Overlay::open(false, false).and_then(|overlay| {
         let host = Host::open(overlay.clone(), &settings, false)?;

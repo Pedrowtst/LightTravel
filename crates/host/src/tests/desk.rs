@@ -637,6 +637,7 @@ impl World for Small {
             1 => self.settled += 1,
             2 => self.run.keys += args.get(1, "times").and_then(Of::as_whole).unwrap_or(1) as u32,
             3 => self.run.clicks += 1,
+            5 => {}
             _ => self.notes.push(args.given.iter().map(lightsuit_script::in_words).collect::<Vec<_>>().join(" ")),
         }
         self.did.fetch_add(1, SeqCst);
@@ -646,7 +647,7 @@ impl World for Small {
 
 fn play_in_small(script: &Script, memory: &mut Map, did: &Arc<AtomicUsize>) -> Played {
     let mut small = Small { run: Run::default(), looks: 0, settled: 0, notes: vec![], did: did.clone() };
-    let mut words: Vec<(Rc<str>, Of)> = ["look", "settle", "press", "click", "note"]
+    let mut words: Vec<(Rc<str>, Of)> = ["look", "settle", "press", "click", "note", "things"]
         .iter()
         .enumerate()
         .map(|(number, name)| (Rc::from(*name), Of::word(name, number)))
@@ -658,6 +659,9 @@ fn play_in_small(script: &Script, memory: &mut Map, did: &Arc<AtomicUsize>) -> P
         *memory = std::mem::take(&mut kept.map.borrow_mut());
     }
     let mut played = played(|played| {
+        // It can tell what each key did when the program has looked after each.
+        played.steps =
+            if small.settled > 0 { "What each of them did, one after the other:\n".into() } else { String::new() };
         (played.looks, played.settled, played.notes) = (small.looks, small.settled, small.notes);
         played.run = small.run;
         if let End::Trouble(text) | End::Over(text) = run.end {
@@ -815,12 +819,18 @@ fn blind_keys_are_no_way_to_learn() {
     let (stage, _) = programs();
     has!(play(&stage, "press(\"left\", 9)"), " It never looked. Use settle() after each");
     lacks!(play(&stage, "look()\npress(\"left\", 9)"), "It never");
+}
+
+/// A model read the whole board, searched for the way and won. Then it was told that it had never looked.
+#[test]
+fn who_reads_the_board_once_has_looked() {
+    let (stage, _) = programs();
+    let said = play(&stage, "things(\"#969696\")\nfor i in range(9):\n    press(\"left\")\n    settle()");
+    has!(&said, "It looked 9 times");
+    lacks!(said, "It never");
     let said = play(&stage, "for i in range(9):\n    press(\"left\")\n    settle()");
     has!(&said, "It looked 9 times");
-    has!(&said, " It never looked.");
-    *locked(&stage.fake.plays) =
-        Some(Box::new(|_, _, _| played(|played| (played.run.keys, played.steps) = (9, "What each did".into()))));
-    has!(play(&stage, "for i in range(9):\n    press(\"left\")\n    settle()"), " It never read where anything is.");
+    has!(said, "It never read");
 }
 
 #[test]
