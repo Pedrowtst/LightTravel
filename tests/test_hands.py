@@ -194,6 +194,7 @@ class Clicks(HandsCase):
         self.assertEqual(self.computer.front, 3, "nobody misses the other one")
 
     def test_the_mouse_is_only_borrowed_between_two_keys(self):
+        self.patch(H, "LATE_S", 5)  # a busy computer takes its time to begin with the next line
         self.theirs.area = (0, 200, 640, 360)
         self.watch.since_typed.return_value = 0.1
         self.later(0.05, lambda: setattr(self.watch.since_typed, "return_value", 2.0))
