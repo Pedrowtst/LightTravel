@@ -2,76 +2,19 @@
 //! A small service on this computer that answers like each of the three kinds. It gives the judges the same replies as
 //! those in Python have got (see tests/expected/make.py), and what they ask has to be the same to the last byte.
 
-use std::collections::{BTreeMap, VecDeque};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
 use std::thread;
 
 use lightsuit_sight::Image;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::*;
 use crate::chat::Chat;
 use crate::decide::Decider;
 
-#[derive(Default)]
-struct Talk {
-    /// So many questions have to be there before one gets an answer.
-    together: usize,
-    replies: VecDeque<(u16, String)>,
-    asked: Vec<Value>,
-}
+#[path = "../tests/server/mod.rs"]
+mod server;
 
-/// Its address, and what is said there.
-fn service() -> (String, Arc<Mutex<Talk>>) {
-    let (door, talk) = (TcpListener::bind("127.0.0.1:0").unwrap(), Arc::<Mutex<Talk>>::default());
-    let (address, talks) = (door.local_addr().unwrap().to_string(), talk.clone());
-    thread::spawn(move || {
-        for line in door.incoming().flatten() {
-            let talk = talks.clone();
-            thread::spawn(move || while answer(&line, &talk).is_some() {});
-        }
-    });
-    (address, talk)
-}
-
-fn answer(line: &TcpStream, talks: &Mutex<Talk>) -> Option<()> {
-    let (mut from, mut first, mut headers) = (BufReader::new(line), String::new(), BTreeMap::new());
-    from.read_line(&mut first).ok().filter(|size| *size > 0)?;
-    for header in from.by_ref().lines() {
-        let header = header.ok()?;
-        let Some((name, value)) = header.split_once(": ") else { break };
-        headers.insert(name.to_lowercase(), value.to_owned());
-    }
-    let mut body = vec![0; headers.get("content-length").map_or(0, |length| length.parse().unwrap())];
-    from.read_exact(&mut body).ok()?;
-    headers.retain(|name, _| ["x-goog-api-key", "authorization", "content-type"].contains(&name.as_str()));
-    let (how, path) = first.split_once(' ')?;
-    let body = without_pictures(&String::from_utf8(body).unwrap());
-    let mut talk = talks.lock().unwrap();
-    talk.asked.push(json!({"method": how, "path": path.split(' ').next(), "headers": headers, "body": body}));
-    while talk.asked.len() < talk.together {
-        drop(talk);
-        thread::yield_now();
-        talk = talks.lock().unwrap();
-    }
-    let (status, text) = talk.replies.pop_front().unwrap_or((599, "nobody expected this question".into()));
-    let whole = format!("HTTP/1.1 {status} So\r\nContent-Length: {}\r\n\r\n{text}", text.len());
-    (&*line).write_all(whole.as_bytes()).ok() // at once, or the network waits between its parts
-}
-
-/// Python makes its files of pictures with another encoder, and for Google in another format.
-fn without_pictures(body: &str) -> String {
-    let mut body = body.replace("image/webp", "image/jpeg");
-    for before in ["\"data\":\"", ";base64,"] {
-        if let Some(at) = body.find(before).map(|at| at + before.len()) {
-            let end = at + body[at..].find('"').unwrap();
-            body.replace_range(at..end, "");
-        }
-    }
-    body
-}
+use server::{Talk, service, without_pictures};
 
 fn list(v: &Value) -> &[Value] {
     v.as_array().unwrap()
@@ -149,7 +92,7 @@ fn every_judge_asks_and_decides_as_in_python() {
             match answer {
                 None => {}
                 Some(Err(Trouble::Busy(seconds))) => assert_eq!(call["busy"], seconds, "{call}"),
-                Some(Err(Trouble::NoAnswer(why))) => assert_eq!(call["trouble"], why, "{call}"),
+                Some(Err(Trouble::NoAnswer(why))) => assert_eq!(call["trouble"], why.to_string(), "{call}"),
                 Some(Ok(choice)) => {
                     let wanted = &call["choice"];
                     let clicks: Vec<Vec<String>> = list(&wanted["clicks"]).iter().map(texts).collect();
