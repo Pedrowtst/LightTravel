@@ -1,11 +1,11 @@
 # yours: keys, settings and logs
 .env
 .noca-creds/
-.noca-browser/
 logs/
 *.sqlite3*
 
-# NVIDIA's own programs, which the voice assistant can use if you have them
+# yours as well, from versions before 0.6: the profile of a browser, and NVIDIA's own programs
+.noca-browser/
 noca-controllers/
 
 # made by tools
