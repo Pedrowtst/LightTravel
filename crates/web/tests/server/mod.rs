@@ -1,5 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! A small server for tests. Only this computer can reach it. It says exactly what a test wants, also nonsense.
+//! A small server for tests. It says exactly what a test wants, also nonsense. Only this computer can reach it, as long as a
+//! test does not ask for more.
 #![allow(dead_code)] // not every test needs all of it
 
 use std::io::{BufRead, BufReader, Read, Result, Write};
@@ -47,6 +48,7 @@ impl Request {
 }
 
 pub struct Server {
+    pub host: String,
     pub port: u16,
     pub lines: Arc<AtomicUsize>,
 }
@@ -54,6 +56,14 @@ pub struct Server {
 impl Server {
     /// The function gets every request with the line it came over, and says whether that line stays open.
     pub fn new(answer: impl Fn(&Request, &mut TcpStream) -> Result<bool> + Send + Sync + 'static) -> Server {
+        Server::on("127.0.0.1", answer).unwrap()
+    }
+
+    /// At another address of this computer, if it has that.
+    pub fn on(
+        host: &str,
+        answer: impl Fn(&Request, &mut TcpStream) -> Result<bool> + Send + Sync + 'static,
+    ) -> Result<Server> {
         static WATCH: Once = Once::new();
         WATCH.call_once(|| {
             thread::spawn(|| {
@@ -62,7 +72,7 @@ impl Server {
                 std::process::exit(1);
             });
         });
-        let door = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let door = TcpListener::bind((host.trim_matches(['[', ']']), 0))?;
         let (port, lines, answer) =
             (door.local_addr().unwrap().port(), Arc::new(AtomicUsize::new(0)), Arc::new(answer));
         let count = lines.clone();
@@ -81,11 +91,11 @@ impl Server {
                 });
             }
         });
-        Server { port, lines }
+        Ok(Server { host: host.to_owned(), port, lines })
     }
 
     pub fn at(&self, kind: &str) -> String {
-        format!("{kind}://127.0.0.1:{}", self.port)
+        format!("{kind}://{}:{}", self.host, self.port)
     }
 }
 

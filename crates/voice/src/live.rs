@@ -171,7 +171,7 @@ pub struct Resumption {
     pub resumable: Option<bool>,
 }
 
-/// What Python makes of an error that comes as a message, because Google's library trips over it.
+/// What Python makes of a message of a kind that Google's library does not know, because it trips over that.
 pub const STRANGE: &str = "TypeError";
 
 /// An error is the words that Google's library would have for it, because what happens next depends on them.
@@ -189,9 +189,11 @@ pub fn read(message: &[u8]) -> Result<Message, String> {
     ];
     let failed = |_| "Failed to parse response".to_owned();
     let said: Value = serde_json::from_slice(message).map_err(failed)?;
+    let error = if said["error"].is_object() { &said["error"] } else { &said };
     if said != json!({}) && KNOWN.iter().all(|name| said[name].is_null()) {
-        let status = said["status"].as_str().unwrap_or("None");
-        return Err(if said["code"].is_null() { STRANGE.into() } else { format!("{} {status}. {said}", said["code"]) });
+        let (code, status) = (&error["code"], error["status"].as_str().unwrap_or("None"));
+        let is_strange = code.is_null() && !said["error"].is_object();
+        return Err(if is_strange { STRANGE.into() } else { format!("{code} {status}. {error}") });
     }
     serde_json::from_value(said).map_err(failed)
 }
@@ -257,7 +259,9 @@ mod tests {
         let error = |text: &str| read(text.as_bytes()).map(|_| ()).unwrap_err();
         let busy = r#"{"code": 429, "message": "Slow down", "status": "RESOURCE_EXHAUSTED"}"#;
         assert!(error(busy).starts_with("429 RESOURCE_EXHAUSTED. {"), "{}", error(busy));
-        assert_eq!(error(&format!("{{\"error\": {busy}}}")), STRANGE);
+        assert_eq!(error(&format!("{{\"error\": {busy}}}")), error(busy));
+        assert_eq!(error(r#"{"error": {"message": "Oh"}}"#), r#"null None. {"message":"Oh"}"#);
+        assert_eq!(error(r#"{"somethingNew": {}}"#), STRANGE);
         assert_eq!(error("what?"), "Failed to parse response");
         assert!(read(b"{}").is_ok() && read(br#"{"usageMetadata": {"totalTokenCount": 5}}"#).is_ok());
     }

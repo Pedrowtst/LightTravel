@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Requests and web sockets, with what Windows has for them (WinHTTP), so that no library is needed. Windows checks the
-//! certificates, and the proxy of the person counts. Only https and this computer itself (http://127.0.0.1:PORT) can be
-//! reached, and nothing in here ever writes a key into an error.
+//! certificates, and the proxy of the person counts. Only https and this computer itself can be reached, and any other
+//! address only when the person has chosen it by hand. Nothing in here ever writes a key into an error.
 
 mod address;
 mod line;
@@ -48,9 +48,10 @@ pub struct Reply {
 /// Keeps its line open between two requests, because opening one takes as long as an answer. From any thread.
 pub struct Client {
     base: String,
+    chosen: bool,
     headers: Result<String, Trouble>,
     timeout: Duration,
-    /// One for this computer itself, and one for everybody else.
+    /// One for everybody else, and one for this computer itself.
     sessions: [OnceLock<Result<Session, Trouble>>; 2],
 }
 
@@ -58,7 +59,14 @@ impl Client {
     /// Every path is put behind the base, so without a base it has to be a whole address. The timeout is for the whole of
     /// a request, and in a download for each part of it.
     pub fn new(base: &str, headers: &[(&str, &str)], timeout: Duration) -> Client {
-        Client { base: base.to_owned(), headers: lines(headers), timeout, sessions: Default::default() }
+        let (base, headers, sessions) = (base.to_owned(), lines(headers), Default::default());
+        Client { base, chosen: false, headers, timeout, sessions }
+    }
+
+    /// For an address that the person has chosen by hand, such as a model on another computer of theirs. It need not be a
+    /// safe one. They have chosen only this one, so no answer ever leads to another.
+    pub fn chosen(base: &str, headers: &[(&str, &str)], timeout: Duration) -> Client {
+        Client { chosen: true, ..Client::new(base, headers, timeout) }
     }
 
     pub fn get(&self, path: &str) -> Result<Reply, Trouble> {
@@ -106,16 +114,21 @@ impl Client {
     fn ask(&self, verb: &str, path: &str, body: &str, end: Option<Instant>) -> Result<Line, Trouble> {
         let kind = if body.is_empty() { "" } else { "Content-Type: application/json\r\n" };
         let headers = self.headers.clone()? + kind;
-        let mut to = allowed(Address::of(&format!("{}{path}", self.base)))?;
+        let whole = format!("{}{path}", self.base);
+        let mut to = if self.chosen {
+            Address::chosen(&whole).ok_or_else(|| Trouble::say("that is no address"))?
+        } else {
+            allowed(Address::of(&whole))?
+        };
         for _ in 0..10 {
-            let session = self.sessions[usize::from(to.safe)].get_or_init(|| Session::open(&to));
+            let session = self.sessions[usize::from(to.here)].get_or_init(|| Session::open(&to));
             let line = Line::ask(
                 session.as_ref().map_err(Clone::clone)?,
                 &to,
                 &Ask { verb, headers: &headers, body, socket: false },
                 end,
             )?;
-            if !headers.is_empty() || !MOVED.contains(&line.status()?) {
+            if self.chosen || !headers.is_empty() || !MOVED.contains(&line.status()?) {
                 return Ok(line);
             }
             to = allowed(line.onward().and_then(|onward| to.onward(&onward)))?;

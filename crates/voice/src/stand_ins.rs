@@ -19,6 +19,7 @@ use crate::leash::lock;
 pub struct Desk {
     pub started: Instant,
     pub shots: Mutex<Vec<Shot>>, // the last one stays
+    pub blind: bool,             // there never is a picture
     pub rows: Mutex<Rows>,
     pub front: Mutex<Vec<Window>>, // the last one stays
     pub ours: Mutex<Vec<Window>>,
@@ -43,6 +44,7 @@ impl Default for Desk {
         Desk {
             started: Instant::now(),
             shots: Mutex::new(vec![shot(64, 36, 1, 40)]),
+            blind: false,
             rows: Mutex::default(),
             front: Mutex::new(vec![Window(1)]),
             ours: Mutex::default(),
@@ -166,6 +168,9 @@ impl Eyes for Desk {
         self.started.elapsed().as_secs_f64()
     }
     fn grab(&self) -> Result<Shot, String> {
+        if self.blind {
+            return Err("it is dark".to_owned());
+        }
         Ok(Shot { at: self.now(), ..first(&self.shots) })
     }
     fn small(&self, shot: &Shot, _: usize) -> Image {
