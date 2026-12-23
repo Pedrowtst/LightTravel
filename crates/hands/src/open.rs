@@ -93,7 +93,7 @@ const SITES: [(&str, &str); 10] = [
     ("twitter", "https://x.com"),
 ];
 
-const SHORT: [(&str, &str); 17] = [
+const SHORT: [(&str, &str); 19] = [
     ("cs", "counter-strike 2"),
     ("cs2", "counter-strike 2"),
     ("cs 2", "counter-strike 2"),
@@ -110,6 +110,8 @@ const SHORT: [(&str, &str); 17] = [
     ("obsidian", "obsidian"),
     ("roblox", "roblox player"),
     ("wemod", "wand"),
+    ("vscode", "visual studio code"),
+    ("vs code", "visual studio code"),
     ("", ""),
 ];
 
@@ -547,6 +549,18 @@ mod tests {
             let did = serde_json::from_str::<Value>(&one["done"].to_string().replace("\\\\", "/")).unwrap();
             assert_eq!(made.did(), did, "{query:?}");
         }
+    }
+
+    #[test]
+    fn visual_studio_code_opens_by_its_short_names_too() {
+        let made = Made::new("short", &expected());
+        let shell: &dyn Shell = &made;
+        for name in ["Visual Studio Code", "vscode", "VS Code"] {
+            assert!(shell.open(name, false).ok, "{name}");
+        }
+        let did = made.did();
+        assert!(did[0].to_string().contains("Visual Studio Code.lnk"), "{did}");
+        assert!(did[0] == did[1] && did[1] == did[2], "{did}");
     }
 
     #[test]
