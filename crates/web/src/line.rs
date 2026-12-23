@@ -53,6 +53,9 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Windows calls this for everything that happens on a handle.
 unsafe extern "system" fn hear(_: *mut c_void, ears: usize, what: u32, about: *mut c_void, size: u32) {
+    if ears == 0 {
+        return; // a web socket that has just come out of its request, and that attend() has not seen yet
+    }
     let (ears, nothing) = (ears as *const Ears, Default::default());
     if what == WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING {
         // SAFETY: attend() gave them away for this handle, and nothing is said about it after this.
@@ -200,7 +203,7 @@ pub struct Line {
     handle: Mutex<Option<Handle>>,
     ears: Arc<Ears>,
     sends: Mutex<()>,
-    receives: Mutex<()>,
+    receives: Mutex<u64>, // how many bytes have come so far
     server: Handle,
 }
 
@@ -301,16 +304,20 @@ impl Line {
         Ok(status as u16)
     }
 
-    /// Where the answer sends us on to.
-    pub fn onward(&self) -> Option<String> {
+    fn header(&self, which: u32) -> Option<String> {
         let (mut text, handle) = (vec![0u16; 4096], lock(&self.handle));
         let mut size = 2 * text.len() as u32;
         // SAFETY: the handle is open, and Windows gets told how many bytes there are.
         unsafe {
             let room = Some(text.as_mut_ptr().cast());
-            WinHttpQueryHeaders(handle.as_ref()?.0, WINHTTP_QUERY_LOCATION, None, room, &mut size, null_mut()).ok()?;
+            WinHttpQueryHeaders(handle.as_ref()?.0, which, None, room, &mut size, null_mut()).ok()?;
         }
         Some(String::from_utf16_lossy(&text[..size as usize / 2]))
+    }
+
+    /// Where the answer sends us on to.
+    pub fn onward(&self) -> Option<String> {
+        self.header(WINHTTP_QUERY_LOCATION)
     }
 
     pub fn send(&self, text: &str) -> Result<(), Trouble> {
@@ -328,14 +335,19 @@ impl Line {
 
     /// The next part of what comes in. An answer ends with an empty one.
     pub fn next(&self, end: Option<Instant>) -> Result<(Vec<u8>, Kind), Trouble> {
-        let (_turn, mut size) = (lock(&self.receives), ROOM);
+        let (mut so_far, mut size) = (lock(&self.receives), ROOM);
         if !self.ears.socket {
             // Without this question it may wait until the room is full, and not only until something comes.
             // SAFETY: the handle is open.
             let ask = |handle| unsafe { WinHttpQueryDataAvailable(handle, null_mut()).map_err(number) };
             size = self.run(Work::Receive, end, ask)?.0.min(ROOM);
             if size == 0 {
-                return Ok(Default::default());
+                // For Windows it is over as well when the line broke off in the middle.
+                let whole = self.header(WINHTTP_QUERY_CONTENT_LENGTH).and_then(|size| size.trim().parse().ok());
+                return match whole {
+                    Some(whole) if *so_far < whole => Err(trouble(ERROR_WINHTTP_CONNECTION_ERROR)),
+                    _ => Ok(Default::default()),
+                };
             }
         }
         // SAFETY: as in send().
@@ -348,6 +360,7 @@ impl Line {
                 WinHttpReadData(handle, room, size, null_mut()).map_err(number)
             }
         })?;
+        *so_far += size as u64;
         // SAFETY: Windows is done with it, and it is still our turn.
         let came = unsafe { &*self.ears.coming.get() };
         Ok((came[..size].to_vec(), kind))

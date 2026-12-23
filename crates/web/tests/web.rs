@@ -125,10 +125,10 @@ fn a_line_that_breaks_off() {
         }
         Ok(false)
     });
-    for path in ["/half", "/chunks", "/nonsense", "/nothing"] {
-        let answer = client(&server).get(path);
-        assert!(matches!(answer, Err(Trouble::Broken(_))), "{path}: {answer:?}");
-    }
+    let mut answers =
+        ["/half", "/chunks", "/nonsense", "/nothing"].map(|path| (path, client(&server).get(path))).to_vec();
+    answers.retain(|(_, answer)| !matches!(answer, Err(Trouble::Broken(_))));
+    assert_eq!(answers, [], "these were taken for whole answers");
     assert!(client(&server).download("/half", &mut |_| true).is_err());
     let nobody = Client::new("http://127.0.0.1:9", &[], PATIENCE);
     assert!(matches!(nobody.get("/"), Err(Trouble::Broken(_))));
