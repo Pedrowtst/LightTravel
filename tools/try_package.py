@@ -171,6 +171,18 @@ def in_a_console(*words: str) -> str:
     return " ".join(text.value.split())
 
 
+def photo(name: str) -> None:
+    """A picture of the screen, for whoever wants to see what it looked like."""
+    if (folder := os.environ.get("LIGHTSUIT_PICTURES")) and not PORTABLE:
+        Path(folder).mkdir(exist_ok=True)
+        run(
+            "powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; "
+            "$all = [Windows.Forms.SystemInformation]::VirtualScreen; $p = New-Object Drawing.Bitmap $all.Width, $all.Height; "
+            f"[Drawing.Graphics]::FromImage($p).CopyFromScreen($all.Location, [Drawing.Point]::Empty, $all.Size); $p.Save($env:LS_TO)",
+            LS_TO=str(Path(folder, f"{name}.png").absolute()),
+        )  # fmt: skip
+
+
 def about(program: Path) -> str:
     """The name and the version that Windows shows for it."""
     ask = f"(Get-Item -LiteralPath '{program}').VersionInfo | ForEach-Object {{ $_.FileDescription + ' ' + $_.FileVersion }}"
@@ -239,7 +251,9 @@ def check(version: str) -> None:
         assert listed() == version, listed()
         assert all(file.is_file() for file in shortcuts()), "a shortcut is missing"
         until("it is open", is_open)
+        photo(f"{version} is open")
         print(f"  an AI app looks: {app.look()}")
+        photo(f"{version} after a look")
         assert f"Lightsuit {version}" in in_a_console("--version")
     app.quit()
     if not (PROGRAMS / "python.exe").exists():
@@ -283,6 +297,8 @@ def update(dist: Path, place: Path) -> str:
         subprocess.Popen([PROGRAMS / "lightsuit-gui.exe", "--updated"], cwd=HOME, close_fds=True)
         until(f"{old} has made room for it", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old))
         until("the new one is open", lambda: is_open() and "lightsuit-gui.exe" in running(HOME / "versions" / new["version"]))
+        time.sleep(2)
+        photo(f"{new['version']} right after the update")
         print(f"  the AI app still has the connector of {old}, and looks: {app.look()}")
     assert app.connector.poll() is None
     assert (HOME / "versions" / old).is_dir(), "one can still go back"
