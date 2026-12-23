@@ -137,6 +137,12 @@ pub fn registered(root: HKEY, key: &str, name: &str) -> Option<String> {
     done.is_ok().then(|| String::from_utf16_lossy(&text[..(size as usize / 2).saturating_sub(1)]))
 }
 
+/// Which Windows it is. 26100 is Windows 11 24H2, for example.
+pub fn build_of_windows() -> u32 {
+    let build = registered(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber");
+    build.and_then(|build| build.parse().ok()).unwrap_or(0)
+}
+
 /// Where a browser is, for example, if this computer has it.
 pub fn installed(name: &str) -> Option<String> {
     let key = format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}");

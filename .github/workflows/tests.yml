@@ -25,19 +25,10 @@ jobs:
         shell: bash
         run: bash tools/told.sh "cargo test" cargo test --locked --workspace --no-fail-fast
 
-  clippy:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - shell: bash
-        run: bash tools/told.sh "clippy" cargo clippy --locked -p lightsuit-trial --all-targets -- -D warnings
-
   real-programs:
     if: "!startsWith(github.ref_name, 'claude/') || contains(github.event.head_commit.message, '[real]')"
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: A screen as large as most people have

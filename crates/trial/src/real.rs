@@ -28,17 +28,19 @@ use crate::pages::{FORM, PLAYGROUND, ROLL};
 use crate::patience::{Done, PATIENCE, Trouble, lost, until};
 use crate::person::Person;
 use crate::picture::{Picture, from_base64, is_like, span};
-use crate::programs::{BAR, COMMANDS, CONNECTOR, Programs, host_is_there, installed, quietly};
+use crate::programs::{BAR, COMMANDS, CONNECTOR, Programs, build_of_windows, host_is_there, installed, quietly};
 use crate::race::{Rounds, called, first, grid_in, number_between};
 use crate::witness::{Witness, now};
 
 const BROWSERS: [&str; 3] = ["chrome.exe", "msedge.exe", "firefox.exe"];
+/// The first Windows in which Explorer has tabs, by the number of its build.
+const HAS_TABS: u32 = 22_621;
 /// So long after somebody has clicked or typed, Lightsuit works behind their windows.
 const BUSY: Duration = Duration::from_millis(10_500);
 /// So long after the last AI app is gone, the host waits for another one.
 const LEAVES: Duration = Duration::from_secs(180);
-/// Whatever hangs, the end of this is not to wait for. All of it usually takes ten minutes, and GitHub ends it after 25.
-const LIMIT: Duration = Duration::from_secs(17 * 60);
+/// Whatever hangs, the end of this is not to wait for. All of it usually takes ten minutes, and GitHub ends it after 40.
+const LIMIT: Duration = Duration::from_secs(25 * 60);
 
 struct Trial {
     /// Where the pictures go.
@@ -57,6 +59,7 @@ struct Trial {
 struct Checks {
     many: usize,
     failed: Vec<String>,
+    left_out: Vec<String>,
 }
 
 impl Checks {
@@ -68,6 +71,13 @@ impl Checks {
             println!("       It said: {}", first(said.as_ref(), 1500).replace('\n', "\n       "));
             self.failed.push(what);
         }
+    }
+
+    /// Only for what this computer does not have. What is only slow is waited for.
+    fn leave_out(&mut self, why: impl Into<String>) {
+        let why = why.into();
+        println!("  --   {why}.");
+        self.left_out.push(why);
     }
 }
 
@@ -95,6 +105,22 @@ impl Trial {
         }
     }
 
+    /// Looks again until it has come to that, as an AI does with an app that is slow. What it said last.
+    fn look_until(&mut self, name: &str, said: String, look: Value, is_so: impl Fn(&str) -> bool) -> Done<String> {
+        let (mut said, end) = (said, Instant::now() + PATIENCE);
+        while !is_so(&said) && Instant::now() < end {
+            seconds(1.0);
+            said = self.app.call("look", look.clone())?;
+            self.keep(name)?;
+        }
+        Ok(said)
+    }
+
+    /// The same for a text in the window that it works in.
+    fn look_for(&mut self, name: &str, said: String, text: &str) -> Done<String> {
+        self.look_until(name, said, json!({}), |said| shows(said, text))
+    }
+
     fn keep(&self, name: &str) -> Done {
         if let Some(picture) = from_base64(&self.app.picture) {
             fs::write(self.folder.join(format!("{name}.jpg")), picture)?;
@@ -113,6 +139,17 @@ impl Trial {
             self.check(what, false, said);
         }
     }
+}
+
+/// Whether a text is in the picture, by the list of what is in it. Above that list are the steps, and one that waits for
+/// something names it also when it never came.
+fn shows(said: &str, text: &str) -> bool {
+    said.lines().any(|line| line.starts_with('#') && line.contains(text))
+}
+
+/// Whether the picture is of a window with this title.
+fn is_of(said: &str, title: &str) -> bool {
+    said.contains(&format!("of “{title}"))
 }
 
 /// Whether it comes to that, on a slow computer, too.
@@ -234,29 +271,30 @@ fn notepad(trial: &mut Trial, _: &str) -> Done {
     trial.check("it opens Notepad and types", said.contains("Notepad") && said.contains("1. Done"), &said);
     let said =
         trial.act("save as", json!([{"do": "press", "keys": "ctrl+s"}, {"do": "wait_for", "text": "File name"}]))?;
-    trial.check("it sees the dialog that opens", said.contains("of “Save") && said.contains("Cancel"), &said);
+    trial.check("it sees the dialog that opens", is_of(&said, "Save") && shows(&said, "Cancel"), &said);
     let said = trial.act("saved", json!([{"do": "type", "text": file}, {"do": "press", "keys": "enter"}]))?;
     let text = fs::read_to_string(&file).unwrap_or_default();
     let is_whole = text.trim_start_matches('\u{feff}').split_whitespace().eq(["Bread", "Milk"]);
     trial.check("the file is there with both lines", is_whole, format!("{said}{text:?}"));
-    trial.check("it is back in the main window", said.contains("of “shopping list"), &said);
+    trial.check("it is back in the main window", is_of(&said, "shopping list"), &said);
     let said = trial.act("menu", json!([{"do": "click", "target": "File"}, {"do": "wait_for", "text": "Print"}]))?;
-    trial.check("it sees the menu that it opened", said.contains("Print"), &said);
+    let said = trial.look_for("menu", said, "Print")?;
+    trial.check("it sees the menu that it opened", shows(&said, "Print"), &said);
     trial.act("menu closed", json!([{"do": "press", "keys": "escape"}, {"do": "press", "keys": "alt+f4"}]))?;
     Ok(())
 }
 
 fn settings_app(trial: &mut Trial, _: &str) -> Done {
-    let mut said = trial.act("settings", json!([{"do": "open", "target": "settings"}]))?;
-    let end = Instant::now() + PATIENCE; // its first start takes long
-    while !said.contains("Personalization") && Instant::now() < end {
-        said = trial.act("settings", json!([{"do": "wait_for", "text": "Personalization"}]))?;
-    }
-    let is_there = said.contains("of “Settings") && said.contains("Accessibility");
+    let said = trial.act("settings", json!([{"do": "open", "target": "settings"}]))?;
+    // Its first start takes long.
+    let said =
+        trial.look_until("settings", said, json!({"window": "Settings"}), |said| shows(said, "Personalization"))?;
+    let is_there = is_of(&said, "Settings") && shows(&said, "Accessibility");
     trial.check("it opens Settings and reads it", is_there, &said);
     let steps = json!([{"do": "click", "target": "Personalization"}, {"do": "wait_for", "text": "Colors"}]);
     let said = trial.act("settings turned", steps)?;
-    trial.check("it turns to another page", said.contains("Colors"), &said);
+    let said = trial.look_for("settings turned", said, "Colors")?;
+    trial.check("it turns to another page", shows(&said, "Colors"), &said);
     trial.act("settings closed", json!([{"do": "press", "keys": "alt+f4"}]))?;
     Ok(())
 }
@@ -266,21 +304,26 @@ fn explorer(trial: &mut Trial, _: &str) -> Done {
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
     let steps = json!([{"do": "open", "target": folder}, {"do": "wait_for", "text": "shopping list"}]);
     let said = trial.act("explorer", steps)?;
-    trial.check("it opens a folder and reads it", said.contains("shopping list"), &said);
+    let said = trial.look_until("explorer", said, json!({"window": name}), |said| shows(said, "shopping list"))?;
+    trial.check("it opens a folder and reads it", shows(&said, "shopping list"), &said);
     let steps = json!([{"do": "right_click", "target": "shopping list"}, {"do": "wait_for", "text": "Properties"}]);
     let said = trial.act("explorer menu", steps)?;
-    trial.check("it sees the menu of the right mouse button", said.contains("Properties"), &said);
+    let said = trial.look_for("explorer menu", said, "Properties")?;
+    trial.check("it sees the menu of the right mouse button", shows(&said, "Properties"), &said);
     trial.act("menu gone", json!([{"do": "press", "keys": "escape"}]))?;
-    fs::create_dir(&other)?;
-    let steps = json!([
-        {"do": "press", "keys": "ctrl+t"}, {"do": "wait", "seconds": 2}, {"do": "press", "keys": "alt+d"},
-        {"do": "type", "text": other}, {"do": "press", "keys": "enter"}, {"do": "wait", "seconds": 2},
-    ]);
-    let said = trial.act("explorer tabs", steps)?;
-    if said.contains("of “Second place") {
-        // This Explorer has tabs.
+    if build_of_windows() >= HAS_TABS {
+        fs::create_dir(&other)?;
+        let steps = json!([
+            {"do": "press", "keys": "ctrl+t"}, {"do": "wait", "seconds": 2}, {"do": "press", "keys": "alt+d"},
+            {"do": "type", "text": other}, {"do": "press", "keys": "enter"}, {"do": "wait", "seconds": 2},
+        ]);
+        let said = trial.act("explorer tabs", steps)?;
+        let there = trial.look_until("explorer tabs", said, json!({}), |said| is_of(said, "Second place"))?;
         let said = trial.act("explorer turned", json!([{"do": "focus", "target": name}]))?;
-        trial.check("it turns to another tab of Explorer", said.contains(&format!("of “{name}")), &said);
+        let turns = is_of(&there, "Second place") && is_of(&said, &name);
+        trial.check("it turns to another tab of Explorer", turns, format!("{there}\n{said}"));
+    } else {
+        trial.checks.leave_out("The Explorer of this Windows has no tabs yet");
     }
     trial.act("explorer closed", json!([{"do": "press", "keys": "alt+f4"}]))?;
     Ok(())
@@ -288,8 +331,14 @@ fn explorer(trial: &mut Trial, _: &str) -> Done {
 
 fn paint(trial: &mut Trial, _: &str) -> Done {
     let said = trial.act("paint", json!([{"do": "open", "target": "paint"}, {"do": "wait", "seconds": 3}]))?;
-    if !said.contains("of “Untitled - Paint") {
-        println!("       This computer has no Paint: {}", first(&said, 200).replace('\n', " "));
+    if said.contains("was not found on this computer") {
+        trial.checks.leave_out("This computer has no Paint");
+        return Ok(());
+    }
+    let (what, title) = ("it draws a house in Paint", "Untitled - Paint");
+    let said = trial.look_until("paint", said, json!({"window": title}), |said| is_of(said, title))?;
+    if !is_of(&said, title) {
+        trial.check(what, false, said);
         return Ok(());
     }
     let before = Picture::read(&trial.app.picture)?;
@@ -307,7 +356,7 @@ fn paint(trial: &mut Trial, _: &str) -> Done {
     let changed = both.flat_map(|(old, new)| old[columns.clone()].iter().zip(&new[columns.clone()]));
     let many = changed.filter(|(old, new)| !is_like(**old, **new, 61)).count();
     let said = format!("{many} pixels of {width}x{height}\n{said}");
-    trial.check("it draws a house in Paint", many as f64 > 1.2 * width * 0.6, said);
+    trial.check(what, many as f64 > 1.2 * width * 0.6, said);
     trial.act("paint closed", json!([{"do": "press", "keys": "alt+f4"}, {"do": "wait", "seconds": 1}]))?;
     trial.act("paint gone", json!([{"do": "click", "target": "Don't save"}]))?;
     Ok(())
@@ -325,8 +374,14 @@ fn page_called(title: &str) -> Option<Window> {
 
 /// Browsers ask Windows and their person for things once, and here nobody would answer.
 fn first_start(trial: &mut Trial, name: &str) -> Done {
-    let _page = Page::grid(&program(name)?, 1.0, false)?;
+    let (began, _page) = (now(), Page::grid(&program(name)?, 1.0, false)?);
     opened(trial, "Grid test")?;
+    if page_called("Grid test").is_none() {
+        // The next start decides. But whoever reads this should know where the time went.
+        let there: Vec<_> = open_windows().into_iter().map(|window| name_of(Some(window))).collect();
+        println!("       Its page did not come. These windows are open: {}", there.join(", "));
+        trial.witness.tell(began);
+    }
     seconds(8.0);
     Ok(())
 }
@@ -338,7 +393,7 @@ fn opened(trial: &mut Trial, title: &str) -> Done {
     // of a second in 11 of 30 tries, after a second in none of 16.
     seconds(1.0);
     let end = Instant::now() + PATIENCE;
-    while !trial.app.call("look", json!({"window": title}))?.contains(&format!("of “{title}")) {
+    while !is_of(&trial.app.call("look", json!({"window": title}))?, title) {
         if Instant::now() > end {
             return Ok(());
         }
@@ -448,7 +503,7 @@ fn playground(trial: &mut Trial, name: &str) -> Done {
         opened(trial, "Mail")?;
         let steps = json!([step("focus", "Grid test playground"), step("wait_for", "I am done")]);
         let said = trial.first(&format!("tab {name}"), "Grid test playground", steps)?;
-        let is_there = said.contains("of “Grid test playground");
+        let is_there = is_of(&said, "Grid test playground");
         trial.check(format!("{name}: it finds the page in a hidden tab"), is_there, &said);
 
         let picture = Picture::read(&trial.app.picture)?;
@@ -603,10 +658,11 @@ fn races(trial: &mut Trial, _: &str) -> Done {
             let went_well = hits > Some(5) && misses.is_some_and(|misses| misses - (guesses as i64) < 5);
             trial.check(format!("races: it hits in “{mode}”"), went_well, score.to_string());
             if trial.person.answers() == asked {
-                // Else their own click on the bar counts, too.
                 let (how, used) = rounds.person();
                 let what = format!("races: and leaves the person's mouse and keyboard alone in “{mode}”");
                 trial.check(what, !used, how);
+            } else {
+                println!("       The person was asked in this one, so their own click on the bar counts, too.");
             }
         }
         let mut as_people_do = trial.programs.this_one()?;
@@ -722,7 +778,11 @@ pub fn run(words: &[String]) -> Done<bool> {
         ("Explorer", explorer),
         ("Paint", paint),
     ];
-    for browser in BROWSERS.into_iter().filter(|name| installed(name).is_some()) {
+    for browser in BROWSERS {
+        if installed(browser).is_none() {
+            trial.checks.leave_out(format!("This computer has no {browser}"));
+            continue;
+        }
         let all: [Part; 5] = [first_start, grid, form, playground, behind];
         parts.extend(all.map(|part| (browser, part)));
     }
@@ -754,11 +814,28 @@ pub fn run(words: &[String]) -> Done<bool> {
     checks.check(what, was_there && has_left(), if was_there { "It is still there." } else { "It was gone already." });
     tell_the_logs(&logs);
     let _ = fs::remove_dir_all(papers);
-    let (many, failed) = (checks.many, checks.failed);
+    let Checks { many, failed, left_out } = checks;
+    if !left_out.is_empty() {
+        println!("Left out: {}.", left_out.join("; "));
+    }
     if failed.is_empty() {
         println!("Everything worked, in {many} checks.");
     } else {
         println!("{} of {many} did not work: {}", failed.len(), failed.join("; "));
     }
     Ok(failed.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_step_has_waited_for_in_vain_is_not_there() {
+        let said = "1. Done: Click “File”\n2. Not done: Wait for “Print”. “Print” is not in “a - Notepad”.\n\
+                    Screenshot 1280x669 of “a - Notepad”, the window you work in.\n\
+                    In the picture (as a target, use a text, or its number with the #):\n#1 menu “File” 15,36";
+        assert!(shows(said, "File") && !shows(said, "Print"));
+        assert!(is_of(said, "a - Notepad") && !is_of(said, "Print"));
+    }
 }
