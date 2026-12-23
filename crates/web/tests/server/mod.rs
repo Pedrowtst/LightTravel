@@ -67,7 +67,7 @@ impl Server {
         static WATCH: Once = Once::new();
         WATCH.call_once(|| {
             thread::spawn(|| {
-                thread::sleep(Duration::from_secs(1200));
+                thread::sleep(Duration::from_secs(240));
                 eprintln!("Something hangs. The test that has not ended is the one.");
                 std::process::exit(1);
             });
