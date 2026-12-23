@@ -82,7 +82,7 @@ def _show_notice_gui(title: str, message: str) -> None:
     if os.name == "nt":
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(0, message, title, 0x00000040 | 0x00040000)
+        ctypes.windll.user32.MessageBoxW(0, message, title, 0x00000010 | 0x00040000)
 
 
 def _has_key() -> bool:
