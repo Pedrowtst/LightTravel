@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use lightsuit_bar::talk::{Answer, Drive, Event, Kind, State};
 use lightsuit_bar::{screen::count_in_pixels, talk::Command};
 use lightsuit_host::Overlay;
+use lightsuit_windows::{Window, is_ours, open_windows};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -90,6 +91,9 @@ fn the_real_bar_comes_hears_and_goes() {
         let id = format!("question {round}");
         bar.send(Command::Drive(works.clone()));
         until("the bar", || is_seen().then_some(()));
+        // The hands refuse what this calls ours, and nobody may work in it, although all of it is one process now.
+        let its = Window(window().unwrap().0 as isize);
+        assert!(is_ours(its) && !open_windows().contains(&its));
         let question = "Click “Send”?".to_owned();
         bar.send(Command::Drive(Drive { state: State::Review, question, id: id.clone(), ..works.clone() }));
         press("Allow");
