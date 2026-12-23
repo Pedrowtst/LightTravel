@@ -426,7 +426,7 @@ impl Tools {
         let (theirs, again) = (shot.clone(), eyes.clone());
         let rows = leash.within(READING_S, move || again.read(&theirs))?.unwrap_or_default();
         let found = match &labels_of(&rows, &wanted)[..] {
-            [] => self.grounder.locate(&shot, &wanted, leash)?,
+            [] => self.grounder.locate(eyes.as_ref(), &shot, &wanted, leash)?,
             [label] => {
                 let size = (label.w * shot.width() as f64 / 1000.0, label.h * shot.height() as f64 / 1000.0);
                 let (x, y) = (label.x.round_ties_even(), label.y.round_ties_even());

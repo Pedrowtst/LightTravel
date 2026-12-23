@@ -165,10 +165,11 @@ fn it_asks_the_same_where_something_is() {
             status => say(to, status, "", answer[1].to_string().as_bytes()),
         }
     });
+    let desk = Desk::default();
     compare(list(&expected["said"]).iter().map(|case| {
         *lock(&answers) = list(&case["answers"]).clone();
         let grounder = Grounder::new(&google.at("http"), "a-key", text(&case["model"]));
-        let found = grounder.locate(&window(100, 1), text(&case["wanted"]), &Leash::default());
+        let found = grounder.locate(&desk, &window(100, 1), text(&case["wanted"]), &Leash::default());
         let ours = match found {
             Ok(it) => json!({
                 "found": it.found, "x_norm": it.x as i64, "y_norm": it.y as i64, "confidence": it.sure,

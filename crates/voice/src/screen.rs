@@ -7,7 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_eyes::{Shot, jpeg, now};
+use lightsuit_eyes::{Shot, now};
 use lightsuit_settings::Settings;
 use lightsuit_sight::{differ, edge_density, thumbnail};
 
@@ -36,9 +36,9 @@ fn difference(a: &[f32], b: Option<&Vec<f32>>) -> f64 {
     b.map_or(1.0, |b| differ(a, b))
 }
 
-fn frame(shot: Shot, most_wide: usize, quality: u8) -> Frame {
+fn frame(eyes: &dyn Eyes, shot: Shot, most_wide: usize, quality: u8) -> Frame {
     let small = shot.small(most_wide);
-    let (jpeg, density) = (jpeg(small.view(), quality), edge_density(small.view(), most_wide));
+    let (jpeg, density) = (eyes.jpeg(small.view(), quality), edge_density(small.view(), most_wide));
     Frame { jpeg, width: small.width, height: small.height, density, shot }
 }
 
@@ -87,7 +87,7 @@ impl Choice {
             return None;
         }
         (self.sent, self.sent_at, self.moving_since) = (Some(seen), now, None);
-        Some(frame(shot, self.most_wide, self.quality))
+        Some(frame(eyes, shot, self.most_wide, self.quality))
     }
 
     /// Spends the pictures on a settled screen, not on a menu that is half open.
@@ -173,7 +173,7 @@ impl Streamer {
     /// One look for a drawing that somebody has asked for by name. It never leaves this computer.
     pub fn single(&self) -> Result<Frame, String> {
         let shot = self.eyes.grab()?;
-        Ok(frame(shot, self.settings.stream_width.max(2560), self.settings.jpeg_quality))
+        Ok(frame(self.eyes.as_ref(), shot, self.settings.stream_width.max(2560), self.settings.jpeg_quality))
     }
 }
 

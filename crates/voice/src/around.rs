@@ -8,6 +8,7 @@ use std::sync::Arc;
 use lightsuit_bar::talk::{Command, Kind};
 use lightsuit_eyes::{Control, Label, Shot};
 use lightsuit_hands::{No, Opened, Step};
+use lightsuit_sight::Picture;
 use lightsuit_windows::{Area, Listed, Window};
 use serde_json::Value;
 
@@ -31,6 +32,7 @@ pub type Rows = Vec<Vec<Label>>;
 
 pub trait Eyes: Send + Sync {
     fn grab(&self) -> Result<Shot, String>;
+    fn jpeg(&self, picture: Picture, quality: u8) -> Vec<u8>;
     fn read(&self, shot: &Shot) -> Rows;
 }
 

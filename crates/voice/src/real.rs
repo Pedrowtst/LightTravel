@@ -10,6 +10,7 @@ use lightsuit_eyes::{Control, Reader, Screen, Shot};
 use lightsuit_hands::{No, Opened, Step};
 use lightsuit_host::{Audit, Desk, Overlay};
 use lightsuit_settings::Settings;
+use lightsuit_sight::Picture;
 use lightsuit_windows::{self as windows, Area, Listed, Window};
 use serde_json::Value;
 
@@ -58,6 +59,9 @@ impl Diary for Real {
 impl Eyes for Real {
     fn grab(&self) -> Result<Shot, String> {
         self.screen.grab().map_err(|unseen| unseen.text)
+    }
+    fn jpeg(&self, picture: Picture, quality: u8) -> Vec<u8> {
+        lightsuit_eyes::jpeg(picture, quality)
     }
     fn read(&self, shot: &Shot) -> Rows {
         lightsuit_eyes::read_labels(shot.view()).unwrap_or_default()

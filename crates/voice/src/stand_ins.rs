@@ -7,7 +7,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use lightsuit_bar::talk::{Command, Kind};
 use lightsuit_eyes::{Control, Label, Shot, now};
 use lightsuit_hands::{No, Opened, Step};
-use lightsuit_sight::Image;
+use lightsuit_sight::{Image, Picture};
 use lightsuit_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 
@@ -145,6 +145,9 @@ impl Eyes for Desk {
             return Err("it is dark".to_owned());
         }
         Ok(Shot { at: now(), ..first(&self.shots) })
+    }
+    fn jpeg(&self, _: Picture, _: u8) -> Vec<u8> {
+        b"picture".to_vec()
     }
     fn read(&self, _: &Shot) -> Rows {
         lock(&self.rows).clone()

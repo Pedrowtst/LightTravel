@@ -4,11 +4,12 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use lightsuit_eyes::{Shot, base64, jpeg};
+use lightsuit_eyes::{Shot, base64};
 use lightsuit_policy::quoted;
 use lightsuit_web::{Client, Reply, Trouble};
 use serde_json::{Value, json};
 
+use crate::around::Eyes;
 use crate::leash::{Leash, Stop};
 
 pub const GOOGLE: &str = "https://generativelanguage.googleapis.com";
@@ -42,10 +43,10 @@ impl Grounder {
         Grounder { web: Arc::new(Client::new(base, &[("x-goog-api-key", key)], TIMEOUT)), model: model.to_owned() }
     }
 
-    pub fn locate(&self, shot: &Shot, wanted: &str, leash: &Leash) -> Result<Found, Stop> {
+    pub fn locate(&self, eyes: &dyn Eyes, shot: &Shot, wanted: &str, leash: &Leash) -> Result<Found, Stop> {
         let end = Instant::now() + TIMEOUT;
         // 1024 pixels are enough: a thousandth of them is less than two pixels of the screen.
-        let picture = base64(&jpeg(shot.small(1024).view(), 74));
+        let picture = base64(&eyes.jpeg(shot.small(1024).view(), 74));
         let body = self.question(&picture, (shot.width(), shot.height()), wanted);
         // A server that says it is busy is asked again after half a second, one, two and so on, as Google's library does it.
         for again in 0.. {
