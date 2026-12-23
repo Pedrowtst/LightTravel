@@ -9,7 +9,8 @@ use crate::{Area, Desktop, NOT_ON_TOP, ON_TOP, Show, Window};
 
 pub const WIDTH: i32 = 640;
 pub const HEIGHT: i32 = 360;
-const INSIDE: isize = 1 << 20; // the number of a window plus this is the one inside it
+pub const BEGAN: f64 = 1000.0; // seconds that this computer has been on
+pub const INSIDE: isize = 1 << 20; // the number of a window plus this is the one inside it
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Look {
@@ -75,6 +76,7 @@ pub struct State {
 
 impl State {
     fn index(&self, id: isize) -> Option<usize> {
+        let id = if id > INSIDE { id - INSIDE } else { id };
         self.panes.iter().position(|pane| pane.id == id)
     }
 }
@@ -93,7 +95,7 @@ impl Made {
             notices: 5,
             programs: vec![],
             nothings: vec![],
-            now: 0.0,
+            now: BEGAN,
             later: vec![],
         })))
     }
@@ -167,9 +169,10 @@ impl Desktop for Made {
         Window(self.pane(window.0).owner)
     }
     fn holder(&self, window: Window) -> Window {
-        window
+        if window.0 > INSIDE { Window(window.0 - INSIDE) } else { window }
     }
-    fn root(&self, mut window: Window) -> Window {
+    fn root(&self, window: Window) -> Window {
+        let mut window = self.holder(window);
         while self.owner(window).is_some() {
             window = self.owner(window);
         }
@@ -244,7 +247,8 @@ impl Desktop for Made {
         self.pane(window.0).title.into()
     }
     fn class(&self, window: Window) -> String {
-        if window.0 > INSIDE { self.pane(window.0 - INSIDE).inside } else { self.pane(window.0).kind }.into()
+        let pane = self.pane(window.0);
+        if window.0 > INSIDE { pane.inside } else { pane.kind }.into()
     }
     fn outline(&self, window: Window) -> Area {
         self.pane(window.0).area
