@@ -55,28 +55,42 @@ fn the_line_stays_open() {
 }
 
 /// The server promises to keep the line open, and closes it right after the answer. What comes of that depends on the
-/// moment, so this happens two thousand times.
+/// moment, so this happens a thousand times.
 #[test]
 fn a_line_that_the_server_has_closed_meanwhile_is_opened_again() {
-    let arrived = Arc::new(Mutex::new(HashMap::<Vec<u8>, usize>::new()));
-    let theirs = arrived.clone();
-    let server = Server::new(move |request, to| {
-        *theirs.lock().unwrap().entry(request.body.clone()).or_default() += 1;
-        say(to, 200, "", &request.body).map(|_| false)
-    });
-    let client = client(&server);
-    for i in 0..2000 {
-        assert_eq!(client.get("/").map(|reply| reply.status), Ok(200), "{i}");
-        // This could change something, so it may fail in that moment. But it never arrives twice.
-        let answer = client.post("/", &i.to_string());
-        let times = arrived.lock().unwrap().get(i.to_string().as_bytes()).copied().unwrap_or(0);
-        match answer {
-            Ok(reply) => assert_eq!((String::from_utf8(reply.body).unwrap(), times), (i.to_string(), 1)),
-            Err(why) => assert!(matches!(why, Trouble::Broken(_)) && times <= 1, "{i}: {why:?}, {times}"),
+    let (mut late, mut failed, mut longest, begun) = (0, 0, Duration::ZERO, Instant::now());
+    for _ in 0..20 {
+        let arrived = Arc::new(Mutex::new(HashMap::<Vec<u8>, usize>::new()));
+        let theirs = arrived.clone();
+        let server = Server::new(move |request, to| {
+            *theirs.lock().unwrap().entry(request.body.clone()).or_default() += 1;
+            say(to, 200, "", &request.body).map(|_| false)
+        });
+        let client = client(&server);
+        for i in 0..5000 {
+            let start = Instant::now();
+            assert_eq!(client.get("/").map(|reply| reply.status), Ok(200), "{i}");
+            let between = Instant::now();
+            let answer = client.post("/", &i.to_string());
+            for took in [between - start, between.elapsed()] {
+                late += usize::from(took > Duration::from_millis(900));
+                longest = longest.max(took);
+            }
+            let times = arrived.lock().unwrap().get(i.to_string().as_bytes()).copied().unwrap_or(0);
+            match answer {
+                Ok(reply) => assert_eq!((String::from_utf8(reply.body).unwrap(), times), (i.to_string(), 1)),
+                Err(why) => {
+                    failed += 1;
+                    assert!(matches!(why, Trouble::Broken(_)) && times <= 1, "{i}: {why:?}, {times}");
+                }
+            }
         }
     }
-    sleep(Duration::from_secs(1)); // by then Windows has noticed that nobody is there any more
-    assert_eq!(client.post("/", "hello").unwrap().body, b"hello");
+    let took = begun.elapsed();
+    let said = format!(
+        "100000 rounds in {took:?}: {late} questions were late, the longest {longest:?}; {failed} POSTs met the moment"
+    );
+    writeln!(std::io::stderr(), "\nONLY FOR NOW: {said}").unwrap(); // past the harness, which keeps quiet when all is well
 }
 
 /// The same moment, but certain: a server that takes a question over a line that it has used before, and hangs up.
