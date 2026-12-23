@@ -30,7 +30,7 @@ are made up, and it is slowed down so that you can follow. <a href="https://pedr
 1. **[Download Lightsuit-Windows.zip](https://github.com/Pedrowtst/lightsuit/releases/latest/download/Lightsuit-Windows.zip)**.
    This link always gives you the newest version.
 2. Right-click the file, choose **Extract All**, and open **Install Lightsuit** in the new folder.
-   It needs no administrator, keeps everything in one folder and is done in a second.
+   It gets what it needs by itself, needs no administrator and keeps everything in one folder.
 3. Lightsuit lists the AI apps it finds on your computer. Press **Connect** beside yours, then close
    that app completely and open it again.
 4. Ask your AI: *"Use Lightsuit to open Notepad and write a shopping list."*
@@ -39,8 +39,11 @@ Windows will warn you in step 2, because the download is not signed yet. Choose 
 and then **Run anyway**. If Smart App Control is switched on in Windows 11, it will probably refuse.
 [How to check that a download really comes from here](SECURITY.md#is-this-download-real)
 
-You need Windows 11, or Windows 10 from May 2020 or later, on a computer with an Intel or AMD processor. The download
-has 3 MB, and Lightsuit takes 7 MB on your disk.
+You need Windows 11, or Windows 10 from May 2020 or later, on a computer with an Intel or AMD processor, and
+about 550 MB of space. On GitHub's test machine the installation took half a minute.
+
+**The next version, 0.6, takes 7 MB and is installed in a second.** It is [written anew in Rust](docs/how-it-works.md#why-rust),
+and that is the source you find here. It is being tried out, and whoever has Lightsuit gets it as an update.
 
 ### Always the newest version
 
