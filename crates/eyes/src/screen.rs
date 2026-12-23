@@ -29,7 +29,8 @@ impl Screen {
     pub fn grab(&self) -> Result<Shot, Unseen> {
         count_in_pixels();
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        let image = copied().ok_or_else(|| Unseen::new("Windows does not show the screen right now."))?;
+        let locked = || Unseen { text: "Windows does not show the screen right now.".into(), hint: String::new() };
+        let image = copied().ok_or_else(locked)?;
         let shot = match last.take() {
             Some(last) if last.same_pixels(&image) => Shot { at: now(), ..last },
             _ => Shot::new(image, 0, 0),

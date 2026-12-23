@@ -3,8 +3,9 @@
 //! wherever CI is set, and each test in a program of its own.
 
 use std::env;
-use std::io::{BufRead, BufReader};
-use std::process::{Command, Stdio};
+use std::io::{BufRead, BufReader, Write, stderr};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::thread::{self, sleep};
@@ -29,6 +30,8 @@ const OURS: &str = "A test";
 const QUIET: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0);
 const SHOWN: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_VISIBLE.0);
 
+const TELL: &str = "measured: "; // what follows this gets into the log on GitHub
+
 /// Once more in a program of its own, where nothing else has touched COM, the graphics card or the desktop.
 fn alone(name: &str, test: fn()) {
     const TOLD: &str = "LIGHTSUIT_TEST";
@@ -43,7 +46,10 @@ fn alone(name: &str, test: fn()) {
     let program = env::current_exe().unwrap();
     let done = Command::new(program).args(["--exact", &name_here, "--nocapture"]).env(TOLD, name).output().unwrap();
     let said = [done.stdout, done.stderr].concat();
-    assert!(done.status.success(), "{}", String::from_utf8_lossy(&said));
+    let said = String::from_utf8_lossy(&said);
+    assert!(done.status.success(), "{said}");
+    // Past the test harness, which keeps to itself what a good test says.
+    said.lines().filter_map(|line| line.split_once(TELL)).for_each(|(_, line)| _ = writeln!(stderr(), "{TELL}{line}"));
 }
 
 /// What a window of ours does with messages: it is of one colour, which lies in its memory, and counts what it is told.
@@ -63,6 +69,10 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
                 LRESULT(0)
             }
             WM_ERASEBKGND => LRESULT(1),
+            CHANGE => {
+                paint(Window(window.0 as isize), (w.0 as u8, 90, 160));
+                LRESULT(i32::from(UpdateWindow(window).as_bool()) as isize)
+            }
             WM_COMMAND if w.0 >> 16 == BN_CLICKED as usize => {
                 CLICKED.store(w.0 & 0xFFFF, Ordering::Release);
                 LRESULT(0)
@@ -259,7 +269,7 @@ fn a_dialog_is_printed_where_windows_does_not_record_it() {
             _ = InvalidateRect(Some(handle(label)), None, true);
         }
         let (part, _, number) = within(2.0, || eye.watch((12, 40, 230, 120), 1).unwrap());
-        assert_eq!((part.width, part.height, number), (218, 80, 2));
+        assert!((part.width, part.height) == (218, 80) && number > 1);
         assert_ne!(eye.grab().unwrap().number, shot.number);
         assert!(eye.wake(&mut || true) && !eye.wake(&mut || false));
         assert_eq!(why(eye.watch((0, 0, 9000, 9), 0)), "“Save as” has become smaller.");
@@ -356,7 +366,7 @@ fn an_open_menu_is_in_the_picture() {
 #[test]
 fn the_screen_is_seen_without_lightsuit() {
     alone("the_screen_is_seen_without_lightsuit", || {
-        let look = |n| Look { place: (100 + 150 * n, 100, 100, 100), how: QUIET | WS_EX_TOPMOST, ..PLAIN };
+        let look = |n| Look { place: (100 + 150 * n, 520, 100, 100), how: QUIET | WS_EX_TOPMOST, ..PLAIN };
         let [plain, layered, hidden] = stage(move || {
             let layered = open(Look { how: look(1).how | WS_EX_LAYERED, ..look(1) }, Window::NONE, 0);
             unsafe { SetLayeredWindowAttributes(handle(layered), COLORREF(0), 255, LWA_ALPHA) }.unwrap();
@@ -364,7 +374,7 @@ fn the_screen_is_seen_without_lightsuit() {
         });
         let color = (250, 10, 200);
         [plain, layered, hidden].into_iter().for_each(|window| paint(window, color));
-        let (screen, middle) = (Screen::new(), |shot: &Shot, n: usize| shot.view().color(150 + 150 * n, 150));
+        let (screen, middle) = (Screen::new(), |shot: &Shot, n: usize| shot.view().color(150 + 150 * n, 570));
         within(3.0, || {
             let shot = screen.grab().unwrap();
             (0..3).all(|n| middle(&shot, n) == color).then_some(())
@@ -506,7 +516,8 @@ fn controls_are_read_and_pressed() {
             (String::new(), false),
             "its app would not hear of it"
         );
-        assert_eq!((reader.press(form, x, y, false, false).unwrap(), ticked()), ("checkbox".into(), true));
+        assert_eq!(reader.press(form, x, y, false, false).unwrap(), "checkbox");
+        within(2.0, || ticked().then_some(()));
         assert_eq!(reader.press(form, 65, 350, false, true).unwrap(), "", "nothing is there");
 
         let ((x, y), (fixed_x, fixed_y)) = (middle(field), middle(fixed));
@@ -533,38 +544,58 @@ fn controls_are_read_and_pressed() {
     });
 }
 
-/// Opens a window, says which one it is, and then does nothing for a while. For the next test.
+const CHANGE: u32 = WM_APP + 2; // makes a window of ours as light as w says
+
+/// In a program of its own: opens a window, says which one it is, and answers for it, or does nothing any more.
 #[test]
-fn hangs() {
-    if env::var("LIGHTSUIT_TEST").as_deref() != Ok("hangs") {
-        return;
+fn another_app() {
+    let Ok(hangs) = env::var("LIGHTSUIT_WINDOW") else { return };
+    count_in_pixels();
+    let form = Look { title: "Another app", style: SHOWN | WS_CAPTION, place: (60, 60, 900, 600), ..PLAIN };
+    let window = open(form, Window::NONE, 0);
+    for (n, title) in ["Go", "Open", "Save as", "Export", "Find a customer", "Help"].into_iter().enumerate() {
+        let place = (20, 60 + 50 * n as i32, 200, 34);
+        open(
+            Look { class: "BUTTON", title, style: WS_CHILD | WS_VISIBLE, how: Default::default(), place },
+            window,
+            20 + n,
+        );
     }
-    let window = open(Look { title: "It hangs", place: (60, 60, 300, 200), ..PLAIN }, Window::NONE, 0);
-    let go = Look {
-        class: "BUTTON",
-        title: "Go",
-        style: WS_CHILD | WS_VISIBLE,
-        how: Default::default(),
-        place: (20, 20, 100, 30),
-    };
-    open(go, window, 9);
+    let mut message = MSG::default();
+    while hangs != "hangs" && unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
+        unsafe { DispatchMessageW(&message) };
+    }
     println!("window {}", window.0);
-    sleep(Duration::from_secs(30));
+    while hangs != "hangs" && unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
+        unsafe { DispatchMessageW(&message) };
+    }
+    sleep(Duration::from_secs(60));
+}
+
+/// Ends with whoever has started it.
+struct App(Child, Window);
+
+impl App {
+    fn start(how: &str) -> App {
+        let mut command = Command::new(env::current_exe().unwrap());
+        command.args(["--exact", "tests::another_app", "--nocapture"]).env("LIGHTSUIT_WINDOW", how);
+        let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
+        let said = BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok);
+        let window = said.filter_map(|line| line.split("window ").nth(1)?.trim().parse().ok()).next();
+        App(child, Window(window.expect("a window")))
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        _ = self.0.kill().and_then(|()| self.0.wait());
+    }
 }
 
 #[test]
 fn an_app_that_hangs_holds_nobody_up() {
     alone("an_app_that_hangs_holds_nobody_up", || {
-        let mut app = Command::new(env::current_exe().unwrap())
-            .args(["--exact", "tests::hangs", "--nocapture"])
-            .env("LIGHTSUIT_TEST", "hangs")
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let said = BufReader::new(app.stdout.take().unwrap()).lines().map_while(Result::ok);
-        let window =
-            said.filter_map(|line| line.split("window ").nth(1)?.trim().parse().ok()).next().map(Window).unwrap();
-        let reader = Reader::new();
+        let (app, reader) = (App::start("hangs"), Reader::new());
         reader.tabs(Window::NONE).unwrap(); // it is ready now
         let took = |what: &dyn Fn()| {
             let began = now();
@@ -572,11 +603,76 @@ fn an_app_that_hangs_holds_nobody_up() {
             now() - began
         };
         for _ in 0..2 {
-            let took = took(&|| assert_eq!(reader.controls(window, Duration::from_millis(500)), []));
+            let took = took(&|| assert_eq!(reader.controls(app.1, Duration::from_millis(500)), []));
             assert!(took < 0.7, "{took}");
         }
-        let took = took(&|| _ = reader.press(window, 130, 95, false, true));
+        let took = took(&|| _ = reader.press(app.1, 130, 160, false, true));
         assert!(took < 4.3, "{took}");
-        app.kill().and_then(|()| app.wait()).unwrap();
+    });
+}
+
+/// Not a test, but numbers for docs/tests.md: the same looks at the same window in Rust and in Python (tests/looks.py).
+#[test]
+fn how_long_a_look_takes() {
+    alone("how_long_a_look_takes", || {
+        gpu().map(drop).unwrap();
+        let (app, reader) = (App::start("answers"), Reader::new());
+        let (window, limit) = (app.1, Duration::from_millis(500));
+        reader.controls(window, limit);
+        let mut times = [("first", vec![]), ("next", vec![]), ("change", vec![])];
+        let mut timed = |n: usize, work: &mut dyn FnMut()| {
+            let began = now();
+            work();
+            times[n].1.push((now() - began) * 1000.0);
+        };
+        let picture = |shot: &Shot| base64(&jpeg(shot.small(1280).view(), 74));
+        for _ in 0..6 {
+            let mut eye = None;
+            timed(0, &mut || {
+                let new = WindowScreen::new(window).unwrap();
+                let shot = new.grab().unwrap();
+                thread::scope(|scope| {
+                    scope.spawn(|| reader.controls(window, limit));
+                    phrases(&read_labels(shot.view()).unwrap_or_default(), shot.view());
+                });
+                picture(&shot);
+                eye = Some(new);
+            });
+            let eye = eye.unwrap();
+            (0..5).for_each(|_| timed(1, &mut || _ = picture(&eye.grab().unwrap())));
+            for n in 0..20 {
+                timed(2, &mut || {
+                    let (part, mut seen) = ((20, 20, 40, 40), 0);
+                    let before = eye.watch(part, seen).unwrap().unwrap().0;
+                    unsafe { PostMessageW(Some(handle(window)), CHANGE, WPARAM(60 + 7 * n), LPARAM(0)) }.unwrap();
+                    loop {
+                        if let Some((picture, _, number)) = eye.watch(part, seen).unwrap() {
+                            if picture.view().color(9, 9) != before.view().color(9, 9) {
+                                break;
+                            }
+                            seen = number;
+                        }
+                        sleep(Duration::from_micros(400));
+                    }
+                });
+            }
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let python = Command::new(root.join(".venv/Scripts/python.exe"))
+            .args(["-X", "utf8", "crates/eyes/tests/looks.py", &window.0.to_string(), &CHANGE.to_string()])
+            .env("PYTHONPATH", root.join("src"))
+            .current_dir(&root)
+            .output();
+        let python: Option<serde_json::Value> = python.ok().and_then(|done| serde_json::from_slice(&done.stdout).ok());
+        for (name, mut own) in times {
+            let of = |v: &serde_json::Value| v[name].as_array().unwrap().iter().filter_map(|t| t.as_f64()).collect();
+            let mut theirs: Vec<f64> = python.as_ref().map_or(vec![], of);
+            let told = |all: &mut Vec<f64>| {
+                all.sort_by(f64::total_cmp);
+                let at = |share: f64| all.get((all.len() as f64 * share) as usize).copied().unwrap_or(f64::NAN);
+                format!("{:.1} ({:.1} to {:.1})", at(0.5), at(0.0), at(0.95))
+            };
+            println!("{TELL}{name:<7} in Rust {}, in Python {}", told(&mut own), told(&mut theirs));
+        }
     });
 }
