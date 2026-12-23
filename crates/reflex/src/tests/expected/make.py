@@ -253,9 +253,10 @@ class Made:
         self.did.append(f"move {x},{y}")
 
     def draw_line(self, _, way, seen) -> str:
-        for x, y in way:
+        for x, y, _ in way:
             seen(x, y)
-        self.did.append("draw {},{} {},{}".format(*way[0], *way[-1]))
+        (a, b, _), (x, y, _), takes = way[0], way[-1], sum(pause for *_, pause in way)
+        self.did.append(f"draw {a},{b} {x},{y} in {len(way)} steps and {takes:.4f} s")
         return "message"
 
     def scroll(self, _, x, y, way, amount) -> None:
@@ -320,8 +321,6 @@ def begin(story: dict) -> tuple[Clock, Made, Oracle, Stop, object]:
     P.np = types.SimpleNamespace(**{name: getattr(np, name) for name in dir(np)})
     P.np.argsort = lambda values: np.argsort(values, kind="stable")
     P.Alarm = contextlib.nullcontext
-    P.way_along = lambda points, _curve: points
-    P.Map = P.Photo = R.Map = lambda _: None
     P.Hands = Made
     return clock, made, judge, stop, lambda: any(a < clock.now < b for a, b in busy)
 

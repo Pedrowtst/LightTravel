@@ -242,19 +242,22 @@ impl dyn Computer + '_ {
         done
     }
 
-    pub fn let_go(&self, focus: Window, key: u16, stopped: Stopped) {
+    /// When it cannot come up at once, there is an error, and it comes up as soon as it can.
+    pub fn let_go(&self, focus: Window, key: u16, stopped: Stopped) -> Result<(), No> {
         if !focus.is_some() {
-            return self.bring_up(vec![Event::Key { key, down: false }]);
+            self.bring_up(vec![Event::Key { key, down: false }]);
+            return Ok(());
         }
         let came_up = Cell::new(false);
-        let _ = self.as_if_held(focus, &[], false, stopped, || {
-            self.key_up(focus, key);
+        let done = self.as_if_held(focus, &[], false, stopped, || {
+            self.key(focus, key, Does::Up)?;
             came_up.set(true);
             Ok(())
         });
-        if !came_up.get() {
+        if !came_up.get() && self.desk().exists(focus) {
             self.key_up(focus, key);
         }
+        done
     }
 
     /// Lets a browser go on taking keys when the person has turned to another window.

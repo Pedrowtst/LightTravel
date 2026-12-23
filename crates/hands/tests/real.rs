@@ -286,6 +286,24 @@ fn the_real_wheel_turns_what_is_under_it() {
     assert_eq!(app.says("wheel").split(' ').nth(1), Some("0xff100000"));
     assert_eq!(pointer(), (300, 200));
     assert!(!theirs.said().iter().any(|line| line.starts_with("wheel")));
+    // Under theirs it has to come forward first. In the first moment after that, Windows gives the wheel to nobody, but a
+    // click arrives. Each one has a place of its own, or Windows would make a double click of two.
+    place_window(app.window, Some((100, 100)), Window::NONE);
+    let (x, y) = middle(app.window);
+    for i in 0..3 {
+        for what in ["wheel", "down"] {
+            raise_window(theirs.window);
+            until("theirs is in front", || front_window() == theirs.window);
+            app.said();
+            let done = match what {
+                "wheel" => work.hands.scroll(app.window, x, y, "down", 1),
+                _ => work.hands.click(app.window, x + 20 * i, y, "left", 1),
+            };
+            assert_eq!(done, Ok(Way::Real));
+            app.says(what);
+        }
+    }
+    assert!(!theirs.said().iter().any(|line| line.starts_with("wheel") || line.starts_with("down")));
 }
 
 #[test]
@@ -378,10 +396,10 @@ fn a_browser_goes_on_after_the_person_has_turned_away() {
     }
     work.hands.hold(app.window, &[]).unwrap();
     app.says("is active");
-    let again = app.says("key 0x27");
-    let about: u32 = again.split([',', ' ']).nth(3).unwrap().parse().unwrap();
-    assert_eq!(about & 0x4000, 0, "games take no notice of a key that is only repeated: {again}");
-    app.says("key up 0x27");
+    let after: Vec<String> = app.said().into_iter().filter(|line| line.contains("key")).collect();
+    let about: u32 = after[0].split([',', ' ']).nth(3).unwrap().parse().unwrap();
+    assert!(after[0].starts_with("key 0x27") && about & 0x4000 == 0, "games ignore a repeated key: {after:?}");
+    assert!(after.last().unwrap().starts_with("key up 0x27"), "{after:?}");
     assert_eq!(front_window(), theirs.window);
 }
 
