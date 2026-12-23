@@ -3,18 +3,43 @@
 //! that somebody has typed, clicked or seen belongs in there, and no key.
 
 use std::fs::{self, File};
+#[cfg(windows)]
+use std::io::IsTerminal;
 use std::io::Write;
 use std::sync::Mutex;
 use std::{panic, path::Path};
 
 static FILE: Mutex<Option<File>> = Mutex::new(None);
 
-/// From now on, everything goes into this file. Also what a panic says, which nobody would see else.
+/// From now on, everything goes into this file. Also what a panic says, or a part of Lightsuit on stderr, which nobody
+/// would see else. Whoever starts Lightsuit does this first of all.
 pub fn begin(data: &Path, name: &str) {
     let logs = data.join("logs");
     let _ = fs::create_dir_all(&logs);
     *file() = File::options().append(true).create(true).open(logs.join(name)).ok();
+    #[cfg(windows)]
+    if let Some(log) = file().as_ref().and_then(|log| log.try_clone().ok()) {
+        take_stderr(log);
+    }
     panic::set_hook(Box::new(|why| note(&why.to_string())));
+}
+
+/// Unless somebody reads it: in a console, in a file, or another program.
+#[cfg(windows)]
+fn take_stderr(log: File) {
+    use std::os::windows::io::{AsRawHandle, IntoRawHandle};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{FILE_TYPE_DISK, FILE_TYPE_PIPE, GetFileType};
+    use windows::Win32::System::Console::{STD_ERROR_HANDLE, SetStdHandle};
+
+    let now = std::io::stderr();
+    // SAFETY: a question about a handle that is there or not, and one that nobody closes any more.
+    unsafe {
+        let kind = GetFileType(HANDLE(now.as_raw_handle()));
+        if !now.is_terminal() && kind != FILE_TYPE_DISK && kind != FILE_TYPE_PIPE {
+            let _ = SetStdHandle(STD_ERROR_HANDLE, HANDLE(log.into_raw_handle()));
+        }
+    }
 }
 
 /// One line. It gets lost when there is no file.
@@ -59,5 +84,29 @@ mod tests {
         let lines: Vec<_> = said.lines().collect();
         assert!(lines[0].ends_with(" The first, ação."), "{said}");
         assert!(lines[1].contains("log.rs") && lines[2] == "On purpose.", "{said}");
+    }
+
+    #[cfg(windows)]
+    fn beside() -> std::path::PathBuf {
+        std::env::temp_dir().join("lightsuit-log-stderr")
+    }
+
+    #[test]
+    #[cfg(windows)]
+    #[ignore = "what_the_bar_says_on_stderr_is_not_lost() starts this one, as a program without a stderr"]
+    fn a_word_on_stderr() {
+        begin(&beside(), "bar.log");
+        eprintln!("Lightsuit cannot draw.");
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn what_the_bar_says_on_stderr_is_not_lost() {
+        let mut other = std::process::Command::new(std::env::current_exe().unwrap());
+        other.args(["--ignored", "--exact", "--nocapture", "log::tests::a_word_on_stderr"]);
+        assert!(other.stderr(std::process::Stdio::null()).output().unwrap().status.success());
+        let said = fs::read_to_string(beside().join("logs").join("bar.log")).unwrap();
+        fs::remove_dir_all(beside()).unwrap();
+        assert!(said.contains("Lightsuit cannot draw."), "{said}");
     }
 }
