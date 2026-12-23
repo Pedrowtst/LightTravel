@@ -503,6 +503,7 @@ def by_hand() -> list[dict]:
         story([form], look, *(act({"do": "drag", "path": [[20, 20]] * n}) for n in (1, 2, 401))),
         story([form], look, *(act({"do": "click", "x": x, "y": 10}) for x in (299, 299.6, 300, 330, -0.5, 330.1))),
         story([form], look, *(("look", {"area": area}) for area in ([5, 5, 330, 220], [5, 5, 8, 8], [0, 0, 5000, 5000], [299, 5, 300, 9], [5, 5, 331, 9]))),
+        story([form], look, *(("look", {"area": area}, dict(before=[["place", 1, [100, 60, 140, 90]]])) for area in ([20, 10, 260, 140], [200, 10, 260, 40]))),
         story([form], look, *(("react", {"when": {"looks_like": [0, 0, wide, 200]}}, yes | dict(acts=[])) for wide in (200, 201))),
         *(story([form], look, ("react", how, yes | dict(acts=[]))) for how in reacts),
         story([form], look, *(("show", {"notes": [{"x": 9, "y": 9, "say": "a" * 241}] * 9, "seconds": seconds}) for seconds in (1, 100))),
