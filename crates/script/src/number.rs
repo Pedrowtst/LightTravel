@@ -82,6 +82,7 @@ pub fn two(how: Two, a: &Value, b: &Value) -> Result<Value, Fault> {
             Two::FloorDiv => Ok(Value::Float(floor_and_rest(x, y).0)),
             Two::Mod => Ok(Value::Float(floor_and_rest(x, y).1)),
             Two::Pow => power(a, b),
+            Two::LShift if y > 100.0 => too_large(),
             _ => unsupported(how, a, b),
         };
     }
