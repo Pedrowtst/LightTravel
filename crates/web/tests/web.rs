@@ -55,7 +55,7 @@ fn the_line_stays_open() {
 }
 
 /// The server promises to keep the line open, and closes it right after the answer. What comes of that depends on the
-/// moment, so this happens a thousand times.
+/// moment, so this happens two thousand times.
 #[test]
 fn a_line_that_the_server_has_closed_meanwhile_is_opened_again() {
     let arrived = Arc::new(Mutex::new(HashMap::<Vec<u8>, usize>::new()));
@@ -65,7 +65,7 @@ fn a_line_that_the_server_has_closed_meanwhile_is_opened_again() {
         say(to, 200, "", &request.body).map(|_| false)
     });
     let client = client(&server);
-    for i in 0..1000 {
+    for i in 0..2000 {
         assert_eq!(client.get("/").map(|reply| reply.status), Ok(200), "{i}");
         // This could change something, so it may fail in that moment. But it never arrives twice.
         let answer = client.post("/", &i.to_string());

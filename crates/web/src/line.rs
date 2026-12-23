@@ -10,7 +10,7 @@ use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Networking::WinHttp::*;
 use windows::core::{Error, HSTRING, w};
@@ -19,6 +19,7 @@ use crate::Trouble;
 use crate::address::Address;
 
 const ROOM: usize = 1 << 16; // for what comes in at once
+const FIRST_WORD: Duration = Duration::from_secs(1); // Windows begins with a request within a millisecond
 
 /// What can be under way on one line at the same time.
 #[derive(Clone, Copy)]
@@ -37,7 +38,8 @@ type Done = Result<(usize, Kind), u32>;
 /// handle, however early we lose interest.
 struct Ears {
     socket: bool,
-    is_new: AtomicBool, // no line to that server was open already
+    has_begun: AtomicBool, // something may have gone out for it
+    is_new: AtomicBool,    // no line to that server was open already
     done: Mutex<[Option<Done>; 3]>,
     rang: Condvar,
     going: UnsafeCell<Vec<u8>>,  // only touched while nothing is being sent
@@ -74,8 +76,10 @@ unsafe extern "system" fn hear(_: *mut c_void, ears: usize, what: u32, about: *m
             (Work::Send, Ok(nothing))
         }
         WINHTTP_CALLBACK_STATUS_RESOLVING_NAME | WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER => {
-            return ears.is_new.store(true, Ordering::Release);
+            ears.is_new.store(true, Ordering::Release);
+            return ears.has_begun.store(true, Ordering::Release);
         }
+        WINHTTP_CALLBACK_STATUS_SENDING_REQUEST => return ears.has_begun.store(true, Ordering::Release),
         WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE => (Work::Receive, Ok(nothing)),
         WINHTTP_CALLBACK_STATUS_CLOSE_COMPLETE => (Work::Close, Ok(nothing)),
         // SAFETY: that is what Windows sends along with this.
@@ -173,7 +177,10 @@ fn trouble(number: u32) -> Trouble {
 
 /// What the requests of one client share: the lines that are open, and the proxy of the person. No proxy stands before
 /// this computer itself.
-pub struct Session(Handle);
+pub struct Session {
+    handle: Handle,
+    was_used: AtomicBool, // so a line may rest in it
+}
 
 impl Session {
     pub fn open(to: &Address) -> Result<Session, Trouble> {
@@ -190,7 +197,7 @@ impl Session {
             // "localhost" is [::1] first. Where nobody listens there, Windows would try that for two seconds before it goes on
             // to 127.0.0.1. An older Windows does not know this option, and is only slower.
             let _ = session.set(WINHTTP_OPTION_IPV6_FAST_FALLBACK, Some(&1u32.to_ne_bytes()));
-            Ok(Session(session))
+            Ok(Session { handle: session, was_used: AtomicBool::new(false) })
         };
         open().map_err(trouble)
     }
@@ -218,8 +225,8 @@ pub struct Line {
 impl Line {
     fn new(handle: Handle, server: Handle, socket: bool, body: &str) -> Result<(Line, usize), u32> {
         let (going, coming) = (body.as_bytes().to_vec().into(), vec![0; ROOM].into());
-        let (is_new, done, rang) = Default::default();
-        let ears = Arc::new(Ears { socket, is_new, done, rang, going, coming });
+        let (has_begun, is_new, done, rang) = Default::default();
+        let ears = Arc::new(Ears { socket, has_begun, is_new, done, rang, going, coming });
         let theirs = handle.attend(&ears)?;
         let (sends, receives) = Default::default();
         Ok((Line { handle: Mutex::new(Some(handle)), ears, sends, receives, server }, theirs))
@@ -230,26 +237,48 @@ impl Line {
         let headers: Vec<u16> = ask.headers.encode_utf16().collect();
         let headers = Some(&headers[..]).filter(|headers| !headers.is_empty());
         let mut again = 0..10; // several lines may rest, and all of them may close
+        let mut may_be_forgotten = session.was_used.load(Ordering::Acquire);
         loop {
             let (line, ears) = Line::request(session, to, ask).map_err(trouble)?;
             // SAFETY: the body lies in the ears, so it stays as long as the handle, and nothing changes it any more.
-            let sent = line.run(Work::Send, end, |handle| unsafe {
+            let begun = line.begin(Work::Send, |handle| unsafe {
                 let body = &*line.ears.going.get();
                 let (start, size) = ((!body.is_empty()).then_some(body.as_ptr().cast()), body.len() as u32);
                 WinHttpSendRequest(handle, headers, start, size, size, ears).map_err(number)
             });
-            // Nobody has read what did not go out whole, and a GET changes nothing. Whatever else may have arrived is never
-            // sent twice.
-            let is_harmless = sent.is_err() || ask.verb == "GET";
+            if begun.is_ok() && may_be_forgotten && line.is_forgotten(end) {
+                may_be_forgotten = false; // the next one gets all the time that it needs
+                continue;
+            }
+            let sent = begun.and_then(|()| line.finish(Work::Send, end));
+            // Nobody has read what did not go out whole, unless we have cut it off ourselves, and a GET changes nothing.
+            // Whatever else may have arrived is never sent twice.
+            let is_harmless = ask.verb == "GET" || sent.is_err_and(|no| no != ERROR_WINHTTP_OPERATION_CANCELLED);
             // SAFETY: the handle is open.
             let wait = |handle| unsafe { WinHttpReceiveResponse(handle, null_mut()).map_err(number) };
             match sent.and_then(|_| line.run(Work::Receive, end, wait)) {
-                Ok(_) => return Ok(line),
+                Ok(_) => {
+                    session.was_used.store(true, Ordering::Release);
+                    return Ok(line);
+                }
                 // A server may close a resting line in the very moment when it is used again. Then it goes over a new one.
                 Err(no) if is_harmless && !line.is_new() && no != ERROR_WINHTTP_TIMEOUT && again.next().is_some() => {}
                 Err(no) => return Err(trouble(no)),
             }
         }
+    }
+
+    /// WinHTTP has a gap. When a server closes a resting line in the very moment when a request wants it, that waits for
+    /// this line for ever: nothing goes out, and Windows never says a word about it. It happened to one in 25,000 of them.
+    fn is_forgotten(&self, end: Option<Instant>) -> bool {
+        let has_begun = || self.ears.has_begun.load(Ordering::Acquire);
+        let soon = Instant::now() + FIRST_WORD;
+        if self.wait(Work::Send, Some(end.map_or(soon, |end| end.min(soon)))).is_some() || has_begun() {
+            return false;
+        }
+        self.let_go();
+        // Once the handle is closed, nothing can go out any more. Had Windows begun after all, that shows by then.
+        self.wait(Work::Close, Some(Instant::now() + FIRST_WORD)).is_some() && !has_begun()
     }
 
     /// Whether a line had to be opened for this request.
@@ -261,7 +290,7 @@ impl Line {
         let (host, verb, path) = (HSTRING::from(&to.host), HSTRING::from(ask.verb), HSTRING::from(&to.path));
         let how = if to.safe { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS::default() };
         // SAFETY: both handles are open, and the texts live until the end of this function.
-        let server = Handle::new(unsafe { WinHttpConnect(session.0.0, &host, to.port, 0) })?;
+        let server = Handle::new(unsafe { WinHttpConnect(session.handle.0, &host, to.port, 0) })?;
         let request = Handle::new(unsafe { WinHttpOpenRequest(server.0, &verb, &path, None, None, null(), how) })?;
         // Nobody gets the person's Windows password, or learns that we have been there before.
         let never = WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_COOKIES;
@@ -283,16 +312,33 @@ impl Line {
 
     /// Begins something, and waits until Windows is done with it.
     fn run(&self, work: Work, end: Option<Instant>, begin: impl FnOnce(*mut c_void) -> Result<(), u32>) -> Done {
+        self.begin(work, begin)?;
+        self.finish(work, end)
+    }
+
+    fn begin(&self, work: Work, begin: impl FnOnce(*mut c_void) -> Result<(), u32>) -> Result<(), u32> {
         lock(&self.ears.done)[work as usize] = None;
-        match &*lock(&self.handle) {
-            Some(handle) => begin(handle.0)?,
-            None => return Err(ERROR_WINHTTP_OPERATION_CANCELLED),
+        #[cfg(test)]
+        if tests::FORGETS.take() {
+            return Ok(());
         }
+        match &*lock(&self.handle) {
+            Some(handle) => begin(handle.0),
+            None => Err(ERROR_WINHTTP_OPERATION_CANCELLED),
+        }
+    }
+
+    fn finish(&self, work: Work, end: Option<Instant>) -> Done {
+        self.wait(work, end).unwrap_or_else(|| {
+            self.let_go(); // Windows still works on it, so nobody may begin anything else here
+            Err(ERROR_WINHTTP_TIMEOUT)
+        })
+    }
+
+    /// Nothing when it takes too long.
+    fn wait(&self, work: Work, end: Option<Instant>) -> Option<Done> {
         let mut all = lock(&self.ears.done);
-        loop {
-            if let Some(done) = all[work as usize] {
-                return done;
-            }
+        while all[work as usize].is_none() {
             let left = end.map(|end| end.saturating_duration_since(Instant::now()));
             all = match left {
                 None => self.ears.rang.wait(all).unwrap_or_else(PoisonError::into_inner),
@@ -300,9 +346,7 @@ impl Line {
                 Some(left) => self.ears.rang.wait_timeout(all, left).unwrap_or_else(PoisonError::into_inner).0,
             };
         }
-        drop(all);
-        self.let_go(); // Windows still works on it, so nobody may begin anything else here
-        Err(ERROR_WINHTTP_TIMEOUT)
+        all[work as usize]
     }
 
     fn let_go(&self) {
@@ -403,11 +447,35 @@ impl Line {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::sync::Weak;
-    use std::time::Duration;
 
     use super::*;
+    use crate::Client;
     use crate::server::{Peer, Server, say};
+
+    thread_local! {
+        /// What this thread begins next is what Windows forgets.
+        pub static FORGETS: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// See is_forgotten(). Windows does that too seldom to wait for it.
+    #[test]
+    fn a_question_that_windows_forgets_is_asked_again_and_arrives_once() {
+        let arrived = Arc::new(Mutex::new(vec![]));
+        let theirs = arrived.clone();
+        let server = Server::new(move |request, to| {
+            lock(&theirs).push(request.verb.clone());
+            say(to, 200, "", b"here")
+        });
+        let client = Client::new(&server.at("http"), &[], Duration::from_secs(20));
+        client.get("/").unwrap(); // since then, a line rests
+        FORGETS.set(true);
+        let start = Instant::now();
+        assert_eq!(client.post("/", "{}").unwrap().body, b"here");
+        assert!(start.elapsed() >= FIRST_WORD && !FORGETS.get());
+        assert_eq!(*lock(&arrived), ["GET", "POST"]);
+    }
 
     /// Whatever happens to a line, Windows gives back the memory that it got for it.
     #[test]
