@@ -205,6 +205,7 @@ impl Drop for Host {
         pipes.iter().filter_map(Weak::upgrade).for_each(|pipe| pipe.close());
         inside.desk.parts.body.stop_watching();
         inside.desk.audit.end(&inside.desk.record, "completed");
+        hands::let_go(); // whatever does not hear that this is the end, no key stays down after it
     }
 }
 

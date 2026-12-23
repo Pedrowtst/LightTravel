@@ -1522,6 +1522,13 @@ fn a_call_that_is_taken_back_does_nothing_more() {
     stage.desk.cancel(&stage.session, &ticket);
     has!(ends(&told), "The app cancelled this.");
     assert_eq!(stage.fake.did(), []);
+    // That also holds when it is taken back before it has begun.
+    let ticket = Ticket::default();
+    stage.desk.cancel(&stage.session, &ticket);
+    let done =
+        stage.desk.call_with(&stage.session, "act", &json!({"steps": [{"do": "click", "target": "Save"}]}), &ticket);
+    has!(done.unwrap_err().0, "The app cancelled this.");
+    assert_eq!(stage.fake.did(), []);
     // One that still waits for its turn never gets it.
     let turn = stage.desk.turn("Gemini").unwrap();
     let (desk, session, ticket, (tell, told)) =
