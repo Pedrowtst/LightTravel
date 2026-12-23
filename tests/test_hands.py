@@ -561,10 +561,10 @@ class Lines(HandsCase):
         self.assertEqual(self.hands.draw(1, self.WAY, lambda x, y: seen.append((x, y))), "message")
         self.assertEqual(
             [(m, what, where & 0xFFFF, where >> 16) for _, m, what, where in self.computer.posted],
-            [(MOVE, 0, 40, 30), (DOWN, 1, 40, 30), (MOVE, 1, 60, 30), (MOVE, 1, 60, 50), (UP, 0, 60, 50)],
+            [(MOVE, 0, 40, 30)] * 2 + [(DOWN, 1, 40, 30), (MOVE, 1, 60, 30), (MOVE, 1, 60, 50), (UP, 0, 60, 50)],
         )
         self.assertEqual((seen, self.real.mock_calls), ([(60, 30), (60, 50)], []))
-        self.assertEqual([LEFT_BUTTON in down for down in self.computer.meant], [False, True, True, True, False],
+        self.assertEqual([LEFT_BUTTON in down for down in self.computer.meant], [False] * 2 + [True] * 3 + [False],
                          "an app that asks Windows for the button hears the same as from the messages")  # fmt: skip
         self.assertNotIn(LEFT_BUTTON, self.computer.beliefs[1], "and up again afterwards")
 
@@ -631,7 +631,7 @@ class Lines(HandsCase):
         self.patch(H, "pointer", lambda: next(spots))
         way = [*self.WAY[:1], *((40 + i, 30, 0.002) for i in range(99))]
         self.assertEqual(self.hands.draw(1, way), "crossed")
-        self.assertEqual(self.computer.sent()[:3], [(1, MOVE, 0), (1, MOVE, 0), (1, DOWN, 1)],
+        self.assertEqual(self.computer.sent()[:4], [(1, MOVE, 0)] * 3 + [(1, DOWN, 1)],
                          "it hears once more where the person's mouse is, before the line begins")  # fmt: skip
 
     def test_the_button_stays_down_at_one_place(self):
