@@ -11,6 +11,8 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
 - If something does go wrong, the log says what it was.
 - A click on the bar, such as on "Allow", leaves the keyboard where it is. Before, the window you were in lost it, and in
   Chrome and Edge the keys that the AI pressed after that never arrived.
+- Keys also arrive in Chrome, Edge and all apps built like them when you turn to another window while an AI is at work
+  there. A key that it holds down stays down.
 
 ## 0.5.0
 
