@@ -69,13 +69,13 @@ impl Map {
             pixels[(EDGE + y) * width + EDGE..][..row.len()].copy_from_slice(row);
         }
         let (edge, mut marks) = (EDGE as f64, Vec::new());
-        for (names, side, other) in
-            [(&self.columns, small.width, small.height), (&self.rows, small.height, small.width)]
-        {
+        let across = (&self.columns, small.width as f64, small.height as f64, true);
+        let down = (&self.rows, small.height as f64, small.width as f64, false);
+        for (names, side, other, is_across) in [across, down] {
             for (i, name) in names.iter().enumerate() {
-                let along = edge + (i as f64 + 0.5) * side as f64 / names.len() as f64;
-                for off in [edge / 2.0, edge + other as f64 + edge / 2.0] {
-                    let (x, y) = if std::ptr::eq(names, &self.columns) { (along, off) } else { (off, along) };
+                let along = edge + (i as f64 + 0.5) * side / names.len() as f64;
+                for off in [edge / 2.0, edge + other + edge / 2.0] {
+                    let (x, y) = if is_across { (along, off) } else { (off, along) };
                     marks.push((x, y, name.as_str()));
                 }
             }
