@@ -341,6 +341,30 @@ def check(version: str) -> None:
     print(f"  {version} works: version, connector, tools" + ("" if PORTABLE else ", shortcuts, list of apps"), flush=True)
 
 
+def without_it() -> None:
+    """An AI app needs the desktop, and Lightsuit is not open. A small host comes by itself, and leaves when it is opened."""
+    is_open(b"WAKE 999\n")
+    wait("it closes", lambda: "lightsuit-gui.exe" not in running(HOME))
+    app = App()
+    print(f"  while it is not open, an AI app looks: {app.look()}")
+    assert not is_open() and "lightsuit.exe" in running(HOME), running(HOME)
+    os.startfile(next(shortcuts()))  # as with a double click on the desktop
+    until("opened by its shortcut, it takes over", lambda: is_open() and "lightsuit.exe" not in running(HOME))
+    print(f"  and the AI app looks again: {app.look()}", flush=True)
+    app.quit()
+
+
+def back_and_forth(old: str, new: str) -> None:
+    """To the version from before the update, and from there to this one again, each with what that version has for it."""
+    for version in (old, new):
+        run(PROGRAMS / "lightsuit.exe", "update", "--back")
+        app, said = App(), run(PROGRAMS / "lightsuit.exe", "--version")
+        assert said == f"Lightsuit {version}", said
+        assert len(app.ask("tools/list")["tools"]) == 4
+        app.quit()
+    print(f"  back to {old} and to {new} again works", flush=True)
+
+
 def measure() -> None:
     """How long it takes from opening it until its bar can be seen. The middle one of a few."""
     times = []
@@ -429,13 +453,17 @@ def main() -> None:
                 (Path(place) / name).mkdir()
             check(install(args.dist / "Lightsuit-Windows.zip", Path(place) / "new"))
             if not PORTABLE:
+                without_it()
                 measure()
             remove()
             if args.before:
-                check(install(args.before, Path(place) / "old"))
+                old = install(args.before, Path(place) / "old")
+                check(old)
                 if not PORTABLE:
                     measure()
-                check(update(args.dist, Path(place) / "site"))
+                new = update(args.dist, Path(place) / "site")
+                back_and_forth(old, new)
+                check(new)
                 remove()
         if person:
             print(f"The person has allowed something {person.answers} times.")
