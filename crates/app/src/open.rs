@@ -2,9 +2,9 @@
 //! Opens Lightsuit: the bar, the host for all AI apps, and the assistant as soon as there is a key for it. What shortcuts
 //! start, and what an update starts again.
 
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::net::TcpListener;
-use std::panic::{self, AssertUnwindSafe, catch_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -24,30 +24,19 @@ const LOG: &str = "lightsuit-gui.log";
 /// updated: right after an update, so it does not get in the way of what the person does.
 pub fn open(version: &'static str, settings: Settings, updated: bool) -> u8 {
     sys::name_this_app();
-    let logs = settings.data.join("logs");
-    let _ = fs::create_dir_all(&logs).and_then(|()| env::set_current_dir(&settings.data));
+    let _ = fs::create_dir_all(&settings.data).and_then(|()| env::set_current_dir(&settings.data));
     let Some(held) = door::hold(door::door(), version) else { return 0 };
-    log::begin(&settings.data, LOG);
-    panic::set_hook(Box::new(|why| log::note(&without_the_key(&why.to_string()))));
-    if let Ok(file) = OpenOptions::new().append(true).create(true).open(logs.join(LOG)) {
-        sys::speak_into(file); // the assistant tells there what it does
-    }
+    log::begin(&settings, LOG);
     limit_memory();
+    let file = settings.data.join("logs").join(LOG);
     let done = catch_unwind(AssertUnwindSafe(|| run(version, settings, held, updated)));
     let Err(why) = done.unwrap_or_else(|_| Err("it fell over, as said above".into())) else { return 0 };
-    log::note(&without_the_key(&format!("Lightsuit {version} has stopped: {why}")));
+    log::note(&format!("Lightsuit {version} has stopped: {why}"));
     sys::warn(&format!(
         "Lightsuit has stopped. Please open it again.\n\nIf that does not help, the end of this file says why:\n{}",
-        logs.join(LOG).display()
+        file.display()
     ));
     1
-}
-
-/// Keys that the person has given us must not get into a file that may be sent to somebody.
-fn without_the_key(text: &str) -> String {
-    let settings = Settings::load();
-    let keys = [settings.gemini_key, settings.quick_key].into_iter().filter(|key| !key.is_empty());
-    keys.fold(text.to_string(), |text, key| text.replace(&key, "(the key)"))
 }
 
 fn run(version: &'static str, settings: Settings, held: TcpListener, updated: bool) -> Result<(), String> {
@@ -108,7 +97,9 @@ impl Body for Real {
         self.links.open(Press::Open, note);
     }
     fn settings(&self) -> Settings {
-        Settings::load()
+        let settings = Settings::load();
+        log::begin(&settings, LOG); // which has to know the new key, so that it never writes it down
+        settings
     }
     fn talk(&self, settings: &Settings, early: Vec<Event>) -> Result<(), String> {
         lightsuit_voice::talk(settings, self.overlay.clone(), self.desk.clone(), early)
@@ -324,12 +315,5 @@ mod tests {
             save_key(&folder, "new").unwrap();
             assert_eq!(fs::read_to_string(file).unwrap(), after);
         }
-    }
-
-    #[test]
-    fn a_log_never_holds_the_key() {
-        sys::remember("LIGHTSUIT_QUICK_KEY", "another-made-up-one");
-        let said = without_the_key("no answer for another-made-up-one, and again another-made-up-one");
-        assert_eq!(said, "no answer for (the key), and again (the key)");
     }
 }
