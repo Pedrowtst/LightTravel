@@ -355,7 +355,6 @@ struct Recording {
 
 #[cfg(test)]
 thread_local! {
-    pub static SECONDARY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Many versions of Windows do not record dialogs. With this, none does, so that the tests run on all of them.
     pub static REFUSES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -383,10 +382,8 @@ impl Recording {
         // Newer versions of Windows have more of these settings. An error means that this one does not.
         _ = session.SetIsCursorCaptureEnabled(false); // the person's pointer in the picture
         _ = session.SetIsBorderRequired(false); // a yellow border on the screen
-        #[cfg(test)]
-        if SECONDARY.get() {
-            session.SetIncludeSecondaryWindows(true)?;
-        }
+        // Never IncludeSecondaryWindows. Windows 11 24H2 leaves the open menus out all the same, and lets other windows in
+        // that open above this one.
         _ = session.SetMinUpdateInterval(TimeSpan { duration: 10_000 }); // up to 1,000 pictures a second
         Ok(Recording { gpu, pool, session, copy: None, room: (0, 0), outgrown: false })
     }

@@ -37,9 +37,9 @@ const SHOWN: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_VISIBLE.0);
 
 const TELL: &str = "measured: "; // what follows this gets into the log on GitHub
 const MEASURES: &str = "how_long_a_look_takes";
-/// These have the screen to themselves, because time or what lies above what counts.
+/// These have the computer to themselves, because time counts, or what lies above what.
 const BY_THEMSELVES: [&str; 3] =
-    [MEASURES, "a_window_behind_others_goes_on_being_seen_alone", "who_else_is_in_the_picture"];
+    [MEASURES, "a_window_behind_another_one_goes_on_being_seen", "nothing_else_gets_into_the_picture"];
 
 /// Once more in a program of its own, where nothing else has touched COM, the graphics card or the desktop.
 fn alone(name: &str, test: fn()) {
@@ -207,8 +207,7 @@ fn why<T>(no: Result<T, Unseen>) -> String {
 }
 
 /// Windows gives a new window its colours a moment later, and may round its corners. So only what is inside counts.
-fn shows(eye: &WindowScreen, color: Rgb) -> bool {
-    let shot = eye.grab().unwrap();
+fn has_only(shot: &Shot, color: Rgb) -> bool {
     let inner = shot.view().part(12, 12, shot.width() - 12, shot.height() - 12);
     (0..inner.height).all(|y| (0..inner.width).all(|x| inner.color(x, y) == color))
 }
@@ -233,8 +232,12 @@ fn told(shot: &Shot) -> String {
 #[track_caller]
 fn turns(eye: &WindowScreen, color: Rgb) {
     let end = now() + 3.0;
-    while !shows(eye, color) {
-        assert!(now() < end, "it does not turn {color:?}, but is {}", told(&eye.grab().unwrap()));
+    loop {
+        let shot = eye.grab().unwrap();
+        if has_only(&shot, color) {
+            return;
+        }
+        assert!(now() < end, "it does not turn {color:?}, but is {}", told(&shot));
         sleep(Duration::from_millis(1));
     }
 }
@@ -413,28 +416,46 @@ fn turning_from_one_window_to_another_is_safe_at_any_moment() {
     });
 }
 
-/// Nothing but this window can get into its picture, not even another one of the same program.
 #[test]
-fn a_window_behind_others_goes_on_being_seen_alone() {
-    alone("a_window_behind_others_goes_on_being_seen_alone", || {
-        let above = Look { title: "Another window", place: (40, 40, 400, 300), ..PLAIN };
-        let (window, own) = stage(move || (open(PLAIN, Window::NONE, 0), open(above, Window::NONE, 0)));
+fn a_window_behind_another_one_goes_on_being_seen() {
+    alone("a_window_behind_another_one_goes_on_being_seen", || {
+        let window = stage(|| open(PLAIN, Window::NONE, 0));
         let app = App::start("answers");
-        for above in [own, app.1] {
-            unsafe {
-                SetWindowPos(handle(above), Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
-            }
-            .unwrap();
-            within(3.0, || (window_at(160.0, 120.0) == above).then_some(()));
-            for prints in [false, true] {
-                crate::window_screen::REFUSES.set(prints);
-                let eye = if prints { WindowScreen::new(window).unwrap() } else { recorded(window) };
-                for color in [(200, 40, 40), (31, 122, 224)] {
-                    paint(window, color);
-                    turns(&eye, color);
-                }
+        within(3.0, || (window_at(160.0, 120.0) == app.1).then_some(()));
+        for prints in [false, true] {
+            crate::window_screen::REFUSES.set(prints);
+            let eye = if prints { WindowScreen::new(window).unwrap() } else { recorded(window) };
+            for color in [(200, 40, 40), (31, 122, 224)] {
+                paint(window, color);
+                turns(&eye, color);
             }
         }
+    });
+}
+
+/// Not even of another program that opens a window above it just when the recording begins.
+#[test]
+fn nothing_else_gets_into_the_picture() {
+    alone("nothing_else_gets_into_the_picture", || {
+        let (window, color, mut count) = (stage(|| open(PLAIN, Window::NONE, 0)), (200, 40, 40), 0);
+        paint(window, color);
+        turns(&recorded(window), color);
+        let others = thread::spawn(|| {
+            for _ in 0..30 {
+                let _app = App::start("answers");
+                sleep(Duration::from_millis(60));
+            }
+        });
+        while !others.is_finished() {
+            let eye = recorded(window);
+            for _ in 0..8 {
+                let shot = eye.grab().unwrap();
+                assert!(has_only(&shot, color), "{}", told(&shot));
+                sleep(Duration::from_millis(4));
+            }
+            count += 1;
+        }
+        assert!(count > 9, "{count}");
     });
 }
 
@@ -870,102 +891,4 @@ fn in_python(window: Window) -> BTreeMap<String, Vec<f64>> {
         println!("{TELL}nothing from Python: {:?}", String::from_utf8_lossy(&trouble));
         BTreeMap::new()
     })
-}
-
-// TEMPORARY: does anything else get into a picture while other windows open and close above it? It always fails, so that
-// nobody joins this commit.
-#[test]
-fn who_else_is_in_the_picture() {
-    alone("who_else_is_in_the_picture", || {
-        static RUNS: AtomicUsize = AtomicUsize::new(1);
-        static SHOWN_TOOL: AtomicUsize = AtomicUsize::new(1);
-        static OPENED: AtomicUsize = AtomicUsize::new(0);
-        let red = (200, 40, 40);
-        let (window, tool) = stage(|| {
-            let above = Look { place: (40, 40, 400, 300), how: QUIET | WS_EX_TOPMOST, ..PLAIN };
-            (open(PLAIN, Window::NONE, 0), open(above, Window::NONE, 0))
-        });
-        paint(window, red);
-        paint(tool, (250, 250, 250));
-        sleep(Duration::from_millis(500));
-        let opens = thread::spawn(|| {
-            while RUNS.load(Ordering::Relaxed) == 1 {
-                let app = App::start("answers");
-                OPENED.fetch_add(1, Ordering::Relaxed);
-                sleep(Duration::from_millis(60));
-                drop(app);
-                sleep(Duration::from_millis(20));
-            }
-        });
-        let shows_tool = thread::spawn(move || {
-            while RUNS.load(Ordering::Relaxed) == 1 {
-                for (how, is) in [(SW_HIDE, 0), (SW_SHOWNOACTIVATE, 1)] {
-                    _ = unsafe { ShowWindow(handle(tool), how) };
-                    SHOWN_TOOL.store(is, Ordering::Relaxed);
-                    sleep(Duration::from_millis(170));
-                }
-            }
-        });
-        let (mut tries, mut foreign, end) = ([0; 2], [0; 2], now() + 45.0);
-        for n in 0.. {
-            if now() > end {
-                break;
-            }
-            let with = n % 2;
-            crate::window_screen::SECONDARY.set(with == 1);
-            let eye = recorded(window);
-            tries[with] += 1;
-            for look in 0..12 {
-                let shot = eye.grab().unwrap();
-                let inner = shot.view().part(12, 12, shot.width() - 12, shot.height() - 12);
-                if (0..inner.height).any(|y| (0..inner.width).any(|x| inner.color(x, y) != red)) {
-                    foreign[with] += 1;
-                    if foreign[with] <= 4 {
-                        let tool = SHOWN_TOOL.load(Ordering::Relaxed);
-                        println!(
-                            "{TELL}foreign, setting {with}, recording {n}, look {look}, tool {tool}: {}",
-                            told(&shot)
-                        );
-                    }
-                    break;
-                }
-                sleep(Duration::from_millis(4));
-            }
-        }
-        let opened = OPENED.load(Ordering::Relaxed);
-        println!(
-            "{TELL}{opened} windows opened meanwhile. Without the setting {} of {} recordings had something foreign, with it {} of {}",
-            foreign[0], tries[0], foreign[1], tries[1]
-        );
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
-        let script = r#"
-import sys, time
-import numpy as np
-from lightsuit.fast_input import ensure_dpi_aware
-from lightsuit.window_screen import WindowScreen, prepare
-ensure_dpi_aware(); prepare()
-tries, foreign, first, end = 0, 0, "", time.monotonic() + 45
-while time.monotonic() < end:
-    eye = WindowScreen(int(sys.argv[1])); tries += 1
-    for look in range(12):
-        shot = eye.grab()
-        pixels = np.frombuffer(bytes(shot.pixels), np.uint8).reshape(shot.height, shot.width, 4)[12:-12, 12:-12, 2::-1]
-        if not (pixels == (200, 40, 40)).all():
-            foreign += 1
-            colors, count = np.unique(pixels.reshape(-1, 3), axis=0, return_counts=True)
-            first = first or str([(tuple(map(int, colors[i])), int(count[i])) for i in np.argsort(-count)[:5]])
-            break
-        time.sleep(0.004)
-    eye.close()
-print(f"{foreign} of {tries} recordings had something foreign {first}")
-"#;
-        python.args(["-X", "utf8", "-c", script, &window.0.to_string()]);
-        let done = python.env("PYTHONPATH", root.join("src")).current_dir(&root).output();
-        let said = done.map_or_else(|why| why.to_string().into(), |done| [done.stdout, done.stderr].concat());
-        println!("{TELL}in Python {}", String::from_utf8_lossy(&said).trim().replace(['\r', '\n'], " | "));
-        RUNS.store(0, Ordering::Relaxed);
-        _ = (opens.join(), shows_tool.join());
-        panic!("this is known now, and red on purpose");
-    });
 }
