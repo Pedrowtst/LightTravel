@@ -41,6 +41,9 @@ pub fn reduced(picture: Picture, wide: usize, high: usize) -> Image {
 
 /// span: how many of the old pixels the new picture stands for, which can end within one. As exact as in Pillow.
 fn resize(pixels: Vec<Pixel>, from: (usize, usize), span: (f32, f32), to: (usize, usize), way: Way) -> Image {
+    if pixels.is_empty() || to.0 * to.1 == 0 {
+        return Image::new(vec![0; to.0 * to.1 * 4], to.0, to.1); // nothing can be made of nothing
+    }
     // It begins with the height when that loses more than twice as much, and the rounding shows which came first.
     let down_first = to.1 < from.1 && from.1 as i64 - to.1 as i64 > 2 * (from.0 as i64 - to.0 as i64);
     let (across, down) = (Shares::new(from.0, span.0, to.0, way), Shares::new(from.1, span.1, to.1, way));

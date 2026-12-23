@@ -42,13 +42,12 @@ impl Map {
         self.picture.height as f64
     }
 
-    /// Left, top, width and height of a field that find() has named, in pixels of the picture.
+    /// Left, top, width and height of a field that find() has named, in pixels of the picture. All zero for any other name.
     pub fn field(&self, name: &str) -> (f64, f64, f64, f64) {
         let (width, height) = (self.width() / self.columns.len() as f64, self.height() / self.rows.len() as f64);
         let at = |names: &[String], name: &str| names.iter().position(|other| other == name);
         let place = name.split_at_checked(1).and_then(|(x, y)| at(&self.columns, x).zip(at(&self.rows, y)));
-        let (column, row) = place.expect("a field of this picture");
-        (column as f64 * width, row as f64 * height, width, height)
+        place.map_or((0.0, 0.0, 0.0, 0.0), |(x, y)| (x as f64 * width, y as f64 * height, width, height))
     }
 
     /// The picture itself, made small.

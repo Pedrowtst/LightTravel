@@ -150,6 +150,19 @@ fn pictures_get_smaller_to_the_last_bit() {
 }
 
 #[test]
+fn nothing_can_be_made_of_nothing() {
+    let (nothing, one) = (Image::new(vec![], 0, 0), noise(1, 1));
+    for (picture, width, height) in [(&nothing, 5, 4), (&one, 0, 4), (&one, 5, 0)] {
+        let [a, b] = [resized(picture.view(), width, height, Way::Soft), reduced(picture.view(), width, height)];
+        assert_eq!([(a.width, a.height), (b.width, b.height)], [(width, height); 2]);
+    }
+    let row = side_by_side(&[], 10, 8);
+    assert_eq!((row.width, row.height), (0, 0));
+    let square = Shot::new(nothing, 0, 0).in_square(3);
+    assert_eq!((square.width, square.view().color(2, 2)), (3, (128, 128, 128)));
+}
+
+#[test]
 fn base64_is_that_of_everybody() {
     for (data, wanted) in [("", ""), ("a", "YQ=="), ("ab", "YWI="), ("abc", "YWJj"), ("Straße?>", "U3RyYcOfZT8+")] {
         assert_eq!(base64(data.as_bytes()), wanted);
@@ -174,4 +187,11 @@ fn a_part_of_a_row_that_was_read_as_one() {
     assert_eq!(places("play again"), [("Play again".into(), 105.0, 95.0)]);
     assert_eq!(places("Points:3"), [("Points: 3".into(), 10.0, 85.0)]);
     assert_eq!(places("again play"), []);
+    let far = [("Points:", 10.0, 70.0), ("3", 85.0, 10.0), ("Play", 300.0, 40.0)].map(label).to_vec();
+    let apart = phrases(&[far], empty(&serde_json::json!([1000, 500])).view());
+    assert_eq!(
+        apart.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(),
+        ["Points: 3", "Play"],
+        "a wide gap separates them"
+    );
 }

@@ -459,6 +459,15 @@ fn pictures_become_files() {
         let [large_file, file] = [90, 35].map(|quality| jpeg(small.view(), quality));
         assert!(file.starts_with(&[0xFF, 0xD8]) && file.ends_with(&[0xFF, 0xD9]) && file.len() < large_file.len());
         assert!(png(small.view()).starts_with(b"\x89PNG\r\n\x1a\n"));
+        // A quality means the same as in Python: these numbers say how coarse the first sixteen shades are.
+        const USUAL: [u32; 16] = [16, 11, 12, 14, 12, 10, 16, 14, 13, 14, 18, 17, 16, 19, 24, 40];
+        for quality in [35, 48, 61, 74, 90] {
+            let file = jpeg(small.view(), quality as u8);
+            let begin = file.windows(2).position(|two| two == [0xFF, 0xDB]).unwrap() + 5;
+            let scale = if quality < 50 { 5000 / quality } else { 200 - 2 * quality };
+            let wanted = USUAL.map(|n| ((n * scale + 50) / 100).clamp(1, 255) as u8);
+            assert_eq!(file[begin..begin + 16], wanted, "quality {quality}");
+        }
         // What is written on a picture lies where it should, and is dark.
         let white = Image::new(vec![255; 100 * 60 * 4], 100, 60);
         let written = with_texts(white.view(), &[(20.0, 10.0, "A"), (80.0, 45.5, "16")]);

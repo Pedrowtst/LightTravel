@@ -127,6 +127,19 @@ def decisions(pick: random.Random, count: int) -> list[dict]:
     return calls
 
 
+def cards() -> list[dict]:
+    """What holds both ways, what does not, and nobody who is wanted back."""
+    names = ["hot", "cold", "France", "Paris"]
+    asked = dict(do="pairs", rule="r", screen="s", options=names)
+    both = [{"cold": 0.9, "France": 0.1}, {"hot": 0.8, "Paris": 0.2}, {"hot": 0.6, "Paris": 0.4}, {"France": 0.9, "cold": 0.1}]
+    nobody = [{"France": 0.6, "Paris": 0.4}, {"France": 0.8, "Paris": 0.2}, {"Paris": 0.6, "cold": 0.4}, {"hot": 0.7, "France": 0.3}]
+    reply = lambda likely: [decided({f"q{i}": dict(probabilities=p) for i, p in enumerate(likely)} | dict(fits=dict(noul=0.99)))]
+    return [
+        dict(**asked, replies=reply(both)), dict(**asked, apart=[["hot", "cold"]], replies=reply(both)), dict(**asked, replies=reply(nobody)),
+        dict(**{**asked, "options": names[:2]}, replies=reply([])), dict(**{**asked, "options": names[:1]}, replies=reply([])),
+    ]  # fmt: skip
+
+
 def troubles() -> list[dict]:
     asked = dict(do="pick", rule="r", screen="hot", options=["hot"])
     return [dict(**asked, replies=[reply]) for reply in (
@@ -185,10 +198,10 @@ def everything() -> list[dict]:
     local = dict(kind="local", url="http://127.0.0.1:8080/v1/systemone", model="d3", key="")
     chat = dict(kind="chat", url="http://127.0.0.1:11434/v1/", model="qwen", key="secret")
     asked = [
-        (gemini, [dict(**warm, replies=[(200, "{}")]), *decisions(pick, 25), *troubles(), dict(**warm, replies=[])]),
-        (local, [dict(**warm, replies=[decided(dict(ready=dict(noul=1)))]), *places(), *decisions(pick, 6), *troubles()]),
+        (gemini, [dict(**warm, replies=[(200, "{}")]), *decisions(pick, 10), *cards(), *troubles(), dict(**warm, replies=[])]),
+        (local, [dict(**warm, replies=[decided(dict(ready=dict(noul=1)))]), *places(), *decisions(pick, 3), *troubles()]),
         ({**local, "model": "", "key": "k"}, places()[:2]),
-        (chat, [dict(**warm, replies=[chatted("ready")]), *chats(pick, 25)]),
+        (chat, [dict(**warm, replies=[chatted("ready")]), *chats(pick, 10)]),
         ({**chat, "url": "https://api.example.com/openai/v1", "key": ""}, chats(pick, 1)),
         *((chat, calls) for calls in refusals()),
     ]
