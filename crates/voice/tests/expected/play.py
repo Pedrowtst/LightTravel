@@ -248,6 +248,7 @@ async def play(steps: list, settings: dict) -> dict:
                         now = [w["state"] for w in bar.seen.all if w["cmd"] == "status"][-1]
                         if now != what[0]:
                             raise RuntimeError(f"the bar says {now} and not {what[0]}: {bar.seen.all}")
+                        bar.seen.at = len(bar.seen.all)
                     case "close":
                         await line.close(*what)
                     case "drop":

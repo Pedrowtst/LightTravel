@@ -159,7 +159,6 @@ async def ask(asked: dict, folder: str) -> dict:
         tools, front_app=in_turn(asked.get("front", [1])), window_at=lambda *_: 1, frame_of=lambda _: asked.get("frame", [0, 0, 192, 108]),
         is_terminal=lambda window, _: window in asked.get("terminals", []), grab_screen=grabs(shots), open_app_or_url=open_app,
         win32_window_control=lambda action, _: {"ok": True, "action": action}, get_primary_screen_bounds=lambda: (0, 0, 192, 108),
-        way_along=lambda points, _: [(round(x), round(y), 0.0) for x, y in points],
     ), patch.object(vision, "read_labels", words):  # fmt: skip
         result = await dispatcher.execute(asked["tool"], asked["args"])
     kept = audit._conn.execute("select service, tool_name, arguments_json, status, approved, error from actions").fetchall()

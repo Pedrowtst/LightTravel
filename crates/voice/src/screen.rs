@@ -7,7 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_eyes::Shot;
+use lightsuit_eyes::{Shot, now};
 use lightsuit_settings::Settings;
 use lightsuit_sight::{differ, edge_density, thumbnail};
 
@@ -36,10 +36,10 @@ fn difference(a: &[f32], b: Option<&Vec<f32>>) -> f64 {
     b.map_or(1.0, |b| differ(a, b))
 }
 
-pub fn frame(eyes: &dyn Eyes, shot: Shot, most_wide: usize, quality: u8) -> Frame {
-    let small = eyes.small(&shot, most_wide);
+fn frame(eyes: &dyn Eyes, shot: Shot, most_wide: usize, quality: u8) -> Frame {
+    let small = shot.small(most_wide);
     let (jpeg, density) = (eyes.jpeg(small.view(), quality), edge_density(small.view(), most_wide));
-    Frame { jpeg, width: small.width, height: small.height, at: shot.at, density, shot }
+    Frame { jpeg, width: small.width, height: small.height, density, shot }
 }
 
 impl Choice {
@@ -134,11 +134,11 @@ impl Streamer {
                     streamer.rest(0.25);
                     continue;
                 }
-                if let Some(frame) = choice.look(streamer.eyes.as_ref(), streamer.eyes.now(), force) {
+                if let Some(frame) = choice.look(streamer.eyes.as_ref(), now(), force) {
                     send(frame);
                 }
                 // Rest until another picture may be sent, then look often.
-                streamer.rest((choice.due_at() - streamer.eyes.now()).clamp(LOOK_S, 0.22));
+                streamer.rest((choice.due_at() - now()).clamp(LOOK_S, 0.22));
             }
         });
     }
