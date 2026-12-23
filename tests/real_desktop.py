@@ -580,6 +580,29 @@ def races(trial: Trial, commands: str, papers: Path) -> None:
         user32.PostMessageW(letter, 0x10, 0, 0)
 
 
+def ask_firefox() -> None:
+    """For now only: does Firefox tell of its page when it is asked as soon as the page is there?"""
+    for delay in 0, 0.3, 1, 3:
+        told, took = 0, []
+        for _ in range(8):
+            page = B.Page(1, False, installed("firefox.exe"), PLAYGROUND, "play", tabs=("front",))
+            try:
+                here = lambda: next((w for w in open_windows() if title_of(w).startswith("Grid test playground")), 0)
+                end = time.monotonic() + 30
+                while not (window := here()) and time.monotonic() < end:
+                    time.sleep(0.01)
+                time.sleep(delay)
+                began, found = time.monotonic(), False
+                while not found and time.monotonic() - began < 7:
+                    found = any(c.name == "Some words" for c in controls_of(window))
+                    time.sleep(0.1)
+                told += found
+                took.append(round(time.monotonic() - began, 1))
+            finally:
+                page.close()
+        print(f"PROBE Firefox, asked {delay} s after its page was there: it told of it {told} of 8 times, after {took} s", flush=True)
+
+
 class Person(threading.Thread):
     """Sits at this computer and answers the bar with the real mouse. Lightsuit has no other way to be allowed anything,
     and nothing in it knows that this is a trial."""
@@ -677,6 +700,11 @@ def main(folder: Path, version: str, only: list[str]) -> int:
     with contextlib.suppress(TimeoutError):
         wait_until(has_left, LEAVES_S + 20)
     trial.check(f"the host leaves, here after {time.monotonic() - began:.0f} s", has_left(), "It is still there.")
+    if version == "python":
+        ask_firefox()
+    else:
+        print("PROBE bench_start", flush=True)
+        subprocess.run([sys.executable, "-X", "utf8", str(Path(__file__).with_name("bench_start.py")), "1"], check=False)
     for log in sorted(logs.glob("*.log")):
         print(f"--- {log.name}\n" + log.read_text(encoding="utf-8", errors="replace")[-2500:])
     print("Everything worked." if not trial.failed else f"{len(trial.failed)} did not work: {'; '.join(trial.failed)}")
