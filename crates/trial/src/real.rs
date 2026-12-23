@@ -124,15 +124,22 @@ fn seconds(many: f64) {
     sleep(Duration::from_secs_f64(many));
 }
 
-/// What the person writes in Notepad. It comes to the front, as everything that they open, and closes in the end.
+/// What the person writes in Notepad. They have it in front, and close it in the end.
 struct Letter(Window);
 
 impl Letter {
     fn open(paper: Option<&Path>) -> Done<Letter> {
+        let (title, before) = (if paper.is_some() { "secret letter" } else { "Notepad" }, open_windows());
         quietly("notepad.exe").args(paper).spawn()?;
-        let title = if paper.is_some() { "secret letter" } else { "Notepad" };
-        let is_it = |window: &Window| window.title().contains(title);
-        Ok(Letter(until("a letter in front", PATIENCE, || front_window().filter(is_it))?))
+        let is_new = |window: &Window| window.title().contains(title) && !before.contains(window);
+        let letter = Letter(until("a letter", PATIENCE, || open_windows().into_iter().find(is_new))?);
+        // Windows decides whether something new comes to the front, and a person takes it there themselves if it does not.
+        until("their letter in front", PATIENCE, || {
+            seconds(0.3);
+            letter.0.raise();
+            (front_window() == Some(letter.0)).then_some(())
+        })?;
+        Ok(letter)
     }
 }
 
@@ -726,7 +733,7 @@ pub fn run(words: &[String]) -> Done<bool> {
         if let Err(why) = done.unwrap_or_else(|_| lost("The trial itself has a fault.")) {
             trial.check(format!("{name}: the trial gets to its end"), false, why.to_string());
         }
-        if trial.checks.failed.len() > failed {
+        if trial.checks.failed.len() > failed || env::var_os("TRIAL_TELLS").is_some() {
             trial.witness.tell(began);
         }
     }

@@ -8,6 +8,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::desktop::{front_window, name_of};
 use crate::patience::locked;
 
+const IN_FRONT: &str = "in front: ";
+
 #[derive(Default)]
 pub struct Witness(Mutex<Vec<(f64, String)>>);
 
@@ -30,7 +32,7 @@ impl Witness {
             let front = front_window();
             if before != Some(front) {
                 before = Some(front);
-                self.note(format!("in front: {}", name_of(front)));
+                self.note(format!("{IN_FRONT}{}", name_of(front)));
             }
             sleep(Duration::from_millis(5));
         }
@@ -45,11 +47,14 @@ impl Witness {
         locked(&self.0).extend(noticed);
     }
 
+    /// Everything since then, and which window was in front already.
     pub fn tell(&self, since: f64) {
         println!("       What happened, with the seconds since this part began:");
         let mut noticed = locked(&self.0).clone();
         noticed.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (at, what) in noticed.iter().filter(|(at, _)| *at >= since) {
+        let begins = noticed.partition_point(|(at, _)| *at < since);
+        let before = noticed[..begins].iter().rposition(|(_, what)| what.starts_with(IN_FRONT));
+        for (at, what) in before.map(|at| &noticed[at]).into_iter().chain(&noticed[begins..]) {
             println!("       {:7.2}  {what}", at - since);
         }
     }

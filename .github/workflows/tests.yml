@@ -25,10 +25,25 @@ jobs:
         shell: bash
         run: bash tools/told.sh "cargo test" cargo test --locked --workspace --no-fail-fast
 
+  clippy:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - shell: bash
+        run: bash tools/told.sh "clippy" cargo clippy --locked -p lightsuit-trial --all-targets -- -D warnings
+
   real-programs:
     if: "!startsWith(github.ref_name, 'claude/') || contains(github.event.head_commit.message, '[real]')"
     runs-on: windows-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [bash, pwsh]
+    env:
+      TRIAL_TELLS: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: A screen as large as most people have
@@ -39,10 +54,14 @@ jobs:
         shell: bash
         run: bash tools/told.sh "cargo build" cargo build --release --locked --workspace --bins
       - name: Work in Notepad, Settings, Explorer, Chrome, Edge and Firefox
+        if: matrix.way == 'bash'
         shell: bash
         run: bash tools/told.sh "the trial in real programs" target/release/lightsuit-trial real pictures
+      - name: The same without bash
+        if: matrix.way == 'pwsh'
+        run: target/release/lightsuit-trial real pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: what-lightsuit-saw
+          name: what-lightsuit-saw-${{ matrix.way }}
           path: pictures/
