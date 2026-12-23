@@ -64,7 +64,12 @@ impl Thing {
     }
 
     fn of(cells: Cells, step: usize) -> Self {
-        Thing::new(cells.left * step, cells.top * step, (cells.right - cells.left) * step, (cells.bottom - cells.top) * step)
+        Thing::new(
+            cells.left * step,
+            cells.top * step,
+            (cells.right - cells.left) * step,
+            (cells.bottom - cells.top) * step,
+        )
     }
 
     fn move_to(&mut self, to: Cells, step: usize) {
@@ -112,7 +117,8 @@ impl Thing {
 fn full_part(mask: &Mask, top: usize, left: usize) -> Option<Cells> {
     let full = |row: &[u8]| row.contains(&1);
     let first = mask.rows().position(full)?;
-    let last = mask.height - 1 - (0..mask.height).rev().position(|y| full(&mask.cells[y * mask.width..][..mask.width]))?;
+    let last =
+        mask.height - 1 - (0..mask.height).rev().position(|y| full(&mask.cells[y * mask.width..][..mask.width]))?;
     let from = mask.rows().filter_map(|row| row.iter().position(|cell| *cell == 1)).min()?;
     let to = mask.rows().filter_map(|row| row.iter().rposition(|cell| *cell == 1)).max()?;
     Some(Cells { top: top + first, bottom: top + last + 1, left: left + from, right: left + to + 1 })
@@ -211,19 +217,22 @@ impl ColorFinder {
 fn middle(cells: &Mask, patch: Cells, step: usize) -> (usize, usize) {
     // Twice the distance, so that it stays a whole number.
     let far = |at: usize, long: usize| (2 * at as i64 - (long as i64 - 1)).pow(2);
-    let there = (0..cells.cells.len()).filter(|at| cells.cells[*at] == 1).map(|at| (at / cells.width, at % cells.width));
+    let there =
+        (0..cells.cells.len()).filter(|at| cells.cells[*at] == 1).map(|at| (at / cells.width, at % cells.width));
     let (y, x) = there.min_by_key(|(y, x)| far(*y, cells.height) + far(*x, cells.width)).unwrap_or_default();
     ((patch.left + x) * step, (patch.top + y) * step)
 }
 
 impl Mask {
     fn part(&self, part: Cells) -> Mask {
-        let rows = (part.top..part.bottom).flat_map(|y| &self.cells[y * self.width + part.left..y * self.width + part.right]);
+        let rows =
+            (part.top..part.bottom).flat_map(|y| &self.cells[y * self.width + part.left..y * self.width + part.right]);
         Mask { cells: rows.copied().collect(), width: part.right - part.left, height: part.bottom - part.top }
     }
 
     fn clear(&mut self, part: Cells) {
-        (part.top..part.bottom).for_each(|y| self.cells[y * self.width + part.left..y * self.width + part.right].fill(0));
+        (part.top..part.bottom)
+            .for_each(|y| self.cells[y * self.width + part.left..y * self.width + part.right].fill(0));
     }
 
     fn row(&self, y: usize) -> &[u8] {
@@ -236,7 +245,10 @@ impl Mask {
 /// Small gaps belong to it. They can be wider when the patch is mostly empty, as words are, so a link stays one thing
 /// while two balloons next to each other are two.
 fn first_patch(cells: &Mask, from: &mut usize, step: usize) -> Option<Cells> {
-    let many = cells.cells[*from..].chunks_exact(32).take_while(|many| many.iter().fold(0, |all, cell| all | cell) == 0).count();
+    let many = cells.cells[*from..]
+        .chunks_exact(32)
+        .take_while(|many| many.iter().fold(0, |all, cell| all | cell) == 0)
+        .count();
     *from += 32 * many;
     *from += cells.cells[*from..].iter().position(|cell| *cell == 1)?;
     let (top, left) = (*from / cells.width, *from % cells.width);
@@ -244,9 +256,12 @@ fn first_patch(cells: &Mask, from: &mut usize, step: usize) -> Option<Cells> {
     let mut columns = cells.row(top).to_vec(); // whether a column has anything in the rows of the patch
     loop {
         let area = (patch.bottom - patch.top) * (patch.right - patch.left);
-        let full: usize = (patch.top..patch.bottom).map(|y| cells.row(y)[patch.left..patch.right].iter().map(|cell| usize::from(*cell)).sum::<usize>()).sum();
+        let full: usize = (patch.top..patch.bottom)
+            .map(|y| cells.row(y)[patch.left..patch.right].iter().map(|cell| usize::from(*cell)).sum::<usize>())
+            .sum();
         let gap = if 2 * full > area { GAP } else { GAP_IN_WORDS } / step;
-        let (left, right) = reach(cells.width, |x| columns[x] == 1, patch.left, (3 * (patch.bottom - patch.top) / 2).min(gap));
+        let (left, right) =
+            reach(cells.width, |x| columns[x] == 1, patch.left, (3 * (patch.bottom - patch.top) / 2).min(gap));
         let across = |y: usize| cells.row(y)[left..right].contains(&1);
         let (top, bottom) = reach(cells.height, across, patch.top, (3 * (right - left) / 2).min(GAP / step));
         let larger = patch.with(Cells { top, bottom, left, right });

@@ -22,12 +22,21 @@ struct Table {
 
 /// One turn around the circle, cut into as many steps as there are rows.
 fn turns(rows: usize) -> Vec<(f64, f64)> {
-    (0..rows / 2).map(|step| (-std::f64::consts::TAU * step as f64 / rows as f64).sin_cos()).map(|(sin, cos)| (cos, sin)).collect()
+    (0..rows / 2)
+        .map(|step| (-std::f64::consts::TAU * step as f64 / rows as f64).sin_cos())
+        .map(|(sin, cos)| (cos, sin))
+        .collect()
 }
 
 /// Two rows of a strip become their sum and their difference.
 #[inline(always)]
-fn pair(real: &mut Strip, imaginary: &mut Strip, upper: usize, lower: usize, step: impl Fn(&mut f64, &mut f64, &mut f64, &mut f64)) {
+fn pair(
+    real: &mut Strip,
+    imaginary: &mut Strip,
+    upper: usize,
+    lower: usize,
+    step: impl Fn(&mut f64, &mut f64, &mut f64, &mut f64),
+) {
     let (a, b) = real.split_at_mut(lower);
     let (c, d) = imaginary.split_at_mut(lower);
     let (a, b, c, d) = (&mut a[upper], &mut b[0], &mut c[upper], &mut d[0]);
@@ -149,7 +158,11 @@ impl Waves {
             (parts * rows * columns * (rows * columns).ilog2() as usize, rows, columns)
         };
         let sizes = |least: usize| (0..3).map(move |more| least.max(2).next_power_of_two() << more);
-        sizes(height).flat_map(|rows| sizes(width).map(move |columns| cost(rows, columns))).min().unwrap_or((usize::MAX, 2, 2))
+        sizes(height).flat_map(|rows| sizes(width).map(move |columns| cost(rows, columns))).min().unwrap_or((
+            usize::MAX,
+            2,
+            2,
+        ))
     }
 
     /// For a sample of this size, and pictures that have so many places for it.

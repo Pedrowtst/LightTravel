@@ -71,7 +71,7 @@ pub struct Likeness {
     pixels: Vec<Part>,
     rooms: Vec<Room>,
     waves: Option<((usize, usize), Waves)>, // for pictures of this size
-    by_waves: u32, // how many of the next ones are not worth trying the quick way
+    by_waves: u32,                          // how many of the next ones are not worth trying the quick way
 }
 
 impl Likeness {
@@ -104,7 +104,19 @@ impl Likeness {
         if let Some(last) = pixels.last_mut() {
             last.rest = 0.0;
         }
-        Some(Likeness { width, height, light, sum, power, block, blocks, pixels, rooms: Vec::new(), waves: None, by_waves: 0 })
+        Some(Likeness {
+            width,
+            height,
+            light,
+            sum,
+            power,
+            block,
+            blocks,
+            pixels,
+            rooms: Vec::new(),
+            waves: None,
+            by_waves: 0,
+        })
     }
 
     /// Every place that looks at least this much like it, the most alike first.
@@ -114,7 +126,10 @@ impl Likeness {
         }
         let places = (picture.width - self.width + 1, picture.height - self.height + 1);
         // Another thread is worth its start only for a good part of the work.
-        let threads = std::thread::available_parallelism().map_or(1, usize::from).min(8).min(places.1 * picture.width / 200_000 + 1);
+        let threads = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(8)
+            .min(places.1 * picture.width / 200_000 + 1);
         let mut rooms = std::mem::take(&mut self.rooms);
         rooms.resize_with(threads, Room::default);
         let mut found = None;
@@ -122,7 +137,9 @@ impl Likeness {
             let each = places.1.div_ceil(threads);
             let most = Waves::cost(self.width, self.height, places).0 / 8 / threads;
             let look = &*self;
-            found = in_threads(&mut rooms, |n, room| look.band(room, picture, n * each, ((n + 1) * each).min(places.1), least, most));
+            found = in_threads(&mut rooms, |n, room| {
+                look.band(room, picture, n * each, ((n + 1) * each).min(places.1), least, most)
+            });
             self.by_waves = if found.is_none() { AGAIN } else { 0 };
         }
         let mut found = found.unwrap_or_else(|| {
@@ -133,7 +150,8 @@ impl Likeness {
                 self.waves = Some((places, Waves::new(&sample, self.width, places)));
             }
             let look = &*self;
-            in_threads(&mut rooms, |n, room| Some(look.with_waves(room, picture, places, (n, threads), least))).unwrap_or_default()
+            in_threads(&mut rooms, |n, room| Some(look.with_waves(room, picture, places, (n, threads), least)))
+                .unwrap_or_default()
         });
         self.rooms = rooms;
         found.sort_by(|a, b| b.score.total_cmp(&a.score).then((a.y, a.x).cmp(&(b.y, b.x))));
@@ -141,7 +159,15 @@ impl Likeness {
     }
 
     /// The places whose top is in these rows. None when that takes more numbers than so many.
-    fn band(&self, room: &mut Room, picture: Picture, first: usize, last: usize, least: f64, most: usize) -> Option<Vec<Place>> {
+    fn band(
+        &self,
+        room: &mut Room,
+        picture: Picture,
+        first: usize,
+        last: usize,
+        least: f64,
+        most: usize,
+    ) -> Option<Vec<Place>> {
         let (mut found, wide, mut work) = (Vec::new(), picture.width, 0);
         if first >= last {
             return Some(found);
@@ -171,7 +197,8 @@ impl Likeness {
                 if varies.iter().all(|varies| *varies < flat) {
                     continue;
                 }
-                let need = varies.map(|varies| enough * (if varies > FLAT as f32 { varies } else { FLAT as f32 }).sqrt() - rounding);
+                let need = varies
+                    .map(|varies| enough * (if varies > FLAT as f32 { varies } else { FLAT as f32 }).sqrt() - rounding);
                 let average = lanes(&windows.averages, x);
                 let mut maybe = u32::MAX;
                 let (mut limit, averages) = (Limit::default(), average.map(|average| average * size));
@@ -209,12 +236,20 @@ impl Likeness {
     }
 
     /// The same by way of waves, in every so-manyth part of the picture. It takes equally long for every picture.
-    fn with_waves(&self, room: &mut Room, picture: Picture, places: (usize, usize), (turn, threads): (usize, usize), least: f64) -> Vec<Place> {
+    fn with_waves(
+        &self,
+        room: &mut Room,
+        picture: Picture,
+        places: (usize, usize),
+        (turn, threads): (usize, usize),
+        least: f64,
+    ) -> Vec<Place> {
         let mut found = Vec::new();
         let Some((_, waves)) = &self.waves else { return found };
         let (across, down) = (waves.columns - self.width + 1, waves.rows - self.height + 1); // places in one part
         // Two parts at a time, beside each other.
-        let parts = (0..places.1).step_by(down).flat_map(|top| (0..places.0).step_by(2 * across).map(move |left| (left, top)));
+        let parts =
+            (0..places.1).step_by(down).flat_map(|top| (0..places.0).step_by(2 * across).map(move |left| (left, top)));
         for (left, top) in parts.skip(turn).step_by(threads) {
             let (wide, high) = ((2 * across).min(places.0 - left), down.min(places.1 - top));
             let part = picture.part(left, top, left + wide + self.width - 1, top + high + self.height - 1);
@@ -225,7 +260,10 @@ impl Likeness {
                 there.fill(0.0);
                 for (there, light) in there.chunks_exact_mut(waves.columns).zip(light.chunks_exact(part.width)) {
                     // From the middle of all light, so that the numbers stay small.
-                    there.iter_mut().zip(light.iter().skip(from)).for_each(|(there, light)| *there = f64::from(*light - 127_500));
+                    there
+                        .iter_mut()
+                        .zip(light.iter().skip(from))
+                        .for_each(|(there, light)| *there = f64::from(*light - 127_500));
                 }
             }
             waves.fit(desk);
@@ -437,7 +475,9 @@ impl Windows {
         let (width, one) = (self.size.0, 1.0 / (self.size.0 * self.size.1) as f64);
         let sums = self.before[width..].iter().zip(&self.before);
         let squares = self.squares_before[width..].iter().zip(&self.squares_before);
-        for (((to, from), (squares_to, squares_from)), (average, varies)) in sums.zip(squares).zip(self.averages.iter_mut().zip(&mut self.varies)) {
+        for (((to, from), (squares_to, squares_from)), (average, varies)) in
+            sums.zip(squares).zip(self.averages.iter_mut().zip(&mut self.varies))
+        {
             let sum = to - from;
             (*average, *varies) = ((sum * one) as f32, (squares_to - squares_from - sum * sum * one) as f32);
         }
@@ -471,7 +511,10 @@ impl SameColors {
             all.sort_unstable();
             if all.is_empty() { 0 } else { all[(all.len() - 1) / 2] + all[all.len() / 2] }
         });
-        let stands_out = want.iter().map(|color| (0..3).any(|channel| (2 * i32::from(color[channel]) - middle[channel]).abs() > 60)).collect();
+        let stands_out = want
+            .iter()
+            .map(|color| (0..3).any(|channel| (2 * i32::from(color[channel]) - middle[channel]).abs() > 60))
+            .collect();
         SameColors { want, stands_out, width: sample.width, height: sample.height }
     }
 
@@ -530,7 +573,8 @@ impl ImageFinder {
                 thing.spot = (x + width / 2, y + height / 2);
                 return Some(thing);
             }
-            places.retain(|place| !counts(place) || place.x.abs_diff(x) > width / 2 || place.y.abs_diff(y) > height / 2);
+            places
+                .retain(|place| !counts(place) || place.x.abs_diff(x) > width / 2 || place.y.abs_diff(y) > height / 2);
         }
         None
     }

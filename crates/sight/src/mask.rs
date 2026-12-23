@@ -77,7 +77,12 @@ pub fn changed(pictures: &[Picture], more: u8) -> Mask {
                     for (cell, (a, b)) in cells.iter_mut().zip(before.chunks(2).zip(after.chunks(2))) {
                         let (a, b) = (number(&a[0]), number(&b[0]));
                         let [blue, green, red] = [0, 8, 16].map(|channel| (a >> channel & 255) - (b >> channel & 255));
-                        let too_far = (more - blue) | (more + blue) | (more - green) | (more + green) | (more - red) | (more + red);
+                        let too_far = (more - blue)
+                            | (more + blue)
+                            | (more - green)
+                            | (more + green)
+                            | (more - red)
+                            | (more + red);
                         *cell |= u8::from(too_far < 0);
                     }
                 }
@@ -224,7 +229,9 @@ impl Runs {
                 found[label as usize].push(patch);
             }
         }
-        found.iter_mut().for_each(|patches: &mut Vec<Patch>| patches.sort_by_key(|patch| std::cmp::Reverse(patch.size)));
+        found
+            .iter_mut()
+            .for_each(|patches: &mut Vec<Patch>| patches.sort_by_key(|patch| std::cmp::Reverse(patch.size)));
         found
     }
 }

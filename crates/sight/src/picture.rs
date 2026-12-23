@@ -27,7 +27,11 @@ impl<'a> Picture<'a> {
         let (right, bottom) = (right.min(self.width), bottom.min(self.height));
         let (left, top) = (left.min(right), top.min(bottom));
         let (width, height) = (right - left, bottom - top);
-        let pixels = if width * height == 0 { &[] } else { &self.pixels[top * self.row + left..(bottom - 1) * self.row + right] };
+        let pixels = if width * height == 0 {
+            &[]
+        } else {
+            &self.pixels[top * self.row + left..(bottom - 1) * self.row + right]
+        };
         Picture { pixels, width, height, row: self.row }
     }
 
@@ -49,7 +53,6 @@ impl<'a> Picture<'a> {
         let [b, g, r, _] = self.row(y)[x];
         (r, g, b)
     }
-
 }
 
 /// A picture that has its own pixels.
@@ -114,7 +117,8 @@ pub fn same_spot(before: Picture, spot: (f64, f64), after: Picture, to: (f64, f6
         return false;
     }
     let around = |x: i64, y: i64| [x - left, y - up, x + right, y + down].map(|side| side as usize);
-    let [old, new] = [(before, around(x, y)), (after, around(to_x, to_y))].map(|(picture, [left, top, right, bottom])| picture.part(left, top, right, bottom));
+    let [old, new] = [(before, around(x, y)), (after, around(to_x, to_y))]
+        .map(|(picture, [left, top, right, bottom])| picture.part(left, top, right, bottom));
     let mut apart = [0; 3];
     for (a, b) in old.all().zip(new.all()) {
         (0..3).for_each(|channel| apart[channel] += usize::from(a[channel].abs_diff(b[channel])));
@@ -205,7 +209,9 @@ impl<const N: usize> Sum<N> {
 
     #[inline(always)]
     fn done(&self) -> [u8; N] {
-        std::array::from_fn(|channel| (((self.0[channel] << HALF) + self.1[channel] + ONE / 2) >> 22).clamp(0, 255) as u8)
+        std::array::from_fn(|channel| {
+            (((self.0[channel] << HALF) + self.1[channel] + ONE / 2) >> 22).clamp(0, 255) as u8
+        })
     }
 }
 
