@@ -110,12 +110,6 @@ fn play(mut program: Command, google: bool, goals: &[&str], plan: &Value) -> (Ve
     program.arg(model).args(goals).env("GOOGLE_GEMINI_BASE_URL", server.at("http")).env("GEMINI_API_KEY", "made-up");
     let done = output(&mut program);
     let said = String::from_utf8_lossy(&done.stdout).replace(&server.port.to_string(), "PORT");
-    TOLD.lock().unwrap().push(format!(
-        "{:?} {} ## {}",
-        done.status.code(),
-        said.lines().last().unwrap_or_default(),
-        String::from_utf8_lossy(&done.stderr).replace("\r\n", " ").replace('\n', " ")
-    ));
     (std::mem::take(&mut asked.lock().unwrap()), said.lines().map(without_time).collect())
 }
 
