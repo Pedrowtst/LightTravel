@@ -27,7 +27,10 @@ impl<'a> Picture<'a> {
         let (right, bottom) = (right.min(self.width), bottom.min(self.height));
         let (left, top) = (left.min(right), top.min(bottom));
         let (width, height) = (right - left, bottom - top);
-        let pixels = if width * height == 0 { &[] } else { &self.pixels[top * self.row + left..(bottom - 1) * self.row + right] };
+        if width * height == 0 {
+            return Picture { pixels: &[], width, height, row: 0 }; // it can still have rows, with nothing in them
+        }
+        let pixels = &self.pixels[top * self.row + left..(bottom - 1) * self.row + right];
         Picture { pixels, width, height, row: self.row }
     }
 
@@ -49,7 +52,6 @@ impl<'a> Picture<'a> {
         let [b, g, r, _] = self.row(y)[x];
         (r, g, b)
     }
-
 }
 
 /// A picture that has its own pixels.
@@ -66,14 +68,19 @@ impl Image {
         Image { pixels, width, height }
     }
 
+    /// A copy. It is made in whole rows, because one pixel after the other takes ten times as long.
     pub fn of(picture: Picture) -> Self {
-        Image::new(picture.rows().flat_map(<[Pixel]>::as_flattened).copied().collect(), picture.width, picture.height)
+        let mut pixels = Vec::with_capacity(picture.width * picture.height);
+        picture.rows().for_each(|row| pixels.extend_from_slice(row));
+        Image::new(pixels.into_flattened(), picture.width, picture.height)
     }
 
     /// Every second pixel of every second row.
     pub fn half_of(picture: Picture) -> Self {
-        let pixels = picture.rows().step_by(2).flat_map(|row| row.chunks(2)).flat_map(|both| both[0]).collect();
-        Image::new(pixels, picture.width.div_ceil(2), picture.height.div_ceil(2))
+        let (width, height) = (picture.width.div_ceil(2), picture.height.div_ceil(2));
+        let mut pixels: Vec<Pixel> = Vec::with_capacity(width * height);
+        picture.rows().step_by(2).for_each(|row| pixels.extend(row.iter().step_by(2)));
+        Image::new(pixels.into_flattened(), width, height)
     }
 
     pub fn view(&self) -> Picture<'_> {
@@ -114,7 +121,8 @@ pub fn same_spot(before: Picture, spot: (f64, f64), after: Picture, to: (f64, f6
         return false;
     }
     let around = |x: i64, y: i64| [x - left, y - up, x + right, y + down].map(|side| side as usize);
-    let [old, new] = [(before, around(x, y)), (after, around(to_x, to_y))].map(|(picture, [left, top, right, bottom])| picture.part(left, top, right, bottom));
+    let [old, new] = [(before, around(x, y)), (after, around(to_x, to_y))]
+        .map(|(picture, [left, top, right, bottom])| picture.part(left, top, right, bottom));
     let mut apart = [0; 3];
     for (a, b) in old.all().zip(new.all()) {
         (0..3).for_each(|channel| apart[channel] += usize::from(a[channel].abs_diff(b[channel])));
@@ -141,7 +149,7 @@ struct Shares {
 }
 
 impl Shares {
-    /// The rounding is that of Pillow, which the Python version uses, so that both see the same.
+    /// The rounding is that of Pillow, so that what was measured before 0.6 still means the same.
     fn new(old: usize, new: usize, way: Way) -> Shares {
         let scale = old as f64 / new as f64;
         let wide = scale.max(1.0);
@@ -205,7 +213,9 @@ impl<const N: usize> Sum<N> {
 
     #[inline(always)]
     fn done(&self) -> [u8; N] {
-        std::array::from_fn(|channel| (((self.0[channel] << HALF) + self.1[channel] + ONE / 2) >> 22).clamp(0, 255) as u8)
+        std::array::from_fn(|channel| {
+            (((self.0[channel] << HALF) + self.1[channel] + ONE / 2) >> 22).clamp(0, 255) as u8
+        })
     }
 }
 

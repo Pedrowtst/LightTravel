@@ -185,7 +185,7 @@ fn news_words(news: News) -> (&'static str, &'static str) {
         }
         News::Source => (
             "Lightsuit {} is out",
-            "This one runs from its source code, so bring it up to date with git pull and uv sync.",
+            "This one runs from its source code, so bring it up to date with git pull and cargo build.",
         ),
         News::Busy => ("Updating Lightsuit", ""),
         News::Wait => ("Lightsuit {} is ready", "It starts as soon as the AI has finished."),

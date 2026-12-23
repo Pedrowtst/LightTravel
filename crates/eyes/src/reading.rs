@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Reads the words in a picture with what comes with Windows, on this computer. From vision.py.
+//! Reads the words in a picture with what comes with Windows, on this computer.
 
 use lightsuit_sight::Picture;
 use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
@@ -48,7 +48,7 @@ fn read(image: Picture) -> Done<Vec<Vec<Label>>> {
     Ok(rows)
 }
 
-fn bitmap_of(image: Picture) -> Done<SoftwareBitmap> {
+pub(crate) fn bitmap_of(image: Picture) -> Done<SoftwareBitmap> {
     let size = image.width * image.height * 4;
     let buffer = Buffer::Create(size as u32)?;
     buffer.SetLength(size as u32)?;

@@ -1,14 +1,17 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Asks the same as the Python version was asked (see tests/expected/make.py), and compares the answers.
+//! Sentences, tools, questions and sounds, and what came of each. The Python version of commit 1690d00 wrote it
+//! down, and the stories in stories.rs and the scenes in objects.rs as well.
 
 use std::sync::{Arc, Mutex};
 
 use lightsuit_bar::talk::Command;
+use lightsuit_eyes::{Shot, norm, now};
 use lightsuit_hands::No;
+use lightsuit_policy::local_request;
 use lightsuit_windows::{Area, Window};
 use serde_json::{Value, json};
 
-use crate::asked::{STOP_WORDS, local_request, named_marks, object_request};
+use crate::asked::{named_marks, object_request};
 use crate::dialogue::{INSTRUCTIONS, Turn};
 use crate::grounder::Grounder;
 use crate::leash::{Leash, Stop, lock};
@@ -19,7 +22,6 @@ use crate::sound::{HEARD, Mixer, SPOKEN};
 use crate::stand_ins::{Desk, label, shot, window};
 use crate::stories::settings;
 use crate::tools::Tools;
-use crate::words::{names_a_terminal, norm};
 
 fn read(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
@@ -38,7 +40,7 @@ fn compare<'a>(cases: impl Iterator<Item = (&'a Value, Value, Value)>) {
     let mut wrong = vec![];
     for (asked, ours, theirs) in cases {
         if ours != theirs {
-            wrong.push(format!("{asked}\n   in Rust {ours}\n in Python {theirs}"));
+            wrong.push(format!("{asked}\n  is {ours}\n not {theirs}"));
         }
     }
     assert!(wrong.is_empty(), "{} are different:\n{}", wrong.len(), wrong[..wrong.len().min(20)].join("\n"));
@@ -48,12 +50,9 @@ fn compare<'a>(cases: impl Iterator<Item = (&'a Value, Value, Value)>) {
 fn it_understands_the_same_words() {
     let expected = read(include_str!("../tests/expected/words.json"));
     assert_eq!(INSTRUCTIONS, text(&expected["instructions"]));
-    compare(list(&expected["norm"]).iter().map(|case| (&case[0], json!(norm(text(&case[0]))), case[1].clone())));
     compare(list(&expected["asked"]).iter().map(|case| {
         let said = text(&case[0]);
-        let stops = STOP_WORDS.contains(&norm(said).as_str());
-        let ours =
-            json!([said, local_request(said), named_marks(said), object_request(said), stops, names_a_terminal(said)]);
+        let ours = json!([said, local_request(said, norm), named_marks(said), object_request(said)]);
         (&case[0], ours, case.clone())
     }));
 }
@@ -69,7 +68,7 @@ fn it_speaks_and_is_silent_at_the_same_times() {
     }));
 }
 
-// --- what tests/expected/cases.py has asked ------------------------------------------------------
+// --- the tools, the beginning of a talk, and sounds ----------------------------------------------
 
 fn cases(name: &str) -> Value {
     read(include_str!("../tests/expected/tools.json"))[name].take()
@@ -112,7 +111,8 @@ fn the_tools_answer_the_same_and_do_the_same() {
         let grounder = Grounder::new("http://127.0.0.1:9", "", "");
         let tools = Tools::new(desk.around(), grounder, "test", mode, || {});
         tools.pause(case["paused"] == true);
-        let frame = Frame { jpeg: vec![], width: 1280, height: 720, at: 0.0, density: vec![], shot: shot(1, 1, 0, 0) };
+        let shot = Shot { at: now(), ..shot(1, 1, 0, 0) };
+        let frame = Frame { jpeg: vec![], width: 1280, height: 720, density: vec![], shot };
         tools.labels.update(Some(Arc::new(frame)));
         let leash = Arc::new(Leash::default());
         if let Some(answer) = case["answer"].as_bool() {

@@ -10,7 +10,7 @@ mod line;
 mod server;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Networking::WinHttp::{
@@ -19,7 +19,7 @@ use windows::Win32::Networking::WinHttp::{
 };
 
 use address::Address;
-use line::{Ask, Line, Session};
+use line::{Ask, Line, Session, lock};
 
 const LARGEST: usize = 64 << 20; // more than that is no answer, and would fill the memory
 const OPENING: Duration = Duration::from_secs(20);
@@ -112,7 +112,7 @@ impl Client {
         Err(Trouble::say("the answer is far too large"))
     }
 
-    /// Goes where an answer sends it, as Python does. But with headers it never does, because a key may be in them.
+    /// Goes where an answer sends it. But with headers it never does, because a key may be in them.
     fn ask(&self, verb: &str, path: &str, body: &str, end: Option<Instant>) -> Result<Line, Trouble> {
         let kind = if body.is_empty() { "" } else { "Content-Type: application/json\r\n" };
         let headers = self.headers.clone()? + kind;
@@ -204,7 +204,7 @@ impl Socket {
 
     /// The number and the words with which it was closed.
     pub fn why(&self) -> (u16, String) {
-        self.why.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        lock(&self.why).clone()
     }
 
     /// Says goodbye and waits a moment for the answer. Whoever waits in receive() gets nothing then.
@@ -214,7 +214,7 @@ impl Socket {
 
     fn end(&self, why: (u16, String)) {
         if !self.over.swap(true, Ordering::AcqRel) {
-            *self.why.lock().unwrap_or_else(PoisonError::into_inner) = why;
+            *lock(&self.why) = why;
             self.line.close(Instant::now() + GOODBYE);
         }
     }

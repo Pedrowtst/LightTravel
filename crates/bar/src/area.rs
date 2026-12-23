@@ -1,8 +1,8 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Rectangles in the units of the desktop: whole ones for the bar, and others for the notes.
 
-/// It counts as Qt does, because the places in the bar were found with it: right and bottom are the
-/// last units inside, and the centre is a whole unit.
+/// Right and bottom are the last units inside, and the centre is a whole unit. The places in the bar were found by
+/// counting like that.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,

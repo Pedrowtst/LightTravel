@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The same programs and reflexes in the same made-up windows as in expected/make.py. They have to do the same at the
-//! same moment, and to be told the same, letter by letter.
+//! Programs and reflexes in made-up windows. Each has to do the same as ever at the same moment, and to be told the
+//! same, letter by letter. The Python version of commit 1690d00 wrote it down.
 
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
@@ -114,9 +114,9 @@ fn about(run: &Run) -> Value {
     })
 }
 
-/// What two of these differ in. Numbers may be a millionth apart, because Python rounded them when it wrote them down.
-fn differences(python: &Value, rust: &Value, at: &str, found: &mut Vec<String>) {
-    match (python, rust) {
+/// What two of these differ in. Numbers may be a millionth apart, because they were rounded when they were recorded.
+fn differences(recorded: &Value, now: &Value, at: &str, found: &mut Vec<String>) {
+    match (recorded, now) {
         (Value::Object(a), Value::Object(b)) => {
             assert_eq!(a.keys().collect::<Vec<_>>(), b.keys().collect::<Vec<_>>());
             a.iter().for_each(|(name, value)| differences(value, &b[name], &format!("{at}.{name}"), found));
@@ -125,8 +125,8 @@ fn differences(python: &Value, rust: &Value, at: &str, found: &mut Vec<String>) 
             a.iter().zip(b).enumerate().for_each(|(n, (a, b))| differences(a, b, &format!("{at}[{n}]"), found));
         }
         (Value::Number(a), Value::Number(b)) if (a.as_f64().unwrap() - b.as_f64().unwrap()).abs() < 2e-6 => {}
-        _ if python == rust => {}
-        _ => found.push(format!("{at}\n  Python {python}\n    Rust {rust}")),
+        _ if recorded == now => {}
+        _ => found.push(format!("{at}\n  is {now}\n not {recorded}")),
     }
 }
 

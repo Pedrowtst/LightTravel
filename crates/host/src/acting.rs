@@ -752,7 +752,7 @@ impl Job<'_> {
                 self.with_hands(|hands| hands.drag(start.window, start.on_screen(), end.window, end.on_screen()));
             match done {
                 Err(No::Late) => continue,
-                // As in Python, which way it went stands right behind the step: "Done: Drag “Save”real".
+                // Which way it went stands right behind the step: "Done: Drag “Save”real".
                 done => return Ok(format!("{:?}", done?).to_lowercase()),
             }
         }

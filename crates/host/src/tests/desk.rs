@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The shared desktop. From tests/test_desk.py, with the same names.
+//! The shared desktop: what AIs may do in it, what they are told, and what they must never do.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -1667,7 +1667,7 @@ fn escape_belongs_to_the_assistant_while_no_ai_app_works() {
 }
 
 #[test]
-fn everybody_waits_as_long_as_in_python() {
+fn everybody_waits_as_long_as_measured() {
     let limits = [LIMITS.turn, LIMITS.plan, LIMITS.answer, LIMITS.quiet, LIMITS.open, LIMITS.soon, LIMITS.tab];
     assert_eq!(limits, [3.0, 48.0, 40.0, 25.0, 6.0, 5.0, 5.0]);
     assert_eq!(FORM.len(), 3);

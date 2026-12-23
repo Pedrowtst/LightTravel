@@ -1,6 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What a person can set, and where everything of Lightsuit lies. From config.py, place.py, about.py and the part of
-//! guard.py about memory.
+//! What a person can set, where everything of Lightsuit lies, and what this computer is like.
 
 #[cfg(windows)]
 mod about;
@@ -19,7 +18,7 @@ use dotenv::is_space;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PAGE: &str = "https://github.com/Pedrowtst/lightsuit";
 
-/// The names, the defaults and the limits are those of config.py, also the old names of the settings.
+/// Everything that can be set. .env.example says what each of them means.
 #[derive(Clone, PartialEq)]
 pub struct Settings {
     pub data: PathBuf,
@@ -128,7 +127,7 @@ fn strip(text: &str) -> &str {
     text.trim_matches(is_space)
 }
 
-/// Python does not even start when this is no number. Here it is as if nobody had set it.
+/// When it is no number, it is as if nobody had set it.
 fn number<T: FromStr>(said: Option<String>) -> Option<T> {
     strip(&said?).parse().ok()
 }

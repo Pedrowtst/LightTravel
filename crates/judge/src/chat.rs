@@ -159,7 +159,11 @@ impl Judge for Chat {
     }
 
     fn warm(&self) {
-        _ = self.say("Reply with the word ready.", &Content::Text("Are you ready?".into()), 4);
+        _ = self.ready();
+    }
+
+    fn ready(&self) -> Result<(), Trouble> {
+        self.say("Reply with the word ready.", &Content::Text("Are you ready?".into()), 4).map(drop)
     }
 
     fn pick(&self, rule: &str, screen: &str, options: &[String]) -> Result<Choice, Trouble> {
@@ -212,7 +216,7 @@ impl Judge for Chat {
     }
 }
 
-/// Where splitlines() cuts in Python.
+/// Whatever a model may take for the end of a line.
 fn is_line_end(c: char) -> bool {
     matches!(c, '\n'..='\r' | '\x1c'..='\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }

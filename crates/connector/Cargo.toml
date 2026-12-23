@@ -23,3 +23,11 @@ features = [
     "Win32_System_Pipes",
     "Win32_System_Threading",
 ]
+
+[dev-dependencies]
+lightsuit-settings = { path = "../settings" }
+serde_json.workspace = true
+
+[dev-dependencies.windows] # for the made-up host
+workspace = true
+features = ["Win32_Security_Authorization", "Win32_UI_HiDpi"]

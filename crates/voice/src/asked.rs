@@ -1,70 +1,10 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What a typed sentence asks for, when that is so clear that no model is needed. Only a whole command counts, so that
-//! nothing is ever opened because of a question. From interaction.py, vision.py and objects.py.
+//! What a typed sentence wants to have marked on the screen, when that is so clear that no model is needed.
 
+use lightsuit_eyes::norm;
 use serde_json::{Value, json};
 
-use crate::words::{after, before, low, names_a_terminal, norm};
-
-#[rustfmt::skip]
-pub const STOP_WORDS: [&str; 12] = [
-    "stop", "cancel", "never mind", "nevermind", "stop now", "cancel that", "pare", "parar", "para", "cancela",
-    "cancelar", "deixa pra la",
-];
-
-#[rustfmt::skip]
-const SHOW_DESKTOP: [&str; 11] = [
-    "show desktop", "show the desktop", "minimize all", "minimize all windows", "minimize all the windows",
-    "minimize everything", "minimize todas as janelas", "minimiza tudo", "minimize tudo", "mostrar area de trabalho",
-    "mostre a area de trabalho",
-];
-const CLEAR: [&str; 5] =
-    ["clear annotations", "clear drawings", "clear the drawings", "limpar anotacoes", "apague os desenhos"];
-const NOTES: [&str; 8] =
-    ["it ", "the arrow ", "the arrows ", "the note ", "the notes ", "the ink ", "the circle ", "the circles "];
-#[rustfmt::skip]
-const COLORS: [(&str, &str); 14] = [
-    ("blue", "#2465D9"), ("azul", "#2465D9"), ("red", "#DA273F"), ("vermelho", "#DA273F"), ("green", "#128956"),
-    ("verde", "#128956"), ("yellow", "#FFE34C"), ("amarelo", "#FFE34C"), ("purple", "#8559E8"), ("roxo", "#8559E8"),
-    ("white", "#FFFFFF"), ("branco", "#FFFFFF"), ("black", "#17191F"), ("preto", "#17191F"),
-];
-
-/// Every app, folder and website that open_app knows by itself.
-#[rustfmt::skip]
-const KNOWN: [&str; 54] = [
-    "arquivos", "blender", "bloco de notas", "calc", "calculadora", "calculator", "chatgpt", "chrome",
-    "configuracoes", "counter strike", "counter strike 2", "cs", "cs 2", "cs2", "csgo", "discord", "docker",
-    "documentos", "documents", "downloads", "edge", "explorador", "explorer", "file explorer", "files",
-    "gerenciador de tarefas", "github", "gmail", "google", "google chrome", "navegador", "notepad", "obsidian",
-    "opera", "opera gx", "paint", "poe", "poe 2", "poe2", "reddit", "roblox", "settings", "spotify", "steam",
-    "task manager", "twitch", "twitter", "visual studio code", "vs code", "vscode", "wemod", "whatsapp", "x",
-    "youtube",
-];
-
-/// The tool for it and what it needs.
-pub fn local_request(text: &str) -> Option<(&'static str, Value)> {
-    if text.contains(['?', '\n']) {
-        return None;
-    }
-    let text = norm(text);
-    let text = after(&text, &["please ", "por favor "]).map_or(&text[..], |(_, rest)| rest);
-    let text = before(text, &[" please", " por favor"]).unwrap_or(text);
-    if SHOW_DESKTOP.contains(&text) {
-        return Some(("window_control", json!({"action": "minimize_all"})));
-    }
-    if CLEAR.contains(&text) {
-        return Some(("clear_screen", json!({})));
-    }
-    let notes = |verb: &str| Some(after(after(text, &[verb])?.1, &NOTES)?.1);
-    let to = || after(notes("change ")?, &["to "]).map(|(_, color)| color);
-    let color = notes("make ").or_else(to).or_else(|| Some(after(text, &["mude para ", "deixe em "])?.1));
-    if let Some((_, hex)) = COLORS.iter().find(|(name, _)| Some(*name) == color) {
-        return Some(("set_caption_style", json!({"bg_color": hex})));
-    }
-    let (_, name) = after(text, &["open ", "launch ", "start ", "abra ", "abre ", "abrir ", "inicie "])?;
-    let name = after(name, &["o ", "a "]).map_or(name, |(_, rest)| rest);
-    (KNOWN.contains(&name) && !names_a_terminal(name)).then(|| ("open_app", json!({"target": name})))
-}
+use crate::words::{after, before, low};
 
 /// The things to mark that a sentence names, as items of draw_on_screen. Anything less clear goes to the model.
 pub fn named_marks(text: &str) -> Vec<Value> {

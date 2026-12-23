@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The same files with settings through both versions. See expected/make.py for those of Python.
+//! Files with settings, and what comes of each. The Python version of commit 1690d00 wrote it down.
 
 use lightsuit_settings::{Settings, dotenv};
 use serde_json::{Value, json};
@@ -33,7 +33,7 @@ fn the_settings_are_the_same() {
 }
 
 fn as_json(s: &Settings) -> Value {
-    // Python has no number that JSON knows for these two.
+    // JSON has no numbers for all that these two can be.
     let number = |n: f64| if n.is_finite() { json!(n) } else { json!(n.to_string()) };
     json!({
         "live_model": s.live_model, "grounding_model": s.grounding_model, "quick_model": s.quick_model, "quick_url": s.quick_url,

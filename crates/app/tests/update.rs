@@ -27,7 +27,7 @@ fn try_all() -> ExitCode {
         ("an_update_leaves_the_running_version_alone", an_update_leaves_the_running_version_alone),
         ("a_bad_version_changes_nothing", a_bad_version_changes_nothing),
         ("installing_the_same_version_again_repairs_it", installing_the_same_version_again_repairs_it),
-        ("the_version_in_python_goes_once_nobody_needs_it", the_version_in_python_goes_once_nobody_needs_it),
+        ("a_version_before_0_6_goes_once_nobody_needs_it", a_version_before_0_6_goes_once_nobody_needs_it),
         (
             "a_double_click_on_the_program_in_the_download_installs_it",
             a_double_click_on_the_program_in_the_download_installs_it,
@@ -330,10 +330,10 @@ fn installing_the_same_version_again_repairs_it() {
     running.wait().unwrap();
 }
 
-fn the_version_in_python_goes_once_nobody_needs_it() {
+fn a_version_before_0_6_goes_once_nobody_needs_it() {
     let pc = Computer::new();
     assert_eq!(pc.install("0.5.0").0, 0);
-    let python = pc.home.join("versions/0.5.0");
+    let old = pc.home.join("versions/0.5.0");
     for (file, text) in
         [("python/python.exe", ""), ("cache/x/y", ""), ("uv.exe", ""), ("versions/0.5.0/.venv/pyvenv.cfg", "")]
     {
@@ -342,7 +342,7 @@ fn the_version_in_python_goes_once_nobody_needs_it() {
     }
     // As the old updater does it: it runs the new version from where it has unpacked it.
     assert_eq!(pc.install("0.6.0").0, 0);
-    assert!(python.is_dir() && pc.home.join("python").is_dir(), "one can still go back to it");
+    assert!(old.is_dir() && pc.home.join("python").is_dir(), "one can still go back to it");
     assert!(!pc.home.join("uv.exe").exists() && !pc.home.join("cache").exists());
     assert_eq!(pc.lightsuit(&["update", "--back"]).0, 0);
     assert_eq!(pc.in_use(), "0.5.0");

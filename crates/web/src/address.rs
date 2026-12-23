@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Where Lightsuit may go: over a safe connection, or to a server on this very computer, as in _get() of update.py. Only an
-//! address that the person has chosen by hand may be any other one, as in judge.py.
+//! Where Lightsuit may go: over a safe connection, or to a server on this very computer. Only an address that the person
+//! has chosen by hand may be any other one.
 
 use std::net::Ipv6Addr;
 

@@ -199,3 +199,31 @@ fn space_lines(layout: &IDWriteTextLayout, natural: f32) -> Result<()> {
         layout.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, height.ceil(), baseline)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_stay_whole_and_lines_are_even() {
+        let fonts = Fonts::new().unwrap();
+        let text = "This starts a new mail. Your draft stays where it is, and nothing is sent.";
+        let words = fonts.note(text, 300.0, true).unwrap();
+        let (mut lines, mut count) = ([DWRITE_LINE_METRICS::default(); 9], 0);
+        unsafe { words.layout.GetLineMetrics(Some(&mut lines), &mut count) }.unwrap();
+        let mut rest = text;
+        let lines = lines[..count as usize].iter().map(|line| {
+            let (line, others) = rest.split_at(line.length as usize);
+            rest = others;
+            line.trim_end()
+        });
+        let lines: Vec<_> = lines.collect();
+        assert_eq!(lines.join(" "), text);
+        let shortest = lines.iter().map(|line| fonts.advance(line, NOTE)).min().unwrap();
+        assert!(lines.len() > 1 && f64::from(shortest) > 0.6 * words.width, "{lines:?}");
+        assert!(words.width <= 300.0);
+        // Only a word that is wider than the card is cut.
+        let long = fonts.note(&format!("https://example.com/{}", "a".repeat(90)), 300.0, true).unwrap();
+        assert!(long.lines > 1 && long.width <= 300.0);
+    }
+}

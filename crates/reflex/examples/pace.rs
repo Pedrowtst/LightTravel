@@ -1,6 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! How long a program of an AI takes for a look, and from a new picture to the key that it presses. pace.py beside this
-//! file measures the same in Python.
+//! How long a program of an AI takes for a look, and from a new picture to the key that it presses.
 //!
 //!     cargo run --release -p lightsuit-reflex --example pace
 //!

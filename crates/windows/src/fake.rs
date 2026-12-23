@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A made-up desktop. It answers what Windows would, so that tests run through the real logic. Its time only passes
-//! while somebody waits for it, so nothing depends on how fast the computer is. From tests/fake_windows.py.
+//! while somebody waits for it, so nothing depends on how fast the computer is.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};

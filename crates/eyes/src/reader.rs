@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The controls in a window, through the interface that Windows has for screen readers: their names and places, and
-//! pressing them. From uia.py.
+//! pressing them.
 //!
 //! A press that way needs no mouse, no keyboard and no focus. It works in the apps that ignore a click sent as a message,
 //! such as the ones that come with Windows 11.
@@ -102,11 +102,15 @@ impl Errand {
     }
 
     /// Nothing happens when nobody waits for it any more.
-    fn run(&self, act: impl FnOnce() -> Done<()>) -> Result<(), No> {
+    fn run(&self, twice: bool, act: impl Fn() -> Done<()>) -> Result<(), No> {
         if !self.begins() {
             return Err(No::Not);
         }
-        act().map_err(|why| if why.code().0 as u32 == UIA_E_TIMEOUT { No::Perhaps } else { No::Not })
+        let act = || act().map_err(|why| if why.code().0 as u32 == UIA_E_TIMEOUT { No::Perhaps } else { No::Not });
+        act()?;
+        // The first press may have taken the control away. Then the second one hits nothing, and no mouse may try it
+        // instead, because by now something else can be at that place.
+        if twice && matches!(act(), Err(No::Perhaps)) { Err(No::Perhaps) } else { Ok(()) }
     }
 }
 
@@ -345,11 +349,7 @@ impl Asker {
             if heard && is_silent(&element, kind, *does)? {
                 return Ok(String::new());
             }
-            errand.run(&act)?;
-            // The first press may have taken the control away. Then the second one hits nothing, as with a mouse.
-            if double && !opens && matches!(errand.run(&act), Err(No::Perhaps)) {
-                return Err(No::Perhaps);
-            }
+            errand.run(double && !opens, act)?;
             return Ok(kind.into());
         }
         Ok(String::new())
@@ -365,7 +365,7 @@ impl Asker {
                 return Ok(false);
             }
             let whole = BSTR::from_wide(&[&*able.CurrentValue()?, &*BSTR::from(text)].concat());
-            errand.run(|| able.SetValue(&whole))?;
+            errand.run(false, || able.SetValue(&whole))?;
         }
         Ok(true)
     }
@@ -424,11 +424,19 @@ fn name_of(element: &IUIAutomationElement) -> Done<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
 
     use windows::core::HRESULT;
 
     use super::*;
+
+    fn gone() -> Done<()> {
+        Err(Error::empty())
+    }
+
+    fn slow() -> Done<()> {
+        Err(Error::from_hresult(HRESULT(UIA_E_TIMEOUT as i32)))
+    }
 
     #[test]
     fn whoever_gives_it_up_can_be_sure_that_it_does_not_happen() {
@@ -438,13 +446,25 @@ mod tests {
             Ok(())
         };
         let late = Errand::default();
-        assert!(late.is_given_up() && matches!(late.run(press), Err(No::Not)));
+        assert!(late.is_given_up() && matches!(late.run(false, press), Err(No::Not)));
         assert_eq!(count.get(), 0);
         let begun = Errand::default();
-        assert!(begun.run(press).is_ok() && !begun.is_given_up() && begun.run(press).is_ok());
-        assert_eq!(count.get(), 2, "a double press is one errand");
-        let slow = || Err(Error::from_hresult(HRESULT(UIA_E_TIMEOUT as i32)));
-        assert!(matches!(Errand::default().run(slow), Err(No::Perhaps)));
-        assert!(matches!(Errand::default().run(|| Err(Error::empty())), Err(No::Not)));
+        assert!(begun.run(true, press).is_ok() && !begun.is_given_up());
+        assert_eq!(count.get(), 2);
+        assert!(matches!(Errand::default().run(false, slow), Err(No::Perhaps)));
+        assert!(matches!(Errand::default().run(false, gone), Err(No::Not)));
+    }
+
+    /// No::Not is the only answer after which a real mouse clicks there.
+    #[test]
+    fn after_the_first_press_no_mouse_does_it_instead() {
+        let double = |ends: [Done<()>; 2]| {
+            let ends = RefCell::new(ends.into_iter());
+            Errand::default().run(true, || ends.borrow_mut().next().unwrap())
+        };
+        assert!(double([Ok(()), gone()]).is_ok());
+        assert!(matches!(double([Ok(()), slow()]), Err(No::Perhaps)));
+        assert!(matches!(double([slow(), Ok(())]), Err(No::Perhaps)));
+        assert!(matches!(double([gone(), Ok(())]), Err(No::Not)));
     }
 }

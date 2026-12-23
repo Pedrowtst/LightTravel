@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Finds things such as "all red squares" in a picture of the screen, without a model. From objects.py.
+//! Finds things such as "all red squares" in a picture of the screen, without a model.
 
 use lightsuit_sight::Picture;
 use serde_json::{Value, json};
@@ -118,7 +118,7 @@ pub mod tests {
 
     use super::*;
 
-    /// Draws what make.py has drawn: boxes with left, top, right and bottom, and discs with their middle and radius.
+    /// Boxes with left, top, right and bottom, and discs with their middle and radius.
     fn draw(scene: &Value) -> Image {
         let [wide, high] = [0, 1].map(|i| scene["size"][i].as_u64().unwrap() as usize);
         let mut pixels = vec![[250u8, 250, 250, 255]; wide * high];
@@ -139,7 +139,7 @@ pub mod tests {
     }
 
     #[test]
-    fn it_finds_the_same_things_as_in_python() {
+    fn it_finds_the_same_things_as_ever() {
         let expected: Value = serde_json::from_str(include_str!("../tests/expected/objects.json")).unwrap();
         for case in expected["hsv"].as_array().unwrap() {
             let n = |i: usize| case[i].as_i64().unwrap() as i32;

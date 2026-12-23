@@ -1,8 +1,8 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What Windows says and does. All of the unsafe code of this crate is here.
 //!
-//! None of these calls waits for the program that a window belongs to. That is why some of them are not those of the
-//! Python version, which stood still together with an app that hangs.
+//! None of these calls waits for the program that a window belongs to, or Lightsuit would stand still together with an app
+//! that hangs. That is why some of them are not the usual ones.
 
 use std::cell::Cell;
 use std::ffi::c_void;

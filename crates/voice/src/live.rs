@@ -1,6 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What goes over the web socket to Gemini Live and back, just as Google's own library for Python sends it.
+//! What goes over the web socket to Gemini Live and back, just as Google's own library sends it.
 
+use lightsuit_eyes::base64;
 use lightsuit_settings::Settings;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -64,9 +65,11 @@ pub fn audio(sound: &[u8]) -> String {
     media("audio", sound, "audio/pcm;rate=16000")
 }
 
-/// Put together by hand, because it is large and comes often.
+/// Put together by hand, because it is large and comes often. Google's library sends the letters that are also right in an
+/// address.
 fn media(name: &str, data: &[u8], kind: &str) -> String {
-    format!(r#"{{"realtime_input": {{"{name}": {{"data": "{}", "mime_type": "{kind}"}}}}}}"#, base64(data))
+    let data = base64(data).replace('+', "-").replace('/', "_");
+    format!(r#"{{"realtime_input": {{"{name}": {{"data": "{data}", "mime_type": "{kind}"}}}}}}"#)
 }
 
 pub fn audio_end() -> String {
@@ -171,7 +174,7 @@ pub struct Resumption {
     pub resumable: Option<bool>,
 }
 
-/// What Python makes of a message of a kind that Google's library does not know, because it trips over that.
+/// What comes of a message of a kind that Google's library does not know, because it trips over that.
 pub const STRANGE: &str = "TypeError";
 
 /// An error is the words that Google's library would have for it, because what happens next depends on them.
@@ -198,32 +201,19 @@ pub fn read(message: &[u8]) -> Result<Message, String> {
     serde_json::from_value(said).map_err(failed)
 }
 
-const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-/// In the letters that are also right in an address, as Google's library sends it.
-pub fn base64(data: &[u8]) -> String {
-    let mut text = String::with_capacity(data.len().div_ceil(3) * 4);
-    for part in data.chunks(3) {
-        let bits = part.iter().enumerate().fold(0, |bits, (i, byte)| bits | (*byte as usize) << (16 - 8 * i));
-        text.extend((0..4).map(|i| if i <= part.len() { SIGNS[bits >> (18 - 6 * i) & 63] as char } else { '=' }));
-    }
-    text
-}
-
 /// The bytes in a text, in either kind of letters.
 pub fn from_base64(text: &str) -> Vec<u8> {
     let (mut data, mut bits, mut count) = (Vec::with_capacity(text.len() / 4 * 3), 0u32, 0);
-    for sign in text.bytes().map(|sign| {
-        if sign == b'+' {
-            b'-'
-        } else if sign == b'/' {
-            b'_'
-        } else {
-            sign
-        }
-    }) {
-        let Some(value) = SIGNS.iter().position(|known| *known == sign) else { continue };
-        (bits, count) = (bits << 6 | value as u32, count + 6);
+    for sign in text.bytes() {
+        let value = match sign {
+            b'A'..=b'Z' => sign - b'A',
+            b'a'..=b'z' => sign - b'a' + 26,
+            b'0'..=b'9' => sign - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => continue,
+        };
+        (bits, count) = (bits << 6 | u32::from(value), count + 6);
         if count >= 8 {
             count -= 8;
             data.push((bits >> count) as u8);
@@ -242,8 +232,7 @@ mod tests {
             let data: Vec<u8> = (0..size).map(|i| (i * 37 + 200) as u8).collect();
             assert_eq!(from_base64(&base64(&data)), data);
         }
-        assert_eq!(base64(b"\xff\xd8jpeg"), "_9hqcGVn");
-        assert_eq!((base64(b"a"), base64(b"ab")), ("YQ==".into(), "YWI=".into()));
+        assert!(video(b"\xff\xd8jpeg").contains(r#""data": "_9hqcGVn""#));
         assert_eq!(from_base64("/9hqcGVn"), from_base64("_9hqcGVn"));
     }
 

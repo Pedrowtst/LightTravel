@@ -192,8 +192,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_proof_is_the_one_that_python_makes() {
-        // hmac.new(b"key", b"The quick brown fox jumps over the lazy dog", "sha256").hexdigest()
+    fn a_proof_is_the_one_that_everybody_makes() {
         let made = proof(b"key", b"The quick brown fox jumps over the lazy dog").unwrap();
         let hex: String = made.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(hex, "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8");

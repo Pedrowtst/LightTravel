@@ -76,7 +76,7 @@ impl Drop for Paper {
 
 /// The picture with small black letters and numbers on it, each around its place.
 pub fn with_texts(picture: Picture, texts: &[(f64, f64, &str)]) -> Image {
-    const HIGH: i32 = 11; // pixels, as in judge.py. A capital letter has 8 of them
+    const HIGH: i32 = 11; // pixels. A capital letter has 8 of them
     let Some(mut paper) = Paper::new(picture.width, picture.height) else { return copy_of(picture) };
     paper.pixels().copy_from_slice(&pixels_of(picture));
     // Safe: the letters are only used until they are let go of.

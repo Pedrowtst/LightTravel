@@ -330,7 +330,7 @@ mod tests {
             words.iter().for_each(|word| quote(word.as_ref(), &mut line));
             String::from_utf16(&line).unwrap()
         };
-        // As in Python's subprocess.list2cmdline, apart from quotes where they are not needed.
+        // What Windows makes the same words of again.
         assert_eq!(line(&["a b", "c"]), r#""a b" "c""#);
         assert_eq!(line(&[r"C:\a b\", r#"say "hi""#]), r#""C:\a b\\" "say \"hi\"""#);
         assert_eq!(line(&[r#"\\a\"b\\"#, ""]), r#""\\a\\\"b\\\\" """#);

@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Reflexes: what they click, and above all what they do not click. From test_reflex.py.
+//! Reflexes: what they click, and above all what they do not click.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -369,7 +369,7 @@ fn a_matched_pair_may_come_back_on_the_next_board() {
 
 #[test]
 fn a_pair_that_came_too_late_at_first_is_not_tried_for_ever() {
-    // In Python, the old answer stays in use here, and the same two are clicked until the time is up.
+    // If the old answer stayed in use, the same two would be clicked until the time is up.
     let tries = Cell::new(0);
     let act = Box::new(|_, _, _: &str| {
         tries.set(tries.get() + 1);

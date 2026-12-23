@@ -265,8 +265,11 @@ fn cut_out(holder: &Value, cut: &Cut) -> Result<Value, Fault> {
         Value::Str(text) if cut.step == 1 => Value::text(text.part(cut.start as usize, cut.start as usize + cut.many)),
         Value::Str(text) => Value::text(cut.places().map(|at| text.letter(at)).collect::<String>()),
         Value::Range(range) => {
-            let at = |place: i64| range.start + place * range.step;
-            Value::Range(Rc::new(Range { start: at(cut.start), stop: at(cut.stop), step: range.step * cut.step }))
+            // A step can become larger than any number here. Then only the first value is left, whatever the step is.
+            let within = |number: i128| number.clamp(-(1 << 61), 1 << 61) as i64;
+            let at = |place: i64| within(i128::from(range.start) + i128::from(place) * i128::from(range.step));
+            let step = within(i128::from(range.step) * i128::from(cut.step));
+            Value::Range(Rc::new(Range { start: at(cut.start), stop: at(cut.stop), step }))
         }
         Value::Deque(_) => return said("deque indices must be integers, not slice"),
         _ => Value::tuple(cut.of(holder.parts().as_deref().unwrap_or(&[]))),

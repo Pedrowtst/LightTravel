@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A made-up computer: a desktop that also takes messages, keys and clicks. It writes down all that is sent, in the words
-//! of tests/expected/make.py, where the Python version has the same one.
+//! of the recorded stories.
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};

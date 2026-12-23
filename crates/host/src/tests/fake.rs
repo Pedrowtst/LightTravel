@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! A made-up computer. Its windows follow the rules of win_control.py, as tests/fake_windows.py lets them do in Python, and
-//! it draws the same pictures of them. The hands only write down what they are asked to do.
+//! A made-up computer. Its windows follow the rules of real ones, and it draws a picture of each. The hands only write
+//! down what they are asked to do.
 
 use std::collections::{HashSet, VecDeque};
 use std::mem;
@@ -44,7 +44,7 @@ pub fn area(left: i32, top: i32, right: i32, bottom: i32) -> Area {
     Area { left, top, right, bottom }
 }
 
-/// Such as Window in fake_windows.py.
+/// A window in it.
 #[derive(Clone, Debug)]
 pub struct Pane {
     pub id: isize,
@@ -277,7 +277,7 @@ impl Desktop {
         static COUNT: AtomicU64 = AtomicU64::new(1);
         let (wide, high) = (area.width() as usize, area.height() as usize);
         let mut pixels = vec![20u8; wide * high * 4];
-        // As numpy counts, so that both versions see the same: from the end when it is less than nothing.
+        // From the end when it is less than nothing. The recorded stories were drawn like that.
         let side = |at: i32, all: usize| (if at < 0 { at + all as i32 } else { at }).clamp(0, all as i32) as usize;
         let mut fill = |left: i32, top: i32, right: i32, bottom: i32, shade: u8| {
             let (left, right) = (side(left, wide), side(right, wide));
@@ -393,7 +393,7 @@ pub struct Fake {
     pub desk: Mutex<Weak<Desk>>,
     pub gone: AtomicBool,
     pub flags: Mutex<Vec<Arc<AtomicBool>>>,
-    /// What keys_in() and powers() say, when a test knows it from Python.
+    /// What keys_in() and powers() say in a recorded story.
     pub known: Mutex<Option<(Vec<String>, String)>>,
     pub loose: AtomicU32,
     pub threads: Mutex<Vec<JoinHandle<()>>>,
@@ -802,7 +802,7 @@ impl Body for Fake {
         way.iter().for_each(|(x, y, _)| seen(*x, *y));
         Fake::act(self, Did::Draw(window.0, way.iter().map(|(x, y, _)| (*x, *y)).collect()))
     }
-    /// As in hands.py, but only straight on.
+    /// Only straight on.
     fn way_along(&self, points: &[(f64, f64)], _: bool) -> Vec<Step> {
         let round = |side: f64| side.round_ties_even() as i32;
         let mut way = vec![(round(points[0].0), round(points[0].1), 0.0)];
@@ -852,7 +852,7 @@ impl Body for Fake {
     fn caret_of(&self, _: Window) -> Option<(i32, i32)> {
         None
     }
-    /// A page that nobody can see sleeps, so a line of it stays in sight. As awake.py does it, but only on this one screen.
+    /// A page that nobody can see sleeps, so a line of it stays in sight. There is only this one screen.
     fn keep(&self, window: Window) -> Result<bool, Unseen> {
         self.said().kept += 1;
         let mut desktop = self.windows();
@@ -926,7 +926,7 @@ impl Reflexes for Fake {
         self.said().given.push(given);
         Ok(locked(&self.plays).as_mut().map_or(Played::default(), |plays| plays(script, memory, start.stop)))
     }
-    /// Those that stand in it as texts, as in program.py, but only for the keys that the tests use.
+    /// Those that stand in it as texts, but only the keys that the tests use.
     fn keys_in(&self, script: &Script) -> Vec<String> {
         if let Some((keys, _)) = &*locked(&self.known) {
             return keys.clone();
@@ -950,7 +950,7 @@ impl Reflexes for Fake {
     }
 }
 
-/// A desk on a made-up desktop: a form in front, and a chat behind it on the right. Shared in test_desk.py.
+/// A desk on a made-up desktop: a form in front, and a chat behind it on the right.
 pub struct Stage {
     pub fake: Arc<Fake>,
     pub desk: Arc<Desk>,
