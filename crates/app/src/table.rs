@@ -17,7 +17,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, Result, w};
+use windows::core::{HSTRING, PCWSTR, Result, w};
 
 use crate::pairs::{CARDS, COLUMNS, Game, ROWS, Race, Windows};
 
@@ -60,6 +60,7 @@ pub fn open(race: Race) -> Result<()> {
             lpfnWndProc: Some(hear),
             hInstance: module,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
+            hIcon: LoadIconW(Some(module), PCWSTR(1 as _)).unwrap_or_default(), // that of the program
             lpszClassName: name,
             ..Default::default()
         };

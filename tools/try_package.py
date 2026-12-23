@@ -148,6 +148,35 @@ def opens_a_console(program: Path) -> bool:
     return data[int.from_bytes(data[0x3C:0x40], "little") + 92] == 3
 
 
+def in_a_console(*words: str) -> str:
+    """What somebody reads who types this into a black window."""
+    line = subprocess.list2cmdline([str(PROGRAMS / "lightsuit.exe"), *words])
+    shell = subprocess.Popen(f"cmd /k {line}", creationflags=subprocess.CREATE_NEW_CONSOLE)
+    text, read = C.create_unicode_buffer(4000), W.DWORD()
+    kernel.CreateFileW.restype = W.HANDLE
+
+    def has_said_something() -> bool:
+        kernel.FreeConsole()
+        if kernel.AttachConsole(shell.pid):
+            screen = W.HANDLE(kernel.CreateFileW("CONOUT$", 0xC0000000, 3, None, 3, 0, None))
+            kernel.ReadConsoleOutputCharacterW(screen, text, 3999, W._COORD(0, 0), C.byref(read))
+            kernel.CloseHandle(screen)
+            kernel.FreeConsole()
+        return "Lightsuit " in text.value
+
+    try:
+        wait(f"a console shows the words of {line}", has_said_something, 30)
+    finally:
+        shell.kill()
+    return " ".join(text.value.split())
+
+
+def about(program: Path) -> str:
+    """The name and the version that Windows shows for it."""
+    ask = f"(Get-Item -LiteralPath '{program}').VersionInfo | ForEach-Object {{ $_.FileDescription + ' ' + $_.FileVersion }}"
+    return run("powershell", "-NoProfile", "-Command", ask)
+
+
 # --- what people and AI apps do ----------------------------------------------------------------
 
 
@@ -211,7 +240,10 @@ def check(version: str) -> None:
         assert all(file.is_file() for file in shortcuts()), "a shortcut is missing"
         until("it is open", is_open)
         print(f"  an AI app looks: {app.look()}")
+        assert f"Lightsuit {version}" in in_a_console("--version")
     app.quit()
+    if not (PROGRAMS / "python.exe").exists():
+        assert about(PROGRAMS / "lightsuit.exe") == f"Lightsuit {version}", about(PROGRAMS / "lightsuit.exe")
     print(f"  {version} works: version, connector, tools" + ("" if PORTABLE else ", shortcuts, list of apps"), flush=True)
 
 
