@@ -649,9 +649,36 @@ fn a_press_that_takes_long_is_made_only_once() {
     });
 }
 
+/// How long something takes, in milliseconds.
+fn timed<T>(times: &mut Vec<f64>, work: impl FnOnce() -> T) -> T {
+    let began = now();
+    let done = work();
+    times.push((now() - began) * 1000.0);
+    done
+}
+
+/// Lets a window change its colour and waits for the picture. Says how many milliseconds ago that was drawn.
+fn change(eye: &WindowScreen, window: Window, shade: usize) -> f64 {
+    let (part, mut seen, late) = ((400, 300, 420, 320), 0, now() + 5.0);
+    let before = eye.watch(part, seen).unwrap().unwrap().0;
+    unsafe { PostMessageW(Some(handle(window)), CHANGE, WPARAM(shade), LPARAM(0)) }.unwrap();
+    loop {
+        if let Some((picture, when, number)) = eye.watch(part, seen).unwrap() {
+            if picture.view().color(9, 9) != before.view().color(9, 9) {
+                return (now() - when) * 1000.0;
+            }
+            seen = number;
+        }
+        assert!(now() < late, "the change does not show");
+        sleep(Duration::from_micros(400));
+    }
+}
+
 /// Not a test, but numbers for docs/tests.md: the same looks at the same window in Rust and in Python (tests/looks.py).
 ///
 ///     cargo test --release -p lightsuit-eyes how_long -- --nocapture        on Windows, with CI set
+///
+/// "change" begins when the window is told to look different, and "arrival" when Windows has drawn that.
 #[test]
 fn how_long_a_look_takes() {
     if cfg!(debug_assertions) {
@@ -662,46 +689,30 @@ fn how_long_a_look_takes() {
         let (app, reader) = (App::start("answers"), Reader::new());
         let (window, limit) = (app.1, Duration::from_millis(500));
         reader.controls(window, limit);
-        let mut times = [("first", vec![]), ("next", vec![]), ("change", vec![])];
-        let picture = |shot: &Shot| base64(&jpeg(shot.small(1280).view(), 74));
+        let mut times = ["first", "next", "file", "change", "arrival"].map(|name| (name, vec![]));
+        let file = |shot: &Shot| base64(&jpeg(shot.small(1280).view(), 74));
         for round in 0..7 {
             if round == 1 {
                 times.iter_mut().for_each(|(_, times)| times.clear()); // the first one only warms up
             }
-            let mut timed = |n: usize, work: &mut dyn FnMut()| {
-                let began = now();
-                work();
-                times[n].1.push((now() - began) * 1000.0);
-            };
-            let mut eye = None;
-            timed(0, &mut || {
-                let new = WindowScreen::new(window).unwrap();
-                let shot = new.grab().unwrap();
+            let [(_, first), (_, next), (_, files), (_, changes), (_, arrivals)] = &mut times;
+            let eye = timed(first, || {
+                let eye = WindowScreen::new(window).unwrap();
+                let shot = eye.grab().unwrap();
                 thread::scope(|scope| {
                     scope.spawn(|| reader.controls(window, limit));
                     phrases(&read_labels(shot.view()).unwrap_or_default(), shot.view());
                 });
-                picture(&shot);
-                eye = Some(new);
+                file(&shot);
+                eye
             });
-            let eye = eye.unwrap();
-            (0..5).for_each(|_| timed(1, &mut || _ = picture(&eye.grab().unwrap())));
+            for _ in 0..5 {
+                timed(next, || file(&eye.grab().unwrap()));
+                let shot = eye.grab().unwrap();
+                timed(files, || file(&shot));
+            }
             for n in 0..20 {
-                timed(2, &mut || {
-                    let (part, mut seen, late) = ((400, 300, 420, 320), 0, now() + 5.0);
-                    let before = eye.watch(part, seen).unwrap().unwrap().0;
-                    unsafe { PostMessageW(Some(handle(window)), CHANGE, WPARAM(60 + 7 * n), LPARAM(0)) }.unwrap();
-                    loop {
-                        if let Some((picture, _, number)) = eye.watch(part, seen).unwrap() {
-                            if picture.view().color(9, 9) != before.view().color(9, 9) {
-                                break;
-                            }
-                            seen = number;
-                        }
-                        assert!(now() < late, "the change does not show");
-                        sleep(Duration::from_micros(400));
-                    }
-                });
+                arrivals.push(timed(changes, || change(&eye, window, 60 + 7 * n)));
             }
         }
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

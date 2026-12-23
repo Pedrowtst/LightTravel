@@ -4,7 +4,7 @@ Rust, with the same window.
 
     python crates/eyes/tests/looks.py WINDOW MESSAGE        with "src" on PYTHONPATH
 
-WINDOW gets another colour whenever it gets that message. The times are in milliseconds.
+WINDOW gets another colour whenever it gets that message. The times are in milliseconds, with the same names as there.
 """
 
 import asyncio
@@ -36,36 +36,41 @@ async def first(window: int, reader: Reader) -> WindowScreen:
     return eye
 
 
-def change(eye: WindowScreen, window: int, message: int, shade: int) -> None:
+def change(eye: WindowScreen, window: int, message: int, shade: int) -> float:
+    """Lets the window change its colour and waits for the picture. Says how many milliseconds ago that was drawn."""
     part, seen = (400, 300, 420, 320), 0
     before = eye.watch(part, seen)
     ctypes.windll.user32.PostMessageW(ctypes.c_void_p(window), message, shade, 0)
     while (news := eye.watch(part, seen)) is None or news[0] == before[0]:
         seen = news[2] if news else seen
         time.sleep(0.0004)
+    return (time.perf_counter() - news[1]) * 1000
 
 
 def main() -> None:
     window, message = map(int, sys.argv[1:])
     ensure_dpi_aware()
     prepare()
-    reader, times = Reader(), {"first": [], "next": [], "change": []}
+    reader, times = Reader(), {"first": [], "next": [], "file": [], "change": [], "arrival": []}
     reader.controls(window)
 
     def timed(name: str, work):
         began = time.perf_counter()
         done = work()
-        times[name].append(round((time.perf_counter() - began) * 1000, 2))
+        times[name].append((time.perf_counter() - began) * 1000)
         return done
 
-    for round in range(7):
-        if round == 1:
-            times = {name: [] for name in times}  # the first one only warms up
+    for turn in range(7):
+        if turn == 1:
+            for some in times.values():
+                some.clear()  # the first one only warms up
         eye = timed("first", lambda: asyncio.run(first(window, reader)))
         for _ in range(5):
             timed("next", lambda: picture(eye.grab()))
+            shot = eye.grab()
+            timed("file", lambda: picture(shot))
         for n in range(20):
-            timed("change", lambda: change(eye, window, message, 60 + 7 * n))
+            times["arrival"].append(timed("change", lambda: change(eye, window, message, 60 + 7 * n)))
         eye.close()
     print(json.dumps(times))
 
