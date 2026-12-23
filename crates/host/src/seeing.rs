@@ -10,7 +10,7 @@ use lightsuit_sight::{Image, Picture, changed, made_of, name, same_spot};
 use lightsuit_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 
-use crate::asked::{Done, No, first, halt, is_there, numbers, strip, text};
+use crate::asked::{Done, No, first, halt, is_there, numbers, rounded, strip, text};
 use crate::desk::Job;
 use crate::parts::Eyes;
 
@@ -385,9 +385,10 @@ impl Job<'_> {
             return self.beyond(view, &[(side(0)?, side(1)?), (side(2)?, side(3)?)]);
         }
         let [left, top, right, bottom] = sides[..] else { return Err(No::Broken("ValueError")) };
-        let scaled = |v: f64| (v * view.scale()).round_ties_even() as i64;
-        let (left, top) = (scaled(left).min(w - 8).max(0), scaled(top).min(h - 8).max(0));
-        let (right, bottom) = (scaled(right).min(w).max(left + 8), scaled(bottom).min(h).max(top + 8));
+        let scaled = |v: f64| rounded(v * view.scale());
+        let (left, top, right, bottom) = (scaled(left)?, scaled(top)?, scaled(right)?, scaled(bottom)?);
+        let (left, top) = (left.min(w - 8).max(0), top.min(h - 8).max(0));
+        let (right, bottom) = (right.min(w).max(left + 8), bottom.min(h).max(top + 8));
         Ok((left as usize, top as usize, right as usize, bottom as usize))
     }
 

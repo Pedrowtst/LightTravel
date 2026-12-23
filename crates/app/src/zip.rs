@@ -222,10 +222,12 @@ mod tests {
                 "zeros" => vec![0; 100_000],
                 "empty" => vec![],
                 // The same small generator as in the script that made it.
-                _ => (0..70_000u32).scan(1u32, |state, _| {
-                    *state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-                    Some((*state >> 16) as u8)
-                }).collect(),
+                _ => (0..70_000u32)
+                    .scan(1u32, |state, _| {
+                        *state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                        Some((*state >> 16) as u8)
+                    })
+                    .collect(),
             };
             assert!(*data == wanted, "{name}");
         }
@@ -252,9 +254,12 @@ mod tests {
         let place = std::env::temp_dir().join(format!("lightsuit-zip-{}", std::process::id()));
         std::fs::create_dir_all(&place).unwrap();
         for name in ["../out.txt", "/out.txt", "a/../../out.txt", "C:/out.txt", "a:b"] {
-            let mut zip = [b"PK\x03\x04".as_slice(), &[0; 22], &[name.len() as u8, 0, 0, 0], name.as_bytes(), b"x"].concat();
+            let mut zip =
+                [b"PK\x03\x04".as_slice(), &[0; 22], &[name.len() as u8, 0, 0, 0], name.as_bytes(), b"x"].concat();
             let start = zip.len() as u8;
-            zip.extend([ENTRY, &[0; 16], &[1, 0, 0, 0, 1, 0, 0, 0, name.len() as u8, 0], &[0; 16], name.as_bytes()].concat());
+            zip.extend(
+                [ENTRY, &[0; 16], &[1, 0, 0, 0, 1, 0, 0, 0, name.len() as u8, 0], &[0; 16], name.as_bytes()].concat(),
+            );
             zip.extend([END, &[0; 6], &[1, 0], &[0; 4], &[start, 0, 0, 0, 0, 0]].concat());
             assert_eq!(files(&zip).unwrap(), [(name.to_string(), b"x".to_vec())]);
             assert_eq!(unpack(&zip, &place).unwrap_err().kind(), io::ErrorKind::InvalidData, "{name}");
