@@ -95,7 +95,7 @@ mod tests {
         assert!(readme.split("## Licence").nth(1).unwrap().contains("Lightsuit was developed by [Pedro]"));
         assert!(read("NOTICE").starts_with(LINE));
         assert!(read("LICENSE")[..200].contains("Version 2.0, January 2004"));
-        assert!(["LICENSE|", "NOTICE|"].iter().all(|name| read("tools/pack.py").contains(name)));
+        assert!(["'LICENSE'", "'NOTICE'"].iter().all(|name| read("tools/pack.ps1").contains(name)));
     }
 
     #[test]
