@@ -901,7 +901,8 @@ def _run_pyside_overlay() -> None:
             except Exception:
                 pass
         rescue()  # when Lightsuit itself has ended without a goodbye
-        bridge.received.emit({"cmd": "quit"})
+        with contextlib.suppress(RuntimeError):  # after a goodbye, the window is gone already
+            bridge.received.emit({"cmd": "quit"})
 
     threading.Thread(target=stdin_reader, daemon=True).start()
 
