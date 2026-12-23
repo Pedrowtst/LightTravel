@@ -48,7 +48,7 @@ fn is_seen() -> bool {
     window().is_some_and(|window| unsafe { IsWindowVisible(window) }.as_bool())
 }
 
-/// As a screen reader presses a button for somebody.
+/// As a screen reader presses a button for somebody. An AI could do that, too.
 fn press(name: &str) {
     until(name, || {
         // SAFETY: it only talks to the window through Windows, and holds nothing that ends before it does.
@@ -93,7 +93,9 @@ fn the_real_bar_comes_hears_and_goes() {
         let question = "Click “Send”?".to_owned();
         bar.send(Command::Drive(Drive { state: State::Review, question, id: id.clone(), ..works.clone() }));
         press("Allow");
-        assert_eq!(next(&told), Event::DriveAnswer { id, answer: Answer::Allow });
+        assert!(told.recv_timeout(Duration::from_secs(1)).is_err(), "that one takes a hand");
+        press("Do not allow");
+        assert_eq!(next(&told), Event::DriveAnswer { id, answer: Answer::Deny });
         bar.send(Command::Drive(works));
         assert!(bar.act(Some((300.0, 300.0)), (80.0, 24.0), true, Kind::Point) > 0.0);
         press("Stop");
