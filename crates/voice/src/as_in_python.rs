@@ -154,18 +154,21 @@ fn it_says_the_same_about_itself() {
 #[test]
 fn it_asks_the_same_where_something_is() {
     let expected = cases("grounder");
-    let (asked, answers) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(Value::Null)));
+    let (asked, answers) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
     let (heard, says) = (asked.clone(), answers.clone());
     let google = Server::new(move |request, to| {
         let mut body = read(std::str::from_utf8(&request.body).unwrap());
         body["input"][0]["content"][0]["data"] = json!("");
         lock(&heard).push(json!({"path": request.path, "key": request.header("x-goog-api-key"), "body": body}));
-        let answer = lock(&says).clone();
-        say(to, answer[0].as_u64().unwrap() as u16, "", answer[1].to_string().as_bytes())
+        let answer: Value = lock(&says).remove(0);
+        match answer[0].as_u64().unwrap() as u16 {
+            0 => Ok(false), // it hangs up
+            status => say(to, status, "", answer[1].to_string().as_bytes()),
+        }
     });
     let desk = Desk::default();
     compare(list(&expected["said"]).iter().map(|case| {
-        *lock(&answers) = case["answer"].clone();
+        *lock(&answers) = list(&case["answers"]).clone();
         let grounder = Grounder::new(&google.at("http"), "a-key", text(&case["model"]));
         let found = grounder.locate(&desk, &window(100, 1), text(&case["wanted"]), &Leash::default());
         let ours = match found {
@@ -176,7 +179,7 @@ fn it_asks_the_same_where_something_is() {
             Err(Stop::Fault(kind)) => json!(kind),
             Err(Stop::Cut) => json!(null),
         };
-        (case, ours, case["found"].clone())
+        (case, json!([ours, lock(&answers).len()]), json!([case["found"], case["left"]]))
     }));
     let asked = lock(&asked);
     assert_eq!(json!([asked[0], asked[asked.len() - 1]]), expected["asked"]);

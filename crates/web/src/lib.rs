@@ -73,6 +73,8 @@ impl Client {
         self.whole("GET", path, "")
     }
 
+    /// It never arrives twice. So it can fail when the server closes a resting line in the very moment that this uses it,
+    /// where get() asks once more.
     pub fn post(&self, path: &str, json: &str) -> Result<Reply, Trouble> {
         self.whole("POST", path, json)
     }
