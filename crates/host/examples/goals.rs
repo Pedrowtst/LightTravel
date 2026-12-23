@@ -90,11 +90,6 @@ fn locked<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
-fn note(what: &str) {
-    static BEGAN: OnceLock<Instant> = OnceLock::new();
-    eprintln!("[{:.2} {what}]", BEGAN.get_or_init(Instant::now).elapsed().as_secs_f64());
-}
-
 fn log(line: &str) {
     println!("{}", line.chars().take(1500).collect::<String>());
 }
@@ -155,9 +150,8 @@ impl Browser {
         let address = |query: &str| format!("http://{here}/?{query}");
         flags.extend(tabs.iter().map(|tab| address(tab)));
         flags.push(if tabs.is_empty() { format!("--app={}", address(query)) } else { address(query) });
-        let Some((process, program, job)) = [&*env::var("TRIAL_BROWSER").unwrap_or("chrome.exe".into())]
-            .iter()
-            .find_map(|name| start(name, &flags).ok())
+        let Some((process, program, job)) =
+            ["chrome.exe", "msedge.exe"].iter().find_map(|name| start(name, &flags).ok())
         else {
             let _ = fs::remove_dir_all(folder);
             return Err("The goals need Chrome or Edge.".into());
@@ -175,14 +169,12 @@ impl Browser {
 impl Drop for Browser {
     fn drop(&mut self) {
         let its = |window: &Window| lightsuit_windows::program_of(*window) == self.program;
-        note("close");
         for Window(window) in lightsuit_windows::open_windows().into_iter().filter(its) {
             // SAFETY: as with its close button. A window that has gone meanwhile is only an error.
             let _ = unsafe { PostMessageW(Some(HWND(window as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
         }
-        note(&format!("ended by itself: {}", self.has_ended(8000)));
+        self.has_ended(8000);
         self.job = None; // and what is still there ends now
-        note("job closed");
         for _ in 0..30 {
             if fs::remove_dir_all(&self.folder).is_ok() {
                 break;
@@ -887,7 +879,6 @@ fn one(
         while !only.is_ready().map_err(Stop::Broken)? {
             thread::sleep(Duration::from_millis(100));
         }
-        note("ready");
         thread::sleep(Duration::from_secs(1));
         let began = Instant::now();
         let (said, used) = play(driver, wish, desk, &app)?;
@@ -896,7 +887,6 @@ fn one(
         Ok((said, used, seconds, std::mem::take(&mut *locked(&only.reports))))
     };
     let done = work();
-    note("worked");
     desk.leave(&app);
     only.end();
     let (said, used, seconds, reports) = done?;
@@ -955,7 +945,6 @@ fn run() -> Result<(), String> {
     fs::create_dir_all(out()).map_err(|why| format!("{}: {why}", out().display()))?;
     let only = OnlyTheGoal::new().map_err(|why| format!("The pages cannot be served: {why}"))?;
     let desk = desk_for(&only, &settings);
-    note("desk");
     let mut results = vec![];
     for (goal, seed) in wanted.into_iter().flat_map(|(goal, seeds)| seeds.map(move |seed| (goal, seed))) {
         log(&format!("--- {} {seed}: {}", goal.0, goal.1));
@@ -979,7 +968,6 @@ fn run() -> Result<(), String> {
 
 fn main() {
     sys::count_in_pixels();
-    note("begin");
     limit_memory(); // for the programs that the AI writes
     // As much room as the host gives to each call.
     let work = thread::Builder::new().stack_size(4 << 20).spawn(run).map(|work| work.join());
@@ -992,10 +980,5 @@ fn main() {
         }
         _ => false, // the panic has said why
     };
-    note("exit");
-    if env::var_os("TRIAL_END").is_some() {
-        // SAFETY: only for this trial.
-        unsafe { _ = TerminateProcess(windows::Win32::System::Threading::GetCurrentProcess(), u32::from(!is_fine)) };
-    }
     process::exit(i32::from(!is_fine)); // the browser's last connections would hold it up
 }
