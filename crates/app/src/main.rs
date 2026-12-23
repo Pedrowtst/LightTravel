@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Lightsuit as one program. Without a word it opens the app, "lightsuit host" is the small host, and the other words are
-//! those of the command line. From gui_launcher.py, cli.py, update.py, connect.py and pairs.py.
+//! Lightsuit. It has windows, so Windows never opens a black one for it.
+#![windows_subsystem = "windows"]
 
-fn main() {
-    todo!()
+fn main() -> std::process::ExitCode {
+    lightsuit::main(env!("CARGO_PKG_VERSION"))
 }
