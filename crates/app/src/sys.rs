@@ -5,7 +5,7 @@
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::fs::OpenOptionsExt;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, IntoRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -26,7 +26,7 @@ use windows::Win32::System::SystemServices::IO_REPARSE_TAG_MOUNT_POINT;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{GUID, HSTRING, Interface, PCWSTR, PWSTR, Result, w};
+use windows::core::{GUID, HSTRING, Interface, PWSTR, Result, w};
 
 fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()
@@ -140,7 +140,7 @@ fn quote(word: &OsStr, line: &mut Vec<u16>) {
 
 /// Does any program from this folder still run? An AI app keeps its connector open all day.
 pub fn runs_in(folder: &Path) -> bool {
-    let folder = crate::place::plain(fs::canonicalize(folder).unwrap_or(folder.into()));
+    let folder = plain(fs::canonicalize(folder).unwrap_or(folder.into()));
     let inside = format!("{}\\", folder.display()).to_lowercase();
     let (mut ids, mut size) = (vec![0u32; 16_384], 0);
     // SAFETY: the list lives as long as the call, and Windows gets its size.
@@ -149,6 +149,16 @@ pub fn runs_in(folder: &Path) -> bool {
     }
     ids.truncate(size as usize / size_of::<u32>());
     ids.into_iter().filter_map(program_of).any(|program| program.to_lowercase().starts_with(&inside))
+}
+
+/// Without the \\?\ in front, which Windows puts there and hardly any program understands.
+pub fn plain(path: PathBuf) -> PathBuf {
+    let Some(text) = path.to_str() else { return path };
+    match (text.strip_prefix(r"\\?\UNC\"), text.strip_prefix(r"\\?\")) {
+        (Some(share), _) => format!(r"\\{share}").into(),
+        (_, Some(local)) => local.into(),
+        _ => path,
+    }
 }
 
 /// The file that this process was started from.
@@ -197,11 +207,6 @@ fn registered(root: HKEY, key: &str, name: &str) -> Option<String> {
         )
     };
     done.is_ok().then(|| String::from_utf16_lossy(&text[..(size as usize / 2).saturating_sub(1)]))
-}
-
-/// What the person has set, in a key of their own.
-pub fn note_of(key: &str, name: &str) -> Option<String> {
-    registered(HKEY_CURRENT_USER, key, name)
 }
 
 /// Text, or a number when it is one.
@@ -266,10 +271,35 @@ pub fn write_shortcuts(files: &[PathBuf], what: &Shortcut) -> bool {
 
 // --- the person ------------------------------------------------------------------------------
 
-/// This is a program with windows, so Windows gives it no console. When it was started from one, its words go there.
+/// This is a program with windows, so Windows gives it no console. When it was started from one, its words go there. What
+/// leads somewhere else already stays as it is.
 pub fn use_the_console() -> bool {
-    // SAFETY: it only gets a number. Outputs that lead somewhere else stay as they are.
-    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) }.is_ok()
+    let all = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
+    // SAFETY: it only gets numbers, and handles that were there before.
+    unsafe {
+        let before =
+            all.map(|which| GetStdHandle(which).ok().filter(|handle| GetFileType(*handle) != FILE_TYPE_UNKNOWN));
+        let there_is_one = AttachConsole(ATTACH_PARENT_PROCESS).is_ok();
+        for (which, handle) in all.into_iter().zip(before) {
+            let _ = handle.map(|handle| SetStdHandle(which, handle));
+        }
+        there_is_one
+    }
+}
+
+/// From now on, everything that this program says goes into a file.
+pub fn speak_into(file: fs::File) {
+    let handle = HANDLE(file.into_raw_handle()); // for as long as the program lives
+    for which in [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: nobody closes the handle any more.
+        let _ = unsafe { SetStdHandle(which, handle) };
+    }
+}
+
+/// For this program and all that it starts.
+pub fn remember(name: &str, value: &str) {
+    // SAFETY: on Windows, that is safe at any time. It says so where it is described.
+    unsafe { env::set_var(name, value) };
 }
 
 /// Whether somebody has given us a file or another program to read from. A person at a console types to the console's own
@@ -293,12 +323,6 @@ pub fn warn(text: &str) {
 fn message(text: &str, how: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     // SAFETY: both texts live until the person has answered.
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Lightsuit"), how | MB_SETFOREGROUND | MB_TOPMOST) }
-}
-
-/// In the browser that the person has chosen.
-pub fn open_page(address: &str) {
-    // SAFETY: it only gets texts.
-    unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(address), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
 }
 
 #[cfg(test)]
@@ -343,6 +367,31 @@ mod tests {
         fs::write(link.join("mine"), "").unwrap();
         assert!(lead(&link, &home.join("one")).is_err(), "a folder with something in it");
         fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn windows_remembers_us_until_we_go() {
+        let key = format!(r"Software\Lightsuit test {}", std::process::id());
+        assert!(note(&key, "DisplayName", "Lightsuit é") && note(&key, "NoModify", "1"));
+        assert_eq!(registered(HKEY_CURRENT_USER, &key, "DisplayName").as_deref(), Some("Lightsuit é"));
+        assert_eq!(registered(HKEY_CURRENT_USER, &key, "NoModify"), None, "it is a number");
+        forget(&key);
+        assert_eq!(registered(HKEY_CURRENT_USER, &key, "DisplayName"), None);
+        assert!(build() > 10_000);
+    }
+
+    #[test]
+    fn shortcuts_are_written_where_the_person_has_their_folders() {
+        assert!(shortcut_folders().iter().all(|folder| folder.is_dir()) && shortcut_folders().len() == 2);
+        let file = env::temp_dir().join(format!("lightsuit é {}.lnk", std::process::id()));
+        let own = env::current_exe().unwrap();
+        let what = Shortcut { program: &own, folder: own.parent().unwrap(), icon: &own, about: "A test" };
+        assert!(write_shortcuts(std::slice::from_ref(&file), &what));
+        let data = fs::read(&file).unwrap();
+        fs::remove_file(&file).unwrap();
+        let name: Vec<u8> = own.file_name().unwrap().encode_wide().flat_map(u16::to_le_bytes).collect();
+        assert!(data.windows(name.len()).any(|part| part == name), "it leads to this program");
+        assert!(!write_shortcuts(&["Z:\\no\\such\\folder\\x.lnk".into()], &what));
     }
 
     #[test]

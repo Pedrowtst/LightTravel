@@ -12,10 +12,11 @@ use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 use lightsuit_bar::talk::{self, Command, Event};
+use lightsuit_settings::place;
 
 use crate::json::{Json, quoted};
 use crate::toml::{self, Table, Toml};
-use crate::{Bar, Tell, Trouble, place, sys};
+use crate::{Bar, Tell, Trouble, sys};
 
 const NAME: &str = "lightsuit";
 

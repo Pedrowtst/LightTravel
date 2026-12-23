@@ -19,16 +19,15 @@ use std::time::{Duration, Instant, SystemTime};
 use std::{env, io, thread};
 
 use lightsuit_bar::talk::{Command, Event, News};
+use lightsuit_settings::{PAGE, place};
 use lightsuit_web::Client;
 use serde::Deserialize;
 
 use crate::connect::Places;
 use crate::door::{door, make_room};
 use crate::json::Json;
-use crate::place::scripts;
-use crate::{Bar, Tell, Trouble, place, sys, zip};
+use crate::{Bar, Tell, Trouble, sys, zip};
 
-pub const PAGE: &str = "https://github.com/Pedrowtst/lightsuit";
 const LISTED: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lightsuit";
 const OURS: [&str; 6] = ["versions", "python", "cache", "data", "uv.exe", "update.lock"]; // all that is ever deleted
 const LARGEST: usize = 80_000_000;
@@ -53,6 +52,11 @@ pub struct Release {
 
 fn page() -> String {
     PAGE.into()
+}
+
+/// Where shortcuts and the settings of all AI apps look for the programs.
+fn scripts(home: &Path) -> PathBuf {
+    home.join("current").join(".venv").join("Scripts")
 }
 
 /// 1.10 is newer than 1.9.
@@ -206,12 +210,11 @@ fn lay_out(source: &Path, folder: &Path) -> io::Result<()> {
 
 /// Runs inside a new version before anybody uses it: is every part of it there, and does it start?
 fn try_out(version: &str) -> Result<(), Trouble> {
-    let place = place::here();
-    if !place.program.join("assets").join("lightsuit.ico").is_file() {
+    if !place::program().join("assets").join("lightsuit.ico").is_file() {
         return Err(Trouble::new("The pictures are missing."));
     }
     // It is there before any AI app looks for it, because some see only a private copy of what they add.
-    host_key(&place.data).map_err(|why| Trouble(format!("The key for AI apps cannot be written: {why}")))?;
+    host_key(&place::data()).map_err(|why| Trouble(format!("The key for AI apps cannot be written: {why}")))?;
     let connector = env::current_exe().unwrap_or_default().with_file_name("lightsuit-mcp.exe");
     let hello = br#"{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "try"}}}"#;
     let ask = || -> io::Result<Vec<u8>> {
@@ -664,7 +667,6 @@ pub fn main(words: &[String], version: &str, say: Tell) -> u8 {
 }
 
 fn go(what: &str, source: Option<PathBuf>, home: Option<PathBuf>, version: &str, say: Tell) -> Result<u8, Trouble> {
-    let place = place::here();
     match what {
         "--try" => {
             try_out(version)?;
@@ -684,7 +686,7 @@ fn go(what: &str, source: Option<PathBuf>, home: Option<PathBuf>, version: &str,
                 say(&format!("Lightsuit {version} is the newest version."));
             }
         }
-        _ if !place.is_installed => {
+        _ if !place::is_installed() => {
             say(&format!(
                 "This Lightsuit runs from its source code. Bring it up to date with: git pull, then cargo build --release.\n\
                  The finished app, which updates itself: {PAGE}/releases/latest"
@@ -692,15 +694,15 @@ fn go(what: &str, source: Option<PathBuf>, home: Option<PathBuf>, version: &str,
             return Ok(1);
         }
         "--remove" => {
-            let what = format!("This removes Lightsuit, its settings and its logs from {}.", place.home.display());
+            let what = format!("This removes Lightsuit, its settings and its logs from {}.", place::home().display());
             if !sure(&what, say) {
                 say("Nothing has changed.");
                 return Ok(1);
             }
-            remove(&place.home, &Places::here(), say)?;
+            remove(&place::home(), &Places::here(), say)?;
         }
         _ => {
-            let done = if what == "--back" { Some(back(&place.home)?) } else { update(&place.home, say)? };
+            let done = if what == "--back" { Some(back(&place::home())?) } else { update(&place::home(), say)? };
             match done {
                 Some(done) => {
                     say(&format!(

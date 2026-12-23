@@ -64,7 +64,7 @@ fn play_lightsuit(own: &Path) -> ExitCode {
         println!("cannot import name 'nowhere'");
         return ExitCode::FAILURE;
     }
-    lightsuit::main(&version_of(own))
+    lightsuit::main(version_of(own).leak())
 }
 
 fn play_the_connector(own: &Path) -> ExitCode {
