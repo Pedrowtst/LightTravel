@@ -194,7 +194,7 @@ impl fmt::Display for Meanwhile {
 }
 
 /// Where the grid is in a screenshot: left, top, right and bottom. An AI sees that for itself.
-fn grid_in(picture: &str) -> Done<[usize; 4]> {
+pub fn grid_in(picture: &str) -> Done<[usize; 4]> {
     let picture = Picture::read(picture)?;
     let (columns, rows) = picture.count(|pixel| is_like(pixel, LINES, 24));
     let across = span(&columns, 0.4 * picture.height as f64);

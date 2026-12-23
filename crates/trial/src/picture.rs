@@ -57,7 +57,7 @@ pub fn span(counts: &[usize], more_than: f64) -> Option<(usize, usize)> {
     Some((counts.iter().position(has)?, counts.iter().rposition(has)?))
 }
 
-fn from_base64(text: &str) -> Option<Vec<u8>> {
+pub fn from_base64(text: &str) -> Option<Vec<u8>> {
     let text = text.trim_end_matches('=').as_bytes();
     let mut bytes = Vec::with_capacity(text.len() * 3 / 4);
     let (mut bits, mut many) = (0u32, 0);
