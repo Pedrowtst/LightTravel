@@ -232,6 +232,19 @@ fn the_address_says_which_kind_it_is() {
 }
 
 #[test]
+fn this_computer_has_two_names() {
+    let (address, talk) = service();
+    let url = format!("http://{}/v1", address.replace("127.0.0.1", "localhost"));
+    talk.lock().unwrap().replies.push_back((200, r#"{"choices": [{"message": {"content": "hot"}}]}"#.into()));
+    let judge = Chat::new(&url, "m", "");
+    assert_eq!(
+        (judge.name(), judge.pick("r", "hot", &["hot".into()])),
+        ("m on this computer", Ok(Choice::of([["hot"]], 1.0)))
+    );
+    assert_eq!(question::reachable("http://localhost:80/v1"), "http://127.0.0.1:80/v1");
+}
+
+#[test]
 fn nobody_there_is_no_answer() {
     let judge = Decider::local("http://127.0.0.1:9/v1/systemone", "", "");
     assert_eq!(judge.pick("r", "hot", &["hot".into()]), Err(Trouble::NoAnswer("ConnectError".into())));

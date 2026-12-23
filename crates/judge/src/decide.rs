@@ -90,7 +90,7 @@ impl Decider {
         let bearer = format!("Bearer {key}");
         let headers: &[(&str, &str)] = if key.is_empty() { &[] } else { &[("Authorization", &bearer)] };
         let name = if model.is_empty() { "The quick model on this computer" } else { model };
-        let web = Client::new(url, headers, Duration::from_secs(60));
+        let web = Client::new(&reachable(url), headers, Duration::from_secs(60));
         Decider { name: name.into(), model: model.into(), web, kind: Kind::Local { points: AtomicBool::new(true) } }
     }
 

@@ -119,6 +119,11 @@ pub fn best<'a, T: 'a>(all: impl IntoIterator<Item = &'a (T, f64)>) -> Option<&'
     all.into_iter().reduce(|best, next| if next.1 > best.1 { next } else { best })
 }
 
+/// The same place, but this computer by its number, because lightsuit-web knows it only by that.
+pub fn reachable(url: &str) -> String {
+    url.replacen("//localhost:", "//127.0.0.1:", 1)
+}
+
 /// The options that were tried and did not belong together.
 pub fn were_apart(apart: &BTreeSet<BTreeSet<String>>, a: &str, b: &str) -> bool {
     apart.contains(&BTreeSet::from([a.to_owned(), b.to_owned()]))
