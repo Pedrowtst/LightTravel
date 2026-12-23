@@ -1,6 +1,6 @@
 # yours: keys, settings and logs
 .env
-.noca-creds/
+host-key
 logs/
 *.sqlite3*
 
@@ -9,13 +9,8 @@ logs/
 noca-controllers/
 
 # made by tools
-.venv/
 dist/
 target/
-__pycache__/
-*.pyc
-.ruff_cache/
-.pytest_cache/
 .claude/
 .vscode/
 .idea/
