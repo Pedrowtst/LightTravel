@@ -20,7 +20,7 @@ use std::thread;
 use json::{Json, quoted};
 use link::Problem;
 use sys::Pipe;
-use texts::{INSTRUCTIONS, NAMES, TOOLS, VERSION, VERSIONS};
+use texts::{INSTRUCTIONS, NAMES, PROGRAM, TOOLS, VERSION, VERSIONS};
 
 /// A connection to the host, for as long as it lasts.
 struct Link {
@@ -81,12 +81,13 @@ impl Server {
                 *self.who.lock().unwrap() = app_name(params.get("clientInfo").unwrap_or(nothing));
                 let asked = params.get("protocolVersion").map(Json::text);
                 let version = VERSIONS.iter().find(|known| asked.as_deref() == Some(known)).unwrap_or(&VERSIONS[0]);
+                let instructions = quoted(INSTRUCTIONS);
                 send(&key, &format!(
-                    r#""result": {{"protocolVersion": "{version}", "capabilities": {{"tools": {{}}}}, "serverInfo": {{"name": "lightsuit", "title": "Lightsuit", "version": "{VERSION}"}}, "instructions": {INSTRUCTIONS}}}"#
+                    r#""result": {{"protocolVersion": "{version}", "capabilities": {{"tools": {{}}}}, "serverInfo": {{"name": "lightsuit", "title": "Lightsuit", "version": "{VERSION}"}}, "instructions": {instructions}}}"#
                 ));
             }
             "ping" => send(&key, r#""result": {}"#),
-            "tools/list" => send(&key, &format!(r#""result": {{"tools": [{}]}}"#, TOOLS.join(", "))),
+            "tools/list" => send(&key, &format!(r#""result": {{"tools": {}}}"#, tools())),
             "tools/call" => {
                 let tool = params.get("name").map_or("null".into(), Json::written);
                 let args = params.get("arguments").filter(|value| !value.is_nothing()).map_or("{}".into(), Json::written);
@@ -193,6 +194,12 @@ fn send(key: &str, rest: &str) {
 
 fn fail(key: &str, text: &str) {
     send(key, &format!(r#""result": {{"content": [{{"type": "text", "text": {}}}], "isError": true}}"#, quoted(text)));
+}
+
+/// All of them in one line, because a line is a message.
+fn tools() -> String {
+    let all = TOOLS.replace("\"PROGRAM\"", &quoted(PROGRAM));
+    Json::read(all.as_bytes()).map(Json::written).expect("texts.rs has JSON")
 }
 
 /// How the person knows the app, from what it calls itself.

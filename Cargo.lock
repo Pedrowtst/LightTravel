@@ -38,6 +38,8 @@ dependencies = [
 name = "lightsuit-connector"
 version = "0.6.0"
 dependencies = [
+ "lightsuit-settings",
+ "serde_json",
  "windows",
 ]
 
