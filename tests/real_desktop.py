@@ -486,6 +486,7 @@ class Model:
 
     def __init__(self) -> None:
         self.bright, self.words, model = [], [], self  # how much of each picture is bright, and all texts
+        self.guesses = 0
         cards = (Path(__file__).parents[1] / "crates" / "app" / "src" / "pairs.rs").read_text("utf-8")
         pairs = re.findall(r"(\w+)-(\w+)", cards)
         self.partners = dict(pairs) | {b: a for a, b in pairs}
@@ -529,7 +530,9 @@ class Model:
         cards = re.split(r" \| |\n", screen)
         if "first line" in rule:
             other = self.partner(cards[0])
-            return other if other in cards else cards[-1]  # something was misread, and a guess brings new cards
+            if other not in cards:  # something was misread, and a guess brings new cards
+                self.guesses, other = self.guesses + 1, cards[-1]
+            return other
         both = [f"{card} = {self.partner(card)}" for card in cards if self.partner(card) in set(cards) - {""}]
         return "\n".join(both) or "none"
 
@@ -550,12 +553,13 @@ def races(trial: Trial, version: str, papers: Path) -> None:
     rounds, model, person, mode = B.Rounds(trial.app, B.programs(version).commands), trial.model, trial.person, ""
     try:
         for mode, unseen in ("look", False), ("color", True), ("one", False), ("board", True):
-            rounds.unseen, asked = unseen, person.answers
+            rounds.unseen, asked, guesses = unseen, person.answers, model.guesses
             score = rounds.play(mode, 6)
             trial.keep(f"race {mode}")
-            print("      ", score)
+            guesses = model.guesses - guesses  # those of the stand-in are no misses of Lightsuit
+            print("      ", score, f"The stand-in had to guess {guesses} times." if guesses else "")
             hits, misses = score.get("clicks", score.get("right")), score.get("missed", score.get("wrong"))
-            trial.check(f"races: it hits in “{mode}”", hits > 5 > misses, str(score))
+            trial.check(f"races: it hits in “{mode}”", hits > 5 > misses - guesses, str(score))
             if person.answers == asked:  # or their own click on the bar counts, too
                 trial.check(f"races: and leaves the person's mouse and keyboard alone in “{mode}”",
                             not rounds.meanwhile.used, str(rounds.meanwhile))  # fmt: skip
@@ -563,13 +567,6 @@ def races(trial: Trial, version: str, papers: Path) -> None:
         said = subprocess.run(as_people_do, capture_output=True, encoding="utf-8", timeout=120, check=False).stdout
         hits = re.search(r'"clicks": (\d+)', said)
         trial.check("races: they can be started as docs/tests.md says", hits and int(hits[1]) > 5, said)
-        for _ in range(6):  # for now only
-            rounds.unseen = True
-            try:
-                score = rounds.play("color", 6)
-                print(f"PROBE color unseen: {score['clicks']} hits, {score['missed']} missed, {score['calls']} calls", flush=True)
-            except SystemExit as trouble:
-                print(f"PROBE color unseen: {trouble}", flush=True)
         before, rounds.unseen = len(model.bright), False
 
         def close_it() -> None:
@@ -591,45 +588,6 @@ def races(trial: Trial, version: str, papers: Path) -> None:
         trial.check(f"races: “{mode}” runs", False, str(trouble))
     finally:
         user32.PostMessageW(letter, 0x10, 0, 0)
-
-
-def ask_firefox() -> None:
-    """For now only: when Firefox was asked too early and tells nothing of its page, what brings it back?"""
-
-    def tells(window: int) -> bool:
-        return any(c.name == "Some words" for c in controls_of(window))
-
-    def tells_another(window: int) -> bool:
-        told = []
-        one = threading.Thread(target=lambda: told.append(tells(window)))
-        one.start(), one.join(10)
-        return told == [True]
-
-    about = Path(installed("firefox.exe")).with_name("application.ini").read_text(encoding="utf-8")
-    print("PROBE Firefox", re.search(r"^Version=(.*)", about, re.M)[1], flush=True)
-    for _ in range(14):
-        page = B.Page(1, False, installed("firefox.exe"), PLAYGROUND, "play", tabs=("front",))
-        try:
-            here = lambda: next((w for w in open_windows() if title_of(w).startswith("Grid test playground")), 0)  # noqa: E731
-            end = time.monotonic() + 30
-            while not (window := here()) and time.monotonic() < end:
-                time.sleep(0.01)
-            began = time.monotonic()
-            while not (told := tells(window)) and time.monotonic() - began < 3:
-                time.sleep(0.1)
-            words = f"after {time.monotonic() - began:.1f} s" if told else "not within 3 s"
-            if not told:
-                words += f"; to a new asker: {tells_another(window)}"
-                time.sleep(5)
-                words += f"; after 5 s of silence: {tells(window)}, to a new asker: {tells_another(window)}"
-                time.sleep(10)
-                words += f"; after 10 s more: {tells(window)}"
-                ctypes.windll.user32.PostMessageW(window, 0x100, 0x74, 0)  # F5, so the page loads again
-                time.sleep(3)
-                words += f"; 3 s after loading it again: {tells(window)}"
-            print("PROBE Firefox tells of its page", words, flush=True)
-        finally:
-            page.close()
 
 
 class Person(threading.Thread):
@@ -729,11 +687,6 @@ def main(folder: Path, version: str, only: list[str]) -> int:
     with contextlib.suppress(TimeoutError):
         wait_until(has_left, LEAVES_S + 20)
     trial.check(f"the host leaves, here after {time.monotonic() - began:.0f} s", has_left(), "It is still there.")
-    if version == "python":
-        try:
-            ask_firefox()
-        except Exception as trouble:
-            print("PROBE Firefox", repr(trouble))
     for log in sorted(logs.glob("*.log")):
         print(f"--- {log.name}\n" + log.read_text(encoding="utf-8", errors="replace")[-2500:])
     print("Everything worked." if not trial.failed else f"{len(trial.failed)} did not work: {'; '.join(trial.failed)}")
