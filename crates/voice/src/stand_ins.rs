@@ -31,7 +31,8 @@ pub struct Desk {
     /// Everything that the hands did, one line for each.
     pub done: Mutex<Vec<String>>,
     pub seen: Mutex<Vec<Command>>,
-    pub noted: Mutex<Vec<String>>,
+    /// Service, tool, the names of what it got, how it ended, whether it was allowed, and the error.
+    pub noted: Mutex<Vec<Vec<Value>>>,
     pub news: Condvar,
 }
 
@@ -55,6 +56,13 @@ impl Default for Desk {
             news: Condvar::new(),
         }
     }
+}
+
+/// A dark desktop with a bright window this many pixels wide.
+pub fn window(wide: usize, number: u64) -> Shot {
+    let is_window = |i: usize| (10..10 + wide).contains(&(i % 192)) && (20..90).contains(&(i / 192));
+    let pixels = (0..192 * 108).flat_map(|i| [if is_window(i) { 255 } else { 0 }; 4]).collect();
+    Shot { image: Arc::new(Image::new(pixels, 192, 108)), left: 0, top: 0, number, at: 0.0 }
 }
 
 /// A picture of one colour.
@@ -103,8 +111,8 @@ impl Bar for Desk {
     fn send(&self, command: Command) {
         self.add(command);
     }
-    fn act(&self, (x, y): (f64, f64), _: (f64, f64), _: bool, kind: Kind) -> f64 {
-        lock(&self.noted).push(format!("light {kind:?} {x} {y}"));
+    fn act(&self, (x, y): (f64, f64), (w, h): (f64, f64), press: bool, kind: Kind) -> f64 {
+        self.add(Command::Act { kind, x: Some(x), y: Some(y), w, h, press, glide: 0.0 });
         0.0
     }
 }
@@ -113,16 +121,15 @@ impl Diary for Desk {
     fn begin(&self, _: &str, _: &str) -> String {
         "test".to_owned()
     }
-    fn end(&self, _: &str, status: &str) {
-        lock(&self.noted).push(format!("ended {status}"));
-    }
+    fn end(&self, _: &str, _: &str) {}
     fn start(&self, _: &str, service: &str, tool: &str, args: &Value) -> i64 {
         let fields: Vec<&String> = args.as_object().into_iter().flat_map(|args| args.keys()).collect();
-        lock(&self.noted).push(format!("{service} {tool} {fields:?}"));
-        7
+        let mut noted = lock(&self.noted);
+        noted.push(vec![json!(service), json!(tool), json!(fields)]);
+        noted.len() as i64 - 1
     }
     fn finish(&self, action: i64, _: f64, status: &str, approved: bool, error: Option<&str>) {
-        lock(&self.noted).push(format!("{action} {status} {approved} {error:?}"));
+        lock(&self.noted)[action as usize].extend([json!(status), json!(approved), json!(error)]);
     }
 }
 
@@ -187,7 +194,7 @@ impl Body for Desk {
         lock(&self.terminals).contains(&window)
     }
     fn main_screen(&self) -> Area {
-        Area { left: 0, top: 0, right: 1920, bottom: 1080 }
+        Area { left: 0, top: 0, right: 192, bottom: 108 }
     }
     fn window_control(&self, action: &str, _: Option<&str>) -> Value {
         json!({"ok": true, "action": action})
@@ -201,7 +208,7 @@ impl Body for Desk {
                 Opened::default()
             }
             "blocked" => Opened { denied: true, ..Default::default() },
-            "missing" | "settings" => Opened { error: error(), ..Default::default() },
+            "" | "missing" | "settings" => Opened { error: error(), ..Default::default() },
             target => Opened { ok: true, opened: target.to_owned(), method: "exe".to_owned(), ..Default::default() },
         }
     }

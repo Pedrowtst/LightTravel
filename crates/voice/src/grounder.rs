@@ -27,6 +27,12 @@ pub struct Found {
     pub reason: String,
 }
 
+impl Found {
+    fn nothing(reason: String) -> Found {
+        Found { x: 500.0, y: 500.0, reason, ..Default::default() }
+    }
+}
+
 pub struct Grounder {
     web: Arc<Client>,
     model: String,
@@ -68,8 +74,7 @@ impl Grounder {
                 }
             }
         }
-        let reason = "No reliable location in time. Recheck the screen.".to_owned();
-        Ok(Found { reason, ..Default::default() })
+        Ok(Found::nothing("No reliable location in time. Recheck the screen.".to_owned()))
     }
 
     fn question(&self, picture: &str, (wide, high): (usize, usize), wanted: &str) -> String {
@@ -129,8 +134,7 @@ impl Grounder {
         let texts = steps.flat_map(|step| step["content"].as_array().into_iter().flatten()).map(|part| &part["text"]);
         let said: String = texts.filter_map(Value::as_str).collect();
         if said.trim().is_empty() {
-            let reason = format!("{} returned an empty response.", self.model);
-            return Ok(Found { reason, ..Default::default() });
+            return Ok(Found::nothing(format!("{} returned an empty response.", self.model)));
         }
         let said: Value = serde_json::from_str(said.trim()).unwrap_or_default();
         let number = |name: &str, other: f64, most: f64| {

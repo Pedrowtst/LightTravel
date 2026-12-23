@@ -147,9 +147,7 @@ pub mod tests {
             let picture = draw(scene);
             for case in scene["found"].as_array().unwrap() {
                 let request = (case[0].as_str().unwrap(), case[1].as_str().unwrap());
-                // Both read by the same reader, which is a hair off in the last digit.
-                let found: Value = serde_json::from_str(&json!(locate(picture.view(), request)).to_string()).unwrap();
-                assert_eq!(found, case[2], "{request:?} in {}", scene["shapes"]);
+                assert_eq!(json!(locate(picture.view(), request)), case[2], "{request:?} in {}", scene["shapes"]);
             }
         }
     }

@@ -21,6 +21,9 @@ lightsuit-windows = { path = "../windows" }
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+serde_json = { workspace = true, features = ["float_roundtrip"] } # so that numbers from Python stay what they are
+
 [dependencies.windows]
 workspace = true
 features = [

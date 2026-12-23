@@ -30,6 +30,7 @@ from lightsuit.interaction import STOP_WORDS, local_request
 from lightsuit.objects import HUES, SHAPES, locate_objects, object_request
 from lightsuit.vision import named_marks
 
+from cases import all_cases, grounded, heard, setups
 from play import play
 from stories import SETTINGS, STORIES
 
@@ -179,4 +180,6 @@ def stories(only: str) -> list:
 said = INSTRUCTIONS + WITH_CONTROLLERS.replace(" The browser tools operate in a separate browser.", "")
 write("words.json", {"instructions": said, "norm": [[name, _norm(name)] for name in NAMES], "asked": asked(), "turns": turns()})
 write("objects.json", {"hsv": colors(), "scenes": things()})
+tools = {"cases": all_cases(), "setups": setups(), "grounder": grounded(), "sounds": heard()}
+write("tools.json", {name: asyncio.run(work) for name, work in tools.items()})
 write("stories.json", stories(sys.argv[1] if len(sys.argv) > 1 else ""))
