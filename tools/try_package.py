@@ -10,6 +10,7 @@ LIGHTSUIT_PORTABLE and LIGHTSUIT_FOLDER, which keep everything inside one folder
 import argparse
 import ctypes as C
 import ctypes.wintypes as W
+import hashlib
 import json
 import os
 import re
@@ -67,12 +68,12 @@ def until(what: str, true: Callable[[], bool], seconds: float = 60) -> None:
     print(f"  {what} ({wait(what, true, seconds):.1f} s)", flush=True)
 
 
-def run(*words: str | Path, say: str = "", **env: str) -> str:
+def run(*words: str | Path, say: str = "", code: int = 0, **env: str) -> str:
     done = subprocess.run(
         [str(w) for w in words], input=say, env=os.environ | env, cwd=tempfile.gettempdir(),
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500, creationflags=QUIETLY,
     )  # fmt: skip
-    if done.returncode:
+    if done.returncode != code:
         log = HOME / "data" / "logs" / "update.log"
         why = log.read_text(encoding="utf-8", errors="replace")[-3000:] if log.is_file() else ""
         raise SystemExit(f"{words} ended with {done.returncode}:\n{done.stdout}\n{done.stderr}\n{why}")
@@ -359,6 +360,23 @@ def without_it() -> None:
     app.quit()
 
 
+def ask_github(before: Path, place: Path) -> None:
+    """Whether this version can get a newer one over the internet some day, which nobody could repair later. It asks the real
+    address, and downloads the real newest release, which it then has to refuse, because it is told another number."""
+    print(f"  the real address says: {run(PROGRAMS / 'lightsuit.exe', 'update', '--check')}")
+    real = "https://github.com/Pedrowtst/lightsuit/releases/latest/download/Lightsuit-Windows.zip"
+    told = {"version": "99.0", "url": real, "sha256": hashlib.sha256(before.read_bytes()).hexdigest()}
+    (place / "real.json").write_text(json.dumps(told), encoding="utf-8")
+    server, here = serve(place)
+    said = run(PROGRAMS / "lightsuit.exe", "update", code=1, LIGHTSUIT_NEWEST=f"{here}/real.json").splitlines()[-1]
+    server.shutdown()
+    assert said in {
+        "The download is not a Lightsuit package.",  # one in Python
+        "The download is another version than promised, so it was not used.",
+    }, said
+    print(f"  the real download arrives whole, and it says: {said}", flush=True)
+
+
 def back_and_forth(old: str, new: str) -> None:
     """To the version from before the update, and from there to this one again, each with what that version has for it."""
     for version in (old, new):
@@ -389,13 +407,18 @@ def measure() -> None:
         print(f"  from opening it to its first picture: {drawn[len(drawn) // 2]:.0f} ms, the middle one of {drawn}", flush=True)
 
 
+def serve(place: Path) -> tuple[ThreadingHTTPServer, str]:
+    """A server on this computer for what is in this folder, and its address."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=place))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_port}"
+
+
 def update(dist: Path, place: Path) -> str:
     """The one that is installed gets the new one, from a server on this computer."""
     old, new = version_in(HOME / "current"), json.loads((dist / "latest.json").read_text(encoding="utf-8"))
     print(f"Updating {old} to {new['version']}", flush=True)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=place))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    here = f"http://127.0.0.1:{server.server_port}"
+    server, here = serve(place)
     (place / "l.zip").write_bytes((dist / "Lightsuit-Windows.zip").read_bytes())
     (place / "latest.json").write_text(json.dumps(new | {"url": f"{here}/l.zip"}), encoding="utf-8")
     app, there = App(), {"LIGHTSUIT_NEWEST": f"{here}/latest.json"}  # the app stays open through all of this
@@ -459,6 +482,8 @@ def main() -> None:
             for name in ("new", "old", "site"):
                 (Path(place) / name).mkdir()
             check(install(args.dist / "Lightsuit-Windows.zip", Path(place) / "new"))
+            if args.before:
+                ask_github(args.before, Path(place) / "site")
             if not PORTABLE:
                 without_it()
                 measure()

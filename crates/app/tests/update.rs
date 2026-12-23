@@ -23,11 +23,15 @@ fn main() -> ExitCode {
 }
 
 fn try_all() -> ExitCode {
-    let tests: [(&str, fn()); 9] = [
+    let tests: [(&str, fn()); 10] = [
         ("an_update_leaves_the_running_version_alone", an_update_leaves_the_running_version_alone),
         ("a_bad_version_changes_nothing", a_bad_version_changes_nothing),
         ("installing_the_same_version_again_repairs_it", installing_the_same_version_again_repairs_it),
         ("the_version_in_python_goes_once_nobody_needs_it", the_version_in_python_goes_once_nobody_needs_it),
+        (
+            "a_double_click_on_the_program_in_the_download_installs_it",
+            a_double_click_on_the_program_in_the_download_installs_it,
+        ),
         ("only_one_update_at_a_time", only_one_update_at_a_time),
         ("what_it_says_when_nobody_answers", what_it_says_when_nobody_answers),
         ("it_opens_no_black_window", it_opens_no_black_window),
@@ -181,6 +185,11 @@ impl Computer {
 
     /// Unpacks a download, as people do, and lets it install itself.
     fn install(&self, version: &str) -> (i32, String) {
+        self.run(&self.unpack(version), &["update", "--install"], "")
+    }
+
+    /// The program in a new download.
+    fn unpack(&self, version: &str) -> PathBuf {
         let folder = self.root.join("download");
         let _ = fs::remove_dir_all(&folder);
         for (name, data) in [
@@ -192,11 +201,12 @@ impl Computer {
             ("NOTICE", vec![]),
             ("README.md", vec![]),
             ("THIRD-PARTY.md", vec![]),
+            ("Install Lightsuit.cmd", vec![]),
         ] {
             fs::create_dir_all(folder.join(name).parent().unwrap()).unwrap();
             fs::write(folder.join(name), data).unwrap();
         }
-        self.run(&folder.join("lightsuit.exe"), &["update", "--install"], "")
+        folder.join("lightsuit.exe")
     }
 
     fn program(&self, name: &str) -> PathBuf {
@@ -340,6 +350,12 @@ fn the_version_in_python_goes_once_nobody_needs_it() {
     assert_eq!(pc.install("0.6.1").0, 0);
     assert_eq!(pc.versions(), ["0.6.0", "0.6.1"]);
     assert!(!pc.home.join("python").exists());
+}
+
+fn a_double_click_on_the_program_in_the_download_installs_it() {
+    let pc = Computer::new();
+    assert_eq!(pc.run(&pc.unpack("1.0"), &[], ""), (0, String::new()));
+    assert_eq!((pc.in_use(), pc.versions()), ("1.0".into(), vec!["1.0".to_string()]));
 }
 
 fn only_one_update_at_a_time() {
