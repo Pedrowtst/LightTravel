@@ -19,6 +19,7 @@ from lightsuit import fast_input as F
 from lightsuit import hands as H
 from lightsuit import takeover as T
 from lightsuit import win_control as W
+from lightsuit.uia import NoAnswer
 
 BAR = Window(99, "Lightsuit", (200, 0, 440, 60), 9, look="menu", kind="Qt6112QWindowToolSaveBits")
 SHIFT, CTRL, LEFT_BUTTON = 0x10, 0x11, 0x01
@@ -242,6 +243,19 @@ class Clicks(HandsCase):
         with self.assertRaises(H.Late):  # look again first, whichever way it goes then
             self.hands.click(3, 400, 50)
         self.assertEqual(self.controls.press.call_count, 1)
+
+    def test_what_an_app_may_be_doing_already_is_never_done_a_second_time(self):
+        """A second press could send a letter twice."""
+        self.theirs.area = (0, 200, 640, 360)  # the real mouse could reach it
+        self.controls.press.side_effect = self.controls.write.side_effect = NoAnswer
+        with self.assertRaisesRegex(H.Unreachable, "may still do it"):
+            self.hands.click(3, 400, 50)
+        self.assertEqual((self.controls.press.call_count, self.real.mock_calls), (1, []))
+        self.controls.press.side_effect, self.controls.press.return_value = None, "field"
+        self.assertEqual(self.hands.click(3, 400, 50), "control")
+        with self.assertRaisesRegex(H.Unreachable, "may still do it"):
+            self.hands.type(3, "Bread")
+        self.assertEqual((self.controls.write.call_count, self.real.mock_calls), (1, []))
 
     def test_a_stop_never_ticks_a_box(self):
         self.controls.press.side_effect = lambda *_, heard=True, **__: "" if heard else "checkbox"

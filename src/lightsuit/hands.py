@@ -21,6 +21,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from ctypes import wintypes as W
+from typing import Any
 
 from .fast_input import (
     EXTENDED_VKS,
@@ -37,7 +38,7 @@ from .fast_input import (
     pointer,
 )
 from .takeover import HumanWatch
-from .uia import Reader
+from .uia import NoAnswer, Reader
 from .win_control import (
     class_of,
     frame_of,
@@ -135,6 +136,14 @@ class Late(Unreachable):
 
 
 # --- what is where ---------------------------------------------------------------------------
+
+
+def _once(what: Callable, *args: Any, **more: Any) -> Any:
+    """Let a control do something. When it may be doing it already, nothing else may do it a second time."""
+    try:
+        return what(*args, **more)
+    except NoAnswer:
+        raise Unreachable("That app has not answered yet and may still do it, so look before you repeat that.") from None
 
 
 def keyboard_of(window: int) -> GuiInfo:
@@ -391,7 +400,7 @@ class Hands:
                     _post(inner, up, 0, place)
             return "message"
         if button == "left":
-            done = self.controls.press(window, x, y, double=count > 1)
+            done = _once(self.controls.press, window, x, y, double=count > 1)
             if done == "field":
                 self._field = (window, x, y)
             if done:
@@ -402,7 +411,7 @@ class Hands:
         except Unreachable as no:  # most apps notice a box that is ticked without a click, too
             if isinstance(no, Late) or self.stopped() or button != "left" or count > 1:
                 raise
-            if not self.controls.press(window, x, y, heard=False):
+            if not _once(self.controls.press, window, x, y, heard=False):
                 raise
             return "changed"
         return "real"
@@ -412,7 +421,7 @@ class Hands:
         self._permit(window)
         text = text.replace("\r\n", "\n").replace("\r", "\n")
         field = self._field if self._field and self._field[0] == window else None
-        if field and self.controls.write(*field, text):
+        if field and _once(self.controls.write, *field, text):
             return "control"
         focus = 0 if field else _typing_in(window)
         # These two put a character together from two halves, such as an emoji, only while in front.

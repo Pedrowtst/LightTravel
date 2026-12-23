@@ -22,6 +22,8 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
   their names, also "Allow". Now they are out of its reach.
 - **Safer:** on Windows 11 24H2 and later, another window of the same program could get into an AI's picture when it opened
   above the one the AI works in, for example a second browser window. Now it never does, and open menus are in the picture.
+- **Safer:** when an app takes long to say that it was pressed, Lightsuit never presses there a second time. Before, that
+  could have sent something twice.
 
 ## 0.5.0
 
