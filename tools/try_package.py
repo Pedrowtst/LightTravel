@@ -8,26 +8,30 @@ LIGHTSUIT_PORTABLE and LIGHTSUIT_FOLDER, which keep everything inside one folder
 """
 
 import argparse
+import ctypes as C
+import ctypes.wintypes as W
 import json
 import os
+import re
+import socket
 import subprocess
-import sys
 import tempfile
 import threading
 import time
 import winreg
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from lightsuit import update as U  # noqa: E402
-
 PORTABLE = bool(os.environ.get("LIGHTSUIT_PORTABLE") and os.environ.get("LIGHTSUIT_FOLDER"))
 HOME = Path(os.environ.get("LIGHTSUIT_FOLDER") or Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Lightsuit")
 PROGRAMS = HOME / "current" / ".venv" / "Scripts"
+LISTED = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lightsuit"
+DOOR = ("127.0.0.1", 47891)  # held by the one that is open
+kernel, user = C.WinDLL("kernel32"), C.WinDLL("user32")
+kernel.OpenProcess.restype = W.HANDLE
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -35,13 +39,17 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
-def until(what: str, true: Callable[[], bool], seconds: float = 60) -> None:
-    began = time.monotonic()
+def wait(what: str, true: Callable[[], bool], seconds: float = 60, step: float = 0.3) -> float:
+    began = time.perf_counter()
     while not true():
-        if time.monotonic() - began > seconds:
+        if time.perf_counter() - began > seconds:
             raise SystemExit(f"NOT WITHIN {seconds} SECONDS: {what}")
-        time.sleep(0.3)
-    print(f"  {what} ({time.monotonic() - began:.1f} s)", flush=True)
+        time.sleep(step)
+    return time.perf_counter() - began
+
+
+def until(what: str, true: Callable[[], bool], seconds: float = 60) -> None:
+    print(f"  {what} ({wait(what, true, seconds):.1f} s)", flush=True)
 
 
 def run(*words: str | Path, say: str = "", **env: str) -> str:
@@ -50,50 +58,89 @@ def run(*words: str | Path, say: str = "", **env: str) -> str:
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500,
     )  # fmt: skip
     if done.returncode:
-        raise SystemExit(f"{words} ended with {done.returncode}:\n{done.stdout}\n{done.stderr}")
+        log = HOME / "data" / "logs" / "update.log"
+        why = log.read_text(encoding="utf-8", errors="replace")[-3000:] if log.is_file() else ""
+        raise SystemExit(f"{words} ended with {done.returncode}:\n{done.stdout}\n{done.stderr}\n{why}")
     return done.stdout.strip()
 
 
-def is_open() -> bool:
-    """An open Lightsuit answers, and does not make room for something older."""
-    import socket
+# --- what is on this computer ---------------------------------------------------------------
 
+
+def version_in(folder: Path) -> str:
+    """Where every updater looks for it."""
+    text = (folder / "src" / "lightsuit" / "__init__.py").read_text(encoding="utf-8")
+    return re.search(r'__version__ = "(\d+(?:\.\d+)+)"', text)[1]
+
+
+def is_open(words: bytes = b"") -> bool:
+    """The Lightsuit that is open has a door, to which others can say something."""
     try:
-        with socket.create_connection(U.DOOR, timeout=1):
+        with socket.create_connection(DOOR, timeout=1) as door:
+            door.sendall(words)
             return True
     except OSError:
         return False
 
 
+def program_of(process: int) -> str:
+    if not (handle := kernel.OpenProcess(0x1000, False, process)):  # only to ask for its name
+        return ""
+    name, length = C.create_unicode_buffer(1024), W.DWORD(1024)
+    known = kernel.QueryFullProcessImageNameW(W.HANDLE(handle), 0, name, C.byref(length))
+    kernel.CloseHandle(W.HANDLE(handle))
+    return name.value if known else ""
+
+
+def running(folder: Path) -> list[str]:
+    """The programs from this folder that run, by the names of their files."""
+    ids, size = (W.DWORD * 16384)(), W.DWORD()
+    C.WinDLL("psapi").EnumProcesses(ids, C.sizeof(ids), C.byref(size))
+    programs = map(program_of, ids[: size.value // C.sizeof(W.DWORD)])
+    inside = os.path.normcase(folder) + os.sep
+    return sorted(Path(p).name.lower() for p in programs if os.path.normcase(p).startswith(inside))
+
+
+def can_be_seen() -> bool:
+    """Whether there is a window of Lightsuit on the screen."""
+    inside, found = os.path.normcase(HOME) + os.sep, []
+
+    @C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+    def look(window, _) -> bool:
+        process, box = W.DWORD(), W.RECT()
+        if user.IsWindowVisible(window) and user.GetWindowRect(window, C.byref(box)) and box.right > box.left:
+            user.GetWindowThreadProcessId(window, C.byref(process))
+            if os.path.normcase(program_of(process.value)).startswith(inside):
+                found.append(window)
+        return not found
+
+    user.EnumWindows(look, 0)
+    return bool(found)
+
+
 def listed() -> str:
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, U.LISTED) as key:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, LISTED) as key:
             return winreg.QueryValueEx(key, "DisplayVersion")[0]
     except OSError:
         return ""
 
 
+def shortcuts() -> Iterator[Path]:
+    where = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, where) as key:
+        for name in ("Desktop", "Programs"):
+            yield Path(os.path.expandvars(winreg.QueryValueEx(key, name)[0])) / "Lightsuit.lnk"
+
+
 def size() -> str:
-    """What it takes on the disk. uv gives one file several names, and that counts once."""
+    """What it takes on the disk. A file with several names counts once."""
     files = {}
     for folder, _, names in os.walk(HOME):
         for name in names:
             about = os.stat(os.path.join(folder, name))
             files[about.st_dev, about.st_ino] = about.st_size
-    return f"{sum(files.values()) / 1e6:.0f} MB"
-
-
-def install(package: Path, place: Path) -> str:
-    """As with a double click."""
-    with zipfile.ZipFile(package) as packed:
-        packed.extractall(place)
-    version = U.version_in(place / "Lightsuit")
-    print(f"Installing {version}", flush=True)
-    began = time.monotonic()
-    said = run("cmd", "/c", place / "Lightsuit" / "Install Lightsuit.cmd")
-    took = f"{time.monotonic() - began:.0f} s"
-    print("  " + "\n  ".join(said.splitlines()) + f" ({took}, {size()})", flush=True)
-    return version
+    return f"{sum(files.values()) / 1e6:.1f} MB"
 
 
 def opens_a_console(program: Path) -> bool:
@@ -101,43 +148,115 @@ def opens_a_console(program: Path) -> bool:
     return data[int.from_bytes(data[0x3C:0x40], "little") + 92] == 3
 
 
+# --- what people and AI apps do ----------------------------------------------------------------
+
+
+class App:
+    """An AI app with its connector, which it keeps open all day."""
+
+    def __init__(self) -> None:
+        self.many = 0
+        self.connector = subprocess.Popen(
+            [PROGRAMS / "lightsuit-mcp.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8"
+        )
+        self.version = self.ask("initialize", clientInfo={"name": "try"})["serverInfo"]["version"]
+
+    def ask(self, method: str, **params) -> dict:
+        self.many += 1
+        self.connector.stdin.write(json.dumps({"jsonrpc": "2.0", "id": self.many, "method": method, "params": params}) + "\n")
+        self.connector.stdin.flush()
+        while line := self.connector.stdout.readline():
+            if (answer := json.loads(line)).get("id") == self.many:
+                return answer["result"]
+        raise SystemExit("The connector has ended.")
+
+    def look(self) -> str:
+        """At the whole desktop, through the host. In a few words, what came back."""
+        began = time.monotonic()
+        answer = self.ask("tools/call", name="look", arguments={})
+        assert not answer.get("isError"), answer
+        kinds = [part["type"] for part in answer["content"]]
+        assert "text" in kinds and len(json.dumps(answer)) > 50, answer
+        return f"{' and '.join(kinds)} in {time.monotonic() - began:.1f} s"
+
+    def quit(self) -> None:
+        self.connector.stdin.close()
+        self.connector.wait(20)
+
+
+def install(package: Path, place: Path) -> str:
+    """As with a double click."""
+    with zipfile.ZipFile(package) as packed:
+        packed.extractall(place)
+    version = version_in(place / "Lightsuit")
+    print(f"Installing {version}, a download of {package.stat().st_size / 1e6:.1f} MB", flush=True)
+    began = time.monotonic()
+    said = run("cmd", "/c", place / "Lightsuit" / "Install Lightsuit.cmd")
+    took = f"{time.monotonic() - began:.1f} s"
+    print("  " + "\n  ".join(said.splitlines()) + f" ({took}, {size()})", flush=True)
+    return version
+
+
 def check(version: str) -> None:
     said = run(PROGRAMS / "lightsuit.exe", "--version")
     assert said == f"Lightsuit {version}", said
-    asked = [
-        {"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "try"}}},
-        {"id": 2, "method": "tools/list"},
-    ]
-    lines = "".join(json.dumps({"jsonrpc": "2.0", **a}) + "\n" for a in asked)
-    hello, tools = map(json.loads, run(PROGRAMS / "lightsuit-mcp.exe", say=lines).splitlines())
-    assert hello["result"]["serverInfo"]["version"] == version, hello
-    names = [t["name"] for t in tools["result"]["tools"]]
+    app = App()
+    assert app.version == version, app.version
+    names = [tool["name"] for tool in app.ask("tools/list")["tools"]]
     assert names == ["look", "act", "react", "show"], names
-    for name in ("pythonw.exe", "lightsuit-gui.exe", "lightsuit-mcp.exe"):
+    for name in ("lightsuit-gui.exe", "lightsuit-mcp.exe"):
         assert not opens_a_console(PROGRAMS / name), f"{name} opens a black window"
     if not PORTABLE:
         assert listed() == version, listed()
-        assert all(file.is_file() for file in U._shortcuts()), "a shortcut is missing"
+        assert all(file.is_file() for file in shortcuts()), "a shortcut is missing"
         until("it is open", is_open)
-    print(f"  {version} works: version, connector, tools" + ("" if PORTABLE else ", shortcuts, list of apps"))
+        print(f"  an AI app looks: {app.look()}")
+    app.quit()
+    print(f"  {version} works: version, connector, tools" + ("" if PORTABLE else ", shortcuts, list of apps"), flush=True)
 
 
-def update(dist: Path, place: Path) -> None:
+def measure() -> None:
+    """How long it takes from opening it until its bar can be seen. The middle one of a few."""
+    times = []
+    for _ in range(5):
+        is_open(b"WAKE 999\n")  # it closes for a newer one
+        wait("it closes", lambda: not running(HOME))
+        time.sleep(1)
+        began = time.perf_counter()
+        subprocess.Popen([PROGRAMS / "lightsuit-gui.exe"], cwd=HOME, close_fds=True)
+        wait("its bar can be seen", can_be_seen, step=0.002)
+        times.append(round((time.perf_counter() - began) * 1000))
+        wait("it is open", is_open)
+    print(f"  from opening it to its bar: {sorted(times)[2]} ms, the middle one of {times}", flush=True)
+
+
+def update(dist: Path, place: Path) -> str:
     """The one that is installed gets the new one, from a server on this computer."""
-    old, new = U.in_use(HOME), json.loads((dist / "latest.json").read_text(encoding="utf-8"))
+    old, new = version_in(HOME / "current"), json.loads((dist / "latest.json").read_text(encoding="utf-8"))
     print(f"Updating {old} to {new['version']}", flush=True)
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=place))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     here = f"http://127.0.0.1:{server.server_port}"
     (place / "l.zip").write_bytes((dist / "Lightsuit-Windows.zip").read_bytes())
     (place / "latest.json").write_text(json.dumps(new | {"url": f"{here}/l.zip"}), encoding="utf-8")
+    app = App()  # it stays open through all of this
+    if not PORTABLE:
+        print(f"  the AI app looks: {app.look()}", flush=True)
     said = run(PROGRAMS / "lightsuit.exe", "update", LIGHTSUIT_NEWEST=f"{here}/latest.json")
     print("  " + "\n  ".join(said.splitlines()), flush=True)
     server.shutdown()
-    assert U.in_use(HOME) == new["version"], U.in_use(HOME)
+    assert version_in(HOME / "current") == new["version"], version_in(HOME / "current")
     if not PORTABLE:
-        U.start(HOME, updated=True)
-        until(f"{old} has made room for it", lambda: not U.runs_in(HOME / "versions" / old))
+        # What the old one does itself when the person has pressed "Update" on its bar.
+        subprocess.Popen([PROGRAMS / "lightsuit-gui.exe", "--updated"], cwd=HOME, close_fds=True)
+        until(f"{old} has made room for it", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old))
+        until("the new one is open", lambda: is_open() and "lightsuit-gui.exe" in running(HOME / "versions" / new["version"]))
+        print(f"  the AI app still has the connector of {old}, and looks: {app.look()}")
+    assert app.connector.poll() is None
+    assert (HOME / "versions" / old).is_dir(), "one can still go back"
+    app.quit()
+    print(f"  with the version before: {size()}", flush=True)
+    return new["version"]
 
 
 def remove() -> None:
@@ -147,7 +266,7 @@ def remove() -> None:
     until("its folder is gone", lambda: not HOME.exists(), 90)
     if not PORTABLE:
         assert not listed(), "it is still in the list of apps"
-        assert not any(file.exists() for file in U._shortcuts()), "a shortcut is left"
+        assert not any(file.exists() for file in shortcuts()), "a shortcut is left"
         until("it is closed", lambda: not is_open())
 
 
@@ -164,11 +283,14 @@ def main() -> None:
         for name in ("new", "old", "site"):
             (Path(place) / name).mkdir()
         check(install(args.dist / "Lightsuit-Windows.zip", Path(place) / "new"))
+        if not PORTABLE:
+            measure()
         remove()
         if args.before:
             check(install(args.before, Path(place) / "old"))
-            update(args.dist, Path(place) / "site")
-            check(U.in_use(HOME))
+            if not PORTABLE:
+                measure()
+            check(update(args.dist, Path(place) / "site"))
             remove()
     print("Everything worked.")
 

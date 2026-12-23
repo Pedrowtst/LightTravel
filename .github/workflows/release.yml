@@ -1,17 +1,24 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 # A tag such as v0.4.1 becomes a release that every installed Lightsuit can update itself to.
 # Before that, a computer that has never seen it installs it, updates to it and removes it.
+# With [package] in the message of a commit, a branch is packed and tried in the same way, and nothing is published.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+    branches: [rust, "rust-*", "claude/**"]
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 jobs:
   package:
+    if: github.ref_type == 'tag' || contains(github.event.head_commit.message, '[package]')
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -20,19 +27,22 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.11.13"
-          enable-cache: false # what people install is never made from somebody's cache
       - name: The tag has to be the version, and the changelog has to know it
+        if: github.ref_type == 'tag'
         shell: bash
         run: |
-          grep -qxF "__version__ = \"${GITHUB_REF_NAME#v}\"" src/lightsuit/__init__.py
+          grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
           grep -qF "## ${GITHUB_REF_NAME#v}" CHANGELOG.md
-      - run: uv sync --frozen
-      - run: uv run --frozen python -X utf8 -m unittest discover -s tests
-      - run: uv run --frozen python tools/pack.py
+      # What people install is never made from somebody's cache.
+      - name: All parts by themselves
+        if: github.ref_type == 'tag' # a branch has tests of its own
+        shell: bash
+        run: bash tools/told.sh "cargo test" cargo test --locked --workspace --no-fail-fast
+      - name: Build and pack it
+        shell: bash
+        run: bash tools/told.sh "pack.py" python -X utf8 tools/pack.py
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: github.ref_type == 'tag'
         with:
           subject-path: dist/Lightsuit-Windows.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -62,9 +72,10 @@ jobs:
         shell: bash
         run: |
           old=before/Lightsuit-Windows.zip
-          python -X utf8 tools/try_package.py dist $([ -f "$old" ] && echo --before "$old")
+          bash tools/told.sh "try_package.py" python -X utf8 tools/try_package.py dist $([ -f "$old" ] && echo --before "$old")
 
   publish:
+    if: github.ref_type == 'tag'
     needs: try
     runs-on: ubuntu-latest
     permissions:
