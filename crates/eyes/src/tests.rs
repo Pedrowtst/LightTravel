@@ -24,6 +24,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::gpu::gpu;
 use crate::paper::Paper;
+use crate::printer::PRINTED;
 use crate::reading::bitmap_of;
 use crate::win::{count_in_pixels, handle};
 use crate::*;
@@ -470,6 +471,31 @@ fn a_window_beside_the_screen_is_printed() {
             turns(&eye, color);
             assert_eq!(eye.is_recorded(), x < 9000);
         }
+    });
+}
+
+/// Printing takes about 35 ms, so a first look must not do it twice.
+#[test]
+fn a_first_look_prints_a_window_once() {
+    alone("a_first_look_prints_a_window_once", || {
+        let window = stage(|| open(PLAIN, Window::NONE, 0));
+        place(window, (9000, 60, 200, 120)); // beside the screen, where it is never recorded
+        paint(window, (200, 40, 40));
+        let looks = |woke: Option<bool>, times: usize| {
+            let before = PRINTED.load(Ordering::SeqCst);
+            let eye = WindowScreen::new(window).unwrap();
+            if let Some(woke) = woke {
+                assert_eq!(eye.wake(&mut || woke), woke);
+            }
+            for _ in 0..times {
+                eye.grab().unwrap();
+            }
+            PRINTED.load(Ordering::SeqCst) - before
+        };
+        // On a busy computer that picture can be too old already.
+        assert!((0..20).any(|_| looks(None, 1) == 1) && (0..20).any(|_| looks(Some(false), 1) == 1));
+        assert!((0..5).all(|_| looks(None, 2) >= 2), "the second look shows what has happened since");
+        assert!((0..5).all(|_| looks(Some(true), 1) == 2), "before, it was asleep");
     });
 }
 

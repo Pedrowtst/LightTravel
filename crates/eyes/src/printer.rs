@@ -86,8 +86,14 @@ fn lay_over(parts: impl Iterator<Item = (Image, Area)>, picture: &mut [Pixel], p
     count
 }
 
+/// So many windows until now.
+#[cfg(test)]
+pub static PRINTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// A window with its open menus and lists, or nothing when there is nothing to see.
 pub fn print_window(window: Window) -> Option<Image> {
+    #[cfg(test)]
+    PRINTED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let (image, place) = printed(window)?;
     let mut pixels = pixels_of(image.view());
     let place = Area { right: place.left + image.width as i32, bottom: place.top + image.height as i32, ..place };

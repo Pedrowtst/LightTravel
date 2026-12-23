@@ -61,7 +61,8 @@ struct Now {
     prints: bool,                // Windows does not record this window
     printed: Option<Arc<Image>>, // so this is its picture
     print_at: f64,
-    first: bool, // there is a picture
+    untouched: bool, // since it was printed for the first time, nobody has done anything to the window
+    first: bool,     // there is a picture
     size: (usize, usize),
     needs: SizeInt32, // the window in its last picture, which may have had no room for all of it
     frames: u64,      // so many pictures until now
@@ -83,6 +84,7 @@ impl WindowScreen {
             prints: false,
             printed: None,
             print_at: 0.0,
+            untouched: false,
             first: false,
             size: (0, 0),
             needs: SizeInt32::default(),
@@ -136,7 +138,9 @@ impl WindowScreen {
         }
         self.end(); // it is a dialog, in many versions of Windows. Those have to be printed
         self.eye.now().prints = true;
-        self.print(FIRST_PICTURE_S)
+        self.print(FIRST_PICTURE_S)?;
+        self.eye.now().untouched = true;
+        Ok(())
     }
 
     /// Does what arrived() does with a picture from Windows, for a window that has to be asked.
@@ -156,7 +160,7 @@ impl WindowScreen {
         if now.closed {
             return Err(now.stopped());
         }
-        now.print_at = when + PRINT_AGAIN_S;
+        (now.print_at, now.untouched) = (when + PRINT_AGAIN_S, false);
         if !now.printed.as_ref().is_some_and(|old| old.view().rows().eq(picture.view().rows())) {
             now.size = (picture.width, picture.height);
             now.printed = Some(Arc::new(picture));
@@ -170,7 +174,9 @@ impl WindowScreen {
     /// Does what may wake the window up. When it did, waits for the first thing it draws.
     pub fn wake(&self, action: &mut dyn FnMut() -> bool) -> bool {
         if self.eye.now().prints {
-            return action();
+            let woke = action();
+            self.eye.now().untouched &= !woke;
+            return woke;
         }
         let seen = self.eye.wait(0.15, |now| now.first).frames; // what it drew before it fell asleep
         let end = now() + WAKES_S;
@@ -185,7 +191,13 @@ impl WindowScreen {
     pub fn grab(&self) -> Result<Shot, Unseen> {
         count_in_pixels();
         self.check()?;
-        if self.eye.now().prints {
+        let old = {
+            let mut now = self.eye.now();
+            // Whoever looks for the first time has just printed it, to find out whether that works.
+            let new = std::mem::take(&mut now.untouched) && crate::now() < now.print_at;
+            now.prints && !new
+        };
+        if old {
             self.print(0.3)?;
         }
         let mut now = self.eye.wait(FIRST_PICTURE_S, |now| now.first || now.closed);
