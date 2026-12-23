@@ -1,17 +1,21 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-"""Asks Python what the tests in Rust expect: python crates/app/tests/expected/make.py
+"""Asks Python what the tests in Rust expect: PYTHONPATH=src python crates/app/tests/expected/make.py
 
 toml.json: what tomllib makes of a text, with numbers and dates as they are written, and a ' before every string.
 With two more words, how many texts by chance and a file, it makes more of them for a larger comparison.
+connect.json: what connect.py makes of the settings of an app, when the program that the app has to start is called EXE.
 """
 
 import json
 import random
 import re
 import sys
+import tempfile
 import tomllib
 import tomllib._parser as parser
 from pathlib import Path
+
+from lightsuit import connect
 
 HERE = Path(__file__).parent
 TEXTS = r'''
@@ -338,5 +342,71 @@ def toml(many: int, out: Path) -> None:
     print(f"{len(pairs)} texts, {sum(told is not None for _, told in pairs)} of them are TOML")
 
 
+CODEX = """# my own notes
+model = "gpt-x"
+
+[mcp_servers.docs]   # keep me
+command = 'C:\\docs.exe'
+
+[mcp_servers.docs.env]
+KEY = "[not a header]"
+
+[projects.'c:\\work']
+trust_level = "trusted"
+"""
+OLD = "[mcp_servers.lightsuit]\ncommand = 'old.exe'\n\n[mcp_servers.lightsuit.tools.act]\napproval_mode = \"approve\"\n\n"
+OURS = '[mcp_servers.lightsuit]\ncommand = "EXE"\n'
+SETTINGS = {
+    ("chatgpt", "x.toml", "mcp_servers", False): [
+        None, "", " \n\n", CODEX, CODEX.replace("\n", "\r\n"), CODEX.replace("[projects", OLD + "[projects"), CODEX + "\n" + OLD,
+        OLD + CODEX, OLD, OURS, OURS + "\n# about docs\n[mcp_servers.docs]\ncommand = 'x'\n", "\ufeff" + CODEX, 'model = "x"',
+        "mcp_servers = { docs = { command = 'x' } }\n", "mcp_servers = { lightsuit = { command = 'x' } }\n", "mcp_servers = 3\n",
+        "[mcp_servers]\nlightsuit = { command = 'EXE' }\n", "[mcp_servers]\nlightsuit.command = 'x'\n", "[mcp_servers]\n",
+        "[mcp_servers]\nlightsuit = 5\n", "[mcp_servers]\ndocs = { command = 'x' }\n", "[[mcp_servers]]\na = 1\n",
+        ' [ mcp_servers . "lightsuit" ] # ours\n\tcommand = "x"\n  [other]\na = 1\n', "['mcp_servers'.lightsuit]\ncommand = 'x'\n",
+        "[mcp_servers.'lightsuit'.env]\nA = '1'\n[mcp_servers.lightsuit2]\ncommand = 'y'\n", "[mcp_servers.\"light\\u0073uit\"]\ncommand = 'x'\n",
+        'text = """\n[mcp_servers.lightsuit]\nnot a header\n"""\n', 'text = """\n[mcp_servers.lightsuit]\n"""\n[a]\nb = 1\n',
+        "[mcp_servers.lightsuit]\nargs = [\n  'a',\n]\ncommand = 'x'\n[a]\n", "[mcp_servers.lightsuit]\nargs = [\n[1],\n]\n[a]\n",
+        "[mcp_servers.lightsuit.a]\nb = 1\n[a]\nwhen = 1979-05-27\nmuch = 1_000.5e3\n", "not toml at all", "a = 1\na = 2\n",
+        "é = 1\n", '"é" = "ü"\n', "[a]\nb = 1 # no line end",
+    ],
+    ("cursor", "x.json", "mcpServers", True): [
+        None, "", " ", "{}", "[]", "null", "{", '{"mcpServers": null}', '{"mcpServers": []}', '{"mcpServers": {  // a comment\n}}',
+        '{"mcpServers": {"lightsuit": {"command": "old"}, "b": {"command": "x"}}, "a": 1}', '{"mcpServers": {"lightsuit": 5}}',
+        '{"mcpServers": {"lightsuit": {"command": "EXE", "more": [1, {}, [], [[]], {"a": null}]}}}', '\ufeff{"a": "\\u00e9\\n\\/ \\u0007"}',
+        '{"a": true, "b": [1, 2.5, -3], "mcpServers": {"x": {"env": {"A": "é"}}}, "c": {"d": {}}}', '{"mcpServers": {}, "mcpServers": {"x": {}}}',
+    ],
+    ("vscode", "x.json", "servers", True): [None, '{\n\t"servers": {},\n\t"inputs": []\n}'],
+    ("claude", "x.json", "mcpServers", False): [None, '{"preferences": {"b": [1, null]}, "mcpServers": {"other": {"command": "x"}}}'],
+}  # fmt: skip
+
+
+def settings(out: Path) -> None:
+    connect.command = lambda: "EXE"
+    told = []
+    with tempfile.TemporaryDirectory() as folder:
+        for (key, name, under, typed), texts in SETTINGS.items():
+            file = Path(folder, name)
+            for text in texts:
+                app, found = connect.App(key, "The App", file, under, typed), []
+                for change in (None, app.connect, app.connect, app.disconnect):
+                    if change is None:
+                        file.unlink(missing_ok=True) if text is None else file.write_bytes(text.encode())
+                    why = ""
+                    try:
+                        change and change()
+                    except connect.Trouble as trouble:
+                        why = str(trouble)
+                    found.append([app.connected, why, file.read_bytes().decode() if file.exists() else None])
+                told.append([key, *found])
+    lines = ",\n".join(json.dumps(case, ensure_ascii=False) for case in told)
+    out.write_text(f"[\n{lines}\n]\n", encoding="utf-8", newline="\n")
+    print(len(told), "settings,", sum(bool(case[2][1]) for case in told), "of them stay as they are")
+
+
 if __name__ == "__main__":
-    toml(*((int(sys.argv[1]), Path(sys.argv[2])) if len(sys.argv) > 1 else (160, HERE / "toml.json")))
+    if len(sys.argv) > 1:
+        toml(int(sys.argv[1]), Path(sys.argv[2]))
+    else:
+        settings(HERE / "connect.json")  # before toml(), which changes how Python reads
+        toml(160, HERE / "toml.json")

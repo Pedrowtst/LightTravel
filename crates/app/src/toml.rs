@@ -168,7 +168,8 @@ impl Reader<'_> {
                 b'"' => self.text("\"")?,
                 _ => {
                     let rest = &self.text[self.at..];
-                    let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).unwrap_or(rest.len());
+                    let end =
+                        rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).unwrap_or(rest.len());
                     self.at += end;
                     (end > 0).then(|| rest[..end].to_string())?
                 }
@@ -351,7 +352,10 @@ fn date(text: &[u8]) -> Option<usize> {
     let Some(end) = time(&text[11..]).map(|long| 11 + long) else { return Some(10) };
     Some(match text.get(end) {
         Some(b'Z' | b'z') => end + 1,
-        Some(b'+' | b'-') if digits(text, end + 1, 2, 0, 23).and(digits(text, end + 4, 2, 0, 59)).is_some() && text[end + 3] == b':' => {
+        Some(b'+' | b'-')
+            if digits(text, end + 1, 2, 0, 23).and(digits(text, end + 4, 2, 0, 59)).is_some()
+                && text[end + 3] == b':' =>
+        {
             end + 6
         }
         _ => end,
@@ -371,7 +375,9 @@ fn time(text: &[u8]) -> Option<usize> {
 fn number(text: &[u8]) -> Option<usize> {
     let long = |at: usize, is: fn(&u8) -> bool| {
         let mut to = at; // single _ can stand between two digits
-        while text.get(to).is_some_and(is) || to > at && text[to..].starts_with(b"_") && text.get(to + 1).is_some_and(is) {
+        while text.get(to).is_some_and(is)
+            || to > at && text[to..].starts_with(b"_") && text.get(to + 1).is_some_and(is)
+        {
             to += 1;
         }
         to - at
