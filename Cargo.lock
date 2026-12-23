@@ -75,6 +75,7 @@ dependencies = [
  "lightsuit-script",
  "lightsuit-settings",
  "lightsuit-sight",
+ "lightsuit-web",
  "lightsuit-windows",
  "serde_json",
  "windows",
