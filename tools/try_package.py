@@ -39,9 +39,12 @@ kernel.OpenProcess.restype = W.HANDLE
 BLACK = 0  # windows that were there before
 
 
+ASKED = []  # what the server was asked for
+
+
 class Quiet(SimpleHTTPRequestHandler):
-    def log_message(self, *_) -> None:
-        pass
+    def log_message(self, form: str, *what) -> None:
+        ASKED.append(f"{time.strftime('%X')} {form % what}")
 
 
 def complain(what: str) -> None:
@@ -242,7 +245,7 @@ class Person(threading.Thread):
 
     def __init__(self) -> None:
         super().__init__(name="the person", daemon=True)
-        self.answers = 0
+        self.answers, self.diary = 0, [""]  # what there was to press, and since when
         self.eyes = subprocess.Popen(
             ["powershell", "-NoProfile", "-Command", self.EYES], env=os.environ | {"LS_HOME": str(HOME)},
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace",
@@ -258,6 +261,8 @@ class Person(threading.Thread):
                 there[name] = int(x), int(y)
                 continue
             place = next((there[name] for name in self.YES if name in there), None)
+            if self.diary[-1][9:] != (names := " | ".join(sorted(there))):
+                self.diary.append(f"{time.strftime('%X')} {names}")
             there.clear()
             since = place and (since or time.monotonic())
             if since and time.monotonic() - since > 0.6:  # nobody reads faster, and the bar would not believe it
@@ -469,6 +474,10 @@ def main() -> None:
             print(f"The person has allowed something {person.answers} times.")
     except BaseException:
         photo("where it stopped")
+        print("\nWhat the person could press:", *(person.diary[-20:] if person else []), sep="\n  ")
+        print("What the server was asked for:", *ASKED[-10:], sep="\n  ")
+        for log in (HOME / "data" / "logs").glob("*.log"):
+            print(f"{log.name}:", *log.read_text(encoding="utf-8", errors="replace").splitlines()[-25:], sep="\n  ")
         raise
     finally:
         if person:
