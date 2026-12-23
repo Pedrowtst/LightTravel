@@ -986,7 +986,7 @@ fn paint(desktop: &mut Desktop) {
 fn it_turns_to_the_tab() {
     let stage = tabs();
     let said = stage.act(json!([{"do": "focus", "target": "fox and hens"}]));
-    assert_eq!(stage.fake.said().choices, [(2, "fox and hens".into())]);
+    assert_eq!(stage.fake.did(), [Did::Choose(2, "fox and hens".into())]);
     has!(&said, "“Fox and hens");
     assert_eq!(stage.session.window(), Window(2));
 }
@@ -1031,7 +1031,7 @@ fn the_other_tabs_stay_private() {
     has!(&said, "No window matches “chess”");
     has!(&said, "“Mail”"); // that one can be seen
     lacks!(&said, "bank");
-    assert!(stage.fake.said().choices.is_empty());
+    assert_eq!(stage.fake.did(), []);
 }
 
 #[test]

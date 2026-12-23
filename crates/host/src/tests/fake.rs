@@ -3,10 +3,11 @@
 //! it draws the same pictures of them. The hands only write down what they are asked to do.
 
 use std::collections::{HashSet, VecDeque};
+use std::mem;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
 use lightsuit_bar::talk::{self, Answer, Command, Drive, Event, Kind};
@@ -26,7 +27,7 @@ use crate::{Audit, Desk, Halt, locked};
 
 pub const WIDTH: i32 = 640;
 pub const HEIGHT: i32 = 360;
-const HURRY: f64 = 20.0; // so much faster goes the time in here
+const HURRY: u32 = 20; // so much faster goes the time in here
 const SHELL: [&str; 8] = [
     "Progman",
     "WorkerW",
@@ -275,17 +276,17 @@ impl Desktop {
         static COUNT: AtomicU64 = AtomicU64::new(1);
         let (wide, high) = (area.width() as usize, area.height() as usize);
         let mut pixels = vec![20u8; wide * high * 4];
+        // As numpy counts, so that both versions see the same: from the end when it is less than nothing.
+        let side = |at: i32, all: usize| (if at < 0 { at + all as i32 } else { at }).clamp(0, all as i32) as usize;
         let mut fill = |left: i32, top: i32, right: i32, bottom: i32, shade: u8| {
-            for y in top.max(0)..bottom.min(high as i32) {
-                for x in left.max(0)..right.min(wide as i32) {
-                    let at = (y as usize * wide + x as usize) * 4;
-                    pixels[at..at + 4].fill(shade);
-                }
+            let (left, right) = (side(left, wide), side(right, wide));
+            for y in side(top, high)..side(bottom, high) {
+                pixels[(y * wide + left.min(right)) * 4..(y * wide + right) * 4].fill(shade);
             }
         };
         for p in panes.iter().rev().filter(|p| !p.minimized && p.is_solid()) {
             let (x, y) = (p.area.left - area.left, p.area.top - area.top);
-            fill(x, y, p.area.right - area.left, p.area.bottom - area.top, p.shade);
+            fill(x.max(0), y.max(0), p.area.right - area.left, p.area.bottom - area.top, p.shade);
             for (n, (_, (cx, cy))) in p.controls.iter().enumerate() {
                 fill(x + cx - 14, y + cy - 6, x + cx + 14, y + cy + 6, 150 + 7 * n as u8);
             }
@@ -313,7 +314,7 @@ impl Desktop {
         shot
     }
 
-    fn window(&self, id: isize) -> Result<Shot, Unseen> {
+    pub fn window(&self, id: isize) -> Result<Shot, Unseen> {
         let why = self.why_unseen(id);
         let Some(p) = self.find(id).filter(|_| why.is_empty()) else {
             let hint = " Use focus to bring it back, or call look with window \"screen\" to see everything.";
@@ -337,6 +338,8 @@ pub enum Did {
     Scroll(isize, (i32, i32), String, i32),
     Drag(isize, (i32, i32), isize, (i32, i32)),
     Draw(isize, Vec<(i32, i32)>),
+    /// A tab, which is what the eyes do.
+    Choose(isize, String),
 }
 
 type Happens = Box<dyn FnMut(&mut Desktop, &Did) -> Result<Way, No> + Send>;
@@ -345,19 +348,25 @@ type Chooses = Box<dyn FnMut(&mut Desktop, &str) -> &'static str + Send>;
 type Reacts = Box<dyn FnMut(&mut dyn FnMut(i32, i32, Option<&Item>) -> Result<bool, Refused>) -> Run + Send>;
 type Plays = Box<dyn FnMut(&Script, &mut Map, &AtomicBool) -> Played + Send>;
 
+/// What the person does with a question.
+pub enum Does {
+    Say(Answer),
+    Pause,
+    Stop,
+}
+
 /// What a test can change while it runs.
 #[derive(Default)]
 pub struct Said {
     pub did: Vec<Did>,
     pub commands: Vec<Command>,
     /// What the person answers, one after the other. Without an answer they do not even look.
-    pub answers: VecDeque<Answer>,
+    pub answers: VecDeque<Does>,
     pub asked: Vec<(String, String)>,
     pub last_used: (isize, f64),
     pub since_used: f64,
     pub busy_elsewhere: bool,
     pub is_busy: bool,
-    pub choices: Vec<(isize, String)>,
     pub readings: usize,
     pub kept: usize,
     /// Pages in tabs of the windows of browsers.
@@ -369,6 +378,8 @@ pub struct Fake {
     pub desktop: Arc<Mutex<Desktop>>,
     pub said: Mutex<Said>,
     pub happens: Mutex<Option<Happens>>,
+    /// And right after that, before the hands are done. Nothing is held then.
+    pub then: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
     pub opens: Mutex<Option<Opens>>,
     pub chooses: Mutex<Option<Chooses>>,
     pub reacts: Mutex<Option<Reacts>>,
@@ -381,6 +392,8 @@ pub struct Fake {
     /// What keys_in() and powers() say, when a test knows it from Python.
     pub known: Mutex<Option<(Vec<String>, String)>>,
     pub loose: AtomicU32,
+    pub threads: Mutex<Vec<JoinHandle<()>>>,
+    pub hurry: AtomicU32,
     start: Instant,
 }
 
@@ -412,6 +425,7 @@ impl Fake {
             desktop: Arc::new(Mutex::new(desktop)),
             said: Mutex::new(said),
             happens: Mutex::default(),
+            then: Mutex::default(),
             opens: Mutex::default(),
             chooses: Mutex::default(),
             reacts: Mutex::default(),
@@ -422,6 +436,8 @@ impl Fake {
             flags: Mutex::default(),
             known: Mutex::default(),
             loose: AtomicU32::new(0),
+            threads: Mutex::default(),
+            hurry: AtomicU32::new(HURRY),
             start: Instant::now(),
         })
     }
@@ -441,7 +457,7 @@ impl Fake {
     }
 
     pub fn now(&self) -> f64 {
-        100.0 + self.start.elapsed().as_secs_f64() * HURRY
+        100.0 + self.start.elapsed().as_secs_f64() * f64::from(self.hurry.load(SeqCst))
     }
 
     pub fn windows(&self) -> MutexGuard<'_, Desktop> {
@@ -477,11 +493,13 @@ impl Fake {
 
     fn act(&self, did: Did) -> Result<Way, No> {
         self.said().did.push(did.clone());
-        let mut desktop = self.windows();
-        match &mut *locked(&self.happens) {
-            Some(happens) => happens(&mut desktop, &did),
+        let done = match &mut *locked(&self.happens) {
+            Some(happens) => happens(&mut self.windows(), &did),
             None => Ok(Way::Message),
-        }
+        };
+        let then = mem::take(&mut *locked(&self.then));
+        then.into_iter().for_each(|one| one());
+        done
     }
 
     pub fn lose_the_bar(&self) {
@@ -493,17 +511,24 @@ impl Fake {
 impl Bar for Fake {
     fn send(&self, command: Command) {
         let mut said = self.said();
+        let mut answered = None;
         if let Command::Drive(drive) = &command
             && !drive.question.is_empty()
         {
             said.asked.push((drive.question.clone(), drive.detail.clone()));
-            if let Some(answer) = said.answers.pop_front() {
-                let (desk, id) = (locked(&self.desk).clone(), drive.id.clone());
-                // As from the bar: on a thread of its own.
-                thread::spawn(move || desk.upgrade().map(|desk| desk.on_event(&Event::DriveAnswer { id, answer })));
-            }
+            answered = said.answers.pop_front().map(|does| (does, drive.id.clone()));
         }
         said.commands.push(command);
+        drop(said);
+        let desk = locked(&self.desk).upgrade();
+        match (answered, desk) {
+            (Some((Does::Say(answer), id)), Some(desk)) => desk.on_event(&Event::DriveAnswer { id, answer }),
+            (Some((Does::Stop, _)), Some(desk)) => desk.on_event(&Event::DriveStop),
+            (Some((Does::Pause, _)), Some(desk)) => {
+                locked(&self.threads).push(thread::spawn(move || desk.escaped())); // which shows something, too
+            }
+            _ => {}
+        }
     }
     fn act(&self, at: Option<(f64, f64)>, (w, h): (f64, f64), press: bool, kind: Kind) -> f64 {
         let (x, y) = at.unzip();
@@ -564,7 +589,7 @@ impl Windows for Fake {
     fn dialog_of(&self, window: Window, now: &[Window], new: &[Window]) -> Window {
         let desktop = self.windows();
         let enabled = |id: isize| desktop.find(id).is_some_and(|p| p.enabled);
-        let (root, waits) = (desktop.root(window.0), !enabled(window.0));
+        let (root, waits) = (desktop.root(window.0), desktop.find(window.0).is_some_and(|p| !p.enabled));
         let mut mine = if waits { now } else { new }.iter().filter(|w| **w != window && desktop.root(w.0) == root);
         mine.find(|w| enabled(w.0)).copied().unwrap_or_default()
     }
@@ -699,7 +724,7 @@ impl Eyes for Eyeing {
         self.0.said().tabs.iter().find(|(id, _)| *id == window.0).map_or(vec![], |(_, tabs)| tabs.clone())
     }
     fn choose(&self, window: Window, tab: &str) -> String {
-        self.0.said().choices.push((window.0, tab.into()));
+        self.0.said().did.push(Did::Choose(window.0, tab.into()));
         match &mut *locked(&self.0.chooses) {
             Some(chooses) => chooses(&mut self.0.windows(), tab).into(),
             None => String::new(),
@@ -955,7 +980,7 @@ impl Stage {
     }
 
     pub fn answer(&self, answers: &[Answer]) {
-        self.fake.said().answers.extend(answers);
+        self.fake.said().answers.extend(answers.iter().map(|answer| Does::Say(*answer)));
     }
 
     /// Something that happens each time when the hands do something.
