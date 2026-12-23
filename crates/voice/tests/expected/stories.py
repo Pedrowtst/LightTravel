@@ -16,6 +16,8 @@ A story is a list of steps:
     see COMMAND STATE   until the bar has got the next one of these
     close CODE WORDS    the server ends the connection, or it just breaks off with "drop"
     closed              until the other side has ended it
+    busy                until a tool has begun that takes long
+    look                until the person sees that the screen is being shared
     wait SECONDS
 """
 
@@ -73,10 +75,10 @@ STORIES = {
         ["hear", "result"], ["hear", "result"], said("Shall I try another way?", turnComplete=True), END,
     ],
     "the screen cannot ask for anything": [
-        button("toggle_mic"), ["connect"], calls(OPEN), ["hear", "result"], said("All done!", turnComplete=True), END,
+        button("toggle_mic"), ["connect"], ["look"], calls(OPEN), ["hear", "result"], said("All done!", turnComplete=True), END,
     ],
     "stopped in the middle of the work": [
-        *BEGIN, calls(call("open_app", target="slow"), CLOSE | {"id": "c2"}), ["wait", 0.2], button("stop_action"), ["closed"],
+        *BEGIN, calls(call("open_app", target="slow"), CLOSE | {"id": "c2"}), ["busy"], button("stop_action"), ["closed"],
     ],
     "a question": [
         text("What is eight times seven?"), ["connect"], ["hear", "text"], said("Fifty"), said("-six."), DONE, END,
@@ -92,7 +94,7 @@ STORIES = {
     ],
     "it has to go in the middle of a turn": [
         *BEGIN, HANDLE, calls(OPEN), ["hear", "result"], ["say", {"goAway": {"timeLeft": "50s"}}], said("All done!"), DONE, ["closed"],
-        ["connect"],
+        ["connect"], ["wait", 0.1],
     ],
     "it has to go, and the turn does not end": [
         *BEGIN, HANDLE, said("Well"), ["say", {"goAway": {"timeLeft": "3s"}}], ["closed"], ["connect"],
@@ -133,25 +135,25 @@ STORIES = {
         ["hear", "result"], said("Your actions are paused."), DONE, END, button("toggle_pause"),
     ],
     "something else meanwhile": [
-        *BEGIN, calls(call("open_app", target="slow")), ["wait", 0.2], text("What time is it?"), ["closed"], ["connect"], ["hear", "text"],
+        *BEGIN, calls(call("open_app", target="slow")), ["busy"], text("What time is it?"), ["closed"], ["connect"], ["hear", "text"],
         said("Noon."), DONE, END,
     ],
     "spoken": [
-        button("toggle_mic"), ["connect"], ["mic", [1, 2, 3]], ["hear", "sound"], ["hear", "sound"], ["hear", "sound"], spoken("What is "),
+        button("toggle_mic"), ["connect"], ["look"], ["mic", [1, 2, 3]], ["hear", "sound"], ["hear", "sound"], ["hear", "sound"], spoken("What is "),
         spoken("this?", finished=True), content(modelTurn=sound(7)), said("A clock."), content(modelTurn=sound(8)), DONE, END,
         ["wait", 0.4], button("toggle_mic"), ["hear", "end"],
     ],
     "spoken, and then interrupted": [
-        button("toggle_mic"), ["connect"], spoken("Tell me everything"), said("Once upon", modelTurn=sound(7)), content(interrupted=True),
+        button("toggle_mic"), ["connect"], ["look"], spoken("Tell me everything"), said("Once upon", modelTurn=sound(7)), content(interrupted=True),
         ["see", "status", "LISTENING"], spoken("What time is it?"), said("Noon.", modelTurn=sound(9)), DONE, END,
     ],
-    "spoken words before the line is open": [button("toggle_mic"), ["knock"], ["mic", [1, 2]], ["wait", 0.1], ["answer"], ["hear", "sound"], ["hear", "sound"]],
+    "spoken words before the line is open": [button("toggle_mic"), ["knock"], ["mic", [1, 2]], ["wait", 0.1], ["answer"], ["look"], ["hear", "sound"], ["hear", "sound"]],
     "the word stop": [
-        button("toggle_mic"), ["connect"], HANDLE, spoken("Open the"), calls(call("open_app", target="slow")), ["wait", 0.2],
+        button("toggle_mic"), ["connect"], ["look"], HANDLE, spoken("Open the"), calls(call("open_app", target="slow")), ["busy"],
         content(interrupted=True), spoken("Stop!", finished=True), ["closed"], ["connect"],
     ],
     "a call taken back": [
-        *BEGIN, calls(call("open_app", target="slow"), call("open_app", "c2", target="Paint")), ["wait", 0.2],
+        *BEGIN, calls(call("open_app", target="slow"), call("open_app", "c2", target="Paint")), ["busy"],
         ["say", {"toolCallCancellation": {"ids": ["c1"]}}], ["hear", "result"], DONE, END,
     ],
     "it rests and wakes up": [

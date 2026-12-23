@@ -196,6 +196,7 @@ impl Body for Desk {
         let error = || "There is no such app.".to_owned();
         match target.to_lowercase().as_str() {
             "slow" => {
+                lock(&self.done).push("slow".to_owned());
                 std::thread::sleep(std::time::Duration::from_secs(3));
                 Opened::default()
             }

@@ -99,9 +99,10 @@ class Desk:
         yield
 
 
-async def open_app(target: str) -> dict:
+async def open_app(target: str, begun: asyncio.Event) -> dict:
     match target.lower():
         case "slow":
+            begun.set()
             await asyncio.sleep(60)
         case "blocked":
             return {"ok": False, "denied": True}
@@ -131,7 +132,7 @@ def normal(message: dict, pictures: list) -> dict | None:
 async def play(steps: list, settings: dict) -> dict:
     heard, bar, lines, sounds = Record(), Bar(), asyncio.Queue(), []
     refusals = [step[1] if step[0] == "refuse" else None for step in steps if step[0] in ("connect", "knock", "refuse")]
-    refused = asyncio.Queue()
+    refused, begun = asyncio.Queue(), asyncio.Event()
 
     def on_request(connection, _):
         status = refusals.pop(0) if refusals else None
@@ -174,7 +175,7 @@ async def play(steps: list, settings: dict) -> dict:
 
     async def dispatch(self, name, args):
         if name == "open_app":
-            return await open_app(args["target"])
+            return await open_app(args["target"], begun)
         if name == "window_control":
             return {"ok": True, "action": args["action"]}
         return await ordinary(self, name, args)
@@ -238,6 +239,11 @@ async def play(steps: list, settings: dict) -> dict:
                         line.transport.abort()
                     case "closed":
                         await asyncio.wait_for(over.wait(), PATIENCE_S)
+                    case "busy":
+                        await asyncio.wait_for(begun.wait(), PATIENCE_S)
+                    case "look":
+                        while bar.shares[-1:] != [True]:
+                            await asyncio.sleep(0.01)
                     case "wait":
                         await asyncio.sleep(what[0])
             await asyncio.wait_for(running, PATIENCE_S)

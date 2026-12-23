@@ -189,6 +189,22 @@ impl Stage {
         }
     }
 
+    fn until_shared(&self) -> std::result::Result<(), String> {
+        let (end, mut seen) = (Instant::now() + PATIENCE, lock(&self.desk.seen));
+        let shares = |seen: &[Command]| {
+            let last = seen.iter().rev().find(|command| matches!(command, Command::Sharing { .. }));
+            last == Some(&Command::Sharing { active: true })
+        };
+        while !shares(&seen) {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err("the screen was never shared".to_owned());
+            }
+            seen = self.desk.news.wait_timeout(seen, left).unwrap().0;
+        }
+        Ok(())
+    }
+
     fn play(&mut self, steps: &[Value]) -> std::result::Result<(), String> {
         let (mut line, mut over): (Option<Peer>, Option<Receiver<()>>) = (None, None);
         let welcome = br#"{"setupComplete": {}}"#;
@@ -223,6 +239,12 @@ impl Stage {
                     let closed = over.as_ref().unwrap().recv_timeout(PATIENCE);
                     closed.map_err(|_| "the line stays open".to_owned())?;
                 }
+                "busy" => {
+                    while !lock(&self.desk.done).contains(&"slow".to_owned()) {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                }
+                "look" => self.until_shared()?,
                 "wait" => thread::sleep(Duration::from_secs_f64(step[1].as_f64().unwrap())),
                 other => panic!("{other}"),
             }
