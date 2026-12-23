@@ -12,6 +12,7 @@ use lightsuit_bar::talk::{Answer, Command, Event, State};
 use lightsuit_eyes::{Control, Item, Shot};
 use lightsuit_hands::{No, Opened, Way};
 use lightsuit_reflex::Run;
+use lightsuit_reflex::program::Played;
 use lightsuit_script::{Args, End, Fault, Map, Script, Steps, Value as Of, World};
 use lightsuit_sight::Image;
 use lightsuit_windows::Window;
@@ -20,7 +21,6 @@ use serde_json::{Value, json};
 use super::fake::{Desktop, Did, FORM, HEIGHT, Pane, Stage, WIDTH, area, norm, played};
 use crate::acting::describe;
 use crate::desk::{LIMITS, Session, Ticket};
-use crate::parts::Played;
 use crate::seeing::{View, colors, matching, name_items};
 use crate::{Halt, locked};
 

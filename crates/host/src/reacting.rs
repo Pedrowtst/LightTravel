@@ -14,6 +14,7 @@ use lightsuit_bar::talk::{self, Command, Kind, State};
 use lightsuit_eyes::{Item, Part, Unseen};
 use lightsuit_hands as hands;
 use lightsuit_policy::{blocked, sensitive};
+use lightsuit_reflex::program::{self, Played};
 use lightsuit_reflex::{Limits, Refused, Run, Theirs};
 use lightsuit_script::{Map, Script};
 use lightsuit_sight::{ColorFinder, Image, ImageFinder, Picture, Rgb, Thing, edge_density, same_spot};
@@ -22,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::asked::{Done, No, any_text, first, float, halt, in_one_line, is, is_there, number, strip, text, whole};
 use crate::desk::{Desk, Job};
-use crate::parts::{Played, Rule, Sight, Start};
+use crate::parts::{Rule, Sight, Start};
 use crate::seeing::{FILM_BYTES, View, colors, say, spot};
 
 const FILM_WIDTH: usize = 312; // of one moment from while a program ran
@@ -30,8 +31,6 @@ const PLAY_LIMIT: f64 = 50.0; // for a program of the AI, so that it hears about
 const EXPLORE: f64 = 25.0; // enough to try all keys, some of them twice
 const AFTER: f64 = 2.0; // for its last words, once its time is up
 const STILL: u32 = 40; // seconds. Nothing useful takes that much longer, also not on a slow computer
-/// Words that the language has as well, so an own function of that name replaces nothing of Lightsuit.
-const USUAL: &[&str] = &["distance", "numbers", "time"];
 
 /// Where the programs of one AI run, one after the other. What they keep for the next time belongs to that thread.
 pub struct Programs(Sender<Program>);
@@ -222,7 +221,7 @@ impl Job<'_> {
             (Some(find), _) => parts.reflexes.on_sight(sight, find, &mut act, limits),
             (None, Some(judge)) => {
                 let guess = is(args, "unsure", "guess");
-                let rule = Rule { judge: &**judge, text: &rule, see, pairs, guess };
+                let rule = Rule { judge, text: &rule, see, pairs, guess };
                 parts.reflexes.by_rule(sight, &rule, &mut act, limits)
             }
             (None, None) => return Err(No::Broken("AttributeError")),
@@ -257,22 +256,17 @@ impl Job<'_> {
             }
             _ => source,
         };
-        let known_words = parts.reflexes.known();
-        let script = Script::new(&source).and_then(|script| script.check(&known_words).map(|()| script));
+        let script = Script::new(&source).and_then(|script| script.check(&program::known()).map(|()| script));
         let script = script.or_else(|no| halt(format!("That program cannot run. {no}")))?;
         let uses = |some: &[&str]| script.names.iter().any(|name| some.contains(&&**name));
-        let replaces = |name: &&&str| script.functions.iter().any(|own| own.as_ref() == **name);
-        let mut own: Vec<String> =
-            known_words.iter().filter(|name| !USUAL.contains(name)).filter(replaces).map(|n| n.to_string()).collect();
-        own.sort();
         let known = Known {
             title: script.title.clone(),
             begun: script.begun.clone(),
             unused: script.unused.clone(),
-            own,
+            own: program::own_words(&script),
             thinks: uses(&["find", "ask"]) && parts.judge.is_some(),
             explores: uses(&["explore"]),
-            reads: uses(&parts.reflexes.reading()),
+            reads: uses(&program::reading()),
         };
         let least = if known.explores { EXPLORE } else { 1.0 }; // an AI cannot know how long that takes
         let seconds = number(args, "seconds", 15.0)?.min(PLAY_LIMIT).max(least);
@@ -334,10 +328,10 @@ impl Job<'_> {
         if played.is_err() {
             body.let_go(window); // whatever went wrong, no key stays down after it
         }
-        let Played { of: mut played, broke } = played?;
+        let mut played = played?;
         let run = std::mem::take(&mut played.run);
         desk.audit.finish(record, run.seconds * 1000.0, "succeeded", true, None);
-        self.tell_of(known, played, run, broke, seconds)
+        self.tell_of(known, played, run, seconds)
     }
 
     /// Runs a program where all of this AI's programs run. Whatever breaks there ends only that program.
@@ -382,14 +376,7 @@ impl Job<'_> {
     }
 
     /// What a program did, so that the AI can make it better.
-    fn tell_of(
-        &mut self,
-        known: Known,
-        played: lightsuit_reflex::program::Played,
-        mut run: Run,
-        broke: u32,
-        seconds: f64,
-    ) -> Done<Vec<Value>> {
+    fn tell_of(&mut self, known: Known, played: Played, mut run: Run, seconds: f64) -> Done<Vec<Value>> {
         let looks = played.looks + played.settled;
         let pace = looks as f64 / run.seconds.max(0.1);
         let ended = if !played.why.is_empty() {
@@ -399,8 +386,8 @@ impl Job<'_> {
             String::new()
         } else if run.seconds > seconds - 0.1 {
             ", until its time was up".into()
-        } else if broke > 0 {
-            format!(" and ended by itself, with the break in line {broke}")
+        } else if played.broke > 0 {
+            format!(" and ended by itself, with the break in line {}", played.broke)
         } else {
             " and ended by itself".into()
         };

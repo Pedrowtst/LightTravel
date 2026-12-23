@@ -11,7 +11,8 @@ use lightsuit_bar::talk::{Command, Kind};
 use lightsuit_eyes::{self as eyes, Control, Item, Looks, Part, Reader, Screen, Shot, Unseen, WindowScreen};
 use lightsuit_hands::{self as hands, Awake, Hands, HumanWatch, No, Opened, Step, Way};
 use lightsuit_judge::Judge;
-use lightsuit_reflex::{self as reflex, Act, Find, Limits, Run, Theirs, program};
+use lightsuit_reflex::program::{self, Played};
+use lightsuit_reflex::{self as reflex, Act, Find, Limits, Run, Theirs};
 use lightsuit_script::{Map, Script};
 use lightsuit_sight::{Image, Picture};
 use lightsuit_windows::{Area, Listed, Window};
@@ -201,7 +202,7 @@ pub struct Sight<'a> {
 
 /// What a quick model decides by.
 pub struct Rule<'a> {
-    pub judge: &'a dyn Judge,
+    pub judge: &'a Arc<dyn Judge>,
     pub text: &'a str,
     /// It gets pictures, and not words.
     pub see: bool,
@@ -225,21 +226,11 @@ pub struct Start<'a> {
     pub shown: (usize, usize),
 }
 
-/// What is left of it.
-#[derive(Default)]
-pub struct Played {
-    pub of: program::Played,
-    /// The line of the break that ended its last loop, if one did.
-    pub broke: u32,
-}
-
 /// What goes on by itself until time is up.
 pub trait Reflexes: Send + Sync {
     fn on_sight(&self, sight: Sight, find: Find, act: Act, limits: Limits) -> Result<Run, Unseen>;
     fn by_rule(&self, sight: Sight, rule: &Rule, act: Act, limits: Limits) -> Result<Run, Unseen>;
     fn play(&self, script: &Script, memory: &mut Map, start: Start) -> Result<Played, Unseen>;
-    fn known(&self) -> Vec<&'static str>;
-    fn reading(&self) -> Vec<&'static str>;
     fn keys_in(&self, script: &Script) -> Vec<String>;
     fn powers(&self, script: &Script) -> String;
 }
@@ -418,13 +409,7 @@ impl Reflexes for Computer {
             part: start.part,
             shown: start.shown,
         };
-        Ok(Played { of: program::play(script, memory, start), broke: 0 })
-    }
-    fn known(&self) -> Vec<&'static str> {
-        program::known()
-    }
-    fn reading(&self) -> Vec<&'static str> {
-        program::reading()
+        Ok(program::play(script, memory, start))
     }
     fn keys_in(&self, script: &Script) -> Vec<String> {
         program::keys_in(script)

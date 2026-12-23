@@ -129,8 +129,8 @@ impl Overlay {
         let line = Arc::new(Line::default());
         let its = Watched(line.clone());
         let bar = move || {
+            let _end = end; // goes last, so whoever waits for the end finds the bar gone
             let _its = its;
-            let _end = end; // whoever waits for the end hears that this is gone
             if let Err(why) = run(options, orders, events) {
                 log::note(&format!("The bar has ended: {why}"));
             }

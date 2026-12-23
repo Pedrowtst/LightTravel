@@ -15,14 +15,15 @@ use lightsuit_eyes::{Control, Item, Shot, Unseen};
 use lightsuit_hands::{No, Opened, Step, Way};
 use lightsuit_judge::{Apart, Choice, Judge, Map as Ruler, Trouble};
 use lightsuit_policy::{is_letter, names_a_terminal};
-use lightsuit_reflex::{Act, Find, Limits as Bounds, Refused, Run, program};
+use lightsuit_reflex::program::Played;
+use lightsuit_reflex::{Act, Find, Limits as Bounds, Refused, Run};
 use lightsuit_script::{Map, Script};
 use lightsuit_sight::{Image, Picture};
 use lightsuit_windows::{Area, Listed, Window};
 use serde_json::Value;
 
 use crate::desk::{LIMITS, Limits, Session};
-use crate::parts::{Bar, Body, Eye, Eyes, Parts, Played, Reflexes, Rule, Sight, Start, Windows};
+use crate::parts::{Bar, Body, Eye, Eyes, Parts, Reflexes, Rule, Sight, Start, Windows};
 use crate::{Audit, Desk, Halt, locked};
 
 pub const WIDTH: i32 = 640;
@@ -897,9 +898,6 @@ impl Judge for Gemini {
     }
 }
 
-const WORDS: &str = "look settle things like color is_color alike words read find ask press hold release click move drag \
-                     scroll type wait note stop seconds explore numbers distance width height memory print time";
-
 impl Reflexes for Fake {
     fn on_sight(&self, _: Sight, _: Find, act: Act, _: Bounds) -> Result<Run, Unseen> {
         Ok(locked(&self.reacts).as_mut().map_or(Run::default(), |reacts| reacts(act)))
@@ -909,12 +907,6 @@ impl Reflexes for Fake {
     }
     fn play(&self, script: &Script, memory: &mut Map, start: Start) -> Result<Played, Unseen> {
         Ok(locked(&self.plays).as_mut().map_or(Played::default(), |plays| plays(script, memory, start.stop)))
-    }
-    fn known(&self) -> Vec<&'static str> {
-        WORDS.split_whitespace().collect()
-    }
-    fn reading(&self) -> Vec<&'static str> {
-        "look things like color is_color alike words read find ask explore".split(' ').collect()
     }
     /// Those that stand in it as texts, as in program.py, but only for the keys that the tests use.
     fn keys_in(&self, script: &Script) -> Vec<String> {
@@ -1000,8 +992,8 @@ impl Stage {
 }
 
 /// What a program leaves, for a test that only wants to change a little of it.
-pub fn played(change: impl FnOnce(&mut program::Played)) -> Played {
-    let mut of = program::Played { afterwards: String::new(), ..program::Played::default() };
-    change(&mut of);
-    Played { of, broke: 0 }
+pub fn played(change: impl FnOnce(&mut Played)) -> Played {
+    let mut played = Played::default();
+    change(&mut played);
+    played
 }

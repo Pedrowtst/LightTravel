@@ -9,13 +9,13 @@ use std::{mem, thread};
 use lightsuit_bar::talk::{Answer, Event};
 use lightsuit_eyes::Item;
 use lightsuit_hands::{No, Opened, Way};
-use lightsuit_reflex::{Run, program};
+use lightsuit_reflex::Run;
+use lightsuit_reflex::program::Played;
 use lightsuit_sight::Image;
 use serde_json::{Value, json};
 
 use super::fake::{Desktop, Did, Does, Fake, Pane, Stage, area};
 use crate::desk::{LIMITS, Limits, Session, Ticket};
-use crate::parts::Played;
 use crate::{Desk, Halt, locked};
 
 static STORIES: LazyLock<Vec<Value>> =
@@ -212,7 +212,7 @@ fn prepare(stage: &Stage, call: &Value, known: &Value) {
         meddle(&desk, &session, list(&call["during"]));
         let left = &call["left"];
         let nothing = || Arc::new(Image::new(vec![0; 300 * 200 * 4], 300, 200));
-        let of = program::Played {
+        Played {
             run: run(&left["run"]),
             why: text(&left["why"]),
             looks: whole(&left["looks"]) as u32,
@@ -224,8 +224,8 @@ fn prepare(stage: &Stage, call: &Value, known: &Value) {
             moments: list(&left["moments"]).iter().map(|at| (number(at), nothing())).collect(),
             film: list(&left["film"]).iter().map(|part| painted(&now.image, part)).collect(),
             thousandths: yes(&left["thousandths"]),
-        };
-        Played { of, broke: whole(&left["broke"]) as u32 }
+            broke: whole(&left["broke"]) as u32,
+        }
     }));
 }
 
