@@ -8,7 +8,9 @@ set -o pipefail
 title="$1"
 shift
 "$@" 2>&1 | tee said.txt && exit 0
-text=$(grep -vE '^ *(Compiling|Downloading|Downloaded|Running|Doc-tests|Finished) |[.]{3} ok$|^running [0-9]+ tests?$|^$|^test result: ok' said.txt | tail -c 12000)
+# It begins a few lines before the first thing that went wrong. Warnings before that are of no use here.
+from=$(grep -nE '^error|panicked at|[.]{3} FAILED|overflowed|^(FAIL|ERROR):|Traceback' said.txt | head -1 | cut -d: -f1)
+text=$(tail -n "+$(( ${from:-1} > 4 ? ${from:-1} - 4 : 1 ))" said.txt | grep -vE '[.]{3} ok$|^$|^test result: ok' | head -c 14000)
 text="${text//'%'/'%25'}"
 text="${text//$'\r'/}"
 echo "::error title=$title::${text//$'\n'/'%0A'}"
