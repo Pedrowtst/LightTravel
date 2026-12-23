@@ -15,6 +15,7 @@ use crate::leash::lock;
 use crate::marks::Frame;
 
 const LOOK_S: f64 = 0.05; // between looks at the screen once a picture may be sent
+const STILL_S: f64 = 0.25; // and while nothing moves, because every look at the whole screen costs a few milliseconds
 const MAX_SETTLE_S: f64 = 0.3; // send anyway when it keeps moving, as in a video
 const SETTLED_DIFF: f64 = 0.002; // two looks this similar mean the screen stopped moving
 
@@ -29,6 +30,7 @@ struct Choice {
     seen: Option<(u64, Vec<f32>)>,
     moving_since: Option<f64>,
     sent_at: f64,
+    is_still: bool,
 }
 
 fn difference(a: &[f32], b: Option<&Vec<f32>>) -> f64 {
@@ -53,6 +55,7 @@ impl Choice {
             seen: None,
             moving_since: None,
             sent_at: f64::NEG_INFINITY,
+            is_still: false,
         }
     }
 
@@ -82,6 +85,7 @@ impl Choice {
         let seen = &self.seen.as_ref()?.1;
         let changed = difference(seen, self.sent.as_ref());
         let seen = seen.clone();
+        self.is_still = step < SETTLED_DIFF && changed < self.least_change;
         if !force && !self.is_worth_it(changed, step, now) {
             return None;
         }
@@ -137,7 +141,8 @@ impl Streamer {
                     send(frame);
                 }
                 // Rest until another picture may be sent, then look often.
-                streamer.rest((choice.due_at() - now()).clamp(LOOK_S, 0.22));
+                let least = if choice.is_still { STILL_S } else { LOOK_S };
+                streamer.rest((choice.due_at() - now()).clamp(least, STILL_S));
             }
         });
     }
@@ -226,6 +231,19 @@ mod tests {
         assert!(choice.look(&desk, 98.0, true).is_some());
         let sent = (0..20).filter(|i| choice.look(&desk, 98.1 + f64::from(*i) * 0.04, false).is_some()).count();
         assert_eq!((sent, lock(&desk.shots).len()), (0, 29), "one look, and then none for a second");
+    }
+
+    #[test]
+    fn it_looks_less_often_while_nothing_moves() {
+        let (mut choice, desk) = (Choice::new(&settings()), Desk::default());
+        *lock(&desk.shots) = vec![window(160, 1), window(160, 2), window(160, 2), window(40, 3)];
+        let mut is_still = |now, force| {
+            let _ = choice.look(&desk, now, force);
+            choice.is_still
+        };
+        assert!(!is_still(98.0, true));
+        assert!(is_still(99.1, false) && is_still(99.4, false));
+        assert!(!is_still(99.7, false), "something has moved, so it looks closely again");
     }
 
     #[test]
