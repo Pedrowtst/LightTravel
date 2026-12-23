@@ -10,6 +10,7 @@ it has to look at the screen again, and nothing in it grows without end.
 from __future__ import annotations
 
 import ast
+import builtins
 import contextlib
 import difflib
 import heapq
@@ -39,8 +40,9 @@ _BREAK, _CONTINUE = object(), object()
 class Trouble(Exception):
     """What is wrong with a script, and where, in words for the AI that wrote it."""
 
-    def __init__(self, line: int, text: str) -> None:
+    def __init__(self, line: int, text: str, kind: type = Exception) -> None:
         super().__init__(f"Line {line}: {text}" if line else text)
+        self.kind = kind  # of error, as an "except" can name it
 
 
 class Endless(Trouble):
@@ -468,9 +470,9 @@ class Script:
             except (Trouble, Over):
                 raise
             except RecursionError:
-                raise Trouble(line, "a function calls itself too many times.")
+                raise Trouble(line, "a function calls itself too many times.", RecursionError)
             except Exception as no:
-                raise Trouble(line, _reason(no)) from None
+                raise Trouble(line, _reason(no), type(no)) from None
 
         return run
 
@@ -525,9 +527,9 @@ class Script:
     def _Try(self, node: ast.Try) -> Run:
         body, last = self._block(node.body), self._block(node.finalbody)
         good = self._block(node.orelse)
-        # Whichever error a handler names, it gets them all. There are only a few kinds here.
-        name = node.handlers[0].name if node.handlers else None
-        rescue = self._block(node.handlers[0].body) if node.handlers else None
+        # Of several handlers, the first one that names the error gets it, or else the last one. So a single one gets
+        # them all, whichever it names: an AI cannot know how Lightsuit calls a mistake.
+        rescues = [(_kinds(handler.type), handler.name, self._block(handler.body)) for handler in node.handlers]
 
         def run(frame: Frame) -> Any:
             try:
@@ -536,8 +538,9 @@ class Script:
             except Endless:
                 raise
             except Trouble as no:
-                if rescue is None:
+                if not rescues:
                     raise
+                _, name, rescue = next((r for r in rescues if issubclass(no.kind, r[0])), rescues[-1])
                 if name:
                     frame[name] = str(no)
                 return rescue(frame)
@@ -558,6 +561,7 @@ class Script:
 
     def _While(self, node: ast.While) -> Run:
         test, body, step, line = self._made(node.test), self._block(node.body), self._step, node.lineno
+        other = self._block(node.orelse)
 
         def run(frame: Frame) -> Any:
             while test(frame):
@@ -565,6 +569,7 @@ class Script:
                 if (signal := body(frame)) is not None and signal is not _CONTINUE:
                     return self._ended(signal)
             self.broke = 0
+            return other(frame)
 
         return run
 
@@ -575,7 +580,7 @@ class Script:
 
     def _For(self, node: ast.For) -> Run:
         store, values, body = self._store(node.target), self._made(node.iter), self._block(node.body)
-        step, line = self._step, node.lineno
+        other, step, line = self._block(node.orelse), self._step, node.lineno
 
         def run(frame: Frame) -> Any:
             for value in _values(values(frame)):
@@ -584,6 +589,7 @@ class Script:
                 if (signal := body(frame)) is not None and signal is not _CONTINUE:
                     return self._ended(signal)
             self.broke = 0
+            return other(frame)
 
         return run
 
@@ -942,6 +948,14 @@ class Script:
             return format(result, form) if form and plain else in_words(result)
 
         return run
+
+
+def _kinds(named: ast.expr | None) -> tuple[type, ...]:
+    """The errors that a handler names, as far as Python has them. Without a name, it is for all of them."""
+    if named is None:
+        return (Exception,)
+    found = (getattr(builtins, n.id, None) for n in ast.walk(named) if isinstance(n, ast.Name))
+    return tuple(kind for kind in found if isinstance(kind, type) and issubclass(kind, BaseException))
 
 
 def _values(them: Any) -> Iterable:

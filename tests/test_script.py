@@ -61,6 +61,62 @@ finally:
 """)
         self.assertEqual(notes, [("caught",), ((1, "1"), 5, "5.0", 9, [4, 3], True)])
 
+    def test_a_loop_can_have_an_else(self):
+        """It comes when no break has ended the loop, as when a search finds nothing."""
+        notes = run("""
+for wanted in [2, 9]:
+    for n in [1, 2, 3]:
+        if n == wanted:
+            note("found", n)
+            break
+    else:
+        note("not there")
+        continue
+    note("after it")
+n = 0
+while n < 3: n += 1
+else: note("all", n)
+while True: break
+else: note("never")
+for a in [1, 2]:
+    for b in []: pass
+    else: break
+note(a)
+def f(them):
+    for n in them:
+        if n > 2: return "large"
+    else: return "small"
+note(f([1, 3]), f([]))
+""")
+        self.assertEqual(notes, [("found", 2), ("after it",), ("not there",), ("all", 3), (1,), ("large", "small")])
+
+    def test_of_several_excepts_the_one_that_names_the_error(self):
+        notes = run("""
+def f(what):
+    try:
+        return [lambda: [][1], lambda: {}["a"], lambda: 1 / 0, lambda: [].x, lambda: 1 + "a", lambda: int("a"), lambda: zz][what]()
+    except IndexError: return "index"
+    except (KeyError, ZeroDivisionError) as e: return e
+    except collections.Unknown: return "never"
+    except AttributeError: return "part"
+    except TypeError: return "type"
+    except ValueError: return "value"
+    except: return "any"
+note([f(n) for n in range(7)])
+""")
+        self.assertEqual(notes, [
+            (["index", "Line 4: there is no “a” in it.", "Line 4: division by zero.", "part", "type", "value", "any"],),
+        ])  # fmt: skip
+        for text, says in (  # what none of them names goes to the last one, as a single one gets everything
+            ("try: x = 1 / 0\nexcept KeyError: note(1)\nexcept IndexError as e: note(e)", "Line 1: division by zero."),
+            ("try: x = 1 / 0\nexcept KeyError: note('one')", "one"),
+            ("try: x = [][0]\nexcept ArithmeticError: note(1)\nexcept LookupError: note(2)\nexcept: note(3)", 2),
+        ):
+            with self.subTest(text):
+                self.assertEqual(run(text), [(says,)])
+        with self.assertRaisesRegex(Trouble, "^Line 2: division by zero"):  # a mistake in one of them is not for the others
+            run("try: x = [][0]\nexcept IndexError: y = 1 / 0\nexcept ZeroDivisionError: note(2)")
+
     def test_a_search_that_remembers_what_is_left(self):
         """Models take a frozenset for that, because a set cannot be a key."""
         notes = run("""
@@ -263,6 +319,9 @@ class Writer:
                     lambda: f"for {name()} in {self.list(2)}[:5]:\n{inner(True)}",
                     lambda: f"n{level} = 0\n{space}while n{level} < 4:\n{space}    n{level} += 1\n{inner(True)}",
                     lambda: f"try:\n{inner()}\n{space}except Exception:\n{inner()}",
+                    lambda: f"for {name()} in {self.list(2)}[:5]:\n{inner(True)}\n{space}else:\n{inner()}",
+                    lambda: f"try:\n{inner()}\n{space}except IndexError:\n{inner()}\n{space}except (KeyError, ZeroDivisionError):\n{inner()}"
+                    f"\n{space}except Exception:\n{inner()}",
                 ]
             if loop:
                 ways.append(lambda: f"if {self.test(1)}: {self.random.choice(['break', 'continue'])}")

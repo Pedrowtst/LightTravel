@@ -15,6 +15,7 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
   there. A key that it holds down stays down.
 - An AI that learns a game is also told about a new score when something has moved just above it or left of it.
 - A line that an AI draws in a browser no longer begins with a jump to where your mouse is. That happened to 7 lines of 1,000.
+- In a program that an AI writes, `else` after a loop and several `except` do what they say.
 
 ## 0.5.0
 
