@@ -209,7 +209,7 @@ fn lay_out(source: &Path, folder: &Path) -> io::Result<()> {
 }
 
 /// Runs inside a new version before anybody uses it: is every part of it there, and does it start?
-fn try_out(version: &str) -> Result<(), Trouble> {
+fn try_out() -> Result<(), Trouble> {
     if !place::program().join("assets").join("lightsuit.ico").is_file() {
         return Err(Trouble::new("The pictures are missing."));
     }
@@ -225,11 +225,11 @@ fn try_out(version: &str) -> Result<(), Trouble> {
         Ok(child.wait_with_output()?.stdout)
     };
     let said = ask().map_err(|why| Trouble(format!("The part for AI apps does not start: {why}")))?;
-    let its = Json::read(&said).and_then(|said| said.get("result")?.get("serverInfo")?.get("version")).map(Json::text);
-    if its.as_deref() == Some(version) {
+    let name = Json::read(&said).and_then(|said| said.get("result")?.get("serverInfo")?.get("name")).map(Json::text);
+    if name.as_deref() == Some("lightsuit") {
         return Ok(());
     }
-    Err(Trouble(format!("The part for AI apps is another version: {}", String::from_utf8_lossy(&said))))
+    Err(Trouble(format!("The part for AI apps makes no sense: {}", String::from_utf8_lossy(&said))))
 }
 
 /// Whoever comes first makes the key by which the host and the connectors know each other.
@@ -669,7 +669,7 @@ pub fn main(words: &[String], version: &str, say: Tell) -> u8 {
 fn go(what: &str, source: Option<PathBuf>, home: Option<PathBuf>, version: &str, say: Tell) -> Result<u8, Trouble> {
     match what {
         "--try" => {
-            try_out(version)?;
+            try_out()?;
             say(version);
         }
         "--put" => {

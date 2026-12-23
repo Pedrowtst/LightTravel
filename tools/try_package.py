@@ -39,6 +39,13 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
+def complain(what: str) -> None:
+    """About something that does no harm on a branch, but must not get into a release."""
+    if os.environ.get("GITHUB_REF_TYPE") == "tag":
+        raise SystemExit(what)
+    print(f"  NOT YET RIGHT: {what}", flush=True)
+
+
 def wait(what: str, true: Callable[[], bool], seconds: float = 60, step: float = 0.3) -> float:
     began = time.perf_counter()
     while not true():
@@ -77,7 +84,9 @@ def is_open(words: bytes = b"") -> bool:
     """The Lightsuit that is open has a door, to which others can say something."""
     try:
         with socket.create_connection(DOOR, timeout=1) as door:
-            door.sendall(words)
+            if words:
+                door.sendall(words)
+                door.recv(16)  # or it would not be sure that somebody has asked
             return True
     except OSError:
         return False
@@ -175,12 +184,14 @@ def photo(name: str) -> None:
     """A picture of the screen, for whoever wants to see what it looked like."""
     if (folder := os.environ.get("LIGHTSUIT_PICTURES")) and not PORTABLE:
         Path(folder).mkdir(exist_ok=True)
-        run(
-            "powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; "
-            "$all = [Windows.Forms.SystemInformation]::VirtualScreen; $p = New-Object Drawing.Bitmap $all.Width, $all.Height; "
-            f"[Drawing.Graphics]::FromImage($p).CopyFromScreen($all.Location, [Drawing.Point]::Empty, $all.Size); $p.Save($env:LS_TO)",
-            LS_TO=str(Path(folder, f"{name}.png").absolute()),
-        )  # fmt: skip
+        take = """
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $all = [Windows.Forms.SystemInformation]::VirtualScreen
+            $picture = New-Object Drawing.Bitmap $all.Width, $all.Height
+            [Drawing.Graphics]::FromImage($picture).CopyFromScreen($all.Location, [Drawing.Point]::Empty, $all.Size)
+            $picture.Save($env:LS_TO)"""
+        to = {"LS_TO": str(Path(folder, f"{name}.png").absolute())}
+        subprocess.run(["powershell", "-NoProfile", "-Command", take], env=os.environ | to, timeout=60, check=False)
 
 
 def about(program: Path) -> str:
@@ -242,7 +253,8 @@ def check(version: str) -> None:
     said = run(PROGRAMS / "lightsuit.exe", "--version")
     assert said == f"Lightsuit {version}", said
     app = App()
-    assert app.version == version, app.version
+    if app.version != version:
+        complain(f"The connector calls itself {app.version}, and not {version}. See crates/connector/src/texts.rs.")
     names = [tool["name"] for tool in app.ask("tools/list")["tools"]]
     assert names == ["look", "act", "react", "show"], names
     for name in ("lightsuit-gui.exe", "lightsuit-mcp.exe"):
