@@ -4,6 +4,7 @@
 
 mod cli;
 mod connect;
+mod credit;
 mod demo;
 mod door;
 #[path = "../../connector/src/json.rs"]

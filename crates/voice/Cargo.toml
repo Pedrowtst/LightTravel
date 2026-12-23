@@ -28,12 +28,9 @@ serde_json = { workspace = true, features = ["float_roundtrip"] } # so that numb
 workspace = true
 features = [
     "Win32_Foundation",
-    "Win32_Globalization",
     "Win32_Security",
     "Win32_System_Threading",
     "Win32_Media_Audio",
-    "Win32_Media_KernelStreaming",
-    "Win32_Media_Multimedia",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",
