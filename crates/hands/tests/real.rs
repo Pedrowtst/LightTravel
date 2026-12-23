@@ -190,6 +190,16 @@ fn what_the_person_holds_changes_nothing_there() {
     let is_plain = |beginning: &str| said.iter().any(|line| line.starts_with(beginning) && line.ends_with("[]"));
     assert!(is_plain("down"), "it is a plain click: {said:?}");
     assert!(is_plain("key 0x57"), "and a small letter: {said:?}");
+    for _ in 0..5 {
+        their_key(VK_CONTROL, true); // right before
+        assert_eq!(work.hands.click(app.window, x, y, "left", 1), Ok(Way::Message));
+        their_key(VK_CONTROL, false);
+        assert!(app.says("down").ends_with("[]"));
+        assert_eq!(work.hands.press(app.window, &keys("ctrl+s")), Ok(Way::Message));
+        assert!(app.says("key 0x53").ends_with("[ctrl]"), "they have let go of it, and the AI has not");
+        assert_eq!(work.hands.click(app.window, x, y, "left", 1), Ok(Way::Message));
+        assert!(app.says("down").ends_with("[]"));
+    }
 }
 
 #[test]

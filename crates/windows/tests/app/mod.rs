@@ -100,9 +100,7 @@ impl App {
         unsafe { PostMessageW(Some(window), HANG, WPARAM(milliseconds), LPARAM(0)) }.unwrap();
         self.says("hangs");
     }
-}
 
-impl App {
     /// Opens a menu in the upper left corner of its window, and waits until it is there to stay.
     pub fn open_menu(&self) -> Window {
         let is_menu = |w: &Window| class_of(*w) == "#32768" && program_of(*w) == self.id() && is_open(*w);
