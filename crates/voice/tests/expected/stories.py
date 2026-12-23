@@ -14,6 +14,7 @@ A story is a list of steps:
     raw TEXT            the same, but it can be nonsense
     hear KIND           until the server has heard the next one of this kind: text, result, sound or end
     see COMMAND STATE   until the bar has got the next one of these
+    still STATE         a moment later, the bar still says this and nothing newer
     close CODE WORDS    the server ends the connection, or it just breaks off with "drop"
     closed              until the other side has ended it
     busy                until a tool has begun that takes long
@@ -62,6 +63,7 @@ CLOSE = call("window_control", action="close", window_title="Notes", review="Clo
 BEGIN = [text("Open the calculator now."), ["connect"], ["hear", "text"]]
 HANDLE = ["say", {"sessionResumptionUpdate": {"newHandle": "h1", "resumable": True}}]
 END = ["see", "assistant_done", None]
+TAKEN = [["see", "status", "ACTING"]] * 2  # once by the bar, and once when the sentence waits for a picture
 
 STORIES = {
     "a tool, and silence when it is done": [*BEGIN, calls(OPEN), ["hear", "result"], said("All done!", turnComplete=True), END],
@@ -97,6 +99,17 @@ STORIES = {
         *BEGIN, HANDLE, calls(OPEN), ["hear", "result"], ["say", {"goAway": {"timeLeft": "50s"}}], said("All done!"), DONE, ["closed"],
         ["connect"], ["wait", 0.1],
     ],
+    "it has to go before the model has begun": [
+        *BEGIN, HANDLE, ["say", {"goAway": {"timeLeft": "50s"}}], ["wait", 0.2], calls(OPEN), ["hear", "result"], DONE, ["closed"], ["connect"],
+    ],
+    "typed right before it has to go": [
+        *BEGIN, HANDLE, DONE, END, text("Open it again"), *TAKEN, ["say", {"goAway": {"timeLeft": "50s"}}], ["hear", "text"],
+        calls(OPEN), ["hear", "result"], DONE, ["closed"], ["connect"],
+    ],
+    "typed right before it breaks off": [
+        *BEGIN, HANDLE, DONE, END, text("Open it again"), *TAKEN, ["drop"], ["see", "status", "CONNECTING"], ["connect"],
+        ["hear", "text"], DONE, END,
+    ],
     "it has to go, and the turn does not end": [
         *BEGIN, HANDLE, said("Well"), ["say", {"goAway": {"timeLeft": "3s"}}], ["closed"], ["connect"],
     ],
@@ -118,17 +131,25 @@ STORIES = {
     "nonsense": [*BEGIN, ["raw", "what?"], ["see", "status", "CONNECTING"], ["connect"]],
     "a wrong key": [
         text("Open the calculator now."), ["knock"], ["close", 1007, "API key not valid. Please pass a valid API key."],
-        ["see", "status", "ERROR"], ["wait", 0.3],
+        ["see", "status", "ERROR"], ["still", "ERROR"],
     ],
     "no more for today": [
-        *BEGIN, ["close", 1011, "You exceeded your current quota, please check your plan."], ["see", "status", "ERROR"], ["wait", 0.3],
-        text("Open calculator"), ["see", "status", "LISTENING"], ["wait", 0.2],
+        *BEGIN, ["close", 1011, "You exceeded your current quota, please check your plan."], ["see", "status", "ERROR"], ["still", "ERROR"],
+        text("Open calculator"), ["see", "status", "LISTENING"], ["still", "LISTENING"],
+    ],
+    "no more for today, in the middle of a talk": [
+        button("toggle_mic"), ["connect"], ["look"], spoken("Tell me everything"), ["close", 1011, "You exceeded your current quota."],
+        ["see", "status", "ERROR"], ["still", "ERROR"],
     ],
     "an error instead of an answer": [
         *BEGIN, ["say", {"error": {"code": 429, "message": "Slow down", "status": "RESOURCE_EXHAUSTED"}}], ["see", "status", "ERROR"],
-        ["wait", 0.3], text("What now?"), ["connect"], ["hear", "text"], said("Go on."), DONE, END,
+        ["still", "ERROR"], text("What now?"), ["connect"], ["hear", "text"], said("Go on."), DONE, END,
     ],
-    "not allowed": [text("Open the calculator now."), ["refuse", 403], ["see", "status", "ERROR"], ["wait", 0.3]],
+    "an error that will pass": [
+        *BEGIN, ["say", {"error": {"code": 503, "message": "Overloaded", "status": "UNAVAILABLE"}}], ["see", "status", "CONNECTING"],
+        ["connect"],
+    ],
+    "not allowed": [text("Open the calculator now."), ["refuse", 403], ["see", "status", "ERROR"], ["still", "ERROR"]],
     "a server in trouble": [text("Open the calculator now."), ["refuse", 503], ["see", "status", "CONNECTING"], ["connect"], ["hear", "text"], DONE, END],
     "yes": [
         *BEGIN, calls(CLOSE), ["see", "approval_request", None], button("approval_response", approved=True), ["hear", "result"], DONE, END,
@@ -166,7 +187,7 @@ STORIES = {
     ],
     "spoken while a tool works": [
         button("toggle_mic"), ["connect"], ["look"], text("Open the calculator now."), ["hear", "text"], calls(call("open_app", target="short")),
-        ["busy"], spoken("What time is it?"), said("Noon.", modelTurn=sound(9)), DONE, ["wait", 1], spoken(" And where?"),
+        ["busy"], spoken("What time is it?"), said("Noon.", modelTurn=sound(9)), DONE, END, ["wait", 0.7], spoken("And where?"),
         said("Here.", modelTurn=sound(8)), DONE, END,
     ],
     "it hears from the start": [["connect"], ["look"], ["mic", [5]], ["hear", "sound"], spoken("What is this?"), said("A clock.", modelTurn=sound(7)), DONE, END],
@@ -239,6 +260,8 @@ SETTINGS = {
     "it rests and wakes up": {"standby": 0.7},
     "a model that thinks in the background": {"thinking": "low"},
     "voice is off": {"text_only": True},
+    "typed right before it has to go": {"blind": True},
+    "typed right before it breaks off": {"blind": True},
     "it hears from the start": {"voice": True},
     "no microphone": {"deaf": True},
     "no microphone from the start": {"voice": True, "deaf": True},

@@ -31,7 +31,6 @@ const SHELL: [&str; 8] = [
 ];
 const STARTERS: [&str; 5] = ["explorer.exe", "svchost.exe", "services.exe", "winlogon.exe", "sihost.exe"];
 const MENU: &str = "#32768";
-const WITHOUT_OWNER: [&str; 2] = [MENU, "ComboLBox"]; // menus and lists that may not say whose they are
 const NOT_WINDOWS: [&str; 7] = [
     "program manager",
     "windows input experience",
@@ -114,6 +113,11 @@ pub trait Desktop: Send + Sync {
     /// In seconds, from any beginning.
     fn now(&self) -> f64;
     fn sleep(&self, seconds: f64);
+}
+
+/// Menus and lists that may not say whose they are. Those of Qt never do.
+fn may_hide_its_owner(class: &str) -> bool {
+    [MENU, "ComboLBox"].contains(&class) || class.starts_with("Qt") && class.contains("QWindowPopup")
 }
 
 impl dyn Desktop + '_ {
@@ -358,7 +362,7 @@ impl dyn Desktop + '_ {
             self.program(*above) == program
                 && self.takes_clicks(*above)
                 && !self.stands_alone(*above)
-                && (self.root_window(*above) == root || WITHOUT_OWNER.contains(&self.class(*above).as_str()))
+                && (self.root_window(*above) == root || may_hide_its_owner(&self.class(*above)))
                 && self.can_be_clicked(*above)
         };
         self.above(window).filter(is_one).collect()

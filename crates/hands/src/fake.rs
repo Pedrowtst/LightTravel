@@ -15,6 +15,8 @@ use crate::hands::{Controls, Person};
 use crate::messages::KEY_UP;
 
 const GONE: u32 = 1400;
+/// As the reader of the eyes says it.
+const NO_ANSWER: &str = "That app has not answered yet and may still do it, so look before you repeat that.";
 
 #[derive(Default)]
 pub struct State {
@@ -34,9 +36,10 @@ pub struct State {
     unread: usize, // real keys that the app has not read yet
     read: usize,
     asked: usize,
-    pub press: String,
-    pub ticks: String,
-    pub fills: bool,
+    /// What controls do, or nothing when their app does not say whether it did it.
+    pub press: Option<String>,
+    pub ticks: Option<String>,
+    pub fills: Option<bool>,
     /// How often something was asked that can go wrong. At one of these numbers it does, or right after it the person
     /// stops the AI.
     pub calls: usize,
@@ -52,7 +55,15 @@ pub struct Fake {
 
 impl Fake {
     pub fn new(panes: impl IntoIterator<Item = Pane>) -> Arc<Fake> {
-        let state = State { pointer: (5, 5), typed: BEGAN - 99.0, ..Default::default() };
+        let nothing = Some(String::new());
+        let state = State {
+            pointer: (5, 5),
+            typed: BEGAN - 99.0,
+            press: nothing.clone(),
+            ticks: nothing,
+            fills: Some(false),
+            ..Default::default()
+        };
         Arc::new_cyclic(|me| Fake { made: Made::new(panes), state: Mutex::new(state), me: me.clone() })
     }
 
@@ -289,11 +300,11 @@ impl Controls for Fake {
     fn press(&self, window: Window, x: i32, y: i32, double: bool, heard: bool) -> Result<String, String> {
         self.note(vec![json!("presses"), json!(window.0), json!(x), json!(y), json!(double), json!(heard)]);
         let state = self.state();
-        Ok(if heard { state.press.clone() } else { state.ticks.clone() })
+        if heard { &state.press } else { &state.ticks }.clone().ok_or(NO_ANSWER.into())
     }
     fn write(&self, window: Window, x: i32, y: i32, text: &str) -> Result<bool, String> {
         self.note(vec![json!("fills"), json!(window.0), json!(x), json!(y), json!(text)]);
-        Ok(self.state().fills)
+        self.state().fills.ok_or(NO_ANSWER.into())
     }
 }
 

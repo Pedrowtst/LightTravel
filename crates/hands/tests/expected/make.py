@@ -44,6 +44,7 @@ from lightsuit import app_launcher as L  # noqa: E402
 from lightsuit import fast_input as F  # noqa: E402
 from lightsuit import hands as H  # noqa: E402
 from lightsuit import win_control as W  # noqa: E402
+from lightsuit.uia import NoAnswer  # noqa: E402
 
 BEGAN = 1000.0  # seconds that this computer has been on when a story begins
 INSIDE = 1 << 20  # the number of a window plus this is the one inside it
@@ -272,13 +273,18 @@ def play(story: dict) -> dict:
     clock = Clock()
     computer = Computer(story, clock)
 
+    def answer_of(control):
+        if control is None:
+            raise NoAnswer
+        return control
+
     def press(window, x, y, double=False, heard=True):
         computer.note("presses", window, x, y, double, heard)
-        return story["press"] if heard else story["ticks"]
+        return answer_of(story["press"] if heard else story["ticks"])
 
     def fill(window, x, y, text):
         computer.note("fills", window, x, y, text)
-        return story["fills"]
+        return answer_of(story["fills"])
 
     controls = SimpleNamespace(press=press, write=fill)
     hands = H.Hands(computer, controls, lambda: computer.stopped)
@@ -374,6 +380,8 @@ STORIES = [
     story("a button in an app of Windows", CLICK_OLD, press="button"),
     story("twice", ["click", 3, 400, 50, "left", 2], press="item"),
     story("the right button needs the mouse", ["click", 3, 400, 50, "right", 1], press="button", **aside),
+    story("an app that may be doing it already", CLICK_OLD, ["write", 3, "a"], press=None, **(aside | away)),
+    story("a box that may be ticked already", CLICK_OLD, ticks=None),
     # with the real mouse
     story("a real click beside their window", CLICK_OLD, **aside),
     story("a real double click", ["click", 3, 400, 50, "left", 2], **aside),
@@ -401,6 +409,14 @@ STORIES = [
     story("while they hold ctrl", ["write", 1, "ab\nc"], ["press", 1, ["shift", "tab"]], held=[CTRL], keyboard={1: 1}),
     story("two windows of one program", ["write", 1, "a"], keyboard={1: 6}, windows=[LETTER, window(6, "Another page", (0, 0, 300, 200), 1, "Chrome_WidgetWin_1"), PAGE]),
     story("an open list has the focus", ["write", 1, "a"], keyboard={1: 11}, windows=[LETTER, MENU, PAGE]),
+    story("the browser is in front", ["write", 1, "a\nb"], ["press", 1, ["shift", "tab"]], ["press", 1, ["left"]], front=1,
+          keyboard={1: 1}, windows=[PAGE, LETTER]),
+    story("another window of the browser is", ["write", 1, "a\nb"], ["press", 1, ["left"]], ["hold_for", 1, ["up"], 0.1], front=6,
+          windows=[window(6, "Another page", (0, 0, 300, 200), 1, "Chrome_WidgetWin_1"), PAGE]),
+    story("Firefox forgets nothing", ["write", 1, "a\nb"], ["press", 1, ["left"]], ["hold_for", 1, ["up"], 0.1],
+          windows=[LETTER, PAGE | dict(kind="MozillaWindowClass")]),
+    story("the page has the keyboard in a window of its own", ["write", 1, "a"], ["press", 1, ["left"]], keyboard={1: 1 + INSIDE},
+          windows=[LETTER, PAGE | dict(inside="Chrome_RenderWidgetHostHWND")]),
     story("a classic editor", ["write", 5, "a"], ["press", 5, ["enter"]], windows=[LETTER, EDITOR]),
     story("Tk only borrows the names", ["write", 5, "a"], windows=[LETTER, EDITOR | dict(kind="TkTopLevel")], **away),
     story("real typing", ["write", 3, "a\n🙂"], keyboard={3: 3}, **away),
@@ -409,6 +425,7 @@ STORIES = [
     story("the window in front", ["write", 2, "a"]),
     story("a field is filled", CLICK_OLD, ["write", 3, "hello"], press="field", fills=True),
     story("a field that has to be typed into", CLICK_OLD, ["write", 3, "hello"], press="field", **(aside | away)),
+    story("a field that may be filled already", CLICK_OLD, ["write", 3, "hello"], press="field", fills=None, **(aside | away)),
     story("an emoji in a Qt app", ["write", 4, "ok"], ["write", 4, "ok 🙂"], keyboard={4: 4}, windows=[LETTER, NOTES]),
     story("no message overtakes it", ["write", 4, "Peter 🙂"], ["press", 4, ["tab"]], keyboard={4: 4}, windows=[LETTER, NOTES]),
     # keys
@@ -430,6 +447,19 @@ STORIES = [
     story("for some seconds", ["hold_for", 1, ["right"], 0.7], keyboard={1: 1}),
     story("until they stop it", ["hold_for", 1, ["right"], 9], keyboard={1: 1}, meanwhile=[[0.6, "stops"]]),
     story("while they hold shift", ["hold_for", 1, ["w"], 0.6], keyboard={1: 1}, held=[SHIFT]),
+    story("they turn away from two held keys", ["hold_for", 1, ["left", "up"], 0.9], ["hold_for", 1, ["left"], 0.6], keyboard={1: 1},
+          front=1, meanwhile=[[0.7, "raises", 2]]),
+    story("before the keys begin to repeat", ["hold_for", 1, ["left"], 0.6], keyboard={1: 1}, front=1, meanwhile=[[0.1, "raises", 2]]),
+    story("and at once back again", ["hold_for", 1, ["left"], 0.9], keyboard={1: 1}, front=1,
+          meanwhile=[[0.6, "raises", 2], [0.65, "raises", 1]]),
+    story("and twice", ["hold_for", 1, ["left"], 1.2], keyboard={1: 1}, front=1,
+          meanwhile=[[0.6, "raises", 2], [0.8, "raises", 1], [0.9, "raises", 2]]),
+    story("in an app that forgets nothing", ["hold_for", 5, ["left"], 0.9], front=5, meanwhile=[[0.6, "raises", 2]],
+          windows=[EDITOR, LETTER]),
+    story("they stop it after that", ["hold_for", 1, ["left"], 9], keyboard={1: 1}, front=1,
+          meanwhile=[[0.6, "raises", 2], [0.65, "stops"]]),
+    story("the window goes after that", ["hold_for", 1, ["left"], 0.9], keyboard={1: 1}, front=1,
+          meanwhile=[[0.6, "raises", 2], [0.65, "closes", 1]]),
     story("a real key is held", ["hold_for", 3, ["left"], 0.6], keyboard={3: 3}, front=3),
     story("and they turn away", ["hold_for", 3, ["left"], 0.6], keyboard={3: 3}, front=3, meanwhile=[[0.2, "raises", 2]]),
     story("a real key in a window that is not in front", ["hold", 3, ["left"]], keyboard={3: 3}),
