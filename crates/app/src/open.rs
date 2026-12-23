@@ -97,7 +97,7 @@ impl Body for Real {
         self.links.open(Press::Open, note);
     }
     fn settings(&self) -> Settings {
-        Settings::load()
+        Settings::load() // which also keeps a new key out of the log
     }
     fn talk(&self, settings: &Settings, early: Vec<Event>) -> Result<(), String> {
         lightsuit_voice::talk(settings, self.overlay.clone(), self.desk.clone(), early)
