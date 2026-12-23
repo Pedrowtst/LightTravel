@@ -479,8 +479,13 @@ fn finder(page: &Pages, sure: f64) -> Arc<Oracle> {
     let judge = Arc::new(Oracle::default());
     let (asked, state) = (judge.clone(), page.clone());
     *page.0.on_ask.borrow_mut() = Some(Box::new(move |_| {
-        let lit = state.0.number.get().to_string();
-        let found = if lit == "0" { choice(&[], sure) } else { choice(&[&[&*lit]], sure) };
+        let found = match state.0.number.get() {
+            0 => choice(&[], sure),
+            lit => {
+                let (x, y) = (f64::from((lit - 1) % 3 * 100), f64::from((lit - 1) / 3 * 100));
+                Choice { area: Some((x, y, 100.0, 100.0)), ..choice(&[&["there"]], sure) }
+            }
+        };
         asked.answers.lock().unwrap().insert("r".into(), found);
     }));
     judge
@@ -496,6 +501,15 @@ fn every_new_picture_gets_its_own_look() {
     let (run, clicked) = How { act, judge: finder(&page, 0.99), times: 3, ..How::default() }.look(&page);
     assert_eq!(clicked.iter().map(|(x, y, _)| (*x, *y)).collect::<Vec<_>>(), [(150, 150), (50, 50), (250, 250)]);
     assert_eq!((run.clicks, page.0.asked.get(), &*run.trouble), (3, 3, ""));
+}
+
+#[test]
+fn a_model_can_name_a_place_on_the_ruler() {
+    let (page, ruler) = (Pages::new(5, true), Arc::new(Oracle::default()));
+    ruler.answers.lock().unwrap().insert("r".into(), choice(&[&["H8"]], 0.99));
+    let (_, clicked) = How { judge: ruler, ..How::default() }.look(&page);
+    // 16 fields on 300 pixels, of which this is the eighth: from 131.25 to 150.
+    assert_eq!(clicked, [(141, 141, String::new())]);
 }
 
 #[test]

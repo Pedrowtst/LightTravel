@@ -5,10 +5,9 @@
 use std::sync::Arc;
 
 use lightsuit_eyes::Item;
-use lightsuit_judge::{Apart, Choice, Judge};
+use lightsuit_judge::{Apart, Choice, Judge, Map};
 use lightsuit_sight::Image;
 
-use crate::needs::{field, map_of};
 use crate::questions::{Question, Questions};
 use crate::words::{Beside, lay_out};
 use crate::{Act, Eye, Limits, Refused, Run, Until};
@@ -273,7 +272,7 @@ pub fn by_look(eye: &mut Eye, judge: &Arc<dyn Judge>, rule: &str, guess: bool, a
             rest(eye, &mut run, f64::INFINITY, "");
             continue;
         };
-        let (left, top, width, height) = choice.area.unwrap_or_else(|| field(&map_of(image.view()), &first[0]));
+        let (left, top, width, height) = choice.area.unwrap_or_else(|| Map::new(image.view()).field(&first[0]));
         let place = Item { kind: "place".into(), left, top, width, height, ..Item::default() };
         eye.blink();
         if until.is_over(&run, eye) || eye.has_gone() || eye.is_theirs() {
@@ -320,5 +319,5 @@ pub fn by_look(eye: &mut Eye, judge: &Arc<dyn Judge>, rule: &str, guess: bool, a
 /// Where in the picture the thing is that the rule calls for. The ruler is drawn where nobody waits for it.
 fn about_picture(rule: &str, image: &Arc<Image>) -> Question {
     let (rule, image) = (rule.to_string(), image.clone());
-    Arc::new(move |judge| judge.find(&rule, &map_of(image.view())))
+    Arc::new(move |judge| judge.find(&rule, &Map::new(image.view())))
 }

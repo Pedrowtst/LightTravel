@@ -21,7 +21,7 @@ impl Folder {
         let name = format!("lightsuit test {} {}", std::process::id(), MANY.fetch_add(1, Ordering::Relaxed));
         let folder = env::temp_dir().join(name);
         fs::create_dir_all(&folder).unwrap();
-        Folder(crate::place::plain(fs::canonicalize(folder).unwrap()))
+        Folder(crate::sys::plain(fs::canonicalize(folder).unwrap()))
     }
 
     pub fn put(&self, path: &str, data: impl AsRef<[u8]>) -> PathBuf {

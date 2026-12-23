@@ -11,8 +11,6 @@ use lightsuit_windows::{Window, frame_of};
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
 use windows::Win32::System::Threading::GetCurrentProcess;
 
-pub use others::*;
-
 /// The window that a reflex lives beside, and the time that goes by there.
 pub trait Scene {
     fn grab(&self) -> Result<Shot, Unseen>;
@@ -81,32 +79,3 @@ pub fn memory_used() -> usize {
     let _ = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut info).cast(), size) };
     info.PrivateUsage
 }
-
-/// What other parts of Lightsuit know better.
-#[cfg(not(test))]
-mod others {
-    use lightsuit_eyes::Item;
-    use lightsuit_judge::Map;
-    use lightsuit_sight::Picture;
-
-    pub use lightsuit_hands::{key_codes, way_along};
-    pub use lightsuit_policy::{blocked, sensitive};
-
-    pub fn parts_of(item: &Item, text: &str) -> Vec<Item> {
-        item.parts(text)
-    }
-    pub fn map_of(picture: Picture) -> Map {
-        Map::new(picture)
-    }
-    pub fn photo_of(picture: Picture) -> Map {
-        Map::photo(picture)
-    }
-    pub fn field(map: &Map, name: &str) -> (f64, f64, f64, f64) {
-        map.field(name)
-    }
-}
-
-/// Until those parts are there, the tests of this crate have to do with these.
-#[cfg(test)]
-#[path = "tests/stand_in.rs"]
-mod others;

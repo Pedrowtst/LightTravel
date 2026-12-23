@@ -6,14 +6,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use lightsuit_eyes::{Item, Part};
-use lightsuit_judge::Choice;
+use lightsuit_judge::{Choice, Map};
 use lightsuit_script::{Fault, Value, briefly, in_words};
 use lightsuit_sight::{ColorMask, Image, Likeness, Rgb, SameColors, apart, name, patches};
 
 use super::World;
 use super::value::{Spot, number, place, rgb, row, side};
 use crate::alike;
-use crate::needs::{field, map_of, parts_of, photo_of};
 use crate::questions::Question;
 use crate::rule::SURE;
 
@@ -196,7 +195,7 @@ impl World<'_> {
         if !text.is_empty() {
             // Where nothing else stands beside it, it is a button or a label of its own.
             let long = |item: &Item| item.text.chars().count() as i64;
-            let parts = found.iter().flat_map(|item| parts_of(item, text).into_iter().map(move |part| (item, part)));
+            let parts = found.iter().flat_map(|item| item.parts(text).into_iter().map(move |part| (item, part)));
             let mut there: Vec<(i64, Item)> = parts.map(|(item, part)| (long(item) - long(&part), part)).collect();
             there.sort_by_key(|(more, _)| *more);
             found = there.into_iter().map(|(_, part)| part).collect();
@@ -251,7 +250,7 @@ impl World<'_> {
         let (left, top, right, bottom) = self.part(inside)?;
         let part = Arc::new(Image::of(self.eye.image.view().part(left, top, right, bottom)));
         let (rule, picture, name) = (format!("Click {what}."), part.clone(), format!("“{what}”"));
-        let question: Question = Arc::new(move |judge| judge.find(&rule, &map_of(picture.view())));
+        let question: Question = Arc::new(move |judge| judge.find(&rule, &Map::new(picture.view())));
         let choice = self.think(vec!["find".into(), what.into()], &part, question)?;
         let Some((choice, first)) = choice.as_ref().and_then(|choice| Some((choice, choice.clicks.first()?))) else {
             self.has_sought(&name, false);
@@ -262,7 +261,7 @@ impl World<'_> {
             return Ok(Value::None);
         }
         self.has_sought(&name, true);
-        let (x, y, wide, high) = choice.area.unwrap_or_else(|| field(&map_of(part.view()), &first[0]));
+        let (x, y, wide, high) = choice.area.unwrap_or_else(|| Map::new(part.view()).field(&first[0]));
         let (x, y) = (left as f64 + x, top as f64 + y);
         let spot = self.spot((x + wide / 2.0, y + high / 2.0), [x, y, x + wide, y + high], wide * high);
         Ok(Value::thing(spot))
@@ -279,7 +278,7 @@ impl World<'_> {
         let mut about = vec!["ask".into(), question.into()];
         about.extend(options.iter().cloned());
         let (question, picture) = (question.to_string(), part.clone());
-        let question: Question = Arc::new(move |judge| judge.answer(&question, &options, &photo_of(picture.view())));
+        let question: Question = Arc::new(move |judge| judge.answer(&question, &options, &Map::photo(picture.view())));
         let choice = self.think(about, &part, question)?;
         let answer = choice.as_ref().and_then(|choice| choice.clicks.first()?.first());
         Ok(answer.map_or(Value::None, |answer| Value::from(&**answer)))

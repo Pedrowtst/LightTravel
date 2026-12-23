@@ -1,13 +1,14 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What the person reads before they allow a program. It comes from the program itself.
 
+use lightsuit_hands::key_codes;
+use lightsuit_policy::{blocked, sensitive};
 use lightsuit_script::Script;
 use serde_json::json;
 
 use super::act::parts_of;
 use super::explore::{OTHERS, USUAL};
 use super::known;
-use crate::needs::{blocked, key_codes, sensitive};
 
 const LONGEST: usize = 24; // letters in the name of a key, or of several together
 const SHOWN: usize = 12; // keys that the card names

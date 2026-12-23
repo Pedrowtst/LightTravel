@@ -229,7 +229,7 @@ drag([ball, (90, 50)])
         &mut how,
     );
     assert_eq!(notes(&played), ["45 40 10 10 100 #dc2828 True"]);
-    assert_eq!(did(&made), ["click 1050,560 left 1", "draw 1050,560 1140,580"]);
+    assert_eq!(did(&made), ["click 1050,560 left 1", "draw 1050,560 1140,580 in 5 steps and 0.0510 s"]);
 }
 
 #[test]

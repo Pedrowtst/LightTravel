@@ -27,11 +27,9 @@ WANTED = re.compile(r"(Install Lightsuit\.cmd|README\.md|LICENSE|NOTICE|THIRD-PA
 
 
 def build() -> Path:
-    """What Microsoft's compiler needs is put into the programs, so nothing has to be installed before them. And a program
-    of an AI that fails for a reason of our own ends alone, and not together with Lightsuit."""
+    """What Microsoft's compiler needs is put into the programs, so nothing has to be installed before them."""
     subprocess.run(
-        ["cargo", "build", "--release", "--locked", "--target", TARGET, "-p", "lightsuit", "-p", "lightsuit-connector",
-         "--bins", "--config", 'profile.release.panic="unwind"'],
+        ["cargo", "build", "--release", "--locked", "--target", TARGET, "-p", "lightsuit", "-p", "lightsuit-connector", "--bins"],
         cwd=ROOT, env=os.environ | {"RUSTFLAGS": "-C target-feature=+crt-static"}, check=True,
     )  # fmt: skip
     return Path(os.environ.get("CARGO_TARGET_DIR") or ROOT / "target") / TARGET / "release"

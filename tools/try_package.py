@@ -30,13 +30,24 @@ HOME = Path(os.environ.get("LIGHTSUIT_FOLDER") or Path(os.environ["LOCALAPPDATA"
 PROGRAMS = HOME / "current" / ".venv" / "Scripts"
 LISTED = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lightsuit"
 DOOR = ("127.0.0.1", 47891)  # held by the one that is open
+QUIETLY = subprocess.CREATE_NO_WINDOW  # so every black window that opens is one of Lightsuit's
 kernel, user = C.WinDLL("kernel32"), C.WinDLL("user32")
 kernel.OpenProcess.restype = W.HANDLE
+
+
+BLACK = 0  # windows that were there before
 
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *_) -> None:
         pass
+
+
+def complain(what: str) -> None:
+    """About something that does no harm on a branch, but must not get into a release."""
+    if os.environ.get("GITHUB_REF_TYPE") == "tag":
+        raise SystemExit(what)
+    print(f"  NOT YET RIGHT: {what}", flush=True)
 
 
 def wait(what: str, true: Callable[[], bool], seconds: float = 60, step: float = 0.3) -> float:
@@ -55,7 +66,7 @@ def until(what: str, true: Callable[[], bool], seconds: float = 60) -> None:
 def run(*words: str | Path, say: str = "", **env: str) -> str:
     done = subprocess.run(
         [str(w) for w in words], input=say, env=os.environ | env, cwd=tempfile.gettempdir(),
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500, creationflags=QUIETLY,
     )  # fmt: skip
     if done.returncode:
         log = HOME / "data" / "logs" / "update.log"
@@ -77,7 +88,9 @@ def is_open(words: bytes = b"") -> bool:
     """The Lightsuit that is open has a door, to which others can say something."""
     try:
         with socket.create_connection(DOOR, timeout=1) as door:
-            door.sendall(words)
+            if words:
+                door.sendall(words)
+                door.recv(16)  # or it would not be sure that somebody has asked
             return True
     except OSError:
         return False
@@ -101,21 +114,30 @@ def running(folder: Path) -> list[str]:
     return sorted(Path(p).name.lower() for p in programs if os.path.normcase(p).startswith(inside))
 
 
-def can_be_seen() -> bool:
-    """Whether there is a window of Lightsuit on the screen."""
-    inside, found = os.path.normcase(HOME) + os.sep, []
+def windows() -> Iterator[tuple[str, str]]:
+    """Every window on the screen: the program behind it, and what kind it is."""
+    found = []
 
     @C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
     def look(window, _) -> bool:
-        process, box = W.DWORD(), W.RECT()
+        process, box, kind = W.DWORD(), W.RECT(), C.create_unicode_buffer(256)
         if user.IsWindowVisible(window) and user.GetWindowRect(window, C.byref(box)) and box.right > box.left:
             user.GetWindowThreadProcessId(window, C.byref(process))
-            if os.path.normcase(program_of(process.value)).startswith(inside):
-                found.append(window)
-        return not found
+            user.GetClassNameW(window, kind, 256)
+            found.append((process.value, kind.value))
+        return True
 
     user.EnumWindows(look, 0)
-    return bool(found)
+    return ((program_of(process), kind) for process, kind in found)
+
+
+def can_be_seen() -> bool:
+    inside = os.path.normcase(HOME) + os.sep
+    return any(os.path.normcase(program).startswith(inside) for program, _ in windows())
+
+
+def black_windows() -> int:
+    return sum(kind in {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"} for _, kind in windows())
 
 
 def listed() -> str:
@@ -148,7 +170,99 @@ def opens_a_console(program: Path) -> bool:
     return data[int.from_bytes(data[0x3C:0x40], "little") + 92] == 3
 
 
+def in_a_console(*words: str) -> str:
+    """What somebody reads who types this into a black window."""
+    line = subprocess.list2cmdline([str(PROGRAMS / "lightsuit.exe"), *words])
+    shell = subprocess.Popen(f"cmd /k {line}", creationflags=subprocess.CREATE_NEW_CONSOLE)
+    text, read = C.create_unicode_buffer(4000), W.DWORD()
+    kernel.CreateFileW.restype = W.HANDLE
+
+    def has_said_something() -> bool:
+        kernel.FreeConsole()
+        if kernel.AttachConsole(shell.pid):
+            screen = W.HANDLE(kernel.CreateFileW("CONOUT$", 0xC0000000, 3, None, 3, 0, None))
+            kernel.ReadConsoleOutputCharacterW(screen, text, 3999, W._COORD(0, 0), C.byref(read))
+            kernel.CloseHandle(screen)
+            kernel.FreeConsole()
+        return "Lightsuit " in text.value
+
+    try:
+        wait(f"a console shows the words of {line}", has_said_something, 30)
+    finally:
+        shell.kill()
+    return " ".join(text.value.split())
+
+
+def photo(name: str) -> None:
+    """A picture of the screen, for whoever wants to see what it looked like."""
+    if (folder := os.environ.get("LIGHTSUIT_PICTURES")) and not PORTABLE:
+        Path(folder).mkdir(exist_ok=True)
+        take = """
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $all = [Windows.Forms.SystemInformation]::VirtualScreen
+            $picture = New-Object Drawing.Bitmap $all.Width, $all.Height
+            [Drawing.Graphics]::FromImage($picture).CopyFromScreen($all.Location, [Drawing.Point]::Empty, $all.Size)
+            $picture.Save($env:LS_TO)"""
+        to = {"LS_TO": str(Path(folder, f"{name}.png").absolute())}
+        words = ["powershell", "-NoProfile", "-Command", take]
+        subprocess.run(words, env=os.environ | to, timeout=60, check=False, creationflags=QUIETLY)
+
+
+def about(program: Path) -> str:
+    """The name and the version that Windows shows for it."""
+    ask = f"(Get-Item -LiteralPath '{program}').VersionInfo | ForEach-Object {{ $_.FileDescription + ' ' + $_.FileVersion }}"
+    return run("powershell", "-NoProfile", "-Command", ask)
+
+
 # --- what people and AI apps do ----------------------------------------------------------------
+
+
+class Person(threading.Thread):
+    """Sits at this computer and answers Lightsuit's bar with the real mouse. Nothing in Lightsuit knows that this is a trial."""
+
+    YES = "Allow for this task", "Allow", "Update"  # the first of them that is there
+    EYES = """
+        $ErrorActionPreference = 'SilentlyContinue'
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        $kind = [Windows.Automation.AutomationElement]::ControlTypeProperty
+        $button = New-Object Windows.Automation.PropertyCondition $kind, ([Windows.Automation.ControlType]::Button)
+        while ($true) {
+            $all = [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition)
+            foreach ($window in $all) {
+                if ((Get-Process -Id $window.Current.ProcessId).Path -notlike "$env:LS_HOME\\*") { continue }
+                foreach ($found in $window.FindAll('Descendants', $button)) {
+                    $place = $found.Current.BoundingRectangle
+                    "$($found.Current.Name)|$([int]($place.X + $place.Width / 2))|$([int]($place.Y + $place.Height / 2))"
+                }
+            }
+            "."
+            Start-Sleep -Milliseconds 300
+        }"""
+
+    def __init__(self) -> None:
+        super().__init__(name="the person", daemon=True)
+        self.answers = 0
+        self.eyes = subprocess.Popen(
+            ["powershell", "-NoProfile", "-Command", self.EYES], env=os.environ | {"LS_HOME": str(HOME)},
+            stdout=subprocess.PIPE, encoding="utf-8", errors="replace", creationflags=QUIETLY,
+        )  # fmt: skip
+        self.start()
+
+    def run(self) -> None:
+        since, there = 0.0, {}
+        for line in self.eyes.stdout:
+            if line.strip() != ".":  # which ends a look
+                name, x, y = line.strip().rsplit("|", 2)
+                there[name] = int(x), int(y)
+                continue
+            place = next((there[name] for name in self.YES if name in there), None)
+            there.clear()
+            since = place and (since or time.monotonic())
+            if since and time.monotonic() - since > 0.6:  # nobody reads faster, and the bar would not believe it
+                user.SetCursorPos(*place)
+                for what in (0x2, 0x4):  # down and up
+                    user.mouse_event(what, 0, 0, 0, 0)
+                self.answers, since = self.answers + 1, 0.0
 
 
 class App:
@@ -157,8 +271,8 @@ class App:
     def __init__(self) -> None:
         self.many = 0
         self.connector = subprocess.Popen(
-            [PROGRAMS / "lightsuit-mcp.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8"
-        )
+            [PROGRAMS / "lightsuit-mcp.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8",
+        )  # fmt: skip
         self.version = self.ask("initialize", clientInfo={"name": "try"})["serverInfo"]["version"]
 
     def ask(self, method: str, **params) -> dict:
@@ -201,7 +315,8 @@ def check(version: str) -> None:
     said = run(PROGRAMS / "lightsuit.exe", "--version")
     assert said == f"Lightsuit {version}", said
     app = App()
-    assert app.version == version, app.version
+    if app.version != version:
+        complain(f"The connector calls itself {app.version}, and not {version}. See crates/connector/src/texts.rs.")
     names = [tool["name"] for tool in app.ask("tools/list")["tools"]]
     assert names == ["look", "act", "react", "show"], names
     for name in ("lightsuit-gui.exe", "lightsuit-mcp.exe"):
@@ -210,8 +325,14 @@ def check(version: str) -> None:
         assert listed() == version, listed()
         assert all(file.is_file() for file in shortcuts()), "a shortcut is missing"
         until("it is open", is_open)
+        photo(f"{version} is open")
         print(f"  an AI app looks: {app.look()}")
+        photo(f"{version} after a look")
+        assert black_windows() == BLACK, "a black window has opened"
+        assert f"Lightsuit {version}" in in_a_console("--version")
     app.quit()
+    if not (PROGRAMS / "python.exe").exists():
+        assert about(PROGRAMS / "lightsuit.exe") == f"Lightsuit {version}", about(PROGRAMS / "lightsuit.exe")
     print(f"  {version} works: version, connector, tools" + ("" if PORTABLE else ", shortcuts, list of apps"), flush=True)
 
 
@@ -239,19 +360,27 @@ def update(dist: Path, place: Path) -> str:
     here = f"http://127.0.0.1:{server.server_port}"
     (place / "l.zip").write_bytes((dist / "Lightsuit-Windows.zip").read_bytes())
     (place / "latest.json").write_text(json.dumps(new | {"url": f"{here}/l.zip"}), encoding="utf-8")
-    app = App()  # it stays open through all of this
-    if not PORTABLE:
+    app, there = App(), {"LIGHTSUIT_NEWEST": f"{here}/latest.json"}  # the app stays open through all of this
+    if PORTABLE:
+        said = run(PROGRAMS / "lightsuit.exe", "update", **there)
+        print("  " + "\n  ".join(said.splitlines()), flush=True)
+    else:
         print(f"  the AI app looks: {app.look()}", flush=True)
-    said = run(PROGRAMS / "lightsuit.exe", "update", LIGHTSUIT_NEWEST=f"{here}/latest.json")
-    print("  " + "\n  ".join(said.splitlines()), flush=True)
+        is_open(b"WAKE 999\n")
+        wait("it closes", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old))
+        for name in ("update-looked", "update-seen"):
+            (HOME / "data" / name).unlink(missing_ok=True)
+        # As on every computer: some time after it was opened it offers the new one, and the person presses "Update".
+        subprocess.Popen([PROGRAMS / "lightsuit-gui.exe"], cwd=HOME, close_fds=True, env=os.environ | there)
+        until("the person has pressed Update, and the new one is laid out", lambda: version_in(HOME / "current") != old, 300)
+        until("the new one has opened itself", lambda: "lightsuit-gui.exe" in running(HOME / "versions" / new["version"]))
+        until(f"{old} has made room for it", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old) and is_open())
+        time.sleep(2)
+        photo(f"{new['version']} right after the update")
+        assert black_windows() == BLACK, "a black window has opened"
+        print(f"  the AI app still has the connector of {old}, and looks: {app.look()}")
     server.shutdown()
     assert version_in(HOME / "current") == new["version"], version_in(HOME / "current")
-    if not PORTABLE:
-        # What the old one does itself when the person has pressed "Update" on its bar.
-        subprocess.Popen([PROGRAMS / "lightsuit-gui.exe", "--updated"], cwd=HOME, close_fds=True)
-        until(f"{old} has made room for it", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old))
-        until("the new one is open", lambda: is_open() and "lightsuit-gui.exe" in running(HOME / "versions" / new["version"]))
-        print(f"  the AI app still has the connector of {old}, and looks: {app.look()}")
     assert app.connector.poll() is None
     assert (HOME / "versions" / old).is_dir(), "one can still go back"
     app.quit()
@@ -279,6 +408,8 @@ def main() -> None:
         raise SystemExit("This installs and removes Lightsuit for real, so it only runs on a test machine.")
     if HOME.exists():
         raise SystemExit(f"{HOME} is already there.")
+    global BLACK
+    BLACK, person = black_windows(), None if PORTABLE else Person()
     with tempfile.TemporaryDirectory(prefix="try lightsuit ", ignore_cleanup_errors=True) as place:
         for name in ("new", "old", "site"):
             (Path(place) / name).mkdir()
@@ -292,6 +423,9 @@ def main() -> None:
                 measure()
             check(update(args.dist, Path(place) / "site"))
             remove()
+    if person:
+        print(f"The person has allowed something {person.answers} times.")
+        person.eyes.kill()
     print("Everything worked.")
 
 

@@ -322,7 +322,8 @@ impl Fingers for Made {
     fn draw(&self, _: Window, way: &[Step], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No> {
         let (first, last) = (way[0], way[way.len() - 1]);
         way.iter().for_each(|(x, y, _)| seen(*x, *y));
-        self.does(format!("draw {},{} {},{}", first.0, first.1, last.0, last.1))
+        let (many, takes) = (way.len(), way.iter().map(|(_, _, pause)| pause).sum::<f64>());
+        self.does(format!("draw {},{} {},{} in {many} steps and {takes:.4} s", first.0, first.1, last.0, last.1))
     }
 
     fn scroll(&self, _: Window, x: i32, y: i32, direction: &str, amount: i32) -> Result<Way, No> {
