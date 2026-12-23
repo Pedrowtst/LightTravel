@@ -2,6 +2,7 @@
 //! Plays recorded stories over a real web socket, with a server that behaves like Gemini Live, and compares what the server
 //! hears and what the person sees.
 
+use std::fmt::Display;
 use std::io::Result;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
@@ -88,13 +89,17 @@ fn normal(message: &Value, pictures: &mut usize) -> Option<Value> {
     }
 }
 
+/// The bar has no word for a sound, so it is written down as one that it never gets from the assistant.
+fn plays(first: impl Display, size: impl Display) -> Command {
+    Command::Apps { apps: vec![], note: format!("a sound of {size} bytes that begins with {first}") }
+}
+
 struct Speaker(Arc<Desk>);
 
 impl Sound for Speaker {
     fn mute(&self, _: bool) {}
     fn play(&self, sound: Vec<u8>) {
-        // The bar has no word for it, so it is written down as one that it never gets.
-        self.0.add(Command::Snapshot { path: sound[0].to_string(), target: sound.len().to_string() });
+        self.0.add(plays(sound[0], sound.len()));
     }
     fn clear(&self) {}
     fn is_playing(&self) -> bool {
@@ -138,7 +143,7 @@ fn event(what: &Value, desk: &Desk) -> Event {
 /// What the bar is told in a story. The number of an approval is another one each time.
 fn command(what: &Value) -> Command {
     if what["cmd"] == "plays" {
-        return Command::Snapshot { path: what["sound"].to_string(), target: what["size"].to_string() };
+        return plays(&what["sound"], &what["size"]);
     }
     let mut what = what.clone();
     if ["approval_request", "approval_clear"].iter().any(|name| what["cmd"] == *name) {

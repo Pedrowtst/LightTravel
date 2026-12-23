@@ -41,11 +41,6 @@ pub fn save(path: &Path, pixels: &[u8], width: usize, height: usize) -> io::Resu
     fs::write(path, out)
 }
 
-/// The part of a larger picture that lies in this area.
-pub fn cut(pixels: &[u8], width: usize, (x, y, w, h): (usize, usize, usize, usize)) -> Vec<u8> {
-    (y..y + h).flat_map(|row| &pixels[(row * width + x) * 4..][..w * 4]).copied().collect()
-}
-
 fn check(data: &[u8]) -> u32 {
     let table: Vec<u32> =
         (0..256).map(|n| (0..8).fold(n, |c, _| if c & 1 == 1 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 })).collect();

@@ -66,7 +66,6 @@ pub struct Ink {
     fonts: Rc<Fonts>,
     pub room: Room,
     pub marks: Vec<Mark>,
-    pub on_glass: bool, // the card behind a note is real glass, drawn elsewhere
     pub paper: Option<Color>,
     pub ink: Option<Color>,
     pub now: f64,
@@ -83,7 +82,6 @@ impl Ink {
             fonts,
             room: Room { width: w, height: h, full: None },
             marks: vec![],
-            on_glass: true,
             paper: None,
             ink: None,
             now: 0.0,
@@ -225,9 +223,6 @@ impl Ink {
 
     /// Gives every mark its light and every note its glass card.
     fn mold(&mut self, stage: &mut Stage) {
-        if !self.on_glass {
-            return;
-        }
         let k = stage.scale;
         let mut molded = vec![];
         for m in &self.marks {
