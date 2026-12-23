@@ -73,22 +73,40 @@ impl Script {
         }
         let mut tree = parse(&source.replace("\r\n", "\n").replace('\r', "\n"))?;
         let first = source.trim_start().lines().next().unwrap_or("");
-        let title = if first.starts_with('#') { first.trim_matches(['#', ' ']).split_whitespace().collect::<Vec<_>>().join(" ") } else { String::new() };
+        let title = if first.starts_with('#') {
+            first.trim_matches(['#', ' ']).split_whitespace().collect::<Vec<_>>().join(" ")
+        } else {
+            String::new()
+        };
 
         let everything = walk(tree.iter().map(Node::Stmt));
         let mere = mere_words(&everything);
         let mut script = Script {
-            title, texts: Vec::new(), names: HashSet::new(), functions: HashSet::new(), unused: Vec::new(), begun: String::new(),
-            read: Vec::new(), own: HashSet::new(), given: HashMap::new(), code: Rc::default(),
+            title,
+            texts: Vec::new(),
+            names: HashSet::new(),
+            functions: HashSet::new(),
+            unused: Vec::new(),
+            begun: String::new(),
+            read: Vec::new(),
+            own: HashSet::new(),
+            given: HashMap::new(),
+            code: Rc::default(),
         };
         let mut made: HashMap<Text, usize> = HashMap::new();
         for node in &everything {
             match node {
                 Node::Expr(e) => match &e.kind {
-                    Kind::Constant(Const::Text(text)) if !mere.contains(&Rc::as_ptr(e)) => script.texts.push(text.to_string()),
+                    Kind::Constant(Const::Text(text)) if !mere.contains(&Rc::as_ptr(e)) => {
+                        script.texts.push(text.to_string())
+                    }
                     Kind::Name(name, stores) => {
                         script.names.insert(name.clone());
-                        if *stores { *made.entry(name.clone()).or_default() += 1 } else { script.read.push((e.line, name.clone())) }
+                        if *stores {
+                            *made.entry(name.clone()).or_default() += 1
+                        } else {
+                            script.read.push((e.line, name.clone()))
+                        }
                     }
                     Kind::Lambda(def) => script.own.extend(def.params.iter().map(|param| param.name.clone())),
                     _ => {}
@@ -99,7 +117,9 @@ impl Script {
                         script.own.extend(def.params.iter().map(|param| &param.name).chain([&def.name]).cloned());
                     }
                     Do::Try { rescues, .. } => script.own.extend(rescues.iter().filter_map(|one| one.name.clone())),
-                    Do::Import(names) | Do::From(_, names) => script.own.extend(names.iter().map(|(_, own)| own.clone())),
+                    Do::Import(names) | Do::From(_, names) => {
+                        script.own.extend(names.iter().map(|(_, own)| own.clone()))
+                    }
                     _ => {}
                 },
             }
@@ -133,7 +153,10 @@ impl Script {
         let usual = usual();
         for (line, name) in &self.read {
             if !words.contains(&&**name) && !self.own.contains(name) && !usual.iter().any(|(known, _)| known == name) {
-                return Err(format!("Line {line}: “{name}” is not known here. To see and to act there are: {}.", words.join(" ")));
+                return Err(format!(
+                    "Line {line}: “{name}” is not known here. To see and to act there are: {}.",
+                    words.join(" ")
+                ));
             }
         }
         Ok(())
@@ -150,7 +173,10 @@ impl Script {
             Err(Why::Trouble(text, _) | Why::Endless(text)) => End::Trouble(text),
             Err(Why::Over(text) | Why::Said(text, _)) => End::Over(text),
         };
-        let values = machine.names().filter(|(name, value)| self.is_news(name, value)).map(|(name, value)| (name.clone(), value.clone()));
+        let values = machine
+            .names()
+            .filter(|(name, value)| self.is_news(name, value))
+            .map(|(name, value)| (name.clone(), value.clone()));
         let run = Run { end, broke: machine.broke, left: machine.steps.left(), values: values.collect() };
         drop(machine);
         heap::clean_up();
@@ -167,7 +193,8 @@ impl Script {
 fn check_imports(everything: &[Node], names: &HashSet<Text>) -> Result<(), Wrong> {
     for node in everything {
         let Node::Stmt(s) = node else { continue };
-        let is_missing = |module: &str, own: &str| !is_module(module) && names.contains(own.split('.').next().unwrap_or(""));
+        let is_missing =
+            |module: &str, own: &str| !is_module(module) && names.contains(own.split('.').next().unwrap_or(""));
         let missing = match &s.kind {
             Do::Import(modules) => modules.iter().any(|(module, own)| is_missing(module, own)),
             Do::From(module, parts) => parts.iter().any(|(_, own)| is_missing(module, own)),
@@ -192,7 +219,10 @@ fn mere_words(everything: &[Node]) -> HashSet<*const Expr> {
                 Kind::Name(name, _) if matches!(&**name, "note" | "print" | "stop") => shown.extend(given),
                 Kind::Attribute(holder, name) => {
                     joined.push(holder);
-                    if matches!(&**name, "split" | "replace" | "strip" | "lstrip" | "rstrip" | "startswith" | "endswith") {
+                    if matches!(
+                        &**name,
+                        "split" | "replace" | "strip" | "lstrip" | "rstrip" | "startswith" | "endswith"
+                    ) {
                         found.extend(given);
                     }
                 }
@@ -221,12 +251,18 @@ type Beginning = (Vec<String>, Option<(u32, Text)>);
 /// does nothing but define, that is what it means, so the call is added.
 fn beginning(tree: &[Stmt], everything: &[Node]) -> Result<Beginning, Wrong> {
     let reads = |nodes: &[Node], wanted: &Text| {
-        nodes.iter().filter(|node| matches!(node, Node::Expr(e) if matches!(&e.kind, Kind::Name(name, false) if name == wanted))).count()
+        nodes
+            .iter()
+            .filter(
+                |node| matches!(node, Node::Expr(e) if matches!(&e.kind, Kind::Name(name, false) if name == wanted)),
+            )
+            .count()
     };
     let mut unused: Vec<(u32, &Rc<Def>)> = Vec::new();
     for (at, part) in tree.iter().enumerate() {
         let Do::Def(def) = &part.kind else { continue };
-        let is_last = !tree[at + 1..].iter().any(|other| matches!(&other.kind, Do::Def(other) if other.name == def.name));
+        let is_last =
+            !tree[at + 1..].iter().any(|other| matches!(&other.kind, Do::Def(other) if other.name == def.name));
         // One that calls only itself is not called.
         if is_last && reads(everything, &def.name) == reads(&walk([Node::Stmt(part)]), &def.name) {
             unused.push((part.line, def));
@@ -240,14 +276,18 @@ fn beginning(tree: &[Stmt], everything: &[Node]) -> Result<Beginning, Wrong> {
     if unused.is_empty() || !tree.iter().all(defines) {
         return Ok((unused.iter().map(|(_, def)| def.name.to_string()).collect(), None));
     }
-    let ready: Vec<_> = unused.iter().filter(|(_, def)| def.params.iter().all(|param| param.preset.is_some())).collect();
+    let ready: Vec<_> =
+        unused.iter().filter(|(_, def)| def.params.iter().all(|param| param.preset.is_some())).collect();
     if let [(line, def)] = ready[..] {
         return Ok((Vec::new(), Some((*line, def.name.clone()))));
     }
     let them = if ready.is_empty() { unused.iter().collect() } else { ready };
     let calls: Vec<String> = them.iter().map(|(_, def)| format!("{}()", def.name)).collect();
     let line = unused[unused.len() - 1].0;
-    Err(Wrong::new(line, format!("nothing calls {}, so nothing would happen. Do it in the last line", calls.join(" or "))))
+    Err(Wrong::new(
+        line,
+        format!("nothing calls {}, so nothing would happen. Do it in the last line", calls.join(" or ")),
+    ))
 }
 
 /// The value of something that is only written down, such as [1, "a"].

@@ -79,7 +79,9 @@ pub fn iter(value: &Value) -> Result<Walk, Fault> {
     let keys: Vec<Value> = match value {
         Value::Range(range) => return Ok(Walk::Range(range.start, range.step, range.len())),
         Value::Iter(iter) => return Ok(Walk::Iter(iter.clone())),
-        Value::List(_) | Value::Pair(..) | Value::Tuple(_) | Value::Str(_) | Value::Deque(_) => return Ok(Walk::Row(value.clone(), 0)),
+        Value::List(_) | Value::Pair(..) | Value::Tuple(_) | Value::Str(_) | Value::Deque(_) => {
+            return Ok(Walk::Row(value.clone(), 0));
+        }
         Value::Dict(dict) => dict.map.borrow().keys().cloned().collect(),
         Value::Set(set) => set.map.borrow().keys().cloned().collect(),
         Value::Frozen(set) => set.map.keys().cloned().collect(),
@@ -164,7 +166,8 @@ pub fn delete(holder: &Value, key: &Value) -> Result<(), Fault> {
             let mut places: Vec<usize> = Cut::new(ends, list.items.borrow().len())?.places().collect();
             places.sort_unstable();
             let (items, mut next) = (list.items.take(), places.into_iter().peekable());
-            let (gone, kept) = items.into_iter().enumerate().partition::<Vec<_>, _>(|(at, _)| next.next_if_eq(at).is_some());
+            let (gone, kept) =
+                items.into_iter().enumerate().partition::<Vec<_>, _>(|(at, _)| next.next_if_eq(at).is_some());
             list.items.replace(kept.into_iter().map(|(_, item)| item).collect());
             drop(gone);
             None
@@ -242,7 +245,9 @@ impl Cut {
         }
         let (long, back) = (long as i64, step < 0);
         let (first, last) = if back { (-1, long - 1) } else { (0, long) };
-        let end = |value: Option<i64>, usual: i64| value.map_or(usual, |at| if at < 0 { at + long } else { at }.clamp(first, last));
+        let end = |value: Option<i64>, usual: i64| {
+            value.map_or(usual, |at| if at < 0 { at + long } else { at }.clamp(first, last))
+        };
         let start = end(number(&ends[0])?, if back { last } else { first });
         let stop = end(number(&ends[1])?, if back { first } else { last });
         let far = if back { start - stop } else { stop - start };
@@ -286,7 +291,11 @@ fn put_several(holder: &Value, list: &Rc<List>, ends: &[Value; 3], value: &Value
         list.items.borrow_mut().splice(start..start + cut.many, new).collect()
     } else {
         if new.len() != cut.many {
-            return said(format!("attempt to assign sequence of size {} to extended slice of size {}", new.len(), cut.many));
+            return said(format!(
+                "attempt to assign sequence of size {} to extended slice of size {}",
+                new.len(),
+                cut.many
+            ));
         }
         let mut items = list.items.borrow_mut();
         cut.places().zip(new).map(|(at, one)| std::mem::replace(&mut items[at], one)).collect()

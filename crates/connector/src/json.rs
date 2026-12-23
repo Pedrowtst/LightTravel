@@ -45,7 +45,8 @@ impl<'a> Json<'a> {
 
     /// Whether it says so little that something else counts instead.
     pub fn is_nothing(self) -> bool {
-        let empty = |ends: [char; 2]| self.0.starts_with(ends[0]) && self.0[1..].trim_start_matches(SPACE).starts_with(ends[1]);
+        let empty =
+            |ends: [char; 2]| self.0.starts_with(ends[0]) && self.0[1..].trim_start_matches(SPACE).starts_with(ends[1]);
         matches!(self.0, "null" | "false" | "0" | "-0" | "0.0" | "\"\"") || empty(['[', ']']) || empty(['{', '}'])
     }
 
@@ -300,7 +301,24 @@ mod tests {
     #[test]
     fn what_is_not_json_is_refused() {
         let deep = "[".repeat(100_000);
-        for text in ["", "{", "[1,]", "{\"a\"}", "{a:1}", "01", "1.", "+1", "'a'", "\"a\nb\"", r#""\x""#, r#""\u12g4""#, "[1] 2", "nul", "-", &deep] {
+        for text in [
+            "",
+            "{",
+            "[1,]",
+            "{\"a\"}",
+            "{a:1}",
+            "01",
+            "1.",
+            "+1",
+            "'a'",
+            "\"a\nb\"",
+            r#""\x""#,
+            r#""\u12g4""#,
+            "[1] 2",
+            "nul",
+            "-",
+            &deep,
+        ] {
             assert_eq!(written(text), None, "{text:.20}");
         }
     }

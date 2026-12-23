@@ -436,8 +436,15 @@ impl Value {
     pub fn is_box(&self) -> bool {
         matches!(
             self,
-            Value::Tuple(_) | Value::List(_) | Value::Dict(_) | Value::Set(_) | Value::Frozen(_) | Value::Deque(_)
-                | Value::Function(_) | Value::Iter(_) | Value::Slice(_)
+            Value::Tuple(_)
+                | Value::List(_)
+                | Value::Dict(_)
+                | Value::Set(_)
+                | Value::Frozen(_)
+                | Value::Deque(_)
+                | Value::Function(_)
+                | Value::Iter(_)
+                | Value::Slice(_)
         )
     }
 }

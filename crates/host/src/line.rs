@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The private line between AI apps and Lightsuit. Both sides prove that they know the same key before anything else is
-//! said, just as Python's multiprocessing.connection does it, because the connectors of versions before 0.6 use that, and
-//! they go on running for days after an update. crates/connector/src/link.rs has the other end.
+//! said. Connectors go on running for days after an update, so this must not change. crates/connector/src/link.rs has the
+//! other end.
 
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
@@ -13,10 +13,6 @@ use windows::core::Result;
 
 use crate::sys::{Pipe, is, proof, random};
 
-const CHALLENGE: &[u8] = b"#CHALLENGE#";
-const WELCOME: &[u8] = b"#WELCOME#";
-const FAILURE: &[u8] = b"#FAILURE#";
-const HASH: &[u8] = b"{sha256}";
 const SHORT: usize = 256; // bytes. No message of this conversation is longer
 
 /// What the pipe is called. Tests give theirs a name of its own.
@@ -26,9 +22,8 @@ pub fn name() -> String {
 
 /// Whoever comes first makes the key. Only this user can read it.
 pub fn host_key(data: &Path) -> io::Result<Vec<u8>> {
-    let folder = data.join(".noca-creds");
-    fs::create_dir_all(&folder)?;
-    let file = folder.join("host-key");
+    fs::create_dir_all(data)?;
+    let file = data.join("host-key");
     match File::create_new(&file) {
         Ok(mut new) => new.write_all(&random::<32>()?)?,
         Err(no) if no.kind() == ErrorKind::AlreadyExists => {}
@@ -37,25 +32,34 @@ pub fn host_key(data: &Path) -> io::Result<Vec<u8>> {
     fs::read(file)
 }
 
-/// The app at the other end proves that it knows the key. False when it does not.
-pub fn ask(pipe: &Pipe, key: &[u8]) -> Result<bool> {
-    let challenge = [HASH, &random::<40>()?].concat();
-    pipe.send(&[CHALLENGE, &challenge].concat())?;
-    let (said, wanted) = (pipe.receive(SHORT)?, [HASH, &proof(key, &challenge)?].concat());
-    // It takes as long for a wrong one as for the right one, so that nobody can feel their way to it.
-    let same = said.len() == wanted.len() && said.iter().zip(&wanted).fold(0, |all, (a, b)| all | (a ^ b)) == 0;
-    pipe.send(if same { WELCOME } else { FAILURE })?;
-    Ok(same)
+/// The app at the other end proves that it knows the key, and then so do we, or anybody could take our place. Each side has
+/// its own name in the proof, so that nobody can pass on what another one has said. False when the app does not know it.
+pub fn let_in(pipe: &Pipe, key: &[u8]) -> Result<bool> {
+    let ask = random::<32>()?;
+    pipe.send(&ask)?;
+    let said = pipe.receive(SHORT)?;
+    let Some((asked, theirs)) = said.split_at_checked(ask.len()) else { return Ok(false) };
+    let both = |who: &[u8]| proof(key, &[who, &ask, asked].concat());
+    let known = is_same(theirs, &both(b"connector")?);
+    let ours = if known { both(b"host")?.to_vec() } else { b"no".to_vec() };
+    pipe.send(&ours)?;
+    Ok(known)
 }
 
-/// And so do we, or anybody could take our place.
-pub fn answer(pipe: &Pipe, key: &[u8]) -> Result<bool> {
-    let message = pipe.receive(SHORT)?;
-    let Some(challenge) = message.strip_prefix(CHALLENGE).filter(|c| c.starts_with(HASH)) else {
+/// The other side of that.
+pub fn go_in(pipe: &Pipe, key: &[u8]) -> Result<bool> {
+    let (asked, ask) = (pipe.receive(SHORT)?, random::<32>()?);
+    if asked.len() != ask.len() {
         return Ok(false);
-    };
-    pipe.send(&[HASH, &proof(key, challenge)?].concat())?;
-    Ok(pipe.receive(SHORT)? == WELCOME)
+    }
+    let both = |who: &[u8]| proof(key, &[who, &asked, &ask].concat());
+    pipe.send(&[&ask[..], &both(b"connector")?].concat())?;
+    Ok(is_same(&pipe.receive(SHORT)?, &both(b"host")?))
+}
+
+/// It takes as long for a wrong one as for the right one, so that nobody can feel their way to it.
+fn is_same(said: &[u8], wanted: &[u8]) -> bool {
+    said.len() == wanted.len() && said.iter().zip(wanted).fold(0, |all, (a, b)| all | (a ^ b)) == 0
 }
 
 /// Asks a small host to make room for the app. One that belongs to another copy of Lightsuit does not listen, but leaves
@@ -63,7 +67,7 @@ pub fn answer(pipe: &Pipe, key: &[u8]) -> Result<bool> {
 pub fn ask_to_leave(name: &str, key: &[u8]) {
     let ask = || {
         let pipe = Pipe::open(name)?;
-        if answer(&pipe, key)? && ask(&pipe, key)? {
+        if go_in(&pipe, key)? {
             pipe.send(br#"{"leave": true}"#)?;
             let _ = pipe.receive(SHORT); // until it has read that and closes its end
         }

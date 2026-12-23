@@ -123,19 +123,50 @@ fn stack_now() -> usize {
 impl<'w> Machine<'w> {
     pub fn new(code: Rc<Code>, words: Vec<(Rc<str>, Value)>, world: &'w mut dyn World) -> Self {
         let by_name: HashMap<&str, &Value> = words.iter().map(|(name, value)| (&**name, value)).collect();
-        let found = code.names.iter().map(|name| by_name.get(&*name.text).map_or(Value::Unset, |value| (*value).clone())).collect();
+        let found = code
+            .names
+            .iter()
+            .map(|name| by_name.get(&*name.text).map_or(Value::Unset, |value| (*value).clone()))
+            .collect();
         let (globals, slots) = (vec![Value::Unset; code.globals.len()], code.slots as usize);
         rest();
         Machine {
-            world, code, globals, found, words, order: Vec::new(), stack: vec![Value::Unset; slots], held: Vec::new(), text: String::new(), calls: Vec::new(),
-            tries: Vec::new(), walks: Vec::new(), frame: None, base: 0, line: 0, made: 0, steps: Steps::new(), at_break: 0, broke: 0, chance: Chance::new(),
+            world,
+            code,
+            globals,
+            found,
+            words,
+            order: Vec::new(),
+            stack: vec![Value::Unset; slots],
+            held: Vec::new(),
+            text: String::new(),
+            calls: Vec::new(),
+            tries: Vec::new(),
+            walks: Vec::new(),
+            frame: None,
+            base: 0,
+            line: 0,
+            made: 0,
+            steps: Steps::new(),
+            at_break: 0,
+            broke: 0,
+            chance: Chance::new(),
             bottom: stack_now(),
         }
     }
 
     /// Carries out the script once, from top to bottom.
     pub fn play(&mut self) -> Result<(), Fault> {
-        self.calls.push(Call { back: 0, base: 0, line: 0, frame: None, around: None, tries: 0, walks: 0, function: None });
+        self.calls.push(Call {
+            back: 0,
+            base: 0,
+            line: 0,
+            frame: None,
+            around: None,
+            tries: 0,
+            walks: 0,
+            function: None,
+        });
         self.run(0, 0).map(drop)
     }
 
@@ -170,7 +201,11 @@ impl<'w> Machine<'w> {
     }
 
     /// What it gives for each of these rows of values.
-    pub fn call_with_each<X: AsRef<[Value]>>(&mut self, what: &Value, mut rows: impl Iterator<Item = X>) -> Result<Vec<Value>, Fault> {
+    pub fn call_with_each<X: AsRef<[Value]>>(
+        &mut self,
+        what: &Value,
+        mut rows: impl Iterator<Item = X>,
+    ) -> Result<Vec<Value>, Fault> {
         let from = self.held.len();
         let done = rows.try_for_each(|row| {
             let value = self.call(what, row.as_ref())?;
@@ -242,7 +277,13 @@ impl<'w> Machine<'w> {
     // --- calls ---------------------------------------------------------------------------------------------------
 
     /// Begins a call. Its values are the last ones on the stack, with a place for the function itself below them.
-    fn enter(&mut self, function: Rc<Function>, given: usize, named: &[(Rc<str>, Value)], back: usize) -> Result<usize, Fault> {
+    fn enter(
+        &mut self,
+        function: Rc<Function>,
+        given: usize,
+        named: &[(Rc<str>, Value)],
+        back: usize,
+    ) -> Result<usize, Fault> {
         let home = function.home.clone();
         let proto = &home.protos[function.which];
         self.tick(proto.line)?;
@@ -272,7 +313,8 @@ impl<'w> Machine<'w> {
         }
         if self.stack[base..].iter().any(|value| matches!(value, Value::Unset)) {
             let all = wanted.iter().zip(&self.stack[base..]);
-            let missing: Vec<&str> = all.filter(|(_, value)| matches!(value, Value::Unset)).map(|(name, _)| &**name).collect();
+            let missing: Vec<&str> =
+                all.filter(|(_, value)| matches!(value, Value::Unset)).map(|(name, _)| &**name).collect();
             return said(format!("{}() needs {}", proto.name, missing.join(" and ")));
         }
         let mut frame = function.around.clone();
@@ -284,7 +326,14 @@ impl<'w> Machine<'w> {
         self.stack.resize(base + proto.slots as usize, Value::Unset);
         let around = std::mem::replace(&mut self.frame, frame.clone());
         self.calls.push(Call {
-            back, base: self.base, line: self.line, frame, around, tries: self.tries.len(), walks: self.walks.len(), function: Some(function),
+            back,
+            base: self.base,
+            line: self.line,
+            frame,
+            around,
+            tries: self.tries.len(),
+            walks: self.walks.len(),
+            function: Some(function),
         });
         self.base = base;
         Ok(proto.start as usize)
@@ -300,9 +349,7 @@ impl<'w> Machine<'w> {
             && function.home.protos[function.which].seen
         {
             // Its names may hold functions that see these names, while nobody else holds either of them.
-            let is_own = |value: &&Value| {
-                matches!(value, Value::Function(inner) if Rc::strong_count(inner) == 1 && inner.around.as_ref().is_some_and(|f| Rc::ptr_eq(f, &frame)))
-            };
+            let is_own = |value: &&Value| matches!(value, Value::Function(inner) if Rc::strong_count(inner) == 1 && inner.around.as_ref().is_some_and(|f| Rc::ptr_eq(f, &frame)));
             let circle = frame.slots.borrow().iter().filter(is_own).count();
             if circle > 0 && Rc::strong_count(&frame) == circle + 1 {
                 drop(frame.slots.take());
@@ -312,7 +359,14 @@ impl<'w> Machine<'w> {
     }
 
     /// Carries out a word of the language or of the host with the values on the stack.
-    fn word(&mut self, what: &Value, holder: &Value, at: usize, given: usize, named: &[(Rc<str>, Value)]) -> Result<Value, Fault> {
+    fn word(
+        &mut self,
+        what: &Value,
+        holder: &Value,
+        at: usize,
+        given: usize,
+        named: &[(Rc<str>, Value)],
+    ) -> Result<Value, Fault> {
         // Only one that was given something to call can call the script back, which needs the stack as it is. All the
         // others get their values where they are.
         if !named.is_empty() || self.stack[at..at + given].iter().any(Value::is_callable) {
@@ -367,7 +421,13 @@ impl<'w> Machine<'w> {
             self.made = 0;
             heap::clean_up();
             let walks = self.walks.iter().flat_map(Walk::left);
-            let values = self.stack.iter().chain(&self.held).chain(&self.globals).chain(walks).chain(self.words.iter().map(|(_, value)| value));
+            let values = self
+                .stack
+                .iter()
+                .chain(&self.held)
+                .chain(&self.globals)
+                .chain(walks)
+                .chain(self.words.iter().map(|(_, value)| value));
             let frames = self.calls.iter().flat_map(|call| [&call.frame, &call.around]).chain([&self.frame]);
             if heap::is_too_much(values, frames.flatten().cloned()) {
                 return Err(Fault::endless(self.line, "it keeps far too much in its lists."));
@@ -523,7 +583,11 @@ impl<'w> Machine<'w> {
                 }
                 Op::One(how) => {
                     let value = self.pop();
-                    let value = if let (One::Not, Value::Bool(truth)) = (how, &value) { Value::Bool(!truth) } else { one(how, &value)? };
+                    let value = if let (One::Not, Value::Bool(truth)) = (how, &value) {
+                        Value::Bool(!truth)
+                    } else {
+                        one(how, &value)?
+                    };
                     self.stack.push(value);
                 }
                 Op::Compare(how) => {
@@ -613,7 +677,11 @@ impl<'w> Machine<'w> {
                     let called = &code.texts[called as usize];
                     let what = self.pop();
                     // time() for time.time()
-                    let what = if let Value::Module(module) = &what { module.get(called).cloned().unwrap_or(Value::None) } else { what };
+                    let what = if let Value::Module(module) = &what {
+                        module.get(called).cloned().unwrap_or(Value::None)
+                    } else {
+                        what
+                    };
                     if !what.is_callable() {
                         let name = if called.is_empty() { walk::start(&what) } else { called.to_string() };
                         return said(format!("{name} is not a function"));
@@ -779,12 +847,14 @@ impl<'w> Machine<'w> {
                     if let Some(frame) = &self.frame {
                         heap::is_seen(frame);
                     }
-                    let function = Function { home: code.clone(), which: which as usize, presets, around: self.frame.clone() };
+                    let function =
+                        Function { home: code.clone(), which: which as usize, presets, around: self.frame.clone() };
                     self.stack.push(Value::Function(Rc::new(function)));
                 }
                 Op::Import(which) => {
                     let (name, module) = &code.imports[which as usize];
-                    let holder = self.words.iter().find(|(known, _)| known == module).map_or(&Value::None, |(_, value)| value);
+                    let holder =
+                        self.words.iter().find(|(known, _)| known == module).map_or(&Value::None, |(_, value)| value);
                     let value = if let Value::Module(parts) = holder { parts.get(name).cloned() } else { None };
                     let value = value.ok_or_else(|| no_part(holder, name))?;
                     self.stack.push(value);
@@ -805,7 +875,13 @@ impl<'w> Machine<'w> {
                 Op::Broke(by_break) => self.broke = if by_break { self.at_break } else { 0 },
                 Op::Try(which) => {
                     let (rescue, last) = code.tries[which as usize];
-                    self.tries.push(Try { rescue, last, height: self.stack.len(), walks: self.walks.len(), now: Now::Body });
+                    self.tries.push(Try {
+                        rescue,
+                        last,
+                        height: self.stack.len(),
+                        walks: self.walks.len(),
+                        now: Now::Body,
+                    });
                 }
                 Op::Other(kinds, to) => {
                     let kind = if let Some(Try { now: Now::Rescue(kind), .. }) = self.tries.last() { kind } else { "" };

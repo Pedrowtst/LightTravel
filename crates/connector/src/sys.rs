@@ -59,7 +59,15 @@ impl Pipe {
             // SAFETY: the name lives as long as both calls.
             let opened = unsafe {
                 match WaitNamedPipeW(&name, 1000).ok() {
-                    Ok(()) => CreateFileW(&name, GENERIC_READ.0 | GENERIC_WRITE.0, FILE_SHARE_NONE, None, OPEN_EXISTING, how, None),
+                    Ok(()) => CreateFileW(
+                        &name,
+                        GENERIC_READ.0 | GENERIC_WRITE.0,
+                        FILE_SHARE_NONE,
+                        None,
+                        OPEN_EXISTING,
+                        how,
+                        None,
+                    ),
                     Err(no) => Err(no),
                 }
             };
@@ -90,7 +98,8 @@ impl Pipe {
             message.resize(had + ROOM, 0);
             let free = &mut message[had..];
             // SAFETY: as in send().
-            let (count, more) = self.finish(&event, |state| unsafe { ReadFile(raw(&self.handle), Some(free), None, Some(state)) })?;
+            let (count, more) =
+                self.finish(&event, |state| unsafe { ReadFile(raw(&self.handle), Some(free), None, Some(state)) })?;
             message.truncate(had + count);
             if !more {
                 return Ok(());
@@ -147,11 +156,23 @@ impl Process {
     fn start_as(command: &OsStr, folder: &Path, how: PROCESS_CREATION_FLAGS) -> Result<Process> {
         let mut line: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(command).chain([0]).collect();
         let folder = HSTRING::from(folder);
-        let shared = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, bInheritHandle: true.into(), ..Default::default() };
+        let shared = SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            bInheritHandle: true.into(),
+            ..Default::default()
+        };
         // SAFETY: everything that Windows gets a pointer to is a local variable here, and outlives CreateProcessW.
         unsafe {
             let read_write = GENERIC_READ.0 | GENERIC_WRITE.0;
-            let nothing = own(CreateFileW(w!("NUL"), read_write, FILE_SHARE_READ | FILE_SHARE_WRITE, Some(&shared), OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None)?);
+            let nothing = own(CreateFileW(
+                w!("NUL"),
+                read_write,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                Some(&shared),
+                OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL,
+                None,
+            )?);
             let (nul, mut size) = ([raw(&nothing)], 0);
             let _ = InitializeProcThreadAttributeList(None, 1, None, &mut size); // only says how much room it needs
             let mut room = vec![0usize; size.div_ceil(size_of::<usize>())];
@@ -160,13 +181,33 @@ impl Process {
             let mut about = STARTUPINFOEXW { lpAttributeList: list, ..Default::default() };
             about.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
             about.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-            (about.StartupInfo.hStdInput, about.StartupInfo.hStdOutput, about.StartupInfo.hStdError) = (nul[0], nul[0], nul[0]);
+            (about.StartupInfo.hStdInput, about.StartupInfo.hStdOutput, about.StartupInfo.hStdError) =
+                (nul[0], nul[0], nul[0]);
             let mut made = PROCESS_INFORMATION::default();
-            let done = UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize, Some(nul.as_ptr().cast()), size_of_val(&nul), None, None)
-                .and_then(|()| {
-                    let how = how | EXTENDED_STARTUPINFO_PRESENT;
-                    CreateProcessW(None, Some(PWSTR(line.as_mut_ptr())), None, None, true, how, None, &folder, &about.StartupInfo, &mut made)
-                });
+            let done = UpdateProcThreadAttribute(
+                list,
+                0,
+                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                Some(nul.as_ptr().cast()),
+                size_of_val(&nul),
+                None,
+                None,
+            )
+            .and_then(|()| {
+                let how = how | EXTENDED_STARTUPINFO_PRESENT;
+                CreateProcessW(
+                    None,
+                    Some(PWSTR(line.as_mut_ptr())),
+                    None,
+                    None,
+                    true,
+                    how,
+                    None,
+                    &folder,
+                    &about.StartupInfo,
+                    &mut made,
+                )
+            });
             DeleteProcThreadAttributeList(list);
             done?;
             drop(own(made.hThread));
@@ -207,6 +248,9 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(process.ended(), Some(3));
-        assert!(is(&Process::start(OsStr::new("there-is-no-such-program"), Path::new("C:\\")).err().unwrap(), ERROR_FILE_NOT_FOUND));
+        assert!(is(
+            &Process::start(OsStr::new("there-is-no-such-program"), Path::new("C:\\")).err().unwrap(),
+            ERROR_FILE_NOT_FOUND
+        ));
     }
 }

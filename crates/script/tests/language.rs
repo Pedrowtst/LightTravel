@@ -64,7 +64,11 @@ impl World for Desk {
 
 fn run_until(source: &str, stops: usize) -> (Vec<String>, Run, usize) {
     let script = Script::new(source).unwrap_or_else(|no| panic!("{no}\n{source}"));
-    let words = ["note", "look", "spot", "stop"].iter().enumerate().map(|(at, name)| (Rc::from(*name), Value::word(name, at))).collect();
+    let words = ["note", "look", "spot", "stop"]
+        .iter()
+        .enumerate()
+        .map(|(at, name)| (Rc::from(*name), Value::word(name, at)))
+        .collect();
     let mut desk = Desk { notes: Vec::new(), asked: 0, stops, looks: 0 };
     let run = script.run(words, &mut desk);
     (desk.notes, run, desk.asked)
@@ -143,37 +147,85 @@ finally:
 
 #[test]
 fn numbers_and_signs_as_python_has_them() {
-    notes("note(7 // 2, -7 // 2, -7 % 3, 7 % -3, 7.5 // 2, -7.5 % 2, 2 ** 10, 2 ** -1, 7 / 2)", &["3 -4 2 -2 3 0.5 1024 0.5 3.5"]);
-    notes("note(1 < 2 < 3, 1 < 3 < 2, 1 == 1.0 == True, not [], None or 5, 0 and 1, 5 if [] else 6)", &["True False True True 5 0 6"]);
+    notes(
+        "note(7 // 2, -7 // 2, -7 % 3, 7 % -3, 7.5 // 2, -7.5 % 2, 2 ** 10, 2 ** -1, 7 / 2)",
+        &["3 -4 2 -2 3 0.5 1024 0.5 3.5"],
+    );
+    notes(
+        "note(1 < 2 < 3, 1 < 3 < 2, 1 == 1.0 == True, not [], None or 5, 0 and 1, 5 if [] else 6)",
+        &["True False True True 5 0 6"],
+    );
     notes("note(6 & 3, 6 | 3, 6 ^ 3, ~6, 1 << 4, -9 >> 1, True & False, +True)", &["2 7 5 -7 16 -5 False 1"]);
-    notes("note(round(2.5), round(3.5), round(2.675, 2), round(1250, -2), round(-1.5), int(-2.9), int('  -12 '), float('1_0.5'))", &["2 4 2.67 1200 -2 -2 -12 10.5"]);
-    notes("note(0.1 + 0.2, sum([0.1] * 10), 1e20, 1.0, 1234567.0, -0.0, 10 ** 18, float('nan'), 1e-7)", &["0.3 1 1e+20 1 1.23457e+06 -0 1000000000000000000 nan 1e-07"]);
-    notes("note(numbers('Score: 1,200 of 3.5, -4 and 12 000'), numbers(1234567.5), divmod(-7, 2), abs(-3), max(3, 1, 2), min([4, 2], [4, 1]))", &["[1200, 3.5, -4, 12000] [1.23457e+06] (-4, 1) 3 3 [4, 1]"]);
+    notes(
+        "note(round(2.5), round(3.5), round(2.675, 2), round(1250, -2), round(-1.5), int(-2.9), int('  -12 '), float('1_0.5'))",
+        &["2 4 2.67 1200 -2 -2 -12 10.5"],
+    );
+    notes(
+        "note(0.1 + 0.2, sum([0.1] * 10), 1e20, 1.0, 1234567.0, -0.0, 10 ** 18, float('nan'), 1e-7)",
+        &["0.3 1 1e+20 1 1.23457e+06 -0 1000000000000000000 nan 1e-07"],
+    );
+    notes(
+        "note(numbers('Score: 1,200 of 3.5, -4 and 12 000'), numbers(1234567.5), divmod(-7, 2), abs(-3), max(3, 1, 2), min([4, 2], [4, 1]))",
+        &["[1200, 3.5, -4, 12000] [1.23457e+06] (-4, 1) 3 3 [4, 1]"],
+    );
 }
 
 #[test]
 fn texts_and_their_forms() {
-    notes(r#"note("a,b,,c".split(","), " a  b ".split(), "a b c".split(maxsplit=1), "x".join(["1", "2"]), "éa"[0], "abc"[::-1])"#, &["['a', 'b', '', 'c'] ['a', 'b'] ['a', 'b c'] 1x2 é cba"]);
-    notes(r#"note(f"{3.14159:.2f}|{42:>6}|{42:<6}|{42:^6}|{7:03d}|{1234567:,}|{0.256:.1%}|{255:x}|{-3:+}|{2.0}|{'ab':>4}|{1e10:g}")"#, &["3.14|    42|42    |  42  |007|1,234,567|25.6%|ff|-3|2|  ab|1e+10"]);
-    notes(r#"note(f"{1 + 1=} {'a' + "b"} {{}} {[1, 'x']}", "%", 'it\'s', "\x41\u00e9\n".strip())"#, &["1 + 1=2 ab {} [1, 'x'] % it's Aé"]);
-    notes(r#"q = [1, 2]
-note(f"{q} {q.pop()} {q}")"#, &["[1, 2] 2 [1]"]); // the pop comes after the first one was written down
-    notes(r#"note("Hello World".title().swapcase() if False else "hello world".title(), "abc".find("c"), "abcabc".rfind("b"), "a-b-c".partition("-"), "aXbX".replace("X", "."))"#, &["Hello World 2 4 ('a', '-', 'b-c') a.b."]);
+    notes(
+        r#"note("a,b,,c".split(","), " a  b ".split(), "a b c".split(maxsplit=1), "x".join(["1", "2"]), "éa"[0], "abc"[::-1])"#,
+        &["['a', 'b', '', 'c'] ['a', 'b'] ['a', 'b c'] 1x2 é cba"],
+    );
+    notes(
+        r#"note(f"{3.14159:.2f}|{42:>6}|{42:<6}|{42:^6}|{7:03d}|{1234567:,}|{0.256:.1%}|{255:x}|{-3:+}|{2.0}|{'ab':>4}|{1e10:g}")"#,
+        &["3.14|    42|42    |  42  |007|1,234,567|25.6%|ff|-3|2|  ab|1e+10"],
+    );
+    notes(
+        r#"note(f"{1 + 1=} {'a' + "b"} {{}} {[1, 'x']}", "%", 'it\'s', "\x41\u00e9\n".strip())"#,
+        &["1 + 1=2 ab {} [1, 'x'] % it's Aé"],
+    );
+    notes(
+        r#"q = [1, 2]
+note(f"{q} {q.pop()} {q}")"#,
+        &["[1, 2] 2 [1]"],
+    ); // the pop comes after the first one was written down
+    notes(
+        r#"note("Hello World".title().swapcase() if False else "hello world".title(), "abc".find("c"), "abcabc".rfind("b"), "a-b-c".partition("-"), "aXbX".replace("X", "."))"#,
+        &["Hello World 2 4 ('a', '-', 'b-c') a.b."],
+    );
 }
 
 #[test]
 fn lists_dicts_and_sets() {
-    notes("a = [3, 1, 2]\na.sort(reverse=True)\na[1:2] = [7, 8]\ndel a[0]\na += [5]\nnote(a, a[-1], a[1:], a.index(8), 7 in a)", &["[7, 8, 1, 5] 5 [8, 1, 5] 1 True"]);
-    notes("d = {'a': 1}\nd['b'] = 2\nd.setdefault('c', []).append(3)\nnote(d, d.get('z', 9), d.pop('a'), list(d), [k for k, v in d.items() if v])", &["{'b': 2, 'c': [3]} 9 1 ['b', 'c'] ['b', 'c']"]);
-    notes("s = {3, 1, 2}\ns |= {5}\nnote(s, s & {1, 5}, s - {1}, s ^ {9, 1}, {1} < s, sorted(s), len(s), 9 not in s)", &["{1, 2, 3, 5} {1, 5} {2, 3, 5} {2, 3, 5, 9} True [1, 2, 3, 5] 4 True"]);
-    notes("from collections import defaultdict, Counter\nd = defaultdict(list)\nd['x'].append(1)\nc = Counter('banana')\nnote(dict(d), c.most_common(2), c['z'])", &["{'x': [1]} [('a', 3), ('n', 2)] 0"]);
-    notes("m = [[0] * 3 for _ in range(2)]\nm[1][2] = 5\nnote(m, {x: x * x for x in range(3)}, {x % 2 for x in range(5)}, list(zip([1, 2], 'ab')), list(enumerate('ab', 1)))", &["[[0, 0, 0], [0, 0, 5]] {0: 0, 1: 1, 2: 4} {0, 1} [(1, 'a'), (2, 'b')] [(1, 'a'), (2, 'b')]"]);
+    notes(
+        "a = [3, 1, 2]\na.sort(reverse=True)\na[1:2] = [7, 8]\ndel a[0]\na += [5]\nnote(a, a[-1], a[1:], a.index(8), 7 in a)",
+        &["[7, 8, 1, 5] 5 [8, 1, 5] 1 True"],
+    );
+    notes(
+        "d = {'a': 1}\nd['b'] = 2\nd.setdefault('c', []).append(3)\nnote(d, d.get('z', 9), d.pop('a'), list(d), [k for k, v in d.items() if v])",
+        &["{'b': 2, 'c': [3]} 9 1 ['b', 'c'] ['b', 'c']"],
+    );
+    notes(
+        "s = {3, 1, 2}\ns |= {5}\nnote(s, s & {1, 5}, s - {1}, s ^ {9, 1}, {1} < s, sorted(s), len(s), 9 not in s)",
+        &["{1, 2, 3, 5} {1, 5} {2, 3, 5} {2, 3, 5, 9} True [1, 2, 3, 5] 4 True"],
+    );
+    notes(
+        "from collections import defaultdict, Counter\nd = defaultdict(list)\nd['x'].append(1)\nc = Counter('banana')\nnote(dict(d), c.most_common(2), c['z'])",
+        &["{'x': [1]} [('a', 3), ('n', 2)] 0"],
+    );
+    notes(
+        "m = [[0] * 3 for _ in range(2)]\nm[1][2] = 5\nnote(m, {x: x * x for x in range(3)}, {x % 2 for x in range(5)}, list(zip([1, 2], 'ab')), list(enumerate('ab', 1)))",
+        &["[[0, 0, 0], [0, 0, 5]] {0: 0, 1: 1, 2: 4} {0, 1} [(1, 'a'), (2, 'b')] [(1, 'a'), (2, 'b')]"],
+    );
 }
 
 #[test]
 fn sets_keep_the_order_in_which_things_came() {
     notes("seen = {frozenset([1, 2])}\nnote({2, 1} in seen, {3} in seen)", &["True False"]);
-    notes("s = {'pear', 'fig', 'date'}\ns.add('kiwi')\ns.discard('fig')\ns.add('fig')\nnote([x for x in s], s.pop())", &["['pear', 'date', 'kiwi', 'fig'] fig"]);
+    notes(
+        "s = {'pear', 'fig', 'date'}\ns.add('kiwi')\ns.discard('fig')\ns.add('fig')\nnote([x for x in s], s.pop())",
+        &["['pear', 'date', 'kiwi', 'fig'] fig"],
+    );
 }
 
 #[test]
@@ -211,8 +263,14 @@ note(eaten, bin(eaten).count("1"), eaten == (1 << len(fruits)) - 1, [i for i in 
 
 #[test]
 fn one_after_the_other() {
-    notes("rest = iter({3: 'a', 5: 'b', 7: 'c'})\nnote(next(rest), next(rest), list(rest), next(rest, None))", &["3 5 [7] None"]);
-    notes("import itertools, heapq\nnote(list(itertools.chain([1], [2, 3])), list(itertools.pairwise('abc')), heapq.nsmallest(2, [5, 1, 4]), pow(2, 5))", &["[1, 2, 3] [('a', 'b'), ('b', 'c')] [1, 4] 32"]);
+    notes(
+        "rest = iter({3: 'a', 5: 'b', 7: 'c'})\nnote(next(rest), next(rest), list(rest), next(rest, None))",
+        &["3 5 [7] None"],
+    );
+    notes(
+        "import itertools, heapq\nnote(list(itertools.chain([1], [2, 3])), list(itertools.pairwise('abc')), heapq.nsmallest(2, [5, 1, 4]), pow(2, 5))",
+        &["[1, 2, 3] [('a', 'b'), ('b', 'c')] [1, 4] 32"],
+    );
 }
 
 #[test]
@@ -224,7 +282,10 @@ fn a_module_called_like_its_function() {
 
 #[test]
 fn names_are_looked_for_from_inside_to_outside() {
-    notes("x = 1\ndef f():\n    y = 2\n    def g(z): return x + y + z\n    return g\nnote(f()(3), [x for x in (7, 8)], x)", &["6 [7, 8] 1"]);
+    notes(
+        "x = 1\ndef f():\n    y = 2\n    def g(z): return x + y + z\n    return g\nnote(f()(3), [x for x in (7, 8)], x)",
+        &["6 [7, 8] 1"],
+    );
     notes("fs = [lambda n, i=i: n * i for i in range(3)]\nnote([f(10) for f in fs])", &["[0, 10, 20]"]);
     fails("n = 1\ndef f(): n += 1\nf()", "Line 2: write “global n” in the function to change the one outside.");
     fails("score = 1\nnote(scor)", "Line 2: “scor” is not known here. Did you mean “score”?");
@@ -232,9 +293,18 @@ fn names_are_looked_for_from_inside_to_outside() {
 
 #[test]
 fn what_is_done_in_the_end_is_always_done() {
-    notes("def f():\n    for i in range(3):\n        try:\n            if i == 1: return i\n        finally:\n            note('end', i)\nnote(f())", &["end 0", "end 1", "1"]);
-    notes("try:\n    try: 1 / 0\n    finally: note('a')\nexcept Exception as e: note(e)\nelse: note('no')", &["a", "Line 2: division by zero."]);
-    notes("for i in range(4):\n    try:\n        if i == 2: break\n        continue\n    finally: note(i)", &["0", "1", "2"]);
+    notes(
+        "def f():\n    for i in range(3):\n        try:\n            if i == 1: return i\n        finally:\n            note('end', i)\nnote(f())",
+        &["end 0", "end 1", "1"],
+    );
+    notes(
+        "try:\n    try: 1 / 0\n    finally: note('a')\nexcept Exception as e: note(e)\nelse: note('no')",
+        &["a", "Line 2: division by zero."],
+    );
+    notes(
+        "for i in range(4):\n    try:\n        if i == 2: break\n        continue\n    finally: note(i)",
+        &["0", "1", "2"],
+    );
 }
 
 #[test]
@@ -292,23 +362,42 @@ def f(what):
     finally: note(what)
 note([f(n) for n in range(7)])
 "#,
-        &["0", "1", "2", "3", "4", "5", "6",
-          "['index', 'Line 4: there is no “a” in it.', 'Line 4: division by zero.', 'part', 'type', 'value', 'any']"],
+        &[
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "['index', 'Line 4: there is no “a” in it.', 'Line 4: division by zero.', 'part', 'type', 'value', 'any']",
+        ],
     );
     // What none of them names goes to the last one, as a single one gets everything.
     notes("try: x = 1 / 0\nexcept KeyError: note(1)\nexcept IndexError as e: note(e)", &["Line 1: division by zero."]);
     notes("try: x = 1 / 0\nexcept KeyError: note('one')", &["one"]);
     notes("try: x = [][0]\nexcept ArithmeticError: note(1)\nexcept LookupError: note(2)\nexcept: note(3)", &["2"]);
     // A mistake in one of them is not for the others.
-    fails("try: x = [][0]\nexcept IndexError: y = 1 / 0\nexcept ZeroDivisionError: note(2)", "Line 2: division by zero.");
-    notes("def f(): return f()\ntry: f()\nexcept ValueError: note(1)\nexcept RuntimeError: note(2)\nexcept: note(3)", &["2"]);
-    let script = Script::new("try: a = 1\nexcept Nowhere as e: press('b')\nexcept Elsewhere as f: press('c')\nnote(e, f)").unwrap();
+    fails(
+        "try: x = [][0]\nexcept IndexError: y = 1 / 0\nexcept ZeroDivisionError: note(2)",
+        "Line 2: division by zero.",
+    );
+    notes(
+        "def f(): return f()\ntry: f()\nexcept ValueError: note(1)\nexcept RuntimeError: note(2)\nexcept: note(3)",
+        &["2"],
+    );
+    let script =
+        Script::new("try: a = 1\nexcept Nowhere as e: press('b')\nexcept Elsewhere as f: press('c')\nnote(e, f)")
+            .unwrap();
     assert_eq!((script.texts.clone(), script.check(&["press", "note"])), (vec!["b".into(), "c".into()], Ok(())));
 }
 
 #[test]
 fn things_of_the_host() {
-    notes("s = spot(3, y=4)\nx, y = s\nnote(s.x, y, s, distance(s, (0, 0)), [t.color for t in [s]])", &["3 4 <#ff0000 at 3,4> 5 ['#ff0000']"]);
+    notes(
+        "s = spot(3, y=4)\nx, y = s\nnote(s.x, y, s, distance(s, (0, 0)), [t.color for t in [s]])",
+        &["3 4 <#ff0000 at 3,4> 5 ['#ff0000']"],
+    );
     fails("spot(1).size", "Line 1: a spot has no “size” here.");
     fails("s = None\ns.x", "Line 2: nothing was found there, so it has no “x”.");
     fails("spot()", "Line 1: spot() needs x.");
@@ -362,7 +451,10 @@ fn what_the_language_does_not_have_is_named() {
     refuses("def f():\n    yield 1", "Line 2: there is no “yield” in this language.");
     refuses("def f(*a): pass", "Line 1: a function cannot take * or ** here.");
     refuses("@x\ndef f(): pass", "Line 1: there are no decorators in this language.");
-    refuses("import os\nos.remove('x')", "Line 1: only math, random, heapq, itertools, collections, time can be imported here.");
+    refuses(
+        "import os\nos.remove('x')",
+        "Line 1: only math, random, heapq, itertools, collections, time can be imported here.",
+    );
     refuses("x = 1\ndel x", "Line 2: del works only on a part of a list or a dict here.");
     // AIs write such lines out of habit. They get nothing from it.
     notes("import json, math\nimport os.path\nfrom typing import List\nnote(math.floor(2.5))", &["2"]);
@@ -371,19 +463,49 @@ fn what_the_language_does_not_have_is_named() {
 #[test]
 fn there_is_no_way_out() {
     for source in [
-        "().__class__", "note.__globals__", "''.format", "x = 'a'\nx.__class__.__mro__", "note.__self__", "f'{().__class__}'",
-        "'{0.__class__}'.format(1)", "str.format('{0.__class__}', 1)", "(1).real", "import math\nmath.__dict__",
-        "def f(): pass\nf.__code__", "[].append.__self__",
+        "().__class__",
+        "note.__globals__",
+        "''.format",
+        "x = 'a'\nx.__class__.__mro__",
+        "note.__self__",
+        "f'{().__class__}'",
+        "'{0.__class__}'.format(1)",
+        "str.format('{0.__class__}', 1)",
+        "(1).real",
+        "import math\nmath.__dict__",
+        "def f(): pass\nf.__code__",
+        "[].append.__self__",
     ] {
         let end = run_until(source, usize::MAX).1.end;
         assert!(matches!(&end, End::Trouble(text) if text.contains("has no “")), "{source}: {end:?}");
     }
-    for name in ["open", "eval", "exec", "getattr", "globals", "__import__", "type", "input", "vars", "dir", "compile", "object"] {
+    for name in [
+        "open",
+        "eval",
+        "exec",
+        "getattr",
+        "globals",
+        "__import__",
+        "type",
+        "input",
+        "vars",
+        "dir",
+        "compile",
+        "object",
+    ] {
         let end = run_until(&format!("{name}('x')"), usize::MAX).1.end;
-        assert!(matches!(&end, End::Trouble(text) if text.starts_with(&format!("Line 1: “{name}” is not known here"))), "{name}: {end:?}");
+        assert!(
+            matches!(&end, End::Trouble(text) if text.starts_with(&format!("Line 1: “{name}” is not known here"))),
+            "{name}: {end:?}"
+        );
     }
     for source in [
-        "import os\nos", "from os import path\npath()", "import os.path\nos.path", "lambda: (yield)", "async def f(): pass", "with note: pass",
+        "import os\nos",
+        "from os import path\npath()",
+        "import os.path\nos.path",
+        "lambda: (yield)",
+        "async def f(): pass",
+        "with note: pass",
         "@note\ndef f(): pass",
     ] {
         assert!(Script::new(source).is_err(), "{source}");
@@ -395,9 +517,15 @@ fn there_is_no_way_out() {
 #[test]
 fn it_cannot_go_on_without_a_look() {
     fails("while True: pass", "Line 1: it goes on and on without a look at the screen. Use look() in that loop.");
-    fails("while True:\n    try: x = 1\n    except: pass", "Line 1: it goes on and on without a look at the screen. Use look() in that loop.");
+    fails(
+        "while True:\n    try: x = 1\n    except: pass",
+        "Line 1: it goes on and on without a look at the screen. Use look() in that loop.",
+    );
     let heavy = run_until("a = list(range(20000, 0, -1))\nwhile True: b = sorted(a)", usize::MAX).1;
-    assert!(matches!(&heavy.end, End::Trouble(text) if text.contains("on and on")) && heavy.left > STEPS / 2, "a heavy step counts for more");
+    assert!(
+        matches!(&heavy.end, End::Trouble(text) if text.contains("on and on")) && heavy.left > STEPS / 2,
+        "a heavy step counts for more"
+    );
     let (_, run, _) = run_until("n = 0\nwhile look():\n    for i in range(1000): n += i", usize::MAX);
     assert_eq!((run.end, run.left), (End::Done, STEPS), "each look begins to count anew");
 }
@@ -416,13 +544,19 @@ fn it_cannot_keep_too_much() {
     fails("x = [0] * 20000\nx.append(1)", "Line 2: that has become longer than 20000.");
     fails("x = 10 ** 18 * 2", "Line 1: that number is too large.");
     fails("a = []\nwhile True: a = [a, [0] * 20000]", "Line 2: it keeps far too much in its lists.");
-    fails("a = [0] * 20000\nx = sorted(range(20000), key=lambda i: a[:])", "Line 2: it keeps far too much in its lists.");
+    fails(
+        "a = [0] * 20000\nx = sorted(range(20000), key=lambda i: a[:])",
+        "Line 2: it keeps far too much in its lists.",
+    );
     fails("def f(n): return f(n + 1)\nf(0)", "Line 1: a function calls itself too many times.");
     fails("2 ** 9999999", "Line 1: that power is too large.");
     for source in ["10 ** 30", "1 << 99", "1 << 10 ** 9"] {
         fails(source, "Line 1: that number is too large.");
     }
-    fails("[i for i in range(20000) for j in range(20000)]", "Line 1: it goes on and on without a look at the screen. Use look() in that loop.");
+    fails(
+        "[i for i in range(20000) for j in range(20000)]",
+        "Line 1: it goes on and on without a look at the screen. Use look() in that loop.",
+    );
     refuses("note(f'{1:>999999999}')", "Line 1: a number cannot be written that way here.");
     notes("def f(n): return n and f(n - 1)\nnote(f(5000))", &["0"]);
 }
@@ -435,7 +569,10 @@ fn nothing_in_a_single_step_can_grow_without_end() {
     }
     fails("q = deque([1])\nq *= 10 ** 18", "Line 2: that would be longer than 20000.");
     fails(&format!("q = deque([1])\n{}", "q += q\n".repeat(20)), "Line 16: that has become longer than 20000.");
-    notes("note(round(15, -10 ** 18), round(1.5, 10 ** 18), round(2.345, 2), round(1234, ndigits=-2), round(2.5))", &["0 1.5 2.35 1200 2"]);
+    notes(
+        "note(round(15, -10 ** 18), round(1.5, 10 ** 18), round(2.345, 2), round(1234, ndigits=-2), round(2.5))",
+        &["0 1.5 2.35 1200 2"],
+    );
     notes("q = deque([0]) * 3\nnote(len(q), len(deque() * 10 ** 18))", &["3 0"]);
     // 60 lists, and a text of them would fill the world.
     notes("a = [7]\nfor i in range(60): a = [a, a]\nnote(len(numbers(a)))", &["0"]);
@@ -450,14 +587,20 @@ fn one_that_is_too_deep_is_refused_in_words() {
 
 #[test]
 fn values_that_hold_themselves() {
-    notes("from collections import deque\nt = deque([1])\nt.append(t)\nnote(t)", &["deque([1, deque([1, deque([1, deque([1, deque([...])])])])])"]);
+    notes(
+        "from collections import deque\nt = deque([1])\nt.append(t)\nnote(t)",
+        &["deque([1, deque([1, deque([1, deque([1, deque([...])])])])])"],
+    );
     notes("import heapq\nh = [[]]\nheapq.heappush(h, h)\nheapq.heappush(h, h)\nheapq.heapify(h)\nnote(len(h))", &["3"]);
 }
 
 #[test]
 fn circles_go_when_nobody_holds_them() {
     // Each run would keep 20 MB, if circles stayed. 60 of them take less than what a script may keep only when they go.
-    notes("for i in range(3000):\n    a = [0] * 19000\n    a.append(a)\n    def f(): return a, f\nnote('fine')", &["fine"]);
+    notes(
+        "for i in range(3000):\n    a = [0] * 19000\n    a.append(a)\n    def f(): return a, f\nnote('fine')",
+        &["fine"],
+    );
 }
 
 /// The host has a thread for this, and such a thread has 2 MB by itself.
@@ -489,12 +632,20 @@ fn the_deepest_programs_need_little_stack() {
 #[test]
 fn what_is_known_before_it_runs() {
     let script = Script::new("# Play  the game\nkeys = ['up', 'w']\ndef play(k): press(k + 'x')\nfor k in keys: play(k)\nnote('Score: ' + ': ')").unwrap_or_else(|no| panic!("{no}"));
-    assert_eq!((&*script.title, &script.texts, &script.unused, &*script.begun), ("Play the game", &vec!["up".into(), "w".into(), "x".into()], &vec![], ""));
+    assert_eq!(
+        (&*script.title, &script.texts, &script.unused, &*script.begun),
+        ("Play the game", &vec!["up".into(), "w".into(), "x".into()], &vec![], "")
+    );
     assert!(script.names.contains("press") && script.functions.contains("play"));
     assert_eq!(script.check(&["note", "press"]), Ok(()));
-    assert_eq!(script.check(&["note"]), Err("Line 3: “press” is not known here. To see and to act there are: note.".into()));
+    assert_eq!(
+        script.check(&["note"]),
+        Err("Line 3: “press” is not known here. To see and to act there are: note.".into())
+    );
     assert_eq!(Script::new("x = 1  # one").unwrap().title, "", "that is no title");
-    for (source, line) in [("x = 1\nif x > 5:\n    x = foo", 3), ("def f(a): return a + b\nf(1)", 1), ("[y for y in z]", 1)] {
+    for (source, line) in
+        [("x = 1\nif x > 5:\n    x = foo", 3), ("def f(a): return a + b\nf(1)", 1), ("[y for y in z]", 1)]
+    {
         let no = Script::new(source).unwrap().check(&["look", "press"]).unwrap_err();
         assert!(no.starts_with(&format!("Line {line}: “")) && no.ends_with(": look press."), "{no}");
     }
@@ -521,13 +672,17 @@ fn one_that_only_defines_begins_with_what_nothing_calls() {
     let source = "def help(): note('helped')\ndef run():\n    help()";
     assert_eq!(Script::new(source).map(|script| script.begun), Ok("run".into()));
     notes(source, &["helped"]);
-    let source = "\"\"\"Notes.\"\"\"\nimport math\nMOST = 2\ndef helper(x): note(x)\ndef go(times=MOST):\n    helper(times)";
+    let source =
+        "\"\"\"Notes.\"\"\"\nimport math\nMOST = 2\ndef helper(x): note(x)\ndef go(times=MOST):\n    helper(times)";
     notes(source, &["2"]);
     notes(&format!("{source}\ngo(3)"), &["3"]);
     notes("def go(n=2):\n    note(n)\n    if n: go(n - 1)", &["2", "1", "0"]); // it calls itself
     notes("def main():\n    note(1)\nif __name__ == \"__main__\":\n    main()", &["1"]);
     // Where it should begin is not guessed.
-    refuses("def a(): pass\ndef b(): pass", "Line 2: nothing calls a() or b(), so nothing would happen. Do it in the last line.");
+    refuses(
+        "def a(): pass\ndef b(): pass",
+        "Line 2: nothing calls a() or b(), so nothing would happen. Do it in the last line.",
+    );
     for source in ["def a(x): pass", "def a(*, x): pass"] {
         refuses(source, "Line 1: nothing calls a(), so nothing would happen. Do it in the last line.");
     }
@@ -541,8 +696,11 @@ fn what_is_left_of_it() {
     let values: Vec<String> = run.values.iter().map(|(name, value)| format!("{name} = {}", briefly(value))).collect();
     assert_eq!((run.broke, values), (5, vec!["score = 10".to_string(), "i = 4".to_string()]));
     for (source, line) in [
-        ("while look():\n    break", 2), ("while look():\n    for i in [1, 2]: break\n    if i: break", 3),
-        ("n = 0\nwhile n < 3:\n    n += 1\n    for i in [1, 2]: break", 0), ("for i in [1]: pass", 0), ("def f():\n    while True:\n        return 1\nf()", 0),
+        ("while look():\n    break", 2),
+        ("while look():\n    for i in [1, 2]: break\n    if i: break", 3),
+        ("n = 0\nwhile n < 3:\n    n += 1\n    for i in [1, 2]: break", 0),
+        ("for i in [1]: pass", 0),
+        ("def f():\n    while True:\n        return 1\nf()", 0),
     ] {
         assert_eq!(run_until(source, usize::MAX).1.broke, line, "{source}");
     }
@@ -560,10 +718,13 @@ fn what_is_left_of_it() {
 #[test]
 fn memory_goes_on_to_the_next_one() {
     let memory = Value::dict(Default::default());
-    for (source, wanted) in [("memory['seen'] = [1]", None), ("memory['seen'].append(2)\nnote(memory)", Some("{'seen': [1, 2]}"))] {
+    for (source, wanted) in
+        [("memory['seen'] = [1]", None), ("memory['seen'].append(2)\nnote(memory)", Some("{'seen': [1, 2]}"))]
+    {
         let script = Script::new(source).unwrap_or_else(|no| panic!("{no}"));
         let mut desk = Desk { notes: Vec::new(), asked: 0, stops: usize::MAX, looks: 0 };
-        let run = script.run(vec![("note".into(), Value::word("note", 0)), ("memory".into(), memory.clone())], &mut desk);
+        let run =
+            script.run(vec![("note".into(), Value::word("note", 0)), ("memory".into(), memory.clone())], &mut desk);
         assert_eq!((run.end, desk.notes.first().map(|note| &**note)), (End::Done, wanted));
     }
 }

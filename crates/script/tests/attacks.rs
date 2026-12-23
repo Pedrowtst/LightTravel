@@ -85,7 +85,8 @@ fn long_texts() -> Vec<String> {
         let space = |n: usize| " ".repeat(n);
         (0..many).map(|n| line(n, &space(n))).collect::<String>() + &space(many) + last
     };
-    let around = |open: &str, middle: &str, close: &str, many: usize| [&open.repeat(many), middle, &close.repeat(many)].concat();
+    let around =
+        |open: &str, middle: &str, close: &str, many: usize| [&open.repeat(many), middle, &close.repeat(many)].concat();
     let row = |between: &str, many: usize| format!("x = {}", vec!["1"; many].join(between));
     let elifs = |many: usize| format!("x = 5\nif x == 1:\n  y = 1\n{}", "elif x == 2:\n  y = 1\n".repeat(many));
     let ifs = |_: usize, space: &str| format!("{space}if 1:\n");
@@ -123,29 +124,81 @@ fn long_texts() -> Vec<String> {
 
 /// Or it is broken, or not for this language.
 const BROKEN: &[&str] = &[
-    "", " \n\t\n", "x = 1 \\", "x = 'abc", "x = '''abc\n\n", "if 1:\n\tx = 1\n        y = 2", "\u{feff}x = 1", "\x0cx = 1", "x = 1\x0b", "x\u{a0}= 1",
-    "return 1", "break", "def f(): yield 1\nf()", "class A: pass", "import os", "x = ().__class__", "eval('1')", "open('a')", "global x\nx = 1",
-    "async def f(): pass", "while (n := 5) > 9: pass\nnote(n)", "match 1:\n  case 1: note(1)", "a, *b = 1, 2, 3\nnote(b)", ":", "😀 = 1",
-    "naïve = 1\nnote(naïve)", "x = 1\0", "x = f'{", "x = f'{1:{2:{3:4}}}'",
+    "",
+    " \n\t\n",
+    "x = 1 \\",
+    "x = 'abc",
+    "x = '''abc\n\n",
+    "if 1:\n\tx = 1\n        y = 2",
+    "\u{feff}x = 1",
+    "\x0cx = 1",
+    "x = 1\x0b",
+    "x\u{a0}= 1",
+    "return 1",
+    "break",
+    "def f(): yield 1\nf()",
+    "class A: pass",
+    "import os",
+    "x = ().__class__",
+    "eval('1')",
+    "open('a')",
+    "global x\nx = 1",
+    "async def f(): pass",
+    "while (n := 5) > 9: pass\nnote(n)",
+    "match 1:\n  case 1: note(1)",
+    "a, *b = 1, 2, 3\nnote(b)",
+    ":",
+    "😀 = 1",
+    "naïve = 1\nnote(naïve)",
+    "x = 1\0",
+    "x = f'{",
+    "x = f'{1:{2:{3:4}}}'",
 ];
 
 /// Something that is made many times over.
 const TIMES: &[(&str, &str)] = &[
-    ("deque([1])", "* 10 ** 18"), ("deque([1])", "* 1 + 10 ** 18 * deque([1])"), ("deque()", "* 10 ** 18"), ("(1,)", "* 10 ** 18"),
-    ("range(5)", "* 10 ** 18"), ("Counter('ab')", "* 10 ** 18"), ("{1}", "* 10 ** 18"), ("b'a'", "* 10 ** 18"), ("{1: 1}", "* 10 ** 18"),
-    ("''", "* 10 ** 18"), ("[1]", "* True"),
+    ("deque([1])", "* 10 ** 18"),
+    ("deque([1])", "* 1 + 10 ** 18 * deque([1])"),
+    ("deque()", "* 10 ** 18"),
+    ("(1,)", "* 10 ** 18"),
+    ("range(5)", "* 10 ** 18"),
+    ("Counter('ab')", "* 10 ** 18"),
+    ("{1}", "* 10 ** 18"),
+    ("b'a'", "* 10 ** 18"),
+    ("{1: 1}", "* 10 ** 18"),
+    ("''", "* 10 ** 18"),
+    ("[1]", "* True"),
 ];
 
 /// Lists that hold the same list twice, 60 times over: small, and yet endless to look through.
 const TWICE: &str = "a = [1]\nb = [1]\nfor i in range(60):\n  a = [a, a]\n  b = [b, b]\n";
 const LOOKS: &[&str] = &[
-    "note(a == b)", "note(a != b)", "note(a < b)", "note(a in [b])", "note(a)", "x = str(a)\nnote(len(x))", "x = f'{a}'\nnote(len(x))",
-    "note(len(sorted([a, b])))", "note(len(max(a, b)))", "note([b].index(a))", "note([b].count(a))", "c = [b]\nc.remove(a)\nnote(c)", "note(a == a)",
-    "c = [a, b]", "note(','.join(map(str, [a])))", "c = (1,)\nd = (1,)\nfor i in range(60):\n  c = (c, c)\n  d = (d, d)\nnote(c == d)",
-    "c = (1,)\nfor i in range(60): c = (c, c)\nd = {c: 1}", "c = {}\nd = {}\nfor i in range(60):\n  c = {1: c, 2: c}\n  d = {1: d, 2: d}\nnote(c == d)",
-    "c = deque()\nd = deque()\nfor i in range(60):\n  c = deque([c, c])\n  d = deque([d, d])\nnote(c == d)", "import heapq\nh = [a]\nheapq.heappush(h, b)\nnote(len(h))",
-    "c = [a, b]\nc.sort()\nnote(len(c))", "import heapq\nnote(len(heapq.nsmallest(1, [a, b])))", "import itertools\nnote(len(list(itertools.groupby([a, b]))))",
-    "note({1: a} == {1: b})", "note(a in deque([b]))", "note(numbers(a))",
+    "note(a == b)",
+    "note(a != b)",
+    "note(a < b)",
+    "note(a in [b])",
+    "note(a)",
+    "x = str(a)\nnote(len(x))",
+    "x = f'{a}'\nnote(len(x))",
+    "note(len(sorted([a, b])))",
+    "note(len(max(a, b)))",
+    "note([b].index(a))",
+    "note([b].count(a))",
+    "c = [b]\nc.remove(a)\nnote(c)",
+    "note(a == a)",
+    "c = [a, b]",
+    "note(','.join(map(str, [a])))",
+    "c = (1,)\nd = (1,)\nfor i in range(60):\n  c = (c, c)\n  d = (d, d)\nnote(c == d)",
+    "c = (1,)\nfor i in range(60): c = (c, c)\nd = {c: 1}",
+    "c = {}\nd = {}\nfor i in range(60):\n  c = {1: c, 2: c}\n  d = {1: d, 2: d}\nnote(c == d)",
+    "c = deque()\nd = deque()\nfor i in range(60):\n  c = deque([c, c])\n  d = deque([d, d])\nnote(c == d)",
+    "import heapq\nh = [a]\nheapq.heappush(h, b)\nnote(len(h))",
+    "c = [a, b]\nc.sort()\nnote(len(c))",
+    "import heapq\nnote(len(heapq.nsmallest(1, [a, b])))",
+    "import itertools\nnote(len(list(itertools.groupby([a, b]))))",
+    "note({1: a} == {1: b})",
+    "note(a in deque([b]))",
+    "note(numbers(a))",
 ];
 
 #[test]
@@ -161,8 +214,11 @@ fn no_program_crashes_hangs_or_fills_the_memory() {
 
 /// Values that hold themselves. Whatever looks into one while it is being changed finds it a second time.
 const ROUND: &[(&str, &str)] = &[
-    ("LIST", "x = [3, 1]\n  x.append(x)\n  x.append([x])"), ("LIST", "x = []\n  x += [x, x, x]"), ("LIST", "x = [(1, 2)]\n  x.append((x, x))"),
-    ("DICT", "x = {1: 2}\n  x['a'] = x\n  x[2] = [x]"), ("DEQUE", "x = deque([1])\n  x.append(x)\n  x.appendleft([x])"),
+    ("LIST", "x = [3, 1]\n  x.append(x)\n  x.append([x])"),
+    ("LIST", "x = []\n  x += [x, x, x]"),
+    ("LIST", "x = [(1, 2)]\n  x.append((x, x))"),
+    ("DICT", "x = {1: 2}\n  x['a'] = x\n  x[2] = [x]"),
+    ("DEQUE", "x = deque([1])\n  x.append(x)\n  x.appendleft([x])"),
     ("DICT", "x = Counter('ab')\n  x['a'] = x"),
 ];
 const USES: &str = r#"
@@ -171,13 +227,21 @@ x in x ; [x] in x ; x[x] ; x[0:9] ; x[0] ; x[1] ; x['a'] ; {x: 1} ; {1: x} == {1
 x[0:1] = x ; x[::2] = x ; x[0] = x ; x[1] = x ; x['a'] = x ; x += x ; x *= 2 ; x |= x ; x[0] += x ; del x[0] ; del x[1:] ; a, *b = x ; a, b, c = x
 for a in x: x.clear() ; for a in x: x[0] = a ; [x, *x] ; small(*x) ; x = [x, x] ; memory[1] = x ; memory[2] = memory ; f"{memory}"
 "#;
-const GIVEN: &[&str] = &["x", "x, x", "x, [x]", "1, x", "x, 1", "x, x, x", "[x, x]", "lambda a: x, x", "x, key=lambda a: x"];
+const GIVEN: &[&str] =
+    &["x", "x, x", "x, [x]", "1, x", "x, 1", "x, x, x", "[x, x]", "lambda a: x, x", "x, key=lambda a: x"];
 
 /// The names in one of the lists of the language, so that whatever comes new is tried, too.
 fn names(list: &str) -> Vec<&'static str> {
     let all = concat!(include_str!("../src/words.rs"), include_str!("../src/methods.rs"));
     let (_, from) = all.split_once(&format!("static {list}: ")).unwrap_or_else(|| panic!("no list {list}"));
-    let names: Vec<_> = from.split("\nstatic ").next().unwrap().split("word(\"").skip(1).map(|word| word.split('"').next().unwrap()).collect();
+    let names: Vec<_> = from
+        .split("\nstatic ")
+        .next()
+        .unwrap()
+        .split("word(\"")
+        .skip(1)
+        .map(|word| word.split('"').next().unwrap())
+        .collect();
     assert!(names.len() > 2, "{list}: {names:?}");
     names
 }
@@ -193,10 +257,14 @@ fn values_that_hold_themselves() {
     for (kind, value) in ROUND {
         let mut uses: Vec<String> = USES.trim().replace('\n', " ; ").split(" ; ").map(str::to_owned).collect();
         uses.extend(words.iter().flat_map(|word| GIVEN.iter().map(move |given| format!("{word}({given})"))));
-        uses.extend(names(kind).iter().flat_map(|name| [""].iter().chain(GIVEN).map(move |given| format!("x.{name}({given})"))));
+        uses.extend(
+            names(kind).iter().flat_map(|name| [""].iter().chain(GIVEN).map(move |given| format!("x.{name}({given})"))),
+        );
         for some in uses.chunks(150) {
-            let head = "from collections import deque, Counter, defaultdict\nimport collections, heapq, itertools, math\n";
-            let tries: String = some.iter().map(|it| format!("x = new()\ntry:\n  {it}\nexcept Exception: pass\n")).collect();
+            let head =
+                "from collections import deque, Counter, defaultdict\nimport collections, heapq, itertools, math\n";
+            let tries: String =
+                some.iter().map(|it| format!("x = new()\ntry:\n  {it}\nexcept Exception: pass\n")).collect();
             programs.push(format!("{head}def new():\n  {value}\n  return x\n{tries}note('all of them')"));
         }
     }

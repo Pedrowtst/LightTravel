@@ -188,7 +188,11 @@ pub fn clean_up() {
     let mut at = 0;
     while at < nodes.len() {
         let mut inside = Vec::new();
-        match nodes[at].inside(&mut |value| if leads_on(value) { inside.push(Node::Value(value.clone())) }) {
+        match nodes[at].inside(&mut |value| {
+            if leads_on(value) {
+                inside.push(Node::Value(value.clone()))
+            }
+        }) {
             Some(around) => inside.extend(around.map(Node::Frame)),
             None => stays.push(at),
         }
@@ -205,14 +209,16 @@ pub fn clean_up() {
             stays.extend(&holds[i]);
         }
     }
-    let gone: Vec<Box<dyn Any>> = nodes.iter().zip(&is_held).filter(|(_, held)| !**held).filter_map(|(node, _)| node.empty()).collect();
+    let gone: Vec<Box<dyn Any>> =
+        nodes.iter().zip(&is_held).filter(|(_, held)| !**held).filter_map(|(node, _)| node.empty()).collect();
     ENOUGH.set(FIRST_LOOK.max(nodes.len() / 4) + SUSPECTS.with_borrow(Vec::len));
     bury((gone, nodes));
 }
 
 /// Whether all this is too much, with everything that can be reached from it.
 pub fn is_too_much<'a>(values: impl Iterator<Item = &'a Value>, frames: impl Iterator<Item = Rc<Frame>>) -> bool {
-    let (mut next, mut known, mut all): (Vec<Node>, HashSet<usize>, usize) = (frames.map(Node::Frame).collect(), HashSet::new(), 0);
+    let (mut next, mut known, mut all): (Vec<Node>, HashSet<usize>, usize) =
+        (frames.map(Node::Frame).collect(), HashSet::new(), 0);
     let see = |value: &Value, next: &mut Vec<Node>| {
         if let Value::Str(text) = value {
             return 1 + text.len() / 16 / Rc::strong_count(text);

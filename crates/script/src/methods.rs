@@ -22,7 +22,13 @@ pub fn find(value: &Value, row: Option<&'static Row>) -> Option<&'static Word> {
         Value::Str(_) => 0,
         Value::List(_) => 1,
         Value::Pair(..) | Value::Tuple(_) => 2,
-        Value::Dict(dict) => if let DictKind::Counter = dict.kind { 4 } else { 3 },
+        Value::Dict(dict) => {
+            if let DictKind::Counter = dict.kind {
+                4
+            } else {
+                3
+            }
+        }
         Value::Set(_) => 5,
         Value::Frozen(_) => 6,
         Value::Deque(_) => 7,
@@ -35,7 +41,8 @@ pub fn find(value: &Value, row: Option<&'static Row>) -> Option<&'static Word> {
 pub fn named(name: &str) -> Option<&'static Row> {
     static ROWS: OnceLock<HashMap<&str, Row>> = OnceLock::new();
     let rows = ROWS.get_or_init(|| {
-        let kinds: [&[&'static [Word]]; 8] = [&[STR], &[LIST], &[ROW], &[DICT], &[DICT, COUNTER], &[SET, ALGEBRA], &[ALGEBRA], &[DEQUE]];
+        let kinds: [&[&'static [Word]]; 8] =
+            [&[STR], &[LIST], &[ROW], &[DICT], &[DICT, COUNTER], &[SET, ALGEBRA], &[ALGEBRA], &[DEQUE]];
         let mut rows: HashMap<&str, Row> = HashMap::new();
         for (kind, parts) in kinds.iter().enumerate() {
             parts.iter().copied().flatten().for_each(|word| rows.entry(word.name).or_default()[kind] = Some(word));
@@ -115,7 +122,11 @@ fn is_all(holder: &Value, fits: fn(char) -> bool) -> Outcome {
 fn title(holder: &str) -> String {
     let (mut out, mut inside) = (String::new(), false);
     for c in holder.chars() {
-        if inside { out.extend(c.to_lowercase()) } else { out.extend(c.to_uppercase()) }
+        if inside {
+            out.extend(c.to_lowercase())
+        } else {
+            out.extend(c.to_uppercase())
+        }
         inside = c.is_alphabetic();
     }
     out
@@ -127,11 +138,18 @@ static STR: &[Word] = &[
         Ok(Value::Int(part(holder, args.given)?.map_or(0, |(_, part)| part.matches(wanted).count()) as i64))
     }),
     word("endswith", "part, start, stop", 1, 3, |_, holder, args| begins(holder, args.given, |a, b| a.ends_with(b))),
-    word("startswith", "part, start, stop", 1, 3, |_, holder, args| begins(holder, args.given, |a, b| a.starts_with(b))),
-    word("find", "part, start, stop", 1, 3, |_, holder, args| Ok(Value::Int(search(holder, args.given, |a, b| a.find(b))?.unwrap_or(-1)))),
-    word("rfind", "part, start, stop", 1, 3, |_, holder, args| Ok(Value::Int(search(holder, args.given, |a, b| a.rfind(b))?.unwrap_or(-1)))),
+    word("startswith", "part, start, stop", 1, 3, |_, holder, args| {
+        begins(holder, args.given, |a, b| a.starts_with(b))
+    }),
+    word("find", "part, start, stop", 1, 3, |_, holder, args| {
+        Ok(Value::Int(search(holder, args.given, |a, b| a.find(b))?.unwrap_or(-1)))
+    }),
+    word("rfind", "part, start, stop", 1, 3, |_, holder, args| {
+        Ok(Value::Int(search(holder, args.given, |a, b| a.rfind(b))?.unwrap_or(-1)))
+    }),
     word("index", "part, start, stop", 1, 3, |_, holder, args| {
-        search(holder, args.given, |a, b| a.find(b))?.map_or_else(|| said("substring not found"), |at| Ok(Value::Int(at)))
+        search(holder, args.given, |a, b| a.find(b))?
+            .map_or_else(|| said("substring not found"), |at| Ok(Value::Int(at)))
     }),
     word("isalnum", "", 0, 0, |_, holder, _| is_all(holder, char::is_alphanumeric)),
     word("isalpha", "", 0, 0, |_, holder, _| is_all(holder, char::is_alphabetic)),
@@ -148,7 +166,8 @@ static STR: &[Word] = &[
         if between.is_empty() {
             return said("empty separator");
         }
-        let (before, middle, after) = holder.split_once(between).map_or((&**holder, "", ""), |(before, after)| (before, between, after));
+        let (before, middle, after) =
+            holder.split_once(between).map_or((&**holder, "", ""), |(before, after)| (before, between, after));
         Ok(Value::tuple([before, middle, after].map(Value::from).into()))
     }),
     word("split", "sep, maxsplit", 0, 2, |_, holder, args| {
@@ -162,7 +181,8 @@ static STR: &[Word] = &[
         let Some(between) = between else {
             let (mut parts, mut rest) = (Vec::new(), holder.trim_start());
             while !rest.is_empty() {
-                let end = if parts.len() < most { rest.find(char::is_whitespace).unwrap_or(rest.len()) } else { rest.len() };
+                let end =
+                    if parts.len() < most { rest.find(char::is_whitespace).unwrap_or(rest.len()) } else { rest.len() };
                 parts.push(Value::from(&rest[..end]));
                 rest = rest[end..].trim_start();
             }
@@ -176,7 +196,11 @@ static STR: &[Word] = &[
     word("splitlines", "keepends", 0, 1, |_, holder, args| {
         let keep = args.get(0, "keepends").is_some_and(Value::is_true);
         let holder: &str = text(holder)?;
-        let lines = if keep { holder.split_inclusive('\n').map(Value::from).collect() } else { holder.lines().map(Value::from).collect() };
+        let lines = if keep {
+            holder.split_inclusive('\n').map(Value::from).collect()
+        } else {
+            holder.lines().map(Value::from).collect()
+        };
         Ok(Value::list(lines))
     }),
     word("join", "parts", 1, 1, |_, holder, args| {
@@ -210,7 +234,11 @@ fn list(value: &Value) -> Result<&Rc<List>, Fault> {
 
 /// The values of a list or a tuple.
 fn row<X>(holder: &Value, look: impl FnOnce(&[Value]) -> X) -> X {
-    if let Value::List(list) = holder { look(&list.items.borrow()) } else { look(holder.parts().as_deref().unwrap_or(&[])) }
+    if let Value::List(list) = holder {
+        look(&list.items.borrow())
+    } else {
+        look(holder.parts().as_deref().unwrap_or(&[]))
+    }
 }
 
 /// Where a value is, for index(x, 2, 5) and remove(x).
@@ -236,7 +264,8 @@ const COUNT: Word = word("count", "value", 1, 1, |_, holder, args| {
     })
 });
 
-const INDEX: Word = word("index", "value, start, stop", 1, 3, |_, holder, args| Ok(Value::Int(position(holder, args.given)? as i64)));
+const INDEX: Word =
+    word("index", "value, start, stop", 1, 3, |_, holder, args| Ok(Value::Int(position(holder, args.given)? as i64)));
 
 static LIST: &[Word] = &[
     word("append", "value", 1, 1, |_, holder, args| {
@@ -273,7 +302,11 @@ static LIST: &[Word] = &[
             return said("pop from empty list");
         }
         let at = if at < 0 { at + items.len() as i64 } else { at };
-        if (0..items.len() as i64).contains(&at) { Ok(items.remove(at as usize)) } else { said("pop index out of range") }
+        if (0..items.len() as i64).contains(&at) {
+            Ok(items.remove(at as usize))
+        } else {
+            said("pop index out of range")
+        }
     }),
     word("remove", "value", 1, 1, |_, holder, args| {
         let at = position(holder, args.given)?;
@@ -340,14 +373,20 @@ static DICT: &[Word] = &[
         }
         Ok(Value::None)
     }),
-    word("items", "", 0, 0, |_, holder, _| entries(holder, |key, value| Value::tuple(vec![key.clone(), value.clone()]))),
+    word("items", "", 0, 0, |_, holder, _| {
+        entries(holder, |key, value| Value::tuple(vec![key.clone(), value.clone()]))
+    }),
     word("keys", "", 0, 0, |_, holder, _| entries(holder, |key, _| key.clone())),
     word("values", "", 0, 0, |_, holder, _| entries(holder, |_, value| value.clone())),
 ];
 
 static COUNTER: &[Word] = &[word("most_common", "n", 0, 1, |_, holder, args| {
-    let (keys, counts): (Vec<Value>, Vec<Value>) = dict(holder)?.map.borrow().iter().map(|(key, count)| (key.clone(), count.clone())).unzip();
-    let mut found: Vec<Value> = sequence(&counts, true)?.into_iter().map(|at| Value::tuple(vec![keys[at].clone(), counts[at].clone()])).collect();
+    let (keys, counts): (Vec<Value>, Vec<Value>) =
+        dict(holder)?.map.borrow().iter().map(|(key, count)| (key.clone(), count.clone())).unzip();
+    let mut found: Vec<Value> = sequence(&counts, true)?
+        .into_iter()
+        .map(|at| Value::tuple(vec![keys[at].clone(), counts[at].clone()]))
+        .collect();
     if let Some(most) = args.get(0, "n").filter(|most| !matches!(most, Value::None)) {
         found.truncate(index(most)?.max(0) as usize);
     }
@@ -375,9 +414,15 @@ static ALGEBRA: &[Word] = &[
     word("intersection", "others", 0, ANY, |_, holder, args| algebra(holder, args.given, |a, b| a.only(b, true))),
     word("union", "others", 0, ANY, |_, holder, args| algebra(holder, args.given, Map::with)),
     word("symmetric_difference", "other", 1, 1, |_, holder, args| algebra(holder, args.given, Map::either)),
-    word("isdisjoint", "other", 1, 1, |_, holder, args| Ok(Value::Bool(set_of(holder)?.only(&set_of(&args.given[0])?, true).is_empty()))),
-    word("issubset", "other", 1, 1, |_, holder, args| Ok(Value::Bool(set_of(holder)?.is_inside(&set_of(&args.given[0])?)))),
-    word("issuperset", "other", 1, 1, |_, holder, args| Ok(Value::Bool(set_of(&args.given[0])?.is_inside(&set_of(holder)?)))),
+    word("isdisjoint", "other", 1, 1, |_, holder, args| {
+        Ok(Value::Bool(set_of(holder)?.only(&set_of(&args.given[0])?, true).is_empty()))
+    }),
+    word("issubset", "other", 1, 1, |_, holder, args| {
+        Ok(Value::Bool(set_of(holder)?.is_inside(&set_of(&args.given[0])?)))
+    }),
+    word("issuperset", "other", 1, 1, |_, holder, args| {
+        Ok(Value::Bool(set_of(&args.given[0])?.is_inside(&set_of(holder)?)))
+    }),
 ];
 
 static SET: &[Word] = &[
@@ -421,9 +466,19 @@ fn push(holder: &Value, one: Value, back: bool) -> Result<(), Fault> {
     put_into(holder, &one);
     let deque = deque(holder)?;
     let mut items = deque.items.borrow_mut();
-    if back { items.push_back(one) } else { items.push_front(one) }
+    if back {
+        items.push_back(one)
+    } else {
+        items.push_front(one)
+    }
     let too_many = deque.most.is_some_and(|most| items.len() > most);
-    let old = if !too_many { None } else if back { items.pop_front() } else { items.pop_back() };
+    let old = if !too_many {
+        None
+    } else if back {
+        items.pop_front()
+    } else {
+        items.pop_back()
+    };
     drop(items);
     drop(old);
     Ok(())
@@ -431,7 +486,9 @@ fn push(holder: &Value, one: Value, back: bool) -> Result<(), Fault> {
 
 static DEQUE: &[Word] = &[
     word("append", "value", 1, 1, |_, holder, args| push(holder, args.given[0].clone(), true).map(|()| Value::None)),
-    word("appendleft", "value", 1, 1, |_, holder, args| push(holder, args.given[0].clone(), false).map(|()| Value::None)),
+    word("appendleft", "value", 1, 1, |_, holder, args| {
+        push(holder, args.given[0].clone(), false).map(|()| Value::None)
+    }),
     word("clear", "", 0, 0, |_, holder, _| {
         drop(deque(holder)?.items.take());
         Ok(Value::None)
