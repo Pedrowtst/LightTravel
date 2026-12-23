@@ -174,17 +174,19 @@ impl Judge for Decider {
     }
 
     fn warm(&self) {
+        _ = self.ready();
+    }
+
+    fn ready(&self) -> Result<(), Trouble> {
         match &self.kind {
             Kind::Gemini { used } => {
                 // The line to Google is open for a while.
                 let open = used.lock().unwrap().is_some_and(|used| used.elapsed() < Duration::from_secs(60));
-                if !open {
-                    _ = self.web.get(&format!("/models/{}", self.model));
-                }
+                if open { Ok(()) } else { self.web.get(&format!("/models/{}", self.model)).map(drop).map_err(lost) }
             }
             Kind::Local { .. } => {
                 let ready = Questions::from_iter([("ready", Question::yes_or_no("Is this ready?"))]);
-                _ = self.ask("Say yes.", Seen::Words("ready"), &ready);
+                self.ask("Say yes.", Seen::Words("ready"), &ready).map(drop)
             }
         }
     }

@@ -15,12 +15,13 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 import unittest
 from pathlib import Path
 
 from locked_in import built, quietly
 
-from lightsuit import host, link
+from lightsuit import __version__, host, link
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -201,6 +202,8 @@ class Connector(unittest.TestCase):
         lines = b"\n".join(LINES)
         python = quietly(sys.executable, "-c", "from lightsuit.mcp_server import main; main()", input=lines)
         self.assertGreater(len(python), 20_000)
+        own = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+        python = python.replace(f'"version": "{__version__}"'.encode(), f'"version": "{own}"'.encode())
         self.assertEqual(quietly(self.program, input=lines), python)
 
     def test_nothing_that_it_reads_ends_it(self):

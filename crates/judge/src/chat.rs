@@ -159,7 +159,11 @@ impl Judge for Chat {
     }
 
     fn warm(&self) {
-        _ = self.say("Reply with the word ready.", &Content::Text("Are you ready?".into()), 4);
+        _ = self.ready();
+    }
+
+    fn ready(&self) -> Result<(), Trouble> {
+        self.say("Reply with the word ready.", &Content::Text("Are you ready?".into()), 4).map(drop)
     }
 
     fn pick(&self, rule: &str, screen: &str, options: &[String]) -> Result<Choice, Trouble> {

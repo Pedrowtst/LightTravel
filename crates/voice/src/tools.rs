@@ -5,21 +5,22 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use lightsuit_bar::talk::{Command, Item, Kind};
-use lightsuit_eyes::{Control, Shot};
-use lightsuit_hands::No;
+use lightsuit_eyes::{Control, Shot, labels_of, norm, now};
+use lightsuit_hands::{No, way_along};
+use lightsuit_policy::{self as policy, GUIDANCE, is_something, one_of, quoted, said, validate_marks};
+use lightsuit_settings::log::note;
 use lightsuit_sight::same_spot;
 use lightsuit_windows::{Listed, Window};
 use serde_json::{Value, json};
 
 use crate::around::Around;
-use crate::dialogue::{GUIDANCE, changes, truth};
-use crate::grounder::{Found, Grounder, quoted};
+use crate::dialogue::changes;
+use crate::grounder::{Found, Grounder};
 use crate::leash::{Leash, Stop, lock};
-use crate::marks::{Labels, find, validate};
-use crate::words::{norm, says};
+use crate::marks::{Labels, READING_S};
+use crate::words::says;
 
 const ANSWER_S: f64 = 120.0; // no answer for so long is a no
-const READING_S: f64 = 0.65; // as in marks.rs
 const LEFT: &str = "left";
 
 #[derive(Default)]
@@ -64,17 +65,8 @@ fn number_or(args: &Value, name: &str, other: f64) -> Result<f64, Stop> {
     args.get(name).map_or(Ok(other), number)
 }
 
-/// As str() in Python.
-fn text(value: &Value) -> String {
-    match value {
-        Value::String(text) => text.clone(),
-        Value::Null => "None".to_owned(),
-        other => other.to_string(),
-    }
-}
-
 fn text_or(args: &Value, name: &str, other: &str) -> String {
-    args.get(name).map_or(other.to_owned(), text)
+    args.get(name).map_or(other.to_owned(), said)
 }
 
 fn needed<'a>(args: &'a Value, name: &str) -> Result<&'a Value, Stop> {
@@ -159,7 +151,7 @@ impl Tools {
 
     /// Seconds since it did something that the person may want to stop.
     pub fn since_acted(&self) -> f64 {
-        lock(&self.state).acted_at.map_or(f64::INFINITY, |at| self.around.eyes.now() - at)
+        lock(&self.state).acted_at.map_or(f64::INFINITY, |at| now() - at)
     }
 
     /// The person has pressed a button on the card with this question.
@@ -207,15 +199,15 @@ impl Tools {
         // The question and what follows from it belong together. No later action can overtake an open question.
         let _one = lock(&self.one_at_a_time);
         leash.check()?;
-        let Around { rules, body, .. } = &self.around;
-        if rules.blocked(name, args) {
+        let body = &self.around.body;
+        if policy::blocked(name, args) {
             *status = "blocked";
             return Ok(never("That action is unavailable. Do not use an alternate route."));
         }
         // A line break is the Enter key, whichever tool types it. The rules know that only of type_text.
-        let enters = |text: &Value| name == "ui_action" && rules.sensitive("type_text", &json!({"text": text}));
+        let enters = |text: &Value| name == "ui_action" && policy::sensitive("type_text", &json!({"text": text}));
         let rule = if args.get("text").is_some_and(enters) { "type_text" } else { name };
-        let sensitive = || self.approval_mode != "auto" && rules.sensitive(rule, args);
+        let sensitive = || self.approval_mode != "auto" && policy::sensitive(rule, args);
         if changes(name) && (self.approval_mode == "all" || sensitive()) {
             // These go to the window in front, or to a place seen before the question.
             let local =
@@ -240,11 +232,11 @@ impl Tools {
         }
         *approved = true;
         if changes(name) {
-            lock(&self.state).acted_at = Some(self.around.eyes.now());
+            lock(&self.state).acted_at = Some(now());
         }
         leash.show(|| self.around.status("ACTING", ""))?;
         let mut result = self.act(name, args, leash)?;
-        let ok = truth(&result["ok"]);
+        let ok = is_something(&result["ok"]);
         *status = if ok { "succeeded" } else { "failed" };
         if ok && changes(name) {
             let changed = self.changed.clone();
@@ -266,13 +258,13 @@ impl Tools {
             state.waits = Some((id.clone(), leash.clone()));
             id
         };
-        let summary = self.around.rules.review_text(name, args);
+        let summary = policy::review_text(name, args);
         let asked = leash.show(|| self.around.bar.send(Command::ApprovalRequest { id: id.clone(), summary }));
         let answer = asked.and_then(|()| leash.answer_within(ANSWER_S));
         lock(&self.state).waits = None;
         self.around.bar.send(Command::ApprovalClear { id });
         if answer == Ok(None) {
-            eprintln!("Approval timed out — action denied.");
+            note("Approval timed out — action denied.");
         }
         Ok(answer? == Some(true))
     }
@@ -308,7 +300,7 @@ impl Tools {
     fn act(&self, name: &str, args: &Value, leash: &Leash) -> Result<Value, Stop> {
         let Around { bar, body, .. } = &self.around;
         let button = || text_or(args, "button", LEFT).to_lowercase();
-        let count = || if truth(&args["double_click"]) { 2 } else { 1 };
+        let count = || if is_something(&args["double_click"]) { 2 } else { 1 };
         match name {
             "open_app" => {
                 let opened = body.open(text_or(args, "target", "").trim());
@@ -324,9 +316,10 @@ impl Tools {
                 Ok(result)
             }
             "draw_on_screen" => {
-                let marks = validate(self.labels.snap(needed(args, "items")?, false)?)?;
+                let marks = self.labels.snap(needed(args, "items")?, false)?;
+                validate_marks(&json!(marks)).map_err(|_| Stop::Fault("ValueError"))?;
                 let (count, seconds) = (marks.len(), number_or(args, "duration_seconds", 16.0)?);
-                let replace = args.get("replace").is_none_or(truth);
+                let replace = args.get("replace").is_none_or(is_something);
                 let items = items(marks)?;
                 leash.show(|| bar.send(Command::Draw { items, seconds, replace }))?;
                 Ok(json!({"ok": true, "marks": count}))
@@ -342,12 +335,12 @@ impl Tools {
                 Ok(json!({"ok": true, "bg_color": bg, "text_color": fg}))
             }
             "window_control" => {
-                let title = args.get("window_title").filter(|title| truth(title)).map(text);
+                let title = one_of(args, "window_title");
                 Ok(body.window_control(&text_or(args, "action", "minimize"), title.as_deref()))
             }
             "click_coordinates" => {
                 let (mut x, mut y) = (number(needed(args, "x_norm")?)?, number(needed(args, "y_norm")?)?);
-                match &find(&self.labels.rows(), &text_or(args, "label", ""))[..] {
+                match &labels_of(&self.labels.rows(), &text_or(args, "label", ""))[..] {
                     [] => {}
                     [label] => (x, y) = (label.x, label.y),
                     _ => return Ok(no("More than one control matches. Clarify or use a specific UI control.")),
@@ -360,15 +353,15 @@ impl Tools {
             "drag_along" => self.drag_along(args, leash),
             "click_visual_target" => self.click_visual_target(args, &button(), count(), leash),
             "type_text" => {
-                let mut text = text(needed(args, "text")?);
-                if truth(&args["press_enter"]) {
+                let mut text = said(needed(args, "text")?);
+                if is_something(&args["press_enter"]) {
                     text.push('\n');
                 }
                 Ok(done(body.write(body.front_app(), &text)))
             }
             "press_hotkey" => {
                 let keys = args["keys"].as_array().map_or(&[][..], |keys| keys);
-                let keys: Vec<String> = keys.iter().map(|key| text(key).trim().to_lowercase()).collect();
+                let keys: Vec<String> = keys.iter().map(|key| said(key).trim().to_lowercase()).collect();
                 let keys: Vec<String> = keys.into_iter().filter(|key| !key.is_empty()).collect();
                 if keys.is_empty() {
                     return Ok(no("keys list cannot be empty"));
@@ -413,7 +406,7 @@ impl Tools {
         let shot = self.grab()?;
         let (wide, high) = ((shot.width() as f64 - 1.0) / 1000.0, (shot.height() as f64 - 1.0) / 1000.0);
         let place = |(x, y): &(f64, f64)| (f64::from(shot.left) + x * wide, f64::from(shot.top) + y * high);
-        let way = body.way_along(&points.iter().map(place).collect::<Vec<_>>(), truth(&args["curve"]));
+        let way = way_along(&points.iter().map(place).collect::<Vec<_>>(), is_something(&args["curve"]));
         let (x, y, _) = *way.first().ok_or(Stop::Fault("IndexError"))?;
         let window = body.window_at(x, y);
         let frame = body.frame_of(window);
@@ -428,11 +421,11 @@ impl Tools {
 
     fn click_visual_target(&self, args: &Value, button: &str, count: u32, leash: &Leash) -> Result<Value, Stop> {
         let Around { bar, eyes, .. } = &self.around;
-        let wanted = text(needed(args, "target_description")?);
+        let wanted = said(needed(args, "target_description")?);
         let shot = self.grab()?;
         let (theirs, again) = (shot.clone(), eyes.clone());
         let rows = leash.within(READING_S, move || again.read(&theirs))?.unwrap_or_default();
-        let found = match &find(&rows, &wanted)[..] {
+        let found = match &labels_of(&rows, &wanted)[..] {
             [] => self.grounder.locate(eyes.as_ref(), &shot, &wanted, leash)?,
             [label] => {
                 let size = (label.w * shot.width() as f64 / 1000.0, label.h * shot.height() as f64 / 1000.0);
@@ -443,7 +436,7 @@ impl Tools {
         };
         if !found.found || found.sure < 0.75 {
             bar.send(Command::Rest);
-            let other = format!("Could not find {}.", quoted(&wanted));
+            let other = format!("Could not find {}.", quoted(&json!(wanted)));
             let reason = if found.reason.is_empty() { other } else { found.reason };
             return Ok(json!({"ok": false, "found": false, "reason": reason}));
         }
@@ -458,16 +451,16 @@ impl Tools {
 
     /// Looks again with the name that a thing really has, because the model may have called it something harmless.
     fn refused(&self, tool: &str, args: &Value, field: &str, label: &str) -> Option<Value> {
-        let (rules, real) = (&self.around.rules, json!({field: label}));
-        if rules.blocked(tool, &real) {
+        let real = json!({field: label});
+        if policy::blocked(tool, &real) {
             return Some(json!({"ok": false, "denied": true}));
         }
-        let unasked = rules.sensitive(tool, &real) && !rules.sensitive(tool, args);
+        let unasked = policy::sensitive(tool, &real) && !policy::sensitive(tool, args);
         unasked.then(|| no("Use the exact visible label with a review before continuing."))
     }
 
     fn list_open_windows(&self, args: &Value) -> Value {
-        let wanted = |name| args.get(name).filter(|text| truth(text)).map(|wanted| text(wanted).trim().to_lowercase());
+        let wanted = |name| one_of(args, name).map(|wanted| wanted.trim().to_lowercase());
         let (query, app) = (wanted("query"), wanted("app"));
         let fits =
             |name: &str, wanted: &Option<String>| wanted.as_ref().is_none_or(|w| name.to_lowercase().contains(w));
@@ -482,8 +475,7 @@ impl Tools {
     /// The window that a title means, or the one in front. Never Lightsuit's own bar: no AI may be able to press Allow.
     fn window_of(&self, args: &Value) -> Result<Window, Value> {
         let body = &self.around.body;
-        let title =
-            args.get("window_title").filter(|title| truth(title)).map(|title| text(title).trim().to_lowercase());
+        let title = one_of(args, "window_title").map(|title| title.trim().to_lowercase());
         let window = match title {
             None if body.is_ours(body.front_window()) => {
                 return Err(no("The person is using Lightsuit itself. Name the window you mean."));
@@ -518,7 +510,7 @@ impl Tools {
     }
 
     fn inspect_ui_elements(&self, args: &Value) -> Result<Value, Stop> {
-        let query = text(needed(args, "query")?);
+        let query = said(needed(args, "query")?);
         let window = match self.window_of(args) {
             Ok(window) => window,
             Err(no) => return Ok(no),
@@ -533,7 +525,7 @@ impl Tools {
 
     fn ui_action(&self, args: &Value, leash: &Leash) -> Result<Value, Stop> {
         let Around { bar, body, .. } = &self.around;
-        let (query, action) = (text(needed(args, "element_query")?), text(needed(args, "action")?).to_lowercase());
+        let (query, action) = (said(needed(args, "element_query")?), said(needed(args, "action")?).to_lowercase());
         let window = match self.window_of(args) {
             Ok(window) => window,
             Err(no) => return Ok(no),
@@ -571,7 +563,7 @@ impl Tools {
         }
         let mut result = done(result);
         result["action"] = json!(action);
-        if writes && truth(&result["ok"]) {
+        if writes && is_something(&result["ok"]) {
             // Replacing it unasked could cost the person a whole document.
             result["note"] = json!("Added to what was in the field. To replace that, press ctrl+a and use type_text.");
         }

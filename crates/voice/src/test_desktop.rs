@@ -7,17 +7,17 @@ use std::thread;
 use std::time::Duration;
 
 use lightsuit_bar::talk::{Command, Event};
-use lightsuit_eyes::Control;
+use lightsuit_eyes::{Control, Shot, now};
 use lightsuit_hands::No;
 use lightsuit_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 
 use crate::agent::{Agent, News};
-use crate::asked::{local_request, named_marks, object_request};
+use crate::asked::{named_marks, object_request};
 use crate::dialogue::Turn;
 use crate::grounder::Grounder;
 use crate::leash::{Leash, Stop, lock};
-use crate::marks::{Frame, Labels, find};
+use crate::marks::{Frame, Labels};
 use crate::offers::offers;
 use crate::server::{Server, say};
 use crate::stand_ins::{Desk, label, shot, window};
@@ -25,18 +25,6 @@ use crate::stories::settings;
 use crate::tools::Tools;
 
 // --- what a sentence asks for, and when to speak -------------------------------------------------
-
-#[test]
-fn local_en_pt() {
-    assert_eq!(local_request("Open CS2."), Some(("open_app", json!({"target": "cs2"}))));
-    assert_eq!(local_request("Abra a calculadora por favor"), Some(("open_app", json!({"target": "calculadora"}))));
-    assert_eq!(local_request("Minimize todas as janelas").unwrap().1["action"], "minimize_all");
-    for request in
-        ["Open what?", "abre a calculadora e envie o resultado", "I opened CS2", "launch a", "open powershell"]
-    {
-        assert_eq!(local_request(request), None, "{request}");
-    }
-}
 
 fn turn(request: &str, text: &str) -> Turn {
     Turn { text: text.to_owned(), ..Turn::new(request) }
@@ -92,12 +80,11 @@ fn explicit_labels() {
     }
     assert_eq!(named_marks("Sublinhe Salvar")[0]["shape"], "underline");
     assert!(named_marks("do not click anything").is_empty());
-    let rows = vec![vec![label("Opções", 80.0, 32.0, 40.0, 10.0), label("avançadas", 140.0, 32.0, 50.0, 10.0)]];
-    assert_eq!(find(&rows, "opcoes avancadas").len(), 1);
 }
 
-fn frame(at: f64) -> Arc<Frame> {
-    Arc::new(Frame { jpeg: vec![], width: 1280, height: 720, at, density: vec![], shot: shot(1, 1, 0, 0) })
+fn frame(age: f64) -> Arc<Frame> {
+    let shot = Shot { at: now() - age, ..shot(1, 1, 0, 0) };
+    Arc::new(Frame { jpeg: vec![], width: 1280, height: 720, density: vec![], shot })
 }
 
 #[test]
@@ -111,7 +98,7 @@ fn duplicates_and_staleness() {
     assert_eq!(labels.snap(&json!(named_marks("circle missing")), true), Ok(vec![]));
     lock(&desk.rows).clear();
     assert_eq!(labels.rows().len(), 1, "the words of a picture are read once");
-    labels.update(Some(frame(-6.0)));
+    labels.update(Some(frame(6.0)));
     assert!(labels.rows().is_empty(), "an old picture says nothing about the screen of now");
 }
 

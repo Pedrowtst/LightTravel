@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What the assistant needs of the rest of Lightsuit and of Windows. Nothing else in this crate touches either, so tests
-//! can put something in their place.
+//! What the assistant needs of the bar, the audit, the screen and the windows. Nothing else in this crate touches them, so
+//! tests can put something in their place.
 
 use std::any::Any;
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use std::sync::Arc;
 use lightsuit_bar::talk::{Command, Kind};
 use lightsuit_eyes::{Control, Label, Shot};
 use lightsuit_hands::{No, Opened, Step};
-use lightsuit_sight::{Image, Picture};
+use lightsuit_sight::Picture;
 use lightsuit_windows::{Area, Listed, Window};
 use serde_json::Value;
 
@@ -27,21 +27,11 @@ pub trait Diary: Send + Sync {
     fn finish(&self, action: i64, milliseconds: f64, status: &str, approved: bool, error: Option<&str>);
 }
 
-/// What no AI may do, and what needs the person's OK.
-pub trait Rules: Send + Sync {
-    fn blocked(&self, tool: &str, args: &Value) -> bool;
-    fn sensitive(&self, tool: &str, args: &Value) -> bool;
-    fn review_text(&self, tool: &str, args: &Value) -> String;
-}
-
 /// The words in a picture, row by row.
 pub type Rows = Vec<Vec<Label>>;
 
 pub trait Eyes: Send + Sync {
-    /// The clock that every picture has its time from, in seconds.
-    fn now(&self) -> f64;
     fn grab(&self) -> Result<Shot, String>;
-    fn small(&self, shot: &Shot, most_wide: usize) -> Image;
     fn jpeg(&self, picture: Picture, quality: u8) -> Vec<u8>;
     fn read(&self, shot: &Shot) -> Rows;
 }
@@ -69,7 +59,6 @@ pub trait Body: Send + Sync {
     fn click(&self, window: Window, x: i32, y: i32, button: &str, count: u32) -> Result<(), No>;
     fn write(&self, window: Window, text: &str) -> Result<(), No>;
     fn press(&self, window: Window, keys: &[String]) -> Result<(), No>;
-    fn way_along(&self, points: &[(f64, f64)], curve: bool) -> Vec<Step>;
     fn draw(&self, window: Window, way: &[Step]) -> Result<(), No>;
     fn scroll(&self, window: Window, x: i32, y: i32, direction: &str, amount: i32) -> Result<(), No>;
 }
@@ -78,7 +67,6 @@ pub trait Body: Send + Sync {
 pub struct Around {
     pub bar: Arc<dyn Bar>,
     pub diary: Arc<dyn Diary>,
-    pub rules: Arc<dyn Rules>,
     pub eyes: Arc<dyn Eyes>,
     pub body: Arc<dyn Body>,
 }

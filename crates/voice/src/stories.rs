@@ -255,6 +255,7 @@ impl Stage {
                     if now != Some(text(1)) {
                         return Err(format!("the bar says {now:?} and not {}: {seen:?}", text(1)));
                     }
+                    self.seen = seen.len();
                 }
                 "wait" => thread::sleep(Duration::from_secs_f64(step[1].as_f64().unwrap())),
                 other => panic!("{other}"),
