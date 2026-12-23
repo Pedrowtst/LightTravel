@@ -70,6 +70,7 @@ impl Settings {
         let file = fs::read(place::data().join(".env")).unwrap_or_default();
         let outside = |name: &str| Some(env::var_os(name)?.to_string_lossy().into_owned());
         let settings = Settings::read(&String::from_utf8_lossy(&file), outside);
+        [&settings.gemini_key, &settings.quick_key].into_iter().for_each(|key| log::keep_out(key));
         Settings { browser: browser(settings.browser), ..settings }
     }
 
