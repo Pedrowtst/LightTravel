@@ -149,7 +149,7 @@ impl Rules for Desk {
         let words = ["label", "target_description", "element_query"].map(|name| args[name].to_string());
         args.get("review").is_some()
             || (tool == "window_control" && args["action"] == "close")
-            || (tool == "type_text" && args["press_enter"] == true)
+            || (tool == "type_text" && (args["press_enter"] == true || args["text"].to_string().contains("\\n")))
             || words.iter().any(|words| words.contains("Send") || words.contains("Delete"))
     }
     fn review_text(&self, _: &str, args: &Value) -> String {

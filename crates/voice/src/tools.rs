@@ -212,14 +212,17 @@ impl Tools {
             *status = "blocked";
             return Ok(never("That action is unavailable. Do not use an alternate route."));
         }
-        let sensitive = || self.approval_mode != "auto" && rules.sensitive(name, args);
+        // A line break is the Enter key, whichever tool types it. The rules know that only of type_text.
+        let enters = |text: &Value| name == "ui_action" && rules.sensitive("type_text", &json!({"text": text}));
+        let rule = if args.get("text").is_some_and(enters) { "type_text" } else { name };
+        let sensitive = || self.approval_mode != "auto" && rules.sensitive(rule, args);
         if changes(name) && (self.approval_mode == "all" || sensitive()) {
             // These go to the window in front, or to a place seen before the question.
             let local =
                 ["press_hotkey", "type_text", "click_coordinates", "ui_action", "window_control"].contains(&name);
             let original = local.then(|| body.front_app());
             leash.show(|| self.around.status("APPROVAL", ""))?;
-            if !self.ask(name, args, leash)? {
+            if !self.ask(rule, args, leash)? {
                 *status = "denied";
                 return Ok(never("User declined. Stop here."));
             }
@@ -568,6 +571,10 @@ impl Tools {
         }
         let mut result = done(result);
         result["action"] = json!(action);
+        if writes && truth(&result["ok"]) {
+            // Replacing it unasked could cost the person a whole document.
+            result["note"] = json!("Added to what was in the field. To replace that, press ctrl+a and use type_text.");
+        }
         Ok(result)
     }
 }

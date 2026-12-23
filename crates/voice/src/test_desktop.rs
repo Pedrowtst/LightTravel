@@ -344,6 +344,24 @@ fn a_control_by_its_name() {
     assert!(it.desk.done().is_empty());
 }
 
+/// In many apps that sends what was written.
+#[test]
+fn a_line_break_needs_an_ok_from_every_tool() {
+    let write = |text: &str| json!({"element_query": "Message", "action": "set_text", "text": text});
+    let message = || with_controls(vec![control("field", "Message", 100)]);
+    let it = message();
+    let result = it.ask("ui_action", write("Hi"));
+    assert_eq!(result["note"].as_str().map(|note| note.starts_with("Added to")), Some(true), "{result}");
+    assert_eq!(it.desk.done().len(), 2, "without one nobody is asked");
+    let it = it.answers(false);
+    assert_eq!(it.ask("ui_action", write("Hi\n"))["denied"], true);
+    assert_eq!(it.ask("type_text", json!({"text": "Hi\nthere"}))["denied"], true);
+    assert!(it.desk.done().is_empty());
+    let it = message().answers(true);
+    assert_eq!(it.ask("ui_action", write("Hi\n"))["ok"], true);
+    assert_eq!(it.desk.done(), ["click 1 120 20 left 1", "write 1 \"Hi\\n\""]);
+}
+
 #[test]
 fn a_control_with_a_dangerous_name() {
     let press = |query: &str| json!({"element_query": query, "action": "press"});
