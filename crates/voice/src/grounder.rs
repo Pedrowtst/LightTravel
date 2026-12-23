@@ -48,14 +48,15 @@ impl Grounder {
         // 1024 pixels are enough: a thousandth of them is less than two pixels of the screen.
         let picture = base64(&eyes.jpeg(eyes.small(shot, 1024).view(), 74));
         let body = self.question(&picture.replace('-', "+").replace('_', "/"), (shot.width(), shot.height()), wanted);
-        // A busy server is asked again after half a second, one, two and so on, as Google's library does it.
+        // A server that says it is busy is asked again after half a second, one, two and so on, as Google's library does it.
         for again in 0.. {
             let (web, body, left) = (self.web.clone(), body.clone(), end.saturating_duration_since(Instant::now()));
             let reply = leash.within(left.as_secs_f64(), move || web.post("/v1/interactions", &body))?;
             match reply {
                 None | Some(Err(Trouble::TookTooLong)) => break,
+                Some(Err(_)) => return Err(Stop::Fault("APIConnectionError")), // it may have arrived
                 Some(Ok(Reply { status: 200..300, body })) => return self.answer(&body),
-                Some(Ok(Reply { status: 408 | 409 | 429 | 500.., .. }) | Err(_)) => {
+                Some(Ok(Reply { status: 408 | 409 | 429 | 500.., .. })) => {
                     let pause = 0.5 * 2f64.powi(again);
                     if pause > end.saturating_duration_since(Instant::now()).as_secs_f64() {
                         leash.rest(end.saturating_duration_since(Instant::now()).as_secs_f64())?;

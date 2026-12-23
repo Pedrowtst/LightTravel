@@ -724,6 +724,7 @@ impl Job<'_> {
 
 /// What an AI reads when something went wrong inside of Lightsuit.
 fn problem(what: &str) -> String {
+    lightsuit_settings::log::note(&format!("A tool failed: {what}"));
     format!("Lightsuit hit a problem ({what}). Look at the screen again before going on.")
 }
 

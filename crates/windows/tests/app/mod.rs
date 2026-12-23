@@ -182,9 +182,11 @@ unsafe fn open(
 }
 
 /// Chrome takes no keys any more when another window comes to the front, until somebody clicks in it or tells it that it is
-/// active. So does an app here with a name like Chrome's.
+/// active. A key that has not come up in between is only repeated for it, whatever Windows says. So does an app here with a
+/// name like Chrome's.
 static FORGETS: AtomicBool = AtomicBool::new(false);
 static HAS_FORGOTTEN: AtomicBool = AtomicBool::new(false);
+static DOWN: Mutex<Vec<usize>> = Mutex::new(vec![]);
 
 unsafe extern "system" fn hears(window: HWND, message: u32, what: WPARAM, l: LPARAM) -> LRESULT {
     match message {
@@ -194,8 +196,18 @@ unsafe extern "system" fn hears(window: HWND, message: u32, what: WPARAM, l: LPA
             println!("{}", if forgets { "forgets its keys" } else { "is active" });
         }
         WM_LBUTTONDOWN => HAS_FORGOTTEN.store(false, SeqCst),
-        WM_KEYDOWN | WM_KEYUP | WM_CHAR if HAS_FORGOTTEN.load(SeqCst) => return LRESULT(0),
+        WM_KEYDOWN if FORGETS.load(SeqCst) && l.0 & 1 << 30 == 0 && DOWN.lock().unwrap().contains(&what.0) => {
+            println!("takes a new key for a repeated one");
+        }
         _ => {}
+    }
+    if [WM_KEYDOWN, WM_KEYUP].contains(&message) {
+        let mut down = DOWN.lock().unwrap();
+        down.retain(|key| *key != what.0);
+        down.extend((message == WM_KEYDOWN).then_some(what.0));
+    }
+    if [WM_KEYDOWN, WM_KEYUP, WM_CHAR].contains(&message) && HAS_FORGOTTEN.load(SeqCst) {
+        return LRESULT(0);
     }
     let held = || {
         let keys = [(VK_SHIFT, "shift"), (VK_CONTROL, "ctrl"), (VK_MENU, "alt"), (VK_LBUTTON, "left")];

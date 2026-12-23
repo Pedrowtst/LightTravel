@@ -707,7 +707,8 @@ impl Job<'_> {
                 return self.beyond(seen, &points);
             }
         }
-        let first = json!({"x": points[0].0, "y": points[0].1});
+        // As texts, because JSON knows no infinite numbers, and an AI can send one.
+        let first = json!({"x": points[0].0.to_string(), "y": points[0].1.to_string()});
         for _ in 0..3 {
             let start = self.place(&first, "", ["x", "y"])?;
             self.allow(start.window, false)?;

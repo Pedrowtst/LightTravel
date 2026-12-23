@@ -34,3 +34,7 @@ features = [
     "Win32_System_Threading",
     "Win32_UI_HiDpi",
 ]
+
+[dev-dependencies.windows] # for the test with the real bar
+workspace = true
+features = ["Win32_System_Com", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging"]

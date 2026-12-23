@@ -12,10 +12,11 @@ use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 use lightsuit_bar::talk::{self, Command, Event};
+use lightsuit_settings::place;
 
 use crate::json::{Json, quoted};
 use crate::toml::{self, Table, Toml};
-use crate::{Bar, Tell, Trouble, place, sys};
+use crate::{Bar, Tell, Trouble, sys};
 
 const NAME: &str = "lightsuit";
 
@@ -373,12 +374,14 @@ pub struct Connections {
     bar: Arc<dyn Bar>,
     /// Only the app itself can also be talked to. Says whether there is a key for that.
     has_voice: Option<fn() -> bool>,
-    one: Mutex<Places>,
+    /// Looked at each time, because an app can be installed while this one is open.
+    places: Box<dyn Fn() -> Places + Send + Sync>,
+    one: Mutex<()>,
 }
 
 impl Connections {
     pub fn new(bar: Arc<dyn Bar>, has_voice: Option<fn() -> bool>) -> Arc<Connections> {
-        Arc::new(Connections { bar, has_voice, one: Mutex::new(Places::here()) })
+        Arc::new(Connections { bar, has_voice, places: Box::new(Places::here), one: Mutex::default() })
     }
 
     pub fn on_event(self: &Arc<Self>, event: &Event) {
@@ -396,7 +399,8 @@ impl Connections {
     }
 
     fn run(&self, press: Press, mut note: String) {
-        let places = self.one.lock().unwrap_or_else(PoisonError::into_inner);
+        let _one = self.one.lock().unwrap_or_else(PoisonError::into_inner);
+        let places = (self.places)();
         let app = |key: &str| places.apps().into_iter().find(|app| app.key == key);
         let done = match &press {
             Press::Open => None,
@@ -602,7 +606,13 @@ mod tests {
         let folder = Folder::new();
         folder.put(".cursor/x", "");
         let bar = Arc::new(Told::default());
-        let mut links = Connections { bar: bar.clone(), has_voice: None, one: Mutex::new(places(&folder)) };
+        let its = places(&folder);
+        let mut links = Connections {
+            bar: bar.clone(),
+            has_voice: None,
+            places: Box::new(move || its.clone()),
+            one: Mutex::default(),
+        };
         let mut shown = |press: Press, has_voice: Option<fn() -> bool>| {
             links.has_voice = has_voice;
             links.run(press, String::new());

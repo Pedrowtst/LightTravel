@@ -115,11 +115,9 @@ fn host_key() -> Result<Vec<u8>, Problem> {
     Ok(fs::read(file)?)
 }
 
+/// The small host. It is the same program that people open, which lies beside this one.
 fn launch() -> Result<Process, Problem> {
-    let command = env::var_os("LIGHTSUIT_HOST").unwrap_or_else(|| {
-        let python = place::beside("pythonw.exe");
-        let python = if python.is_file() { python } else { place::beside("python.exe") };
-        format!("\"{}\" -m lightsuit.host", python.display()).into()
-    });
+    let command = env::var_os("LIGHTSUIT_HOST");
+    let command = command.unwrap_or_else(|| format!("\"{}\" host", place::beside("lightsuit.exe").display()).into());
     Ok(Process::start(&command, &place::data())?)
 }

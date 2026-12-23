@@ -302,6 +302,21 @@ impl More for Update {
 }
 
 #[test]
+fn the_bar_opens_pages() {
+    let small = Small::open(&name(), true, FOREVER);
+    for (event, page) in [
+        (Event::KeyPage, "https://aistudio.google.com/apikey"),
+        (Event::UpdatePage, "https://github.com/Pedrowtst/lightsuit/releases/latest"),
+        (Event::FeedbackPage, "https://github.com/Pedrowtst/lightsuit/issues/new?"),
+    ] {
+        small.host.hear(&event);
+        assert!(soon(|| !small.stage.fake.said().pages.is_empty()));
+        let opened = small.stage.fake.said().pages.remove(0);
+        assert!(opened.starts_with(page), "{opened}");
+    }
+}
+
+#[test]
 fn nobody_is_left_alone_with_half_an_update() {
     let small = Small::open(&name(), false, Duration::from_secs(1));
     let update = Arc::new(Update { busy: AtomicU32::new(1), heard: Default::default() });

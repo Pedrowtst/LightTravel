@@ -66,6 +66,16 @@ struct State {
     pipes: Vec<Weak<Pipe>>,
 }
 
+/// An app that is connected. However its thread ends, its AI stops then, and nobody waits for that app any more.
+struct Guest(Arc<Inside>, Session);
+
+impl Drop for Guest {
+    fn drop(&mut self) {
+        self.0.desk.leave(&self.1);
+        self.0.count(-1);
+    }
+}
+
 /// Everything that AI apps need, behind a bar that is on the screen already. desktop() in Python.
 pub struct Host(Arc<Inside>);
 
@@ -205,6 +215,7 @@ impl Drop for Host {
         pipes.iter().filter_map(Weak::upgrade).for_each(|pipe| pipe.close());
         inside.desk.parts.body.stop_watching();
         inside.desk.audit.end(&inside.desk.record, "completed");
+        hands::let_go(); // whatever does not hear that this is the end, no key stays down after it
     }
 }
 
@@ -240,7 +251,7 @@ impl Inside {
     /// That takes a moment, and the next thing that the person presses may be Stop.
     fn open_page(self: &Arc<Self>, address: fn(&Inside) -> String) {
         let inside = self.clone();
-        thread::spawn(move || hands::open_page(&address(&inside), false));
+        thread::spawn(move || inside.desk.parts.body.open_page(&address(&inside)));
     }
 
     /// Opens the door for apps. Access is denied when another host already has it open.
@@ -292,6 +303,7 @@ impl Inside {
         if !self.arrive(&pipe) {
             return;
         }
+        let _guest = Guest(self.clone(), session.clone());
         let calls: Arc<Mutex<HashMap<String, Arc<Ticket>>>> = Arc::default();
         while let Some(message) = read(&pipe) {
             if let Some(key) = message.get("cancel") {
@@ -320,8 +332,6 @@ impl Inside {
         // The app has gone, so nobody wants to know any more what became of its calls.
         let left: Vec<_> = locked(&calls).drain().collect();
         left.iter().for_each(|(_, ticket)| self.desk.cancel(&session, ticket));
-        self.desk.leave(&session);
-        self.count(-1);
     }
 
     fn run(&self, session: &Session, message: &Value, ticket: &Ticket) -> Result<Vec<Value>, Halt> {
@@ -386,7 +396,7 @@ fn reply_to(key: Value, reply: Result<Vec<Value>, Halt>) -> Vec<u8> {
 /// add: what the app brings to it, such as updates.
 pub fn serve(add: impl FnOnce(&Host, &Arc<Overlay>, &Settings) -> Arc<dyn More>) -> Result<(), String> {
     let settings = Settings::load();
-    log::begin(&settings.data, "host.log");
+    log::begin(&settings, "host.log");
     limit_memory();
     let served = Overlay::open(false, false).and_then(|overlay| {
         let host = Host::open(overlay.clone(), &settings, false)?;

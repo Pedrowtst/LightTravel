@@ -19,10 +19,12 @@ from lightsuit import fast_input as F
 from lightsuit import hands as H
 from lightsuit import takeover as T
 from lightsuit import win_control as W
+from lightsuit.uia import NoAnswer
 
 BAR = Window(99, "Lightsuit", (200, 0, 440, 60), 9, look="menu", kind="Qt6112QWindowToolSaveBits")
 SHIFT, CTRL, LEFT_BUTTON = 0x10, 0x11, 0x01
 MOVE, DOWN, UP, AGAIN, CHAR, KEY, KEY_UP, WHEEL = 0x200, 0x201, 0x202, 0x203, 0x102, 0x100, 0x101, 0x20A
+ACTIVATE = 0x6
 
 
 class Computer(Desktop):
@@ -39,7 +41,8 @@ class Computer(Desktop):
         test.addCleanup(patcher.stop)
 
     def sent(self, *kinds):
-        return [(w, m, what) for w, m, what, _ in self.posted if not kinds or m in kinds]
+        """What it was sent. That a window is active is only of interest to those who ask for it."""
+        return [(w, m, what) for w, m, what, _ in self.posted if m in (kinds or {m} - {ACTIVATE})]
 
     def ChildWindowFromPointEx(self, window, spot, _flags):
         return window
@@ -68,7 +71,8 @@ class Computer(Desktop):
     def PostMessageW(self, window, message, what, where):
         self.posted.append((window, message, what, where))
         self.overtaken += self.unread  # messages always come first
-        self.meant.append(self.beliefs.get(self[window].program, self.held))
+        if message != ACTIVATE:
+            self.meant.append(self.beliefs.get(self[window].program, self.held))
         return True
 
     def SendMessageTimeoutW(self, *_):
@@ -240,6 +244,19 @@ class Clicks(HandsCase):
             self.hands.click(3, 400, 50)
         self.assertEqual(self.controls.press.call_count, 1)
 
+    def test_what_an_app_may_be_doing_already_is_never_done_a_second_time(self):
+        """A second press could send a letter twice."""
+        self.theirs.area = (0, 200, 640, 360)  # the real mouse could reach it
+        self.controls.press.side_effect = self.controls.write.side_effect = NoAnswer
+        with self.assertRaisesRegex(H.Unreachable, "may still do it"):
+            self.hands.click(3, 400, 50)
+        self.assertEqual((self.controls.press.call_count, self.real.mock_calls), (1, []))
+        self.controls.press.side_effect, self.controls.press.return_value = None, "field"
+        self.assertEqual(self.hands.click(3, 400, 50), "control")
+        with self.assertRaisesRegex(H.Unreachable, "may still do it"):
+            self.hands.type(3, "Bread")
+        self.assertEqual((self.controls.write.call_count, self.real.mock_calls), (1, []))
+
     def test_a_stop_never_ticks_a_box(self):
         self.controls.press.side_effect = lambda *_, heard=True, **__: "" if heard else "checkbox"
         self.theirs.area = (0, 200, 640, 360)
@@ -381,6 +398,7 @@ class Held(HandsCase):
         self.hands.hold(1)
         kinds = [(m, bool(where & self.REPEATED)) for _, m, what, where in self.computer.posted if what == 0x25]
         self.assertEqual((kinds[0], kinds[-1]), ((KEY, False), (KEY_UP, True)))
+        self.assertEqual(kinds.count((KEY, False)), 1)
         self.assertGreaterEqual(kinds.count((KEY, True)), 3)
         self.assertEqual((self.computer.front, self.real.mock_calls), (2, []), "the person writes on")
 
@@ -392,6 +410,51 @@ class Held(HandsCase):
             self.computer.sent(),
             [(1, KEY, 0x25), (1, KEY, 0x26), (1, KEY_UP, 0x25), (1, KEY, 0x27), (1, KEY_UP, 0x26), (1, KEY_UP, 0x27)],
         )
+
+    def test_a_browser_is_told_that_it_still_has_the_keyboard(self):
+        """Chrome drops every key once the person has turned to another window."""
+        for does, first in (
+            (lambda: self.hands.hold(1, ["left"]), KEY), (lambda: self.hands.press(1, ["enter"]), KEY),
+            (lambda: self.hands.press(1, ["shift", "tab"]), KEY), (lambda: self.hands.type(1, "Bread"), CHAR),
+        ):  # fmt: skip
+            with self.subTest(first):
+                self.computer.posted.clear()
+                does()
+                self.assertEqual([m for _, m, _, _ in self.computer.posted][:2], [ACTIVATE, first])
+                self.assertEqual(self.computer.front, 2, "their window stays in front")
+        self.hands.hold(1)
+        self.computer.front = 1  # it has the keyboard
+        self.computer.posted.clear()
+        self.hands.type(1, "Milk")
+        self.assertEqual(self.computer.sent(ACTIVATE), [])
+        self.computer.front = 2
+        self.theirs.program = 1  # another window of the same browser, and they write in it
+        self.hands.type(1, "Eggs")
+        self.assertEqual(self.computer.sent(ACTIVATE), [])
+        self.mine.kind, self.theirs.program = "MozillaWindowClass", 2  # Firefox forgets nothing
+        self.hands.type(1, "Tea")
+        self.assertEqual(self.computer.sent(ACTIVATE), [])
+
+    def test_a_held_key_goes_down_again_when_the_person_turns_away(self):
+        self.patch(H, "TURNED_S", 0.03)
+        self.computer.front = 1
+        self.hands.hold(1, ["left"])
+        for _ in range(3):
+            time.sleep(0.012)
+            self.hands.keep()
+        self.assertEqual(self.computer.sent(ACTIVATE), [])
+        self.computer.posted.clear()
+        self.computer.front = 2
+        self.hands.keep()
+        self.assertEqual(self.computer.posted, [], "it may not have heard yet that it is no longer in front")
+        for _ in range(6):
+            time.sleep(0.012)
+            self.hands.keep()
+        kinds = [(m, bool(where & self.REPEATED)) for _, m, _, where in self.computer.posted]
+        self.assertEqual(kinds[:3], [(KEY_UP, True), (ACTIVATE, False), (KEY, False)], "many games ignore a repeated key")
+        self.assertEqual(set(kinds[3:]), {(KEY, True)})
+        self.hands.hold(1)
+        self.assertEqual(self.computer.sent()[-1], (1, KEY_UP, 0x25))
 
     def test_real_keys_only_go_to_a_window_in_front(self):
         self.computer.keyboard = {3: 3}
@@ -426,7 +489,8 @@ class Taps(HandsCase):
         post, self.times = self.computer.PostMessageW, []
 
         def posted(window, message, what, where):
-            self.times.append((time.monotonic(), message, what))
+            if message != ACTIVATE:
+                self.times.append((time.monotonic(), message, what))
             return post(window, message, what, where)
 
         self.computer.PostMessageW = posted
@@ -497,10 +561,10 @@ class Lines(HandsCase):
         self.assertEqual(self.hands.draw(1, self.WAY, lambda x, y: seen.append((x, y))), "message")
         self.assertEqual(
             [(m, what, where & 0xFFFF, where >> 16) for _, m, what, where in self.computer.posted],
-            [(MOVE, 0, 40, 30), (DOWN, 1, 40, 30), (MOVE, 1, 60, 30), (MOVE, 1, 60, 50), (UP, 0, 60, 50)],
+            [(MOVE, 0, 40, 30)] * 2 + [(DOWN, 1, 40, 30), (MOVE, 1, 60, 30), (MOVE, 1, 60, 50), (UP, 0, 60, 50)],
         )
         self.assertEqual((seen, self.real.mock_calls), ([(60, 30), (60, 50)], []))
-        self.assertEqual([LEFT_BUTTON in down for down in self.computer.meant], [False, True, True, True, False],
+        self.assertEqual([LEFT_BUTTON in down for down in self.computer.meant], [False] * 2 + [True] * 3 + [False],
                          "an app that asks Windows for the button hears the same as from the messages")  # fmt: skip
         self.assertNotIn(LEFT_BUTTON, self.computer.beliefs[1], "and up again afterwards")
 
@@ -567,7 +631,7 @@ class Lines(HandsCase):
         self.patch(H, "pointer", lambda: next(spots))
         way = [*self.WAY[:1], *((40 + i, 30, 0.002) for i in range(99))]
         self.assertEqual(self.hands.draw(1, way), "crossed")
-        self.assertEqual(self.computer.sent()[:3], [(1, MOVE, 0), (1, MOVE, 0), (1, DOWN, 1)],
+        self.assertEqual(self.computer.sent()[:4], [(1, MOVE, 0)] * 3 + [(1, DOWN, 1)],
                          "it hears once more where the person's mouse is, before the line begins")  # fmt: skip
 
     def test_the_button_stays_down_at_one_place(self):

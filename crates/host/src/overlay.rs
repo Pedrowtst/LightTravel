@@ -52,6 +52,7 @@ struct Line {
 fn end_soon() {
     thread::spawn(|| {
         thread::sleep(GOODBYE);
+        lightsuit_hands::let_go(); // no key stays down after it
         process::exit(1);
     });
 }
