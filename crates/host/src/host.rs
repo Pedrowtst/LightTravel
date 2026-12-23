@@ -76,7 +76,7 @@ impl Drop for Guest {
     }
 }
 
-/// Everything that AI apps need, behind a bar that is on the screen already. desktop() in Python.
+/// Everything that AI apps need, behind a bar that is on the screen already.
 pub struct Host(Arc<Inside>);
 
 impl Host {
@@ -391,7 +391,7 @@ fn reply_to(key: Value, reply: Result<Vec<Value>, Halt>) -> Vec<u8> {
     json!({"id": key, "content": content, "isError": is_error}).to_string().into_bytes()
 }
 
-/// What runs when an AI needs the desktop and the app is not open. serve() in Python.
+/// What runs when an AI needs the desktop and the app is not open.
 ///
 /// add: what the app brings to it, such as updates.
 pub fn serve(add: impl FnOnce(&Host, &Arc<Overlay>, &Settings) -> Arc<dyn More>) -> Result<(), String> {

@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The whole main screen, for when an AI starts or asks for it. From screen.py.
+//! The whole main screen, for when an AI starts or asks for it.
 //!
 //! The bar has the one quick recording of the screen that Windows allows each program. So this copies the screen in the
 //! old way, which takes some milliseconds more. Lightsuit's own windows are not in it, because they ask Windows for that

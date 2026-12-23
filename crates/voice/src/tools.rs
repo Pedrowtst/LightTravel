@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Does what the model asks for, after every check. From ToolDispatcher in tools.py.
+//! Does what the model asks for, after every check.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -51,7 +51,7 @@ fn never(error: &str) -> Value {
     json!({"ok": false, "denied": true, "error": error})
 }
 
-/// As float() in Python.
+/// A number, also one that is written as a text.
 fn number(value: &Value) -> Result<f64, Stop> {
     match value {
         Value::Bool(yes) => Ok(f64::from(u8::from(*yes))),

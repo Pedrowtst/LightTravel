@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! A small service on this computer that answers like each of the three kinds. It gives the judges the same replies as
-//! those in Python have got (see tests/expected/make.py), and what they ask has to be the same to the last byte.
+//! A small service on this computer that answers like each of the three kinds. It gives the judges recorded replies,
+//! and what they ask has to be what was asked then, to the last byte. The Python version of commit 1690d00 wrote it down.
 
 use std::thread;
 
@@ -36,7 +36,7 @@ fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
 
-/// The judge that Python had, but at the address of our own service.
+/// The judge that a record is about, but at the address of our own service.
 fn judge(who: &Value, address: &str) -> Box<dyn Judge> {
     let [url, model, key] = ["url", "model", "key"].map(|name| text(&who[name]));
     let host = url.split('/').nth(2).unwrap_or_default();
@@ -70,7 +70,7 @@ fn asks(judge: &dyn Judge, call: &Value) -> Option<Result<Choice, Trouble>> {
 }
 
 #[test]
-fn every_judge_asks_and_decides_as_in_python() {
+fn every_judge_asks_and_decides_as_recorded() {
     let expected: Value = serde_json::from_str(include_str!("../tests/expected/judges.json")).unwrap();
     let mut count = 0;
     for who in list(&expected["judges"]) {
@@ -133,7 +133,7 @@ fn a_picture_with_a_ruler() {
     assert_eq!([inside(17, 18), inside(274, 145), inside(0, 0)], [(255, 255, 255); 3]);
 }
 
-/// Windows has another font than Python, but the letters are as large and stand at the same places.
+/// The letters are as large as when the models were measured, and stand at the same places.
 #[test]
 fn the_ruler_is_the_same() {
     let expected: Value = serde_json::from_str(include_str!("../tests/expected/judges.json")).unwrap();
@@ -199,7 +199,7 @@ fn nobody_there_is_no_answer() {
     assert_eq!(judge.pick("r", "hot", &["hot".into()]), Err(Trouble::NoAnswer("ConnectError".into())));
 }
 
-/// In Python, two questions that are refused at the same moment give up two ways to ask, though only one was refused.
+/// Two questions can be refused at the same moment. The next way to ask was not refused then, so nobody may give it up.
 #[test]
 fn two_questions_refused_at_once_give_up_only_one_way() {
     let (address, talk) = service();

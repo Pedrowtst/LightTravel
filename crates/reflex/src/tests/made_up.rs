@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A window that a test has made up, with a small game in it, hands that write down what they do, and a clock that only
 //! goes on when somebody waits. So every test is over at once and always ends the same way, whatever the computer is
-//! doing meanwhile. tests/expected/make.py has the same in Python, step for step.
+//! doing meanwhile. The recorded runs come from the same window, so a change to it needs new ones.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;

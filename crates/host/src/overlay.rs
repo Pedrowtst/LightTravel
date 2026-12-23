@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The bar, from the side of the rest of Lightsuit. ScreenOverlay in Python. It runs on a thread of this process.
+//! The bar, from the side of the rest of Lightsuit. It runs on a thread of this process.
 //!
 //! Without it nobody can see or stop what an AI does. So whenever it goes away, for whatever reason, nothing more may
 //! happen, and Lightsuit ends.
@@ -282,7 +282,7 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
     use std::time::Instant;
 
-    const CALM: Options = Options { guest: true, calm: true, unseen: false, undrawn: false };
+    const CALM: Options = Options { guest: true, calm: true, undrawn: false };
 
     fn there(events: &Sender<Event>) {
         events.send(Event::Ready { screen_w: 1920, screen_h: 1080, dpr: 1.0 }).unwrap();

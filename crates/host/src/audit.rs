@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Which AI did what kind of step, when, and whether it worked. It stays on this computer. The same database as in Python.
+//! Which AI did what kind of step, when, and whether it worked. It stays on this computer.
 //!
 //! Never what was typed, clicked or seen: only the names of the fields are kept.
 
@@ -86,7 +86,7 @@ impl Audit {
     /// The number of what begins now, for finish(). 0 when it could not be written down.
     pub fn start(&self, session: &str, service: &str, tool: &str, args: &Value) -> i64 {
         let names: Vec<_> = args.as_object().into_iter().flat_map(|args| args.keys()).collect(); // they are sorted already
-        // With a space, as Python writes it.
+        // With a space, like all that is in there already.
         let fields = format!(
             "{{\"fields\": [{}]}}",
             names.iter().map(|name| json!(name).to_string()).collect::<Vec<_>>().join(", ")
@@ -117,7 +117,7 @@ fn trouble(why: &str) {
     log::note(&format!("The audit could not be written: {why}"));
 }
 
-/// Seconds since 1970, as Python counts them.
+/// Seconds since 1970.
 fn now() -> Of<'static> {
     Of::Number(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64())
 }

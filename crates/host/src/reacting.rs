@@ -94,7 +94,7 @@ fn parse_color(text: &str) -> Done<Rgb> {
     let part = |i: usize| {
         let two: String = value.chars().skip(i).take(2).collect();
         let (sign, digits) = (two.starts_with('+'), strip(two.strip_prefix('+').unwrap_or(&two)));
-        // As in Python, where one digit is enough, but none is not.
+        // One digit is enough, but none is not.
         let fine = !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_hexdigit()) && (!sign || digits.len() == 1);
         fine.then(|| u8::from_str_radix(digits, 16).ok()).flatten()
     };

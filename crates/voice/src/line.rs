@@ -28,7 +28,7 @@ pub enum In {
     /// The model is there, and has heard who it is.
     Ready,
     Message(Vec<u8>),
-    /// The line is gone. The words are those that Python has for it.
+    /// The line is gone, and why, in the words of Google's library.
     Gone(String),
 }
 

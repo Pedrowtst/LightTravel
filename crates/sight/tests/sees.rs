@@ -1,67 +1,10 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Finding colours, small pictures and what has moved. tests/compare_sight.py asks the Python version the same.
+//! Finding colours, small pictures and what has moved. recorded.rs asks much more about pictures that look like games.
 
-use std::sync::Arc;
-
+use drawn::{BLUE, Canvas, Chance, GROUND, RED};
 use lightsuit_sight::*;
 
-const GROUND: Rgb = (20, 20, 20);
-const BLUE: Rgb = (51, 153, 255);
-const RED: Rgb = (220, 40, 40);
-
-/// A picture of one colour, to draw on.
-struct Canvas {
-    pixels: Vec<u8>,
-    width: usize,
-    height: usize,
-}
-
-impl Canvas {
-    fn new(width: usize, height: usize) -> Self {
-        let mut canvas = Canvas { pixels: vec![255; width * height * 4], width, height };
-        canvas.fill(0, 0, width, height, GROUND);
-        canvas
-    }
-
-    fn dot(&mut self, x: usize, y: usize, (r, g, b): Rgb) {
-        if x < self.width && y < self.height {
-            self.pixels[(y * self.width + x) * 4..][..3].copy_from_slice(&[b, g, r]);
-        }
-    }
-
-    fn fill(&mut self, x: usize, y: usize, wide: usize, high: usize, color: Rgb) -> &mut Self {
-        (0..wide * high).for_each(|n| self.dot(x + n % wide, y + n / wide, color));
-        self
-    }
-
-    fn disc(&mut self, x: usize, y: usize, side: usize, color: Rgb) -> &mut Self {
-        for n in 0..side * side {
-            let far = |at: usize| (2 * at as i64 + 1 - side as i64).pow(2);
-            if far(n % side) + far(n / side) <= (side * side) as i64 {
-                self.dot(x + n % side, y + n / side, color);
-            }
-        }
-        self
-    }
-
-    /// Every pixel a little lighter or darker, always in the same way.
-    fn grain(&mut self) -> &mut Self {
-        let mut chance = 1u32;
-        for channel in &mut self.pixels {
-            chance = chance.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            *channel ^= (chance >> 30) as u8;
-        }
-        self
-    }
-
-    fn view(&self) -> Picture<'_> {
-        Picture::new(&self.pixels, self.width, self.height)
-    }
-
-    fn image(&self) -> Arc<Image> {
-        Arc::new(Image::new(self.pixels.clone(), self.width, self.height))
-    }
-}
+mod drawn;
 
 /// What gets a click, when these pictures follow each other so fast.
 fn clicked(pictures: &[&Canvas], seconds: f64) -> Vec<(usize, usize)> {
@@ -124,6 +67,167 @@ fn the_same_place_counts_again_when_it_had_gone() {
     assert_eq!(clicked(&[&there, &there, &empty, &there], 0.3).len(), 2);
 }
 
+// --- squares that light up ------------------------------------------------------------------------------------------
+
+const SIDE: usize = 16;
+const CELL: usize = 18;
+
+/// The grid test, small: squares with a line of one pixel between them.
+fn grid(lit: &[usize]) -> Canvas {
+    let mut canvas = Canvas::new(SIDE * CELL, SIDE * CELL);
+    lit.iter().for_each(|n| _ = canvas.fill(n % SIDE * CELL + 1, n / SIDE * CELL + 1, CELL - 1, CELL - 1, BLUE));
+    canvas
+}
+
+fn squares(spots: &[(usize, usize)]) -> Vec<usize> {
+    spots.iter().map(|(x, y)| y / CELL * SIDE + x / CELL).collect()
+}
+
+#[test]
+fn the_next_square_is_hit_while_the_last_one_is_still_lit() {
+    let (mut finder, mut chance) = (ColorFinder::new(BLUE, 26), Chance(7));
+    let mut pairs: Vec<_> =
+        (0..600).map(|_| (chance.below(SIDE * SIDE), chance.below(SIDE * SIDE))).filter(|(a, b)| a != b).collect();
+    pairs.extend([0, 17, 119].iter().flat_map(|n| [1, SIDE, SIDE + 1].map(|far| (*n, n + far))));
+    for (last, lit) in pairs {
+        let mut done = vec![];
+        let old = finder.find(grid(&[last]).view(), &mut done, 0.0).unwrap();
+        done.push(old);
+        let next = finder.find(grid(&[last, lit]).view(), &mut done, 0.0).expect("the one that is new");
+        assert_eq!((squares(&[next.spot]), done.len()), (vec![lit], 1), "{last}");
+        assert!(finder.find(grid(&[lit]).view(), &mut done, 0.0).is_some() && done.is_empty(), "the last one has gone");
+    }
+}
+
+#[test]
+fn a_square_that_is_half_gone_does_not_count_again() {
+    for (x, y, wide, high) in [(144, 36, 18, 9), (144, 45, 18, 9), (144, 36, 9, 18), (153, 36, 9, 18)] {
+        let mut half = grid(&[40, 200]);
+        half.fill(x, y, wide, high, GROUND);
+        assert_eq!(squares(&clicked(&[&grid(&[40]), &half], 0.03)), [40, 200]);
+    }
+}
+
+#[test]
+fn a_square_that_is_drawn_in_two_halves_gets_one_click() {
+    for (square, half) in [(250, (0, 0, SIDE * CELL, 15 * CELL + 8)), (108, (0, 0, 12 * CELL + 5, SIDE * CELL))] {
+        let (whole, mut part) = (grid(&[square]), grid(&[square]));
+        for n in 0..part.width * part.height {
+            if n % part.width >= half.2 || n / part.width >= half.3 {
+                part.dot(n % whole.width, n / whole.width, GROUND);
+            }
+        }
+        assert_eq!(squares(&clicked(&[&part, &whole, &grid(&[square, 7]), &grid(&[7])], 0.03)), [square, 7]);
+    }
+}
+
+#[test]
+fn a_thing_right_beside_the_old_one_gets_its_click_too() {
+    let lit = |columns: &[usize]| {
+        let mut canvas = Canvas::new(200, 80);
+        columns.iter().for_each(|n| _ = canvas.fill(40 * n, 20, 40, 40, BLUE));
+        canvas
+    };
+    let columns = |spots: &[(usize, usize)]| spots.iter().map(|(x, _)| x / 40).collect::<Vec<_>>();
+    let pictures = [lit(&[1]), lit(&[1, 2]), lit(&[2]), lit(&[2])];
+    assert_eq!(columns(&clicked(&pictures.each_ref(), 0.001)), [1, 2], "once the old one has gone");
+    assert_eq!(columns(&clicked(&[&pictures[0], &pictures[1]], 1.0)), [1, 2], "or once the old one must be complete");
+}
+
+/// A button as high as its ends are round, with a word on it.
+fn button(color: Rgb, word: Rgb) -> Canvas {
+    let mut canvas = Canvas::new(400, 300);
+    canvas
+        .disc(100, 100, 48, color)
+        .disc(148, 100, 48, color)
+        .fill(124, 100, 48, 48, color)
+        .words(120, 114, 3, "START", word);
+    canvas
+}
+
+/// In the same picture in which the button goes. Nothing else would change after that.
+#[test]
+fn what_lights_up_where_the_start_button_was_gets_its_click() {
+    let start = button(BLUE, GROUND);
+    for (x, y) in (60..200).step_by(12).flat_map(|x| (64..148).step_by(7).map(move |y| (x, y))) {
+        let mut square = Canvas::new(400, 300);
+        square.fill(x, y, 38, 38, BLUE);
+        let spots = clicked(&[&start, &square, &square], 0.001);
+        assert_eq!(spots.len(), 2, "{x} {y}");
+        assert!((x..x + 38).contains(&spots[1].0) && (y..y + 38).contains(&spots[1].1), "{x} {y} {spots:?}");
+    }
+    // What is still the same button gets no second one: it is covered for a moment, or turns into an outline or into words.
+    let (mut covered, words, mut outline) = (start.clone(), button(GROUND, BLUE), start.clone());
+    covered.fill(150, 90, 110, 70, GROUND);
+    outline
+        .disc(102, 102, 44, GROUND)
+        .disc(150, 102, 44, GROUND)
+        .fill(124, 102, 48, 44, GROUND)
+        .words(120, 114, 3, "START", BLUE);
+    for after in [[&covered, &start], [&outline, &outline], [&words, &words]] {
+        assert_eq!(clicked(&[&start, after[0], after[1], after[1]], 0.001).len(), 1);
+    }
+}
+
+#[test]
+fn what_belongs_together_is_one_thing() {
+    let many = |draw: &dyn Fn(&mut Canvas)| {
+        let mut canvas = Canvas::new(700, 200);
+        draw(&mut canvas);
+        clicked(&[&canvas], 0.03).len()
+    };
+    assert_eq!(
+        many(&|canvas| _ = canvas.fill(60, 60, 7, 25, BLUE).fill(74, 60, 7, 25, BLUE)),
+        1,
+        "a pause sign: two clicks would pause and go on"
+    );
+    assert_eq!(many(&|canvas| _ = canvas.disc(60, 60, 61, BLUE).disc(134, 60, 61, BLUE)), 2, "balloons");
+    // Letters are mostly empty, and so are these rings. Between two words there is more room than between two letters.
+    for size in (12..34).step_by(2) {
+        let line = |canvas: &mut Canvas| {
+            let mut x = 20;
+            for letters in [4, 1, 5, 5] {
+                (0..letters).for_each(|n| _ = canvas.ring(x + n * (size + size / 8), 60, size, size.div_ceil(7), BLUE));
+                x += letters * (size + size / 8) + size / 3;
+            }
+        };
+        assert_eq!(many(&line), 1, "a line of text, {size} pixels high");
+    }
+}
+
+#[test]
+fn specks_are_nothing() {
+    let mut picture = Canvas::new(400, 300);
+    (0..80).for_each(|n| picture.dot(n % 10 * 40, n / 10 * 40, BLUE));
+    assert_eq!(clicked(&[&picture], 0.03), []);
+    let spots = clicked(&[picture.fill(210, 130, 30, 30, BLUE)], 0.03);
+    assert!(spots.len() == 1 && spots[0].0.abs_diff(225) < 4 && spots[0].1.abs_diff(145) < 4, "{spots:?}");
+}
+
+#[test]
+fn whatever_its_speed_it_gets_one_click() {
+    for (right, down) in [(1, 0), (0, 3), (5, 5), (-7, 4), (9, -9)] {
+        let ball = |n: i32| {
+            let mut canvas = Canvas::new(400, 300);
+            canvas.disc((200 + right * n) as usize, (150 + down * n) as usize, 34, BLUE);
+            canvas
+        };
+        let pictures: Vec<_> = (0..12).map(ball).collect();
+        assert_eq!(clicked(&pictures.iter().collect::<Vec<_>>(), 0.001).len(), 1, "{right} {down}");
+    }
+}
+
+#[test]
+fn the_click_lands_on_the_button_and_not_on_a_letter() {
+    let mut picture = Canvas::new(400, 300);
+    picture.fill(60, 60, 160, 50, BLUE).words(76, 72, 4, "CONTINUE", (255, 255, 255));
+    let spots = clicked(&[&picture, &picture], 0.03);
+    assert_eq!(spots.len(), 1);
+    assert_eq!(picture.view().color(spots[0].0, spots[0].1), BLUE);
+}
+
+// --- patches and colours ----------------------------------------------------------------------------------------------
+
 #[test]
 fn patches_are_connected_also_across_a_corner() {
     let mut mask = Mask { cells: vec![0; 48], width: 8, height: 6 };
@@ -135,6 +239,90 @@ fn patches_are_connected_also_across_a_corner() {
     assert_eq!(sides, [(1, 0, 4, 2, 3), (6, 3, 8, 5, 3), (0, 5, 1, 6, 1)]);
     assert_eq!((found[0].x, found[0].y), (2.0, 1.0 / 3.0));
     assert_eq!(patches(&mask, 2.0).len(), 2);
+}
+
+/// One patch after the other, from each cell to those around it. That is slow, but nothing can go wrong.
+fn walked(mask: &Mask) -> Vec<(usize, usize, usize, usize, usize, i64, i64)> {
+    let (mut cells, mut found) = (mask.cells.clone(), vec![]);
+    while let Some(start) = cells.iter().position(|cell| *cell == 1) {
+        cells[start] = 0;
+        let (mut patch, mut next) = (vec![start], 0);
+        while let Some(at) = patch.get(next).copied() {
+            next += 1;
+            let (x, y) = (at % mask.width, at / mask.width);
+            for beside in 0..9 {
+                let (x, y) = ((x + beside % 3).wrapping_sub(1), (y + beside / 3).wrapping_sub(1));
+                if x < mask.width && y < mask.height && std::mem::take(&mut cells[y * mask.width + x]) == 1 {
+                    patch.push(y * mask.width + x);
+                }
+            }
+        }
+        let [xs, ys] = [|at: usize, wide| at % wide, |at, wide| at / wide]
+            .map(|part: fn(usize, usize) -> usize| patch.iter().map(|at| part(*at, mask.width)).collect::<Vec<_>>());
+        let middle = |all: &[usize]| (all.iter().sum::<usize>() as f64 / all.len() as f64 * 1e6).round() as i64;
+        let ends = |all: &[usize]| (*all.iter().min().unwrap(), all.iter().max().unwrap() + 1);
+        found.push((ends(&xs).0, ends(&ys).0, ends(&xs).1, ends(&ys).1, patch.len(), middle(&xs), middle(&ys)));
+    }
+    found.sort_unstable();
+    found
+}
+
+#[test]
+fn the_same_patches_as_by_walking_from_pixel_to_pixel() {
+    let mut chance = Chance(5);
+    for _ in 0..400 {
+        let (width, height, full) = (1 + chance.below(21), 1 + chance.below(21), chance.of(&[5, 30, 50, 62, 90]));
+        let mask =
+            Mask { cells: (0..width * height).map(|_| u8::from(chance.below(100) < full)).collect(), width, height };
+        let found = patches(&mask, 1.0);
+        assert!(found.windows(2).all(|two| two[0].size >= two[1].size), "the largest first");
+        let millionths = |number: f64| (number * 1e6).round() as i64;
+        let mut found: Vec<_> = found
+            .iter()
+            .map(|p| (p.left, p.top, p.right, p.bottom, p.size, millionths(p.x), millionths(p.y)))
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, walked(&mask));
+    }
+}
+
+/// An AI guesses a colour by eye, and then its program finds nothing.
+#[test]
+fn the_colour_that_comes_closest() {
+    let (mut picture, mut edge) = (Canvas::new(80, 60), Canvas::new(2, 2));
+    picture.fill(0, 0, 80, 60, (255, 255, 255)).fill(10, 10, 20, 20, (0x1F, 0x7A, 0xE0)).fill(
+        40,
+        40,
+        2,
+        2,
+        (0x3B, 0x82, 0xF6),
+    );
+    let guess = (0x3B, 0x82, 0xF6);
+    assert_eq!(
+        nearest_color(picture.view(), guess, 12),
+        Some((0x1F, 0x7A, 0xE0)),
+        "four pixels of an edge are no colour"
+    );
+    assert_eq!(nearest_color(picture.view(), (0, 160, 0), 12), None, "that is another colour, and no wrong guess");
+    assert_eq!(nearest_color(edge.fill(0, 0, 2, 2, guess).view(), guess, 12), None);
+}
+
+/// The bowl of a game was nearly as dark as the title bar, and an AI was told of the title bar only.
+#[test]
+fn each_thing_has_its_own_colour() {
+    let mut picture = Canvas::new(200, 120);
+    picture.fill(0, 0, 200, 120, (255, 255, 255)).fill(0, 0, 200, 20, (0x1F, 0x20, 0x20)).fill(
+        60,
+        100,
+        40,
+        10,
+        (0x16, 0x20, 0x2E),
+    );
+    let made = made_of(picture.view(), 16, 20.0);
+    let found: Vec<_> =
+        made.iter().map(|(color, all)| (name(*color), all.iter().map(|p| (p.x, p.y)).collect::<Vec<_>>())).collect();
+    assert_eq!((found.len(), &*found[0].0), (3, "#ffffff"));
+    assert_eq!(found[1..], [("#1f2020".into(), vec![(99.5, 9.5)]), ("#16202e".into(), vec![(79.5, 104.5)])]);
 }
 
 #[test]
@@ -263,6 +451,34 @@ fn the_same_shape_in_another_colour_is_another_thing() {
 }
 
 #[test]
+fn each_copy_gets_one_click_even_when_one_moves() {
+    let mut chance = Chance(4);
+    let mut noise = |width, height, most| {
+        let mut canvas = Canvas::new(width, height);
+        canvas.pixels.iter_mut().for_each(|channel| *channel = chance.below(most) as u8);
+        canvas
+    };
+    let (icon, room) = (noise(30, 24, 255), noise(320, 240, 90));
+    let with = |places: &[(usize, usize)]| {
+        let mut canvas = room.clone();
+        for (left, top) in places {
+            (0..30 * 24).for_each(|n| canvas.dot(left + n % 30, top + n / 30, icon.view().color(n % 30, n / 30)));
+        }
+        canvas
+    };
+    let (mut finder, mut done, mut spots) = (ImageFinder::new(icon.view(), 0.9).unwrap(), vec![], vec![]);
+    for picture in
+        [with(&[]), with(&[(60, 150)]), with(&[(66, 146)]), with(&[(72, 142), (200, 40)]), with(&[(200, 40)])]
+    {
+        while let Some(thing) = finder.find(picture.view(), &mut done) {
+            spots.push(thing.spot);
+            done.push(thing);
+        }
+    }
+    assert_eq!(spots, [(75, 162), (215, 52)]);
+}
+
+#[test]
 fn the_same_spot_even_when_it_has_moved() {
     let (mut before, mut after) = (Canvas::new(300, 200), Canvas::new(300, 200));
     before.disc(100, 100, 40, BLUE);
@@ -270,6 +486,12 @@ fn the_same_spot_even_when_it_has_moved() {
     assert!(same_spot(before.view(), (120.0, 120.0), after.view(), (150.0, 110.0)));
     assert!(!same_spot(before.view(), (120.0, 120.0), after.view(), (120.0, 120.0)));
     assert!(!same_spot(before.view(), (400.0, 120.0), after.view(), (150.0, 110.0)), "outside of the picture");
+    // The whole screen, and later the window's own picture: the same place, other numbers.
+    let mut screen = Canvas::new(400, 300);
+    screen.fill(200, 120, 60, 40, (200, 200, 200));
+    let window = screen.view().part(150, 100, 350, 220);
+    assert!(same_spot(screen.view(), (230.0, 140.0), window, (80.0, 40.0)));
+    assert!(!same_spot(screen.view(), (230.0, 140.0), window, (20.0, 90.0)));
 }
 
 // --- what moves when ---------------------------------------------------------------------------------------------------------
@@ -345,6 +567,27 @@ fn a_new_number_is_told_with_its_name() {
     };
     let lines = steps.tell(&mut Watcher::new(1.0), |watch, change| what_changed(watch, change, &there), read);
     assert_eq!(lines, ["space: nothing moved; it now says “Score 20”."]);
+}
+
+/// In a game, the ball flies at the top and the points stand at the bottom.
+#[test]
+fn a_new_number_is_told_whatever_moves_above_it() {
+    let picture = |ball: usize, digit: usize| {
+        let mut canvas = game((100, 200), (ball, 20));
+        canvas.fill(330, 270 + 5 * digit, 12, 5, (255, 255, 255));
+        canvas
+    };
+    let (before, after) = (picture(50, 0), picture(90, 1));
+    let mut steps = Steps::new((0, 0, 400, 300));
+    steps.add("space", &before.image());
+    steps.rest(&after.image());
+    let mut seen = 6;
+    let read = |_: Picture| {
+        seen += 1;
+        vec![Item { text: format!("Points: {seen}"), left: 200.0, top: 264.0, width: 120.0, height: 24.0 }]
+    };
+    let lines = steps.tell(&mut Watcher::new(1.0), |watch, change| what_changed(watch, change, &there), read);
+    assert_eq!(lines, ["space: #dc2828 30x30 went right by 40 to 105,35; it now says “Points: 8”."]);
 }
 
 #[test]

@@ -228,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn it_reads_what_the_python_host_writes() {
+    fn it_reads_commands() {
         assert_eq!(
             read(r#"{"cmd": "status", "state": "READY", "detail": ""}"#),
             Command::Status { state: "READY".into(), detail: "".into() }
@@ -252,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn it_writes_what_the_python_host_reads() {
+    fn it_writes_events() {
         let line = |event: &Event| serde_json::to_string(event).unwrap();
         assert_eq!(
             line(&Event::Ready { screen_w: 1536, screen_h: 864, dpr: 1.25 }),

@@ -41,7 +41,7 @@ pub fn data() -> PathBuf {
     HERE.home.as_ref().map_or_else(program, |home| home.join("data"))
 }
 
-/// One of Lightsuit's own programs, under an address that stays right after an update. program() in Python.
+/// One of Lightsuit's own programs, under an address that stays right after an update.
 pub fn own(name: &str) -> PathBuf {
     match &HERE.home {
         Some(home) => home.join("current").join(".venv").join("Scripts").join(name),

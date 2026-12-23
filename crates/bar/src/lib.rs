@@ -27,16 +27,13 @@ pub mod times;
 pub mod tray;
 pub mod window;
 
-use std::rc::Rc;
 use std::thread;
-use std::time::Instant;
 
 use windows::Win32::Foundation::E_ACCESSDENIED;
 use windows::core::{Error, Result};
 
-use crate::screen::{Card, Screen, count_in_pixels};
+use crate::screen::count_in_pixels;
 use crate::show::{Mail, Show, Word};
-use crate::surface::Studio;
 use crate::talk::{Command, Event};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -45,8 +42,6 @@ pub struct Options {
     pub guest: bool,
     /// The person is in the middle of something, so leave them the keyboard at the start.
     pub calm: bool,
-    /// For tests: no windows, only pictures of what would be in them.
-    pub unseen: bool,
     /// For tests of everything else: the windows, but no pictures in them, so no graphics card is opened.
     /// Only on a desktop that nobody sees, because nobody shall press what cannot be seen.
     pub undrawn: bool,
@@ -58,9 +53,6 @@ pub fn run(
     commands: impl Iterator<Item = Command> + Send + 'static,
     say: impl Fn(Event),
 ) -> Result<()> {
-    if options.unseen {
-        return run_unseen(options, commands, say);
-    }
     if options.undrawn && desktop::in_sight() {
         return Err(Error::new(E_ACCESSDENIED, "Without pictures it only runs where nobody looks"));
     }
@@ -74,36 +66,4 @@ pub fn run(
         mail.send(Word::Hear(Command::Quit));
     })?;
     show.run()
-}
-
-fn run_unseen(options: Options, commands: impl Iterator<Item = Command>, say: impl Fn(Event)) -> Result<()> {
-    let screen = Screen { width: 800, height: 800, scale: 1.0, hertz: 60 };
-    let (fonts, start) = (Rc::new(text::Fonts::new()?), Instant::now());
-    let mut bar = bar::Bar::new(fonts.clone(), screen.units(), screen.scale, !options.guest);
-    let mut ink = ink::Ink::new(fonts, screen.units());
-    ink.on_glass = false;
-    let mut studio = None;
-    say(Event::Ready { screen_w: screen.width, screen_h: screen.height, dpr: screen.scale });
-    for command in commands {
-        let now = start.elapsed().as_secs_f64();
-        (bar.now, ink.now) = (now, now);
-        bar.tick();
-        ink.tick(&mut bar.stage);
-        match command {
-            Command::Quit => break,
-            Command::Snapshot { path, target } => {
-                if studio.is_none() {
-                    studio = Some(Studio::new(Card::drawn_by_the_processor()?, screen)?);
-                }
-                show::snapshot(studio.as_ref().unwrap(), &bar, &ink, &target, &path)?;
-            }
-            command => show::hear(command, &mut bar, &mut ink),
-        }
-        for wish in std::mem::take(&mut bar.wishes) {
-            if let bar::Wish::Say(event) = wish {
-                say(event);
-            }
-        }
-    }
-    Ok(())
 }

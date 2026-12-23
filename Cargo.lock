@@ -38,6 +38,8 @@ dependencies = [
 name = "lightsuit-connector"
 version = "0.6.0"
 dependencies = [
+ "lightsuit-settings",
+ "serde_json",
  "windows",
 ]
 
@@ -118,6 +120,9 @@ dependencies = [
 [[package]]
 name = "lightsuit-script"
 version = "0.6.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "lightsuit-settings"
@@ -130,6 +135,9 @@ dependencies = [
 [[package]]
 name = "lightsuit-sight"
 version = "0.6.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "lightsuit-voice"

@@ -14,13 +14,7 @@ fn main() -> ExitCode {
     times::done("main begins");
     let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(w!("Lightsuit.Desktop")) };
     let has = |name: &str| std::env::args().any(|argument| argument == name);
-    let options = Options {
-        guest: has("--guest"),
-        calm: has("--calm"),
-        // How the tests of the Python version ask for no window.
-        unseen: std::env::var("QT_QPA_PLATFORM").is_ok_and(|platform| platform == "offscreen"),
-        undrawn: has("--undrawn"),
-    };
+    let options = Options { guest: has("--guest"), calm: has("--calm"), undrawn: has("--undrawn") };
     match run(options, commands(), say) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {

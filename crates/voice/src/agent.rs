@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The conversation with Gemini Live, from live_agent.py. Everything that happens comes through one door and is worked
-//! off one after the other, so nothing in here has to be locked, and nothing waits where it could not be stopped.
+//! The conversation with Gemini Live. Everything that happens comes through one door and is worked off one after the
+//! other, so nothing in here has to be locked, and nothing waits where it could not be stopped.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -128,7 +128,7 @@ pub struct Agent {
     ended: &'static str,
 }
 
-/// What the person is told when trying again is of no use. _is_fatal_api_error() in Python.
+/// What the person is told when trying again is of no use.
 fn fatal(words: &str) -> Option<&'static str> {
     let low = words.to_lowercase();
     let says = |tokens: &[&str]| tokens.iter().any(|token| low.contains(token));

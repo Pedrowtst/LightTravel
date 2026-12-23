@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Just enough JSON to pass it on. Nothing is turned into objects: a value is the part of a text that holds it.
-//! What counts as JSON, and how it is written, is the same as in Python, down to the spaces.
+//! It is written as AI apps have always got it from Lightsuit, with a space after each comma and each colon.
 
 const DEEPEST: usize = 500; // lists inside each other. A text can ask for any number of them
 const SPACE: [char; 4] = [' ', '\t', '\n', '\r'];
@@ -43,7 +43,7 @@ impl<'a> Json<'a> {
         self.0 == "null"
     }
 
-    /// Whether Python would take something else instead of it, as in "name or title".
+    /// Whether it says so little that something else counts instead.
     pub fn is_nothing(self) -> bool {
         let empty = |ends: [char; 2]| self.0.starts_with(ends[0]) && self.0[1..].trim_start_matches(SPACE).starts_with(ends[1]);
         matches!(self.0, "null" | "false" | "0" | "-0" | "0.0" | "\"\"") || empty(['[', ']']) || empty(['{', '}'])
@@ -286,7 +286,7 @@ mod tests {
     }
 
     #[test]
-    fn it_is_written_as_python_writes_it() {
+    fn it_is_written_as_ever() {
         for (text, same) in [
             (r#" {"a":1,"b" :[ true,null , -0.5e+3 ], "c":{}}  "#, r#"{"a": 1, "b": [true, null, -0.5e+3], "c": {}}"#),
             (r#""\u00e9\u0007\/\u0022\ud83d\ude00\b""#, r#""é\u0007/\"😀\b""#),

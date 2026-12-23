@@ -210,7 +210,7 @@ mod tests {
     /// tests/packed.zip was made by Python's zipfile: a text, one that repeats itself, chance, zeros, and an empty file, by
     /// the levels from 0 to 9, and also without any packing. Their names say what has to come out.
     #[test]
-    fn everything_comes_out_as_python_has_put_it_in() {
+    fn everything_comes_out_as_it_went_in() {
         let all = files(include_bytes!("../tests/packed.zip")).unwrap();
         assert_eq!(all.len(), 41);
         for (name, data) in &all {

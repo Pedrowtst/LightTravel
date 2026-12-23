@@ -1,12 +1,10 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A program of an AI beside a real window: how often it looks, and how long it takes from a change in the window to the key
-//! that it presses. The window belongs to another program, which is this one once more, and keeps the time itself. real.py
-//! does the same with the Python version, where that can run.
+//! that it presses. The window belongs to another program, which is this one once more, and keeps the time itself.
 //!
 //! It opens a window and presses keys in it, so it only runs where nobody is disturbed: CI has to be set.
 
 use std::io::{BufRead, BufReader, Write, stdin};
-use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,33 +34,21 @@ fn main() -> ExitCode {
         println!("It opens a window and presses keys, so it only runs where CI is set.");
         return ExitCode::SUCCESS;
     }
-    let (rust, changes) = beside(in_rust);
-    println!("Rust:   {rust}");
-    let own = env!("CARGO_MANIFEST_DIR");
-    let python = PathBuf::from(own).join("../../.venv/Scripts/python.exe"); // which uv makes
-    if python.is_file() {
-        let (python, _) = beside(|window| {
-            let mut command = Command::new(&python);
-            command.args([&format!("{own}/tests/real.py"), &window.to_string(), &SECONDS.to_string(), PROGRAM]);
-            let done = command.env("PYTHONPATH", format!("{own}/../../src")).output().unwrap();
-            assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
-            String::from_utf8_lossy(&done.stdout).trim().into()
-        });
-        println!("Python: {python}");
-    }
+    let (said, changes) = beside_a_window();
+    println!("{said}");
     assert!(changes >= 10, "it saw {changes} changes");
     println!("test a_program_beside_a_real_window ... ok");
     ExitCode::SUCCESS
 }
 
-/// Opens the window, lets somebody react to it, and says what the window has measured.
-fn beside(react: impl FnOnce(isize) -> String) -> (String, usize) {
+/// Opens the window, lets the program react to it, and says what the window has measured.
+fn beside_a_window() -> (String, usize) {
     let own = env::current_exe().unwrap();
     let mut other = Command::new(own).arg("--window").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut said = BufReader::new(other.stdout.take().unwrap()).lines();
     let window = said.next().unwrap().unwrap().parse().unwrap();
     thread::sleep(Duration::from_millis(500));
-    let ran = react(window);
+    let ran = run(Window(window));
     drop(other.stdin.take()); // that ends it
     let times = said.next().unwrap().unwrap();
     let mut times: Vec<f64> = times.split_whitespace().map(|time| time.parse().unwrap()).collect();
@@ -74,8 +60,7 @@ fn beside(react: impl FnOnce(isize) -> String) -> (String, usize) {
     (format!("{ran}; {changes} changes, the key came after {middle:.1} ms, 90 % within {most:.1} ms"), changes)
 }
 
-fn in_rust(window: isize) -> String {
-    let window = Window(window);
+fn run(window: Window) -> String {
     prepare();
     let stop = AtomicBool::new(false);
     let hands = Hands::new(HumanWatch::new(Box::new(|| {})), Arc::new(Reader::new()), Box::new(|| false));

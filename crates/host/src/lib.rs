@@ -1,6 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The one process that owns the desktop, the bar and the rules, for every AI app. From desk.py, host.py, audit.py and
-//! the part of overlay.py that talks to the bar.
+//! The one process that owns the desktop, the bar and the rules, for every AI app.
 
 mod acting;
 mod asked;

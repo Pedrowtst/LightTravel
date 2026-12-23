@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Reads TOML, only to see that a change to somebody's settings has changed nothing else in them. It accepts and refuses
-//! the same as Python's tomllib. Numbers and dates stay as they are written, because they are only compared.
+//! what TOML 1.0 does. Numbers and dates stay as they are written, because they are only compared.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem::take;
@@ -422,9 +422,9 @@ mod tests {
         }
     }
 
-    /// The answers are those of Python's tomllib: expected/make.py asks it.
+    /// The answers are those of Python's own library for it, tomllib.
     #[test]
-    fn it_reads_and_refuses_the_same_as_python() {
+    fn it_reads_and_refuses_as_recorded() {
         let file = std::env::var("LIGHTSUIT_TOML").map(|file| std::fs::read_to_string(file).unwrap()); // a larger one
         let file = file.unwrap_or_else(|_| include_str!("../tests/expected/toml.json").into());
         let asked: Vec<(String, Value)> = serde_json::from_str(&file).unwrap();

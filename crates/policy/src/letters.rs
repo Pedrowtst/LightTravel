@@ -1,10 +1,10 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Written by tests/expected/make.py. Rust and Python do not know the same signs, and each version of Rust knows others.
-//! But what is refused must not depend on that. So this is what Python says of each.
+//! Which signs are letters, and which can be seen. Each version of Rust knows others, but what is refused must not depend
+//! on that. So it is written down here once and for all.
 
 use crate::words::places;
 
-/// \w in Python.
+/// Letters and digits of all scripts, and the line below.
 #[rustfmt::skip]
 pub static LETTERS: [u32; 1542] = places([
     48, 10, 7, 26, 4, 1, 1, 26, 47, 1, 7, 2, 1, 1, 3, 2, 1, 3, 1, 23, 1, 31, 1, 458, 4, 12, 14, 5, 7, 1, 1, 1, 129,

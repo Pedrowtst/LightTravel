@@ -29,7 +29,7 @@ impl Map {
         }
     }
 
-    /// Photo in Python: without a ruler, for a question about all of it. So it stays larger.
+    /// Without a ruler, for a question about all of it. So it stays larger.
     pub fn photo(picture: Picture) -> Map {
         Map { ruler: false, ..Map::new(picture) }
     }

@@ -155,7 +155,6 @@ crates/sight/src/wave.rs
 crates/voice/Cargo.toml
 crates/voice/src/agent.rs
 crates/voice/src/around.rs
-crates/voice/src/as_in_python.rs
 crates/voice/src/asked.rs
 crates/voice/src/device.rs
 crates/voice/src/dialogue.rs
@@ -168,6 +167,7 @@ crates/voice/src/marks.rs
 crates/voice/src/objects.rs
 crates/voice/src/offers.rs
 crates/voice/src/real.rs
+crates/voice/src/recorded.rs
 crates/voice/src/screen.rs
 crates/voice/src/sound.rs
 crates/voice/src/stand_ins.rs

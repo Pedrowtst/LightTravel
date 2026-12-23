@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What no AI may do, and what needs the person's OK, independent of what a model says. From interaction.py, which has the
-//! words for it. They are found as Python finds them, sign by sign, because what one version refuses, the other one has to.
+//! What no AI may do, and what needs the person's OK, independent of what a model says. The words for it are found sign by
+//! sign, by rules of our own, so that every version of Lightsuit refuses the same.
 
 mod letters;
 mod marks;
@@ -129,7 +129,7 @@ pub fn review_text(tool: &str, args: &Value) -> String {
     }
 }
 
-/// Nothing when it is no list. Such a call fails in Python, so here it is refused.
+/// Nothing when it is no list. Such a call makes no sense, so it is refused.
 fn keys(args: &Value) -> Option<Vec<String>> {
     match args.get("keys") {
         None => Some(vec![]),

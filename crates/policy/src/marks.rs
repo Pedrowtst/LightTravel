@@ -47,7 +47,7 @@ fn point(point: &Value) -> Result<(), &'static str> {
     if fits("x") && fits("y") { Ok(()) } else { Err("Each point needs x and y between 0 and 1000.") }
 }
 
-/// Yes and no are numbers in Python.
+/// Yes and no count as one and zero.
 fn number(value: &Value) -> Option<f64> {
     value.as_f64().or(value.as_bool().map(f64::from))
 }

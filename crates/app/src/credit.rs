@@ -52,12 +52,12 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap()
     }
 
-    /// All files of the code below a folder, with the way to them from the root.
-    fn code(folder: &Path, found: &mut Vec<String>) {
+    /// All files of these kinds below a folder, with the way to them from the root.
+    fn files(folder: &Path, kinds: &[&str], found: &mut Vec<String>) {
         for entry in fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()) {
             if entry.is_dir() {
-                code(&entry, found);
-            } else if entry.extension().is_some_and(|end| ["rs", "toml", "hlsl"].iter().any(|kind| end == *kind)) {
+                files(&entry, kinds, found);
+            } else if entry.extension().is_some_and(|end| kinds.iter().any(|kind| end == *kind)) {
                 found.push(entry.strip_prefix(root()).unwrap().to_str().unwrap().replace('\\', "/"));
             }
         }
@@ -66,7 +66,7 @@ mod tests {
     #[test]
     fn every_file_of_the_code_names_its_developer() {
         let mut found = vec![];
-        code(&root().join("crates"), &mut found);
+        files(&root().join("crates"), &["rs", "toml", "hlsl"], &mut found);
         assert!(found.len() > 150, "{}", found.len());
         assert_eq!(lost(root(), &found.join("\n")), None);
         // Those that only test or measure are not in any program.
@@ -75,6 +75,16 @@ mod tests {
         found.retain(of_programs);
         found.sort();
         assert_eq!(FILES.lines().collect::<Vec<_>>(), found, "add a new file to crates/app/credit.txt");
+    }
+
+    #[test]
+    fn so_do_the_tools_the_trials_and_the_pages() {
+        let mut found = vec!["Cargo.toml".to_owned(), "Install Lightsuit.cmd".to_owned()];
+        for folder in ["assets", "docs", "tests", "tools", ".github/workflows"] {
+            files(&root().join(folder), &["py", "sh", "html", "yml"], &mut found);
+        }
+        assert!(found.len() > 10, "{found:?}");
+        assert_eq!(lost(root(), &found.join("\n")), None);
     }
 
     #[test]

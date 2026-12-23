@@ -1,10 +1,10 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-"""How long each version takes until its bar can be used, and how much memory it needs then.
+"""How long Lightsuit takes until its bar can be used, and how much memory it needs then.
 
     python tests/bench_start.py [times]        after cargo build --release
 
 This opens and ends Lightsuit again and again, so it only runs on a test machine, where CI is set. The bar counts as there
-once Windows shows it and its buttons can be read. The first start of each version only warms up.
+once Windows shows it and its buttons can be read. The first start only warms up.
 """
 
 import ctypes as C
@@ -22,11 +22,6 @@ from windows import controls_of, count_in_pixels, is_ours, program_of, top_windo
 
 ROOT = Path(__file__).parents[1]
 BUILT = ROOT / "target" / "release"
-APPS = {
-    "Python": [str(Path(sys.executable).with_name("pythonw.exe")), "-X", "utf8", "-m", "lightsuit.gui_launcher"],
-    "Rust": [str(BUILT / "lightsuit.exe")],
-}
-CONNECTORS = {"Python": [sys.executable, "-m", "lightsuit.mcp_server"], "Rust": [str(BUILT / "lightsuit-mcp.exe")]}
 
 
 class Memory(C.Structure):
@@ -61,14 +56,14 @@ def private(process: int) -> int:
         kernel32.CloseHandle(handle)
 
 
-def start(words: list[str]) -> tuple[float, float, int]:
+def start() -> tuple[float, float, int]:
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         door = free.getsockname()[1]
     own = os.environ | {"LIGHTSUIT_DOOR": str(door), "LIGHTSUIT_PIPE": rf"\\.\pipe\lightsuit-start-{door}"}
     own = {name: value for name, value in own.items() if name not in {"GEMINI_API_KEY", "GOOGLE_API_KEY"}}
     began = time.perf_counter()
-    app = subprocess.Popen(words, env=own, cwd=ROOT)
+    app = subprocess.Popen([BUILT / "lightsuit.exe"], env=own, cwd=ROOT)
     try:
         while True:
             bars = [w for w in top_windows() if is_ours(w)]
@@ -89,10 +84,10 @@ def start(words: list[str]) -> tuple[float, float, int]:
         time.sleep(1)
 
 
-def answer(words: list[str]) -> float:
+def answer() -> float:
     """From starting the connector to its first answer, as an AI app does it."""
     began = time.perf_counter()
-    app = subprocess.Popen(words, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    app = subprocess.Popen([BUILT / "lightsuit-mcp.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     hello = {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "bench", "version": "1"}}
     app.stdin.write((json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": hello}) + "\n").encode())
     app.stdin.flush()
@@ -105,18 +100,15 @@ def answer(words: list[str]) -> float:
 
 def main(times: int) -> None:
     count_in_pixels()
-    middle = {}
-    for version, words in APPS.items():
-        runs = [start(words) for _ in range(times + 1)][1:]
-        said = [answer(CONNECTORS[version]) for _ in range(3 * times + 1)][1:]
-        middle[version] = *(statistics.median(run[i] for run in runs) for i in range(3)), statistics.median(said)
-        print(version, [round(run[0]) for run in runs], [round(run[1]) for run in runs], [round(s) for s in said], flush=True)
-    python, rust = middle["Python"], middle["Rust"]
-    print("\n| | Python | Rust |\n|---|---:|---:|")
-    print(f"| From opening Lightsuit to a bar that can be used | {python[0]:,.0f} ms | {rust[0]:,.0f} ms |")
-    print(f"| Memory of all its programs, at rest | {python[1]:,.0f} MB | {rust[1]:,.0f} MB |")
-    print(f"| Programs | {python[2]:.0f} | {rust[2]:.0f} |")
-    print(f"| First answer of the connector for an AI app | {python[3]:,.0f} ms | {rust[3]:,.0f} ms |")
+    runs = [start() for _ in range(times + 1)][1:]
+    said = [answer() for _ in range(3 * times + 1)][1:]
+    print([round(run[0]) for run in runs], [round(run[1]) for run in runs], [round(s) for s in said])
+    there, memory, programs = (statistics.median(run[i] for run in runs) for i in range(3))
+    print("\n| | |\n|---|---:|")
+    print(f"| From opening Lightsuit to a bar that can be used | {there:,.0f} ms |")
+    print(f"| Memory of all its programs, at rest | {memory:,.0f} MB |")
+    print(f"| Programs | {programs:.0f} |")
+    print(f"| First answer of the connector for an AI app | {statistics.median(said):,.0f} ms |")
 
 
 if __name__ == "__main__":

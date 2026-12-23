@@ -1,6 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What a typed sentence wants to have marked on the screen, when that is so clear that no model is needed. From vision.py
-//! and objects.py.
+//! What a typed sentence wants to have marked on the screen, when that is so clear that no model is needed.
 
 use lightsuit_eyes::norm;
 use serde_json::{Value, json};

@@ -1,0 +1,558 @@
+# --- Values inside values, also in circles. ---
+
+x = []
+for i in range(20000):
+  x = [x]
+for i in range(20000):
+  x = [x]
+note(len(x))
+x = 0
+
+x = []
+for i in range(20000):
+  x = [x]
+note(x)
+
+x = []
+y = []
+for i in range(20000):
+  x = [x]
+  y = [y]
+note(x == y)
+
+x = []
+y = []
+for i in range(20000):
+  x = [x]
+  y = [y]
+note(sorted([x, y]) == 1)
+
+x = ()
+for i in range(20000):
+  x = (x,)
+d = {x: 1}
+note(d[x])
+
+a = []
+a.append(a)
+b = []
+b.append(b)
+note(a)
+note(a == b)
+note(a < b)
+note(sorted([a, b]))
+
+d = {}
+d[1] = d
+note(d)
+note(d == {1: d})
+memory = d
+
+memory[1] = memory
+memory['a'] = [memory, look]
+note(memory)
+
+for i in range(20000):
+  a = []
+  a.append(a)
+for i in range(20000):
+  a = []
+  a.append(a)
+note('done')
+
+for i in range(20000):
+  def f():
+    def g(): return f
+    return g
+  f()
+note('done')
+
+for i in range(3000):
+  a = [0] * 20000
+  a.append(a)
+note('done')
+
+a = (0,) * 20000
+b = (a,) * 20000
+c = (b,) * 20000
+d = {(c,) * 20000: 1}
+
+def wide():
+  a = [0]
+  for i in range(3): a = [a[:] for x in range(200)]
+  return a
+note(wide() == wide())
+
+a = b = [0]
+for i in range(4): a, b = [a for x in range(20000)], [b[:] for x in range(20000)]
+note(a == b)
+
+# --- Calls inside calls. ---
+
+def f(): return f()
+f()
+
+def f(n): return n and f(n - 1)
+note(f(3000))
+note(f(11000))
+
+def f(x): return sorted([1, 2], key=f)
+f(1)
+
+def f(x): return max([1, 2], key=f)
+f(1)
+
+def f(x): return list(map(f, [1]))
+f(1)
+
+from collections import defaultdict
+d = defaultdict(lambda: d[len(d) + 1.5])
+note(d[1])
+
+def f(x): return list(filter(f, [1]))
+f(1)
+
+import heapq
+def f(x): return heapq.nsmallest(1, [1, 2], key=f)
+f(1)
+
+def f(x): return [f(y) for y in [1]]
+f(1)
+
+def f():
+  try:
+    f()
+  except:
+    f()
+f()
+
+while True:
+  try:
+    while True: x = 1
+  except: pass
+
+n = 0
+while True:
+  try:
+    n = n + 1
+    [][5]
+  except: continue
+
+def f():
+  try: f()
+  finally: f()
+f()
+
+# --- What a word works on changes while it does. ---
+
+a = [3, 1, 2]
+a.sort(key=lambda x: a.clear() or 0)
+note(a)
+
+a = [3, 1, 2]
+a.sort(key=lambda x: a.append(1) or 0)
+note(a)
+
+a = list(range(100))
+note(sorted(a, key=lambda x: a.clear() or x))
+
+a = list(range(100))
+note(max(a, key=lambda x: a.clear() or x))
+
+a = list(range(100))
+note([a.pop() for x in a])
+
+a = [1, 2]
+a += a
+a.extend(a)
+a[:] = a
+a[1:1] = a
+a.extend(x for x in a)
+note(len(a))
+
+a = [1]
+for x in a: a.append(x)
+
+d = {1: 1}
+for x in d: d[len(d) + 1] = 1
+note(len(d))
+
+d = {i: i for i in range(100)}
+for x in d:
+  d.clear()
+note(d)
+
+d = {1: 1}
+d.update(d)
+d |= d
+note(d)
+
+s = {1, 2}
+s |= s
+s -= s
+s.update(s)
+s ^= s
+s.update({1}, s)
+note(s, s.union(s))
+
+s = {1}
+for x in s: s.add(len(s) + 1)
+note(len(s))
+
+q = deque([1, 2], maxlen=3)
+q.extend(q)
+q.appendleft(q)
+for x in q: q.append(1)
+note(len(q))
+
+import heapq
+h = []
+heapq.heappush(h, 1)
+heapq.heappush(h, h)
+heapq.heappush(h, h)
+note(h)
+
+from collections import defaultdict
+d = defaultdict(lambda: d.clear() or 5)
+d[1] = 2
+note(d[7])
+note(d)
+
+d = {}
+d.setdefault('a', d)
+d.pop('a')
+note(d)
+
+a = [1, 2, 3, 4]
+for x in a: del a[0]
+note(a)
+
+a = [[1, 2], [3]]
+note([y for x in a for y in x if a.clear() is None])
+
+import random
+a = [1, 2, 3]
+random.shuffle(a, *[])
+note(len(a))
+
+a = [1, 2, 3]
+note([a.clear() for x, y in zip(a, a)])
+
+a = iter([1, 2, 3])
+note(list(zip(a, a, a)))
+note(next(a, a))
+
+# --- Numbers, texts and lists of which nobody could hold the result. ---
+
+note(sum(range(10 ** 18)))
+
+note(max(range(10 ** 18)))
+
+note(len(list(range(10 ** 18))))
+
+note(sorted(range(10 ** 12)))
+
+note(any(x < 0 for x in range(10 ** 18)))
+
+note(all(range(1, 10 ** 18)))
+
+note(0.5 in range(10 ** 18))
+note('a' in range(10 ** 18))
+
+note(list(zip(range(10 ** 18), range(10 ** 18))))
+
+a = [0] * 20000
+note(len(list(zip(*[a for x in a]))))
+
+for i, x in enumerate(range(10 ** 18)): pass
+
+note(list(reversed(range(10 ** 18))))
+
+note(min(map(abs, range(10 ** 18))))
+
+import itertools
+note(len(list(itertools.permutations(range(12)))))
+
+import itertools
+note(len(list(itertools.permutations(range(9), 10 ** 18))))
+
+import itertools
+note(len(list(itertools.product(range(1000), repeat=6))))
+
+import itertools
+note(len(itertools.product([1], repeat=10 ** 18)))
+note(len(itertools.product([], repeat=10 ** 18)))
+
+import itertools
+note(sum(1 for x in itertools.combinations(range(60), 30)))
+
+import itertools
+note(sum(itertools.count()))
+
+import itertools
+note(list(itertools.cycle([1])))
+
+import itertools
+note(list(itertools.accumulate(range(10 ** 18))))
+
+import random
+note(len(random.sample(range(10 ** 18), 10 ** 9)))
+
+import random
+note(random.choice(range(10 ** 18)) >= 0)
+note(random.randint(-10 ** 18, 10 ** 18) < 10 ** 19)
+
+import heapq
+note(heapq.nsmallest(10 ** 18, range(10 ** 18)))
+
+a = 'a' * 20000
+note(len(a.replace('a', a)))
+
+a = 'a' * 20000
+note(len(a.replace('', a)))
+
+a = 'a' * 20000
+note(len(a.join([a] * 20000)))
+
+a = 'a'
+while True: a = a + a
+
+a = [1]
+while True: a = a + a
+
+a = deque([1])
+while True: a = a + a
+
+a = {0}
+while True: a = a | {x + len(a) for x in a}
+
+note(len([0] * 10 ** 12))
+
+note(len('ab' * 10 ** 12))
+
+note(len(deque([1]) * 10 ** 18))
+
+x = 10 ** 18
+x *= deque([1])
+note(len(x))
+
+note(len((1, 2) * 10 ** 18))
+
+a = []
+for i in range(19000): a.append('x' * 19000 + str(i))
+note(len(a))
+
+note(10 ** 10 ** 10)
+
+note(10.0 ** 400)
+
+note(1 << 10 ** 12)
+
+import math
+note(math.factorial(10 ** 9))
+
+import math
+note(math.comb(10 ** 9, 5 * 10 ** 8))
+
+note(int('9' * 15000))
+
+x = 1e999999999
+note(x)
+note(int(x))
+
+a = -10 ** 18
+note(a // -1, a % -1, -a, abs(a), a - 10 ** 18)
+
+a = -10 ** 18
+for i in range(20): a -= 10 ** 18
+note(a)
+
+note(round(1.5, 10 ** 18), round(15, -10 ** 18))
+
+note(f'{1:>99999999}')
+
+note('{:>99999999}'.format(1))
+
+note(len('a'.ljust(10 ** 12)))
+note(len('a'.zfill(10 ** 12)))
+
+a = [1, 2, 3]
+m = 10 ** 18
+note(a[m:], a[-m:m:m], a[::-m], a[m::-1], 'abc'[-m:m:m], (1, 2)[::-m])
+note(a[::0])
+
+m = 10 ** 18
+note(range(m)[m - 1], range(m)[::-1][5], len(range(-m, m, 7)))
+
+r = range(20000)
+for i in range(100): r = r[::10 ** 18]
+note(r)
+
+a = list(range(10))
+del a[::3]
+del a[5:1]
+a[8:2] = [1]
+a[::2] = [0] * len(a[::2])
+note(a)
+
+a = []
+a.insert(10 ** 18, 1)
+a.insert(-10 ** 18, 2)
+note(a)
+a.pop(10 ** 18)
+
+note(chr(55296))
+
+note(chr(1114112))
+
+a = 'e\u0301😀ß'
+note(a[::-1], a.upper(), a[2], len(a), ord(a[2]), 'ß'.upper() * 3, 'İ'.lower())
+
+n = float('nan')
+note(n == n, sorted([n, 1, n, 0]), {n: 1}, min(n, 1), n in [n], int(float('inf')))
+
+import math
+note(math.sqrt(-1))
+
+x = '\x00\x01\N{BULLET}'
+note(x)
+
+note(len(('a ' * 9999).split(' ')))
+'a'.split('')
+
+note(('a' * 20000).count(''), 'a'.find('', 10 ** 18))
+
+a = list(range(20000, 0, -1))
+while True: sorted(a)
+
+a = [[x] for x in range(20000)]
+while True: [1.5] in a
+
+# --- Something grows without end. ---
+
+q = deque([1])
+q *= 10 ** 18
+note(len(q))
+
+q = [1]
+q *= 10 ** 18
+note(len(q))
+
+q = 'a'
+q *= 10 ** 18
+note(len(q))
+
+q = deque([1])
+while True: q += q
+
+q = deque([1])
+while True: q.extend(q)
+
+q = deque([1])
+while True: q = deque([q, q])
+
+q = deque([1] * 20000)
+q = q * 1000
+note(len(q))
+
+q = (1,)
+while True: q = q + q
+
+c = Counter()
+for i in range(20000):
+  for j in range(20): c[i * 20 + j] = 1
+note(len(c))
+
+d = {}
+i = 0
+while True:
+  d[i] = 1
+  i += 1
+
+d = set()
+i = 0
+while True:
+  d.add(i)
+  i += 1
+
+d = []
+while True: d.append(1)
+
+d = deque()
+while True: d.append(1)
+
+d = defaultdict(list)
+i = 0
+while True:
+  d[i]
+  i += 1
+
+a = []
+while True: a = [a, [0] * 20000]
+
+d = {}
+for i in range(20000): d[i] = ('x' * 19990) + str(i)
+note(len(d))
+
+a = [0] * 20000
+b = []
+while True: b = [b, a[:]]
+
+a = 'x' * 9000
+b = []
+while True: b = [b, f'{a}{a}']
+
+a = [0] * 20000
+b = []
+while True: b = [b, a.copy(), list(a), sorted(a), set(a), tuple(a)]
+
+import itertools
+note(len(list(itertools.repeat(1))))
+
+import itertools
+note(len(list(itertools.chain(*[range(20000)] * 1000))))
+
+note(len(deque(range(10 ** 18), maxlen=5)))
+
+note(len(deque([1], maxlen=10 ** 18)))
+
+a = 'ß' * 20000
+for i in range(20): a = a.upper()
+note(len(a))
+
+note(sum([[1]] * 5, []))
+
+note(sum(['a'], ''))
+
+note(sum([deque([1])], deque()))
+
+a = deque([1])
+note(sum([a] * 3, a))
+
+# --- Small, and yet endless to work out. ---
+
+note(round(15, -10 ** 18))
+
+note(round(15, -10 ** 6), round(1.5, 10 ** 6))
+
+note(round(15.0, -400), round(2.5), round(1234, -2))
+
+def f(n): return 1 if n == 0 else f(n - 1) + f(n - 1)
+note(f(60))
+
+note(pow(3, 10 ** 18, 7))
+note(pow(10 ** 18, 10 ** 18))
+
+note(divmod(10 ** 18, 7))
+
+import math
+note(math.hypot(1e308, 1e308), math.dist((0, 0), (3, 4)))
+
+x = f'{1e308:.99f}'
+note(len(x))
+
+a = 'ab' * 10000
+for i in range(3000): a.count('b' * 5000 + 'c')
+
+a = 'a' * 20000
+for i in range(200): a.find('a' * 9999 + 'b')

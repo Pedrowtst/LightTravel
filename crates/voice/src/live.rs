@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What goes over the web socket to Gemini Live and back, just as Google's own library for Python sends it.
+//! What goes over the web socket to Gemini Live and back, just as Google's own library sends it.
 
 use lightsuit_eyes::base64;
 use lightsuit_settings::Settings;
@@ -174,7 +174,7 @@ pub struct Resumption {
     pub resumable: Option<bool>,
 }
 
-/// What Python makes of a message of a kind that Google's library does not know, because it trips over that.
+/// What comes of a message of a kind that Google's library does not know, because it trips over that.
 pub const STRANGE: &str = "TypeError";
 
 /// An error is the words that Google's library would have for it, because what happens next depends on them.

@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What the hands do, and their manners. The second half of hands.py.
+//! What the hands do, and their manners.
 //!
 //! A click goes straight to the window it is meant for. The person keeps their pointer, their keyboard
 //! and their front window, so both can work at the same time. There are three ways, and what the app
@@ -198,7 +198,7 @@ impl Hands {
         }
     }
 
-    /// Types where the keyboard is inside this window. type() in Python.
+    /// Types where the keyboard is inside this window.
     pub fn write(&self, window: Window, text: &str) -> Result<Way, No> {
         let mut state = open(&self.state);
         self.permit(&[window])?;
@@ -459,7 +459,7 @@ impl Hands {
         self.draw(window, &way, &mut |_, _| ())
     }
 
-    /// The AI's own mouse to a place, without a click. The person's stays where it is. move() in Python.
+    /// The AI's own mouse to a place, without a click. The person's stays where it is.
     pub fn go(&self, window: Window, x: i32, y: i32) -> Result<Way, No> {
         let _turn = open(&self.state);
         self.permit(&[window])?;

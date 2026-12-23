@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Keeps the window an AI works in awake while the person's own windows cover it. From awake.py.
+//! Keeps the window an AI works in awake while the person's own windows cover it.
 //!
 //! A browser puts a page to sleep once nobody can see any of it: it stops drawing, and clicks can get
 //! lost. So do the many apps that are built like one. Such a window steps aside to a corner of the

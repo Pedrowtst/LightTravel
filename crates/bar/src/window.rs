@@ -34,7 +34,7 @@ use crate::screen::Screen;
 /// and what it types must never end up in there.
 const MARKER: u32 = 0x4C53_5554;
 
-/// The Python host knows its own bar by its title and by how the name of its class begins.
+/// Lightsuit knows its own bar by its title and by how the name of its class begins, also that of a version before 0.6.
 const CLASS: PCWSTR = w!("QtLightsuitBar");
 const TITLE: PCWSTR = w!("Lightsuit");
 
