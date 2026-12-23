@@ -27,6 +27,8 @@ pub struct Desk {
     pub controls: Mutex<Vec<Control>>,
     pub frame: Mutex<Area>,
     pub refuses: Mutex<Option<No>>,
+    /// What changes on the desktop while the hands wait for the person.
+    pub meanwhile: Mutex<Option<fn(&Desk)>>,
     pub busy: Mutex<Option<String>>, // who uses the computer
     /// Everything that the hands did, one line for each.
     pub done: Mutex<Vec<String>>,
@@ -49,6 +51,7 @@ impl Default for Desk {
             controls: Mutex::default(),
             frame: Mutex::new(Area { left: 0, top: 0, right: 1920, bottom: 1080 }),
             refuses: Mutex::default(),
+            meanwhile: Mutex::default(),
             busy: Mutex::default(),
             done: Mutex::default(),
             seen: Mutex::default(),
@@ -60,8 +63,12 @@ impl Default for Desk {
 
 /// A dark desktop with a bright window this many pixels wide.
 pub fn window(wide: usize, number: u64) -> Shot {
+    shaded(wide, number, 255)
+}
+
+pub fn shaded(wide: usize, number: u64, shade: u8) -> Shot {
     let is_window = |i: usize| (10..10 + wide).contains(&(i % 192)) && (20..90).contains(&(i / 192));
-    let pixels = (0..192 * 108).flat_map(|i| [if is_window(i) { 255 } else { 0 }; 4]).collect();
+    let pixels = (0..192 * 108).flat_map(|i| [if is_window(i) { shade } else { 0 }; 4]).collect();
     Shot { image: Arc::new(Image::new(pixels, 192, 108)), left: 0, top: 0, number, at: 0.0 }
 }
 
@@ -216,6 +223,9 @@ impl Body for Desk {
         lock(&self.controls).clone()
     }
     fn wait_turn(&self, _: Window) -> Result<(), No> {
+        if let Some(change) = lock(&self.meanwhile).take() {
+            change(self);
+        }
         lock(&self.refuses).clone().map_or(Ok(()), Err)
     }
     fn click(&self, window: Window, x: i32, y: i32, button: &str, count: u32) -> Result<(), No> {

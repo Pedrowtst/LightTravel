@@ -24,6 +24,8 @@ mod sound;
 mod stand_ins;
 #[cfg(test)]
 mod stories;
+#[cfg(test)]
+mod test_desktop;
 mod tools;
 mod words;
 

@@ -176,3 +176,71 @@ impl Streamer {
         Ok(frame(self.eyes.as_ref(), shot, self.settings.stream_width.max(2560), self.settings.jpeg_quality))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stand_ins::{Desk, shaded, window};
+    use crate::stories::settings;
+
+    /// Looks at a scripted screen every 50 ms. Returns when each picture was sent and its number, and how many looks there
+    /// were at the screen itself.
+    fn play(shots: Vec<Shot>) -> (Vec<(f64, u64)>, usize) {
+        let (count, mut choice) = (shots.len(), Choice::new(&settings()));
+        let all = [vec![window(0, 0)], shots].concat();
+        let last = all.last().unwrap().clone();
+        let desk = Desk { shots: Mutex::new([all, vec![last]].concat()), ..Default::default() };
+        assert!(choice.look(&desk, 98.0, true).is_some());
+        let (left, mut sent) = (lock(&desk.shots).len(), vec![]);
+        for i in 0..count {
+            let before = lock(&desk.shots).len();
+            let now = 100.0 + i as f64 * 0.05;
+            if let Some(frame) = choice.look(&desk, now, false) {
+                sent.push((((now - 100.0) * 100.0).round() / 100.0, frame.shot.number));
+            }
+            if lock(&desk.shots).len() == before && before > 1 {
+                lock(&desk.shots).remove(0); // the screen goes on, also while nobody looks
+            }
+        }
+        (sent, left)
+    }
+
+    #[test]
+    fn sends_the_settled_window_not_the_animation() {
+        let opening = [20, 60, 100, 140].iter().enumerate().map(|(i, wide)| window(*wide, i as u64 + 1));
+        let shots = opening.chain((0..15).map(|_| window(160, 9))).collect();
+        assert_eq!(play(shots).0, [(0.25, 9)]);
+    }
+
+    #[test]
+    fn sends_a_screen_that_never_settles() {
+        let video = (0..12).map(|i| shaded(150, i + 1, 80 + 25 * (i % 7) as u8)).collect();
+        let (sent, _) = play(video);
+        assert_eq!(sent.len(), 1);
+        assert!((sent[0].0 - 0.3).abs() <= 0.051, "{sent:?}");
+    }
+
+    #[test]
+    fn does_not_capture_before_a_frame_is_due() {
+        let (mut choice, desk) = (Choice::new(&settings()), Desk::default());
+        *lock(&desk.shots) = (0..30).map(|i| window(160, i)).collect();
+        assert!(choice.look(&desk, 98.0, true).is_some());
+        let sent = (0..20).filter(|i| choice.look(&desk, 98.1 + f64::from(*i) * 0.04, false).is_some()).count();
+        assert_eq!((sent, lock(&desk.shots).len()), (0, 29), "one look, and then none for a second");
+    }
+
+    #[test]
+    fn standby_never_captures() {
+        let desk = Arc::new(Desk::default());
+        *lock(&desk.shots) = (0..9).map(|i| window(160, i)).collect();
+        let (streamer, (sends, sent)) = (Streamer::new(desk.clone(), &settings(), true), std::sync::mpsc::channel());
+        streamer.start(move |frame| drop(sends.send(frame.shot.number)));
+        streamer.look_now();
+        assert!(sent.recv_timeout(Duration::from_millis(400)).is_err());
+        assert_eq!(lock(&desk.shots).len(), 9);
+        streamer.sleep(false);
+        streamer.look_now();
+        assert_eq!(sent.recv_timeout(Duration::from_secs(20)), Ok(0), "and it wakes at once");
+        streamer.end();
+    }
+}
