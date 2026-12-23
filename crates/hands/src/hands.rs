@@ -326,7 +326,7 @@ impl Hands {
         self.on.hold_down(focus, key, Does::Down, &*self.stopped)?;
         let (on, stopped, again) = (self.on.clone(), self.stopped.clone(), state.again.clone());
         let lift = move || {
-            on.let_go(focus, key, &*stopped);
+            let _ = on.let_go(focus, key, &*stopped);
             *open(&again) = on.desk().now() + APART_S;
         };
         state.tapped = key;
@@ -358,7 +358,7 @@ impl Hands {
         state.down.retain(|held| {
             let stays = wanted.contains(&held.key);
             if !stays {
-                self.on.let_go(held.focus, held.key, &*self.stopped);
+                let _ = self.on.let_go(held.focus, held.key, &*self.stopped);
             }
             stays
         });
@@ -428,6 +428,7 @@ impl Hands {
             } else if now >= due {
                 (state.down[i].due, state.down[i].is_lost) = (now + AGAIN_S, false);
                 if is_lost {
+                    self.on.let_go(focus, key, &*self.stopped)?; // or Chrome takes the next one for a repeated one
                     self.on.remind(focus)?;
                 }
                 let does = if is_lost { Does::Down } else { Does::Again };

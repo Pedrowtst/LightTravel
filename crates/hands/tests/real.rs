@@ -396,10 +396,10 @@ fn a_browser_goes_on_after_the_person_has_turned_away() {
     }
     work.hands.hold(app.window, &[]).unwrap();
     app.says("is active");
-    let again = app.says("key 0x27");
-    let about: u32 = again.split([',', ' ']).nth(3).unwrap().parse().unwrap();
-    assert_eq!(about & 0x4000, 0, "games take no notice of a key that is only repeated: {again}");
-    app.says("key up 0x27");
+    let after: Vec<String> = app.said().into_iter().filter(|line| line.contains("key")).collect();
+    let about: u32 = after[0].split([',', ' ']).nth(3).unwrap().parse().unwrap();
+    assert!(after[0].starts_with("key 0x27") && about & 0x4000 == 0, "games ignore a repeated key: {after:?}");
+    assert!(after.last().unwrap().starts_with("key up 0x27"), "{after:?}");
     assert_eq!(front_window(), theirs.window);
 }
 
