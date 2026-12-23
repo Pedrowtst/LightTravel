@@ -101,7 +101,7 @@ fn main() {
         studio.glass.draw(&onto, &studio.glass.groups(&stage.shapes()), stage.light(), &stage.helmet());
         let paint = |pen: &lightsuit_bar::pen::Pen| {
             paint::notes(pen, &ink, stage);
-            paint::bar(pen, &bar, true);
+            paint::bar(pen, &bar);
         };
         studio.pen.draw(paint).unwrap();
         let mut seen = studio.glass.read(&page).unwrap();

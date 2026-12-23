@@ -4,7 +4,6 @@
 //! While nothing moves and nothing changes behind the glass, it sleeps. Nothing is drawn then.
 
 use std::collections::VecDeque;
-use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
@@ -31,7 +30,7 @@ use crate::talk::{Command, Drive, Event, State};
 use crate::text::Fonts;
 use crate::tray::Tray;
 use crate::window::{self, Windows};
-use crate::{Options, paint, picture, times};
+use crate::{Options, paint, times};
 
 const LOOK: f64 = 0.4; // seconds between two looks for something in full screen
 const PROBE: f64 = 0.2; // and between two looks at how bright the desktop is
@@ -114,7 +113,7 @@ pub fn hear(command: Command, bar: &mut Bar, ink: &mut Ink) {
         }
         Command::ClearAnnotations => ink.clear(&mut bar.stage),
         Command::Density { map } => ink.room.load(&map),
-        Command::Act { .. } | Command::Snapshot { .. } | Command::Quit => {}
+        Command::Act { .. } | Command::Quit => {}
     }
 }
 
@@ -260,7 +259,6 @@ impl<'a> Show<'a> {
                     self.end = Some(Ok(()));
                     return Next::Over;
                 }
-                Word::Hear(Command::Snapshot { path, target }) => self.snapshot(&target, &path),
                 Word::Hear(command) => hear(command, &mut self.bar, &mut self.ink),
                 Word::Say(event) => (self.say)(event),
                 Word::Close => self.bar.quit(),
@@ -541,7 +539,7 @@ impl<'a> Show<'a> {
         };
         let drawn = surface.show(&scene, |pen| {
             paint::notes(pen, ink, stage);
-            paint::bar(pen, bar, true);
+            paint::bar(pen, bar);
         });
         let (glass, changed) = match drawn {
             Ok(drawn) => drawn,
@@ -599,15 +597,6 @@ impl<'a> Show<'a> {
         }
     }
 
-    fn snapshot(&mut self, what: &str, path: &str) {
-        if let Graphics::Made(surface) = &self.graphics {
-            let done = snapshot(&surface.studio, &self.bar, &self.ink, what, path).and_then(|()| surface.take_pen());
-            if let Err(why) = done {
-                eprintln!("Lightsuit cannot take a picture of itself: {why}");
-            }
-        }
-    }
-
     // --- rest -----------------------------------------------------------------------
 
     fn wait(&mut self, until: f64, picture: bool) {
@@ -660,31 +649,10 @@ fn rehearse(studio: &Studio) -> Result<()> {
         &stage.helmet(),
     );
     studio.pen.take(&page)?;
-    studio.pen.draw(|pen| paint::bar(pen, &bar, true))
+    studio.pen.draw(|pen| paint::bar(pen, &bar))
 }
 
 fn pixels(r: Rect, k: f64) -> RECT {
     let whole = |units: i32| (units as f64 * k).round() as i32;
     RECT { left: whole(r.x), top: whole(r.y), right: whole(r.x + r.w), bottom: whole(r.y + r.h) }
-}
-
-/// A picture of the bar or of the notes, without the glass and the desktop behind them.
-pub fn snapshot(studio: &Studio, bar: &Bar, ink: &Ink, what: &str, path: &str) -> Result<()> {
-    let (mut w, mut h) = (studio.screen.width as usize, studio.screen.height as usize);
-    let page = texture(&studio.card.device, &picture_of(w as u32, h as u32, D3D11_BIND_RENDER_TARGET.0 as u32))?;
-    unsafe { studio.card.context.ClearRenderTargetView(&target(&studio.card.device, &page)?, &[0.0; 4]) };
-    studio.pen.take(&page)?;
-    studio.pen.draw(|pen| match what {
-        "canvas" => paint::notes(pen, ink, &bar.stage),
-        _ => paint::bar(pen, bar, ink.on_glass),
-    })?;
-    let mut seen = studio.glass.read(&page)?;
-    if what != "canvas" {
-        let r = pixels(bar.bar.moved(bar.place).grown(4), studio.screen.scale);
-        let (x, y) = (r.left.max(0) as usize, r.top.max(0) as usize);
-        let (right, bottom) = ((r.right.max(1) as usize).min(w), (r.bottom.max(1) as usize).min(h));
-        seen = picture::cut(&seen, w, (x, y, right - x, bottom - y));
-        (w, h) = (right - x, bottom - y);
-    }
-    picture::save(Path::new(path), &seen, w, h).map_err(windows::core::Error::from)
 }

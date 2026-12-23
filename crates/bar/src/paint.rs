@@ -16,17 +16,13 @@ const LIGHT: Color = Color::of(0x00BFF3); // the light, a little deeper than on 
 const TICK: [(f64, f64); 3] = [(-4.0, 0.0), (-1.0, 3.0), (5.0, -4.0)];
 const BLINK: f64 = 0.53; // seconds that a caret is there, and then not
 
-/// Everything of the bar but its glass. Without glass it gets a plain ground.
-pub fn bar(pen: &Pen, bar: &Bar, on_glass: bool) {
+/// Everything of the bar but its glass.
+pub fn bar(pen: &Pen, bar: &Bar) {
     if bar.view == View::Hidden {
         return;
     }
     pen.from(bar.place, |pen| {
         let all = bar.bar.area();
-        if !on_glass {
-            let ground = if bar.light { Color::of(0xF6F9FC) } else { Color::of(0x1E2228) };
-            pen.fill(all, (all.h / 2.0).min(26.0), ground.at(236.0 / 255.0));
-        }
         let brush = Brush { pen, bar };
         pen.faded(bar.veil(), all.grown(60.0), |_| {
             brush.view();
@@ -282,7 +278,7 @@ pub fn notes(pen: &Pen, ink: &Ink, stage: &Stage) {
         let age = (ink.now - m.started).max(0.0);
         let progress = 1.0 - (1.0 - (age / 0.19).min(1.0)).powi(3);
         let fade = (age / 0.08).min((m.until - ink.now) / 0.28).clamp(0.0, 1.0);
-        if !(ink.on_glass && m.color.is_none() && m.form.is_around()) {
+        if m.color.is_some() || !m.form.is_around() {
             outline(pen, m, m.color.unwrap_or(LIGHT), progress, fade);
         }
         note(pen, ink, m, stage, fade);
@@ -291,7 +287,7 @@ pub fn notes(pen: &Pen, ink: &Ink, stage: &Stage) {
 
 fn note(pen: &Pen, ink: &Ink, m: &Mark, stage: &Stage, fade: f64) {
     let (Some(r), Some(words)) = (m.note, &m.words) else { return };
-    let on_glass = ink.on_glass && ink.paper.is_none();
+    let on_glass = ink.paper.is_none();
     let paper = ink.paper.unwrap_or(Color::of(0xF9FBFE).at(241.0 / 255.0));
     let light = if on_glass {
         stage.notes.iter().find(|(id, _)| *id == m.id).is_none_or(|(_, callout)| callout.card.light)

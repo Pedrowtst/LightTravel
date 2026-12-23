@@ -84,13 +84,6 @@ pub enum Command {
     Density {
         map: String,
     },
-    /// A picture of the bar or of the notes, for tests.
-    Snapshot {
-        #[serde(default)]
-        path: String,
-        #[serde(default)]
-        target: String,
-    },
     Quit,
 }
 

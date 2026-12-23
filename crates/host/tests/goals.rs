@@ -55,7 +55,7 @@ fn output(program: &mut Command) -> Output {
 /// What a model says: a text, or the calls that it wants. As Google writes it, or as OpenAI does.
 fn answer(next: &Value, google: bool) -> String {
     let calls = next.as_array().into_iter().flatten().enumerate().map(|(i, call)| match (&call[0], &call[1]) {
-        // In the order in which Google's library for Python sends it back.
+        // In the order in which Google's own library sends it back.
         (tool, args) if google => format!(r#"{{"functionCall": {{"id": "c{i}", "args": {args}, "name": {tool}}}}}"#),
         (tool, args) => {
             let what = format!(r#"{{"name": {tool}, "arguments": {}}}"#, quoted(&args.to_string()));

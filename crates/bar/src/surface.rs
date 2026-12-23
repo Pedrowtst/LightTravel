@@ -84,7 +84,6 @@ pub struct Surface {
     pub studio: Studio,
     chain: IDXGISwapChain2,
     turn: HANDLE, // rings when Windows is ready for the next picture
-    picture: ID3D11Texture2D,
     target: ID3D11RenderTargetView,
     before: Vec<RECT>, // what the last picture had on it
     pictures: u64,
@@ -122,7 +121,6 @@ impl Surface {
             studio.pen.take(&picture)?;
             Ok(Surface {
                 target: target(device, &picture)?,
-                picture,
                 turn: chain.GetFrameLatencyWaitableObject(),
                 chain,
                 before: vec![],
@@ -136,11 +134,6 @@ impl Surface {
     /// Wait for this before each picture.
     pub fn turn(&self) -> HANDLE {
         self.turn
-    }
-
-    /// After the pen has drawn something else.
-    pub fn take_pen(&self) -> Result<()> {
-        self.studio.pen.take(&self.picture)
     }
 
     /// Windows is told which parts have changed, and then has a fifth of the work of a whole screen.
