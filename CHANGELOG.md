@@ -13,6 +13,7 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
   Chrome and Edge the keys that the AI pressed after that never arrived.
 - Keys also arrive in Chrome, Edge and all apps built like them when you turn to another window while an AI is at work
   there. A key that it holds down stays down.
+- An AI that learns a game is also told about a new score when something has moved just above it or left of it.
 
 ## 0.5.0
 
