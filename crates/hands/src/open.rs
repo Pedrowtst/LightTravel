@@ -415,10 +415,169 @@ fn list(folder: &Path, deep: bool, files: &mut Vec<PathBuf>) {
 fn program_in(command: &str) -> &str {
     let command = command.trim_start();
     let end = |text: &str| text.to_ascii_lowercase().rfind(".exe").map(|at| at + 4);
-    if let Some(rest) = command.strip_prefix('"') {
-        let name = rest.split('"').next().unwrap_or("");
-        return if end(name) == Some(name.len()) { name } else { "" };
+    if let Some((name, _)) = command.strip_prefix('"').and_then(|rest| rest.split_once('"'))
+        && end(name) == Some(name.len())
+    {
+        return name;
     }
     let word = command.split(char::is_whitespace).next().unwrap_or("");
     end(word).map_or("", |end| &word[..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    /// A folder in place of a computer. Its shortcuts are files with their target and their arguments.
+    struct Made {
+        root: PathBuf,
+        browser: PathBuf,
+        letters: Value,
+        done: RefCell<Vec<Value>>,
+    }
+
+    impl Made {
+        fn new(name: &str, expected: &Value) -> Made {
+            let root = std::env::temp_dir().join(format!("lightsuit-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            for (file, what) in expected["files"].as_object().unwrap() {
+                write(&root.join(file), what);
+            }
+            Made { root, browser: PathBuf::new(), letters: expected["letters"].clone(), done: RefCell::default() }
+        }
+
+        /// The same on every computer.
+        fn plain(&self, text: &str) -> String {
+            text.replace(&*self.root.to_string_lossy(), "{}").replace('\\', "/")
+        }
+
+        fn did(&self) -> Value {
+            json!(self.done.take())
+        }
+    }
+
+    impl Drop for Made {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn write(file: &Path, what: &Value) {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let data = match what {
+            Value::Number(kind) => {
+                let mut data = vec![0; 128 + 24 + 68 + 2];
+                data[..2].copy_from_slice(b"MZ");
+                data[60] = 128;
+                data[128..132].copy_from_slice(b"PE\0\0");
+                data[128 + 24 + 68] = kind.as_u64().unwrap() as u8;
+                data
+            }
+            Value::String(text) => text.clone().into_bytes(),
+            link => link.to_string().into_bytes(),
+        };
+        fs::write(file, data).unwrap();
+    }
+
+    impl Shell for Made {
+        fn start(&self, target: &str) -> bool {
+            self.done.borrow_mut().push(json!(["start", self.plain(target)]));
+            true
+        }
+        fn run(&self, program: &Path, arguments: &[&str]) -> bool {
+            let program = self.plain(&program.to_string_lossy());
+            self.done.borrow_mut().push(json!([&["run", &program], arguments].concat()));
+            true
+        }
+        fn browser(&self) -> String {
+            format!("\"{}\" %1", self.browser.display())
+        }
+        fn shortcut(&self, file: &Path) -> Option<(String, String)> {
+            let link: [String; 2] = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+            let [target, arguments] = link;
+            Some((target.replace("{}", &self.root.to_string_lossy()), arguments))
+        }
+        fn apart(&self, text: &str) -> String {
+            let one = |c: char| self.letters[c.to_string()].as_str().map_or(c.to_string(), str::to_owned);
+            text.chars().map(one).collect()
+        }
+        fn variable(&self, name: &str) -> Option<String> {
+            let folder = match name {
+                "PUBLIC" => "public",
+                "APPDATA" => "appdata",
+                "PROGRAMDATA" => "programdata",
+                "ROOT" => "",
+                _ => return None,
+            };
+            Some(self.root.join(folder).to_string_lossy().trim_end_matches(['/', '\\']).to_owned())
+        }
+        fn home(&self) -> PathBuf {
+            self.root.join("home")
+        }
+    }
+
+    fn expected() -> Value {
+        serde_json::from_str(include_str!("../tests/expected/openings.json")).unwrap()
+    }
+
+    #[test]
+    fn the_same_things_open_as_in_python() {
+        let expected = expected();
+        let made = Made::new("openings", &expected);
+        let shell: &dyn Shell = &made;
+        for one in expected["said"].as_array().unwrap() {
+            let (query, answer) = (one["query"].as_str().unwrap(), &one["answer"]);
+            if cfg!(windows) && one["done"].to_string().contains("Program Files") {
+                continue; // this computer may really have that program
+            }
+            let opened = shell.open(query, false);
+            let text = |key: &str| answer[key].as_str().unwrap_or("").replace('\\', "/");
+            let theirs = Opened {
+                ok: answer["ok"].as_bool().unwrap(),
+                denied: answer["denied"].as_bool().unwrap_or(false),
+                opened: text("opened"),
+                method: text("method"),
+                error: text("error"),
+            };
+            assert_eq!(Opened { opened: made.plain(&opened.opened), ..opened }, theirs, "{query:?}");
+            let did = serde_json::from_str::<Value>(&one["done"].to_string().replace("\\\\", "/")).unwrap();
+            assert_eq!(made.did(), did, "{query:?}");
+        }
+    }
+
+    #[test]
+    fn pages_open_in_a_window_of_their_own() {
+        let expected = expected();
+        let mut made = Made::new("pages", &expected);
+        for one in expected["pages"].as_array().unwrap() {
+            made.browser = made.root.join(format!("programs/{}.exe", one["browser"].as_str().unwrap()));
+            let _ = fs::remove_file(&made.browser);
+            if one["there"] == true {
+                write(&made.browser, &json!(2));
+            }
+            let shell: &dyn Shell = &made;
+            for own_window in [false, true] {
+                assert!(shell.open_page("https://a.example/b", own_window));
+            }
+            assert_eq!(made.did(), one["done"], "{one}");
+        }
+        for (command, program) in expected["commands"].as_object().unwrap() {
+            assert_eq!(program_in(command), program.as_str().unwrap(), "{command}");
+        }
+    }
+
+    /// Those of tests/test_desktop.py.
+    #[test]
+    fn no_shell_routes() {
+        let made = Made::new("routes", &expected());
+        let shell: &dyn Shell = &made;
+        for name in ["cmd.exe", "Windows Terminal", "PowerShell"] {
+            assert!(shell.open(name, true).denied, "{name}");
+        }
+        assert_eq!(made.did(), json!([]));
+    }
 }

@@ -37,10 +37,11 @@ pub struct State {
     pub press: String,
     pub ticks: String,
     pub fills: bool,
-    /// The call of this number fails, and how: whether what was asked for a window or of the real mouse is lost.
-    pub fails_at: Option<usize>,
-    pub stops_at: Option<usize>,
+    /// How often something was asked that can go wrong. At one of these numbers it does, or right after it the person
+    /// stops the AI.
     pub calls: usize,
+    pub fails_at: usize,
+    pub stops_at: usize,
 }
 
 pub struct Fake {
@@ -78,14 +79,22 @@ impl Fake {
         ((self.made.now() - BEGAN) * 1e6).round_ties_even() / 1e3
     }
 
-    /// Counts what can go wrong. True when this is the one that does.
-    fn goes_wrong(&self) -> bool {
-        let mut state = self.state();
-        state.calls += 1;
-        if Some(state.calls) == state.stops_at {
-            state.stopped = true;
+    /// Something that can go wrong. It gets to know whether it does.
+    fn call<T>(&self, does: impl FnOnce(bool) -> T) -> T {
+        let (number, wrong) = self.with(|state| {
+            state.calls += 1;
+            (state.calls, state.calls == state.fails_at)
+        });
+        let done = does(wrong);
+        if self.with(|state| number == state.stops_at) {
+            self.stops();
         }
-        Some(state.calls) == state.fails_at
+        done
+    }
+
+    pub fn stops(&self) {
+        self.with(|state| state.stopped = true);
+        self.note(vec![json!("stops")]);
     }
 
     /// Something that happens by itself after a while.
@@ -104,6 +113,23 @@ impl Fake {
             state.used.retain(|(used, _)| *used != window);
             state.used.push((window, now));
         });
+    }
+}
+
+impl Fake {
+    fn happens(&self, event: Event) {
+        self.with(|state| {
+            state.unread += usize::from(event == Event::Key { key: 0xE8, down: true });
+            state.ours.retain(|up| !up.brings_up_the_same(event));
+            state.ours.extend(event.undone());
+        });
+        if let Event::Mouse { x, y, button } = event {
+            self.with(|state| state.pointer = (x, y));
+            let there = self.made.under(x, y);
+            if button.is_some_and(|(_, down)| down) && there.is_some() {
+                self.made.raise(there.0);
+            }
+        }
     }
 }
 
@@ -144,36 +170,37 @@ impl Computer for Fake {
     }
 
     fn post(&self, window: Window, message: u32, what: usize, place: isize) -> Result<(), u32> {
-        let there = self.made.exists(window) && !self.goes_wrong();
-        self.note(vec![
-            json!(if there { "post" } else { "lost" }),
-            json!(window.0),
-            json!(message),
-            json!(what),
-            json!(place),
-        ]);
-        if message == KEY_UP && what == 0x1B {
-            self.state().carrier = 0;
-        }
-        if there { Ok(()) } else { Err(GONE) }
+        self.call(|wrong| {
+            let there = self.made.exists(window) && !wrong;
+            let word = if there { "post" } else { "lost" };
+            self.note(vec![json!(word), json!(window.0), json!(message), json!(what), json!(place)]);
+            if message == KEY_UP && what == 0x1B {
+                self.state().carrier = 0;
+            }
+            if there { Ok(()) } else { Err(GONE) }
+        })
     }
     fn ask(&self, window: Window, seconds: f64) -> Result<(), u32> {
-        if !self.made.exists(window) || self.goes_wrong() {
-            return Err(GONE);
-        }
-        let (from, to) = self.state().busy;
-        let busy = if from <= self.made.now() { to - self.made.now() } else { 0.0 };
-        self.made.sleep(busy.max(0.0).min(seconds));
-        if busy > seconds { Err(TIMED_OUT) } else { Ok(()) }
+        self.call(|wrong| {
+            if !self.made.exists(window) || wrong {
+                return Err(GONE);
+            }
+            let (from, to) = self.state().busy;
+            let busy = if from <= self.made.now() { to - self.made.now() } else { 0.0 };
+            self.made.sleep(busy.max(0.0).min(seconds));
+            if busy > seconds { Err(TIMED_OUT) } else { Ok(()) }
+        })
     }
 
     fn join(&self, thread: u32, join: bool) -> bool {
-        if join && self.goes_wrong() {
-            return false;
-        }
-        self.state().joined = if join { thread } else { 0 };
-        self.note(vec![json!(if join { "joins" } else { "leaves" }), json!(thread)]);
-        true
+        self.call(|wrong| {
+            if wrong && join {
+                return false;
+            }
+            self.state().joined = if join { thread } else { 0 };
+            self.note(vec![json!(if join { "joins" } else { "leaves" }), json!(thread)]);
+            true
+        })
     }
     fn table(&self) -> [u8; 256] {
         [0; 256]
@@ -209,27 +236,15 @@ impl Computer for Fake {
     }
     fn send(&self, events: &[Event]) -> usize {
         // When Windows does not take all of it, it takes one half.
-        let events = if self.goes_wrong() { &events[..events.len() / 2] } else { events };
-        if events.is_empty() {
-            return 0;
-        }
-        let mut line = vec![json!("sends")];
-        line.extend(events.iter().map(|event| in_words(*event)));
-        self.note(line);
-        for event in events {
-            let mut state = self.state();
-            state.unread += usize::from(*event == Event::Key { key: 0xE8, down: true });
-            state.ours.retain(|up| !up.brings_up_the_same(*event));
-            state.ours.extend(event.undone());
-            if let Event::Mouse { x, y, button } = *event {
-                state.pointer = (x, y);
-                drop(state);
-                if button.is_some_and(|(_, down)| down) && self.made.under(x, y).is_some() {
-                    self.made.raise(self.made.under(x, y).0);
-                }
+        self.call(|wrong| {
+            let events = if wrong { &events[..events.len() / 2] } else { events };
+            if !events.is_empty() {
+                let line = events.iter().map(|event| in_words(*event));
+                self.note(std::iter::once(json!("sends")).chain(line).collect());
             }
-        }
-        events.len()
+            events.iter().for_each(|event| self.happens(*event));
+            events.len()
+        })
     }
 
     fn later(&self, seconds: f64, what: Later) -> Later {

@@ -80,7 +80,11 @@ fn takes_messages(class: &str) -> bool {
 
 const GONE: &str = "That window is gone or does not respond.";
 const BUSY: &str = "That app does not respond right now.";
-pub const STOPPED: &str = "The person stopped this.";
+
+/// Nothing is clicked or typed after a stop. So this is asked right before each time.
+pub fn go_on(stopped: Stopped) -> Result<(), No> {
+    if stopped() { Err(unreachable("The person stopped this.")) } else { Ok(()) }
+}
 
 impl dyn Computer + '_ {
     // --- what is where ---------------------------------------------------------------------
@@ -169,9 +173,7 @@ impl dyn Computer + '_ {
                 if why != TIMED_OUT {
                     return Err(unreachable(GONE));
                 }
-                if stopped() {
-                    return Err(unreachable(STOPPED));
-                }
+                go_on(stopped)?;
                 if self.desk().now() > end {
                     return Err(unreachable(BUSY));
                 }
@@ -206,6 +208,7 @@ impl dyn Computer + '_ {
     /// One key press as a message.
     pub fn tap(&self, window: Window, key: u16, held: &[u16], stopped: Stopped) -> Result<(), No> {
         self.as_if_held(window, held, false, stopped, || {
+            go_on(stopped)?;
             self.key(window, key, Does::Down)?;
             {
                 let _up = Finally(|| self.key_up(window, key));
@@ -221,11 +224,13 @@ impl dyn Computer + '_ {
     /// error it is up again.
     pub fn hold_down(&self, focus: Window, key: u16, does: Does, stopped: Stopped) -> Result<(), No> {
         if !focus.is_some() {
+            go_on(stopped)?;
             return self.real(&[Event::Key { key, down: true }]);
         }
         let went_down = Cell::new(false);
         // With the person's shift down, a game would hear of a W and not of a w.
         let done = self.as_if_held(focus, &[], false, stopped, || {
+            go_on(stopped)?;
             self.key(focus, key, does)?;
             went_down.set(true);
             Ok(())
@@ -308,12 +313,11 @@ impl dyn Computer + '_ {
         let _apart = Finally(|| _ = self.join(thread, false));
         let before = self.is_on(NO_KEY); // it changes when the app reads that key
         let done = act()?;
+        go_on(stopped)?;
         self.real_tap(NO_KEY)?;
         let end = self.desk().now() + STUCK_S;
         while self.is_on(NO_KEY) == before && self.desk().exists(window) {
-            if stopped() {
-                return Err(unreachable(STOPPED));
-            }
+            go_on(stopped)?;
             if self.desk().now() > end {
                 return Err(unreachable(BUSY));
             }
@@ -356,7 +360,7 @@ impl dyn Computer + '_ {
             }
             carried = true;
             let _ = self.key(carrier, ESCAPE, Does::Down);
-            let _ = self.key(carrier, ESCAPE, Does::Up);
+            self.key_up(carrier, ESCAPE);
             self.desk().sleep(0.03);
         }
     }

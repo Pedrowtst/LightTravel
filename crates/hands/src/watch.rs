@@ -81,7 +81,7 @@ pub struct HumanWatch {
 }
 
 impl HumanWatch {
-    /// It listens from now on.
+    /// It listens from now on. One is enough for a program: Windows tells only the last one that has asked.
     pub fn new(on_escape: Tells) -> Arc<HumanWatch> {
         let watch = Arc::new(HumanWatch::on(crate::sys::this_computer(), on_escape));
         let its = Arc::downgrade(&watch);
@@ -198,5 +198,188 @@ impl Person for HumanWatch {
     }
     fn since_typed(&self) -> f64 {
         self.since_typed()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lightsuit_windows::Desktop;
+    use lightsuit_windows::fake::{Look, Pane};
+
+    use super::*;
+    use crate::fake::Fake;
+
+    const A: u16 = 0x41;
+
+    struct Listening {
+        fake: Arc<Fake>,
+        watch: HumanWatch,
+        escapes: Arc<Mutex<usize>>,
+    }
+
+    impl Listening {
+        fn new() -> Listening {
+            let bar = Pane {
+                program: 9,
+                look: Look::Menu,
+                kind: "QtLightsuitBar",
+                ..Pane::new(99, "Lightsuit", (200, 0, 440, 60))
+            };
+            let fake = Fake::new([
+                bar,
+                Pane { owner: 1, ..Pane::new(5, "Sure?", (50, 150, 200, 250)) },
+                Pane::new(1, "Page", (0, 100, 300, 300)),
+                Pane { program: 2, ..Pane::new(2, "Letter", (300, 100, 640, 300)) },
+            ]);
+            let escapes = Arc::new(Mutex::new(0));
+            let count = escapes.clone();
+            let watch = HumanWatch::on(fake.clone(), Box::new(move || *count.lock().unwrap() += 1));
+            Listening { fake, watch, escapes }
+        }
+
+        fn mouse(&self, buttons: u32, mark: u32, at: (i32, i32)) {
+            self.fake.with(|state| state.pointer = at);
+            self.watch.hears(Some(Input::Mouse { buttons, mark }));
+        }
+
+        fn key(&self, key: u16, up: bool, mark: u32) {
+            self.watch.hears(Some(Input::Key { key, up, mark }));
+        }
+
+        /// As the thread does it, which sleeps until something is due.
+        fn wait(&self, seconds: f64) {
+            let desk = &self.fake.made;
+            let end = desk.now() + seconds;
+            while desk.now() < end {
+                let due = self.watch.hears(None).unwrap_or(seconds);
+                desk.sleep(due.min(end - desk.now()));
+            }
+            self.watch.hears(None);
+        }
+
+        fn escapes(&self) -> usize {
+            *self.escapes.lock().unwrap()
+        }
+
+        fn last(&self) -> isize {
+            self.watch.last_used().0.0
+        }
+    }
+
+    #[test]
+    fn moving_the_mouse_means_nothing() {
+        let it = Listening::new();
+        it.mouse(0, 0, (400, 200));
+        assert_eq!(it.last(), 0);
+    }
+
+    #[test]
+    fn what_lightsuit_does_itself_is_not_the_person() {
+        let it = Listening::new();
+        for mark in NOT_THEIRS {
+            it.mouse(1, mark, (400, 200));
+            it.key(A, false, mark);
+            assert_eq!(it.last(), 0);
+            assert!(it.watch.since_typed() > 60.0);
+        }
+    }
+
+    #[test]
+    fn clicks_count_where_they_land_and_keys_in_the_front_window() {
+        let it = Listening::new();
+        it.fake.made.with(|desk| desk.front = 1);
+        it.mouse(1, 0, (400, 200));
+        assert_eq!(it.last(), 2);
+        assert!(it.watch.since_used(Window(1)) > 60.0);
+        it.key(A, false, 0);
+        assert_eq!(it.last(), 1);
+        assert!(it.watch.since_typed() < 1.0);
+    }
+
+    #[test]
+    fn a_dialog_belongs_to_its_window() {
+        let it = Listening::new();
+        it.mouse(1, 0, (100, 200));
+        assert_eq!(it.last(), 1);
+        assert!(it.watch.since_used(Window(5)) < 1.0);
+    }
+
+    #[test]
+    fn an_answer_on_the_bar_is_not_work_somewhere_else() {
+        let it = Listening::new();
+        it.mouse(1, 0, (300, 30));
+        assert_eq!(it.last(), 0);
+    }
+
+    #[test]
+    fn escape_has_to_be_held() {
+        let it = Listening::new();
+        for _ in 0..3 {
+            // They leave a mode in their editor, and once more to be sure.
+            it.key(ESCAPE, false, 0);
+            it.key(ESCAPE, true, 0);
+        }
+        it.wait(1.0);
+        assert_eq!(it.escapes(), 0, "short presses are for the person's own app");
+        it.wait(1.0);
+        for _ in 0..30 {
+            it.key(ESCAPE, false, 0); // Windows repeats it as long as it is down
+            it.wait(0.033);
+        }
+        assert_eq!(it.escapes(), 1);
+        it.key(ESCAPE, true, 0);
+        it.key(ESCAPE, false, 0);
+        it.wait(0.59);
+        assert_eq!(it.escapes(), 1);
+        it.wait(0.02);
+        assert_eq!(it.escapes(), 2, "it can be held again");
+    }
+
+    #[test]
+    fn a_release_that_never_came_does_not_disable_escape() {
+        let it = Listening::new();
+        it.key(ESCAPE, false, 0);
+        it.wait(5.0); // a password window of Windows was open in between
+        assert_eq!(it.escapes(), 1);
+        it.key(ESCAPE, false, 0);
+        it.wait(0.7);
+        assert_eq!(it.escapes(), 2);
+    }
+
+    #[test]
+    fn hammering_escape_means_it_too() {
+        let it = Listening::new();
+        for _ in 0..HURRY {
+            it.key(ESCAPE, false, 0);
+            it.key(ESCAPE, true, 0);
+        }
+        assert_eq!(it.escapes(), 1);
+    }
+
+    #[test]
+    fn the_escape_of_the_ai_is_not_the_person() {
+        let it = Listening::new();
+        it.key(ESCAPE, false, MARKER as u32);
+        it.wait(1.0);
+        assert_eq!(it.escapes(), 0);
+    }
+
+    #[test]
+    fn who_cannot_listen_takes_the_person_for_busy() {
+        let it = Listening::new();
+        it.fake.made.with(|desk| desk.front = 5);
+        let _ = it.watch.thread.set(0);
+        assert_eq!((it.watch.last_used(), it.watch.since_typed()), ((Window(1), 0.0), 0.0));
+        assert_eq!(it.watch.since_used(Window(2)), 0.0);
+    }
+
+    #[test]
+    fn only_the_newest_windows_are_remembered() {
+        let it = Listening::new();
+        for id in 100..200 {
+            it.fake.made.open(Pane::new(id, "Some window", (0, 0, 90, 90)));
+            it.key(A, false, 0);
+        }
+        assert_eq!((it.last(), it.watch.noticed().used.len()), (199, MOST));
     }
 }

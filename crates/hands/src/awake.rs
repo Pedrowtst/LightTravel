@@ -258,3 +258,219 @@ fn corner(desk: &dyn Desktop, window: Window) -> ((i32, i32), Window) {
     }
     ((x, y), ON_TOP) // no screen at all
 }
+
+#[cfg(test)]
+mod tests {
+    use lightsuit_windows::fake::{HEIGHT, Look, Made, Pane, WIDTH};
+
+    use super::*;
+    use crate::fake::Fake;
+
+    const HOME: (i32, i32, i32, i32) = (100, 60, 400, 260);
+    const WIDE: (i32, i32, i32, i32) = (0, 0, WIDTH, HEIGHT);
+    const CORNER: (i32, i32) = (DOT - 300, HEIGHT - 20 - DOT); // its upper left one, while a dot of it shows
+
+    fn area((left, top, right, bottom): (i32, i32, i32, i32)) -> Area {
+        Area { left, top, right, bottom }
+    }
+
+    /// A page behind a letter, and the taskbar in front of both.
+    struct Covered {
+        made: Arc<Made>,
+        awake: Awake,
+        news: Arc<Mutex<Vec<Area>>>,
+    }
+
+    impl Covered {
+        fn new() -> Covered {
+            let bar = Pane::new(8, "", (0, HEIGHT - 20, WIDTH, HEIGHT));
+            let bar = Pane { program: 8, look: Look::Menu, kind: "Shell_TrayWnd", on_top: true, ..bar };
+            let letter = Pane { program: 2, ..Pane::new(2, "Letter", WIDE) };
+            let page = Pane { kind: "Chrome_WidgetWin_1", ..Pane::new(1, "Page", HOME) };
+            let fake = Fake::new([bar, letter, page]);
+            fake.made.with(|desk| desk.front = 2);
+            let news: Arc<Mutex<Vec<Area>>> = Arc::default();
+            let (made, tells) = (fake.made.clone(), news.clone());
+            let made_too = made.clone();
+            let awake = Awake::on(fake, Box::new(move || tells.lock().unwrap().push(made_too.pane(1).area)));
+            Covered { made, awake, news }
+        }
+
+        /// Without a thread of its own. The tests look instead.
+        fn keep(&self, window: isize) -> Result<bool, Unseen> {
+            open(&self.awake.0.state).is_watched = true;
+            self.awake.keep(Window(window))
+        }
+
+        fn page(&self) -> Pane {
+            self.made.pane(1)
+        }
+
+        /// Waits as the thread does, until the page is there.
+        #[track_caller]
+        fn until_it_is_at(&self, place: (i32, i32, i32, i32)) {
+            for beat in 1..100 {
+                self.awake.0.look(beat);
+                if self.page().area == area(place) {
+                    return;
+                }
+            }
+            panic!("it never came to {place:?}, and is at {:?}", self.page().area);
+        }
+    }
+
+    #[test]
+    fn a_dot_of_it_stays_in_sight() {
+        let it = Covered::new();
+        assert_eq!(it.keep(1), Ok(true));
+        assert_eq!(it.page().area.corner(), CORNER);
+        assert_eq!(it.made.order(), [8, 1, 2], "in front of all but the taskbar");
+        let desk: &dyn Desktop = &*it.made;
+        assert_eq!(desk.visible_share(Window(1)), (DOT * DOT) as f64 / (300 * 200) as f64);
+        assert_eq!((it.made.front(), it.made.pane(2).area), (2, area(WIDE)), "theirs is as it was");
+        assert_eq!(it.keep(1), Ok(false), "it is awake now");
+        it.awake.back(Window::NONE, false);
+        assert_eq!((it.page().area, it.made.order()), (area(HOME), vec![8, 2, 1]));
+        assert!(!it.page().on_top && it.page().notes.is_empty());
+    }
+
+    #[test]
+    fn a_window_in_sight_stays_where_it_is() {
+        let it = Covered::new();
+        it.made.change(2, |letter| letter.area.right = 398); // the page reaches two pixels further
+        assert_eq!(it.keep(1), Ok(false));
+        assert_eq!(it.page().area, area(HOME));
+    }
+
+    #[test]
+    fn other_apps_go_on_anyway() {
+        let it = Covered::new();
+        it.made.change(1, |page| page.kind = "Notepad");
+        assert_eq!(it.keep(1), Ok(false));
+        it.made.change(1, |page| (page.program, page.inside) = (7, "Chrome_WidgetWin_0")); // another app, with a browser inside
+        assert_eq!(it.keep(1), Ok(true));
+    }
+
+    #[test]
+    fn it_comes_back_when_the_person_wants_it() {
+        let it = Covered::new();
+        it.keep(1).unwrap();
+        it.made.raise(1); // from the taskbar
+        it.until_it_is_at(HOME);
+        assert_eq!((it.made.front(), it.made.order()), (1, vec![8, 1, 2]));
+        assert!(!it.page().on_top);
+    }
+
+    #[test]
+    fn it_comes_back_when_its_place_can_be_seen() {
+        let it = Covered::new();
+        it.keep(1).unwrap();
+        it.made.change(2, |letter| letter.area.right = 300);
+        it.until_it_is_at(HOME);
+        assert_eq!((it.made.front(), it.made.order()), (2, vec![8, 2, 1]));
+        assert_eq!(it.news.lock().unwrap().len(), 2, "the bar heard about both");
+    }
+
+    #[test]
+    fn it_comes_back_for_a_game() {
+        let it = Covered::new();
+        it.keep(1).unwrap();
+        it.made.with(|desk| desk.notices = 2);
+        it.until_it_is_at(HOME);
+        let no = it.keep(1).unwrap_err();
+        assert!(no.text.starts_with("“Page” sleeps while") && no.hint.is_empty(), "{no:?}");
+        assert_eq!(it.page().area, area(HOME));
+        it.awake.set_home(HashSet::from([2])); // it is the AI's own app that fills the screen
+        assert_eq!(it.keep(1), Ok(true));
+    }
+
+    #[test]
+    fn it_comes_back_when_the_ai_goes_elsewhere() {
+        let it = Covered::new();
+        it.keep(1).unwrap();
+        assert_eq!(it.keep(2), Ok(false));
+        assert_eq!(it.page().area, area(HOME));
+    }
+
+    #[test]
+    fn another_window_can_come_over_the_dot() {
+        let it = Covered::new();
+        it.keep(1).unwrap();
+        let film = Pane { program: 6, on_top: true, ..Pane::new(6, "Film", (0, 200, 200, HEIGHT)) };
+        it.made.with(|desk| desk.panes.insert(0, film));
+        assert_eq!(it.keep(1), Ok(true));
+        assert_eq!(it.page().area.left, WIDTH - DOT, "so it takes the next free corner");
+        it.awake.back(Window::NONE, false);
+        assert_eq!(it.page().area, area(HOME));
+    }
+
+    #[test]
+    fn what_happened_to_it_meanwhile_counts() {
+        let (it, elsewhere) = (Covered::new(), (10, 10, 310, 210));
+        it.keep(1).unwrap();
+        it.made.change(1, |page| page.area = area(elsewhere)); // the person dragged it out
+        it.awake.back(Window::NONE, false);
+        assert_eq!(it.page().area, area(elsewhere));
+        it.keep(1).unwrap();
+        it.made.change(1, |page| page.minimized = true);
+        it.until_it_is_at(elsewhere); // there it is when it opens again
+        assert!(!it.page().on_top);
+        it.made.change(1, |page| page.minimized = false);
+        it.keep(1).unwrap();
+        it.made.shut(1);
+        it.awake.back(Window::NONE, false);
+    }
+
+    #[test]
+    fn a_window_that_only_something_on_top_covers_goes_back_to_the_front() {
+        let it = Covered::new();
+        it.made.change(2, |letter| letter.on_top = true);
+        it.made.open(Pane { program: 3, ..Pane::new(3, "Notes", (0, 0, 90, 50)) });
+        it.made.with(|desk| desk.panes.sort_by_key(|pane| (!pane.on_top, pane.id != 1)));
+        assert_eq!(it.keep(1), Ok(true));
+        it.awake.back(Window::NONE, false);
+        assert_eq!((&it.made.order()[2..], it.page().area), (&[1, 3][..], area(HOME)));
+    }
+
+    #[test]
+    fn it_never_lands_on_another_screen() {
+        let it = Covered::new();
+        let on_the_left = area((-WIDTH, 0, 0, HEIGHT));
+        it.made.with(|desk| desk.screens.push((on_the_left, on_the_left)));
+        it.keep(1).unwrap();
+        assert_eq!(it.page().area.left, WIDTH - DOT, "the right corner is free");
+    }
+
+    #[test]
+    fn a_menu_in_front_hides_nothing() {
+        let it = Covered::new();
+        it.made.change(2, |letter| letter.area.right = 399);
+        it.made.open(Pane { program: 2, look: Look::Menu, ..Pane::new(5, "", (50, 50, 420, 280)) });
+        assert_eq!(it.keep(1), Ok(false));
+    }
+
+    #[test]
+    fn it_finds_back_after_a_crash() {
+        let it = Covered::new();
+        for minimized in [false, true] {
+            it.keep(1).unwrap();
+            open(&it.awake.0.state).moved.clear(); // Lightsuit is gone
+            it.made.change(1, |page| page.minimized = minimized);
+            rescue_on(&*it.made);
+            assert_eq!((it.page().area, it.page().on_top), (area(HOME), false));
+            assert!(it.page().notes.is_empty());
+            it.made.change(1, |page| page.minimized = false);
+        }
+        rescue_on(&*it.made);
+        assert_eq!(it.page().area, area(HOME), "and only once");
+    }
+
+    #[test]
+    fn it_goes_back_with_the_last_one_who_needs_it() {
+        let it = Covered::new();
+        it.keep(1).unwrap();
+        let (made, home) = (it.made.clone(), area(HOME));
+        drop(it);
+        assert_eq!(made.pane(1).area, home);
+    }
+}

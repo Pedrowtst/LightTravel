@@ -21,7 +21,7 @@ mod watch;
 mod way;
 
 pub use awake::Awake;
-pub use hands::Hands;
+pub use hands::{Controls, Hands};
 pub use lightsuit_windows::MARKER;
 pub use open::Opened;
 pub use watch::HumanWatch;

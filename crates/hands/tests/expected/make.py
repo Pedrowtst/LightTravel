@@ -9,14 +9,19 @@ only moves while somebody waits. The tests in ../../src/tests.rs play the same s
 something else on purpose, the story is not in here but in tests of its own.
 """
 
+import contextlib
 import ctypes
 import json
 import math
+import ntpath
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -28,12 +33,14 @@ if os.name != "nt":  # what is needed to load the files. Nothing of it answers a
     last, cast = [0], ctypes.cast
     ctypes.WinDLL = ctypes.OleDLL = lambda *_, **__: MagicMock()
     ctypes.windll, sys.modules["winreg"], ctypes.HRESULT = MagicMock(), MagicMock(), ctypes.c_long
+    os.startfile, subprocess.CREATE_NO_WINDOW = None, 0
     ctypes.WINFUNCTYPE = lambda *_, **__: lambda does, *_: does if callable(does) else MagicMock()
     ctypes.get_last_error, ctypes.set_last_error = lambda: last[0], lambda n: last.__setitem__(0, n)
     ctypes.cast = lambda what, kind: kind(1) if callable(what) else cast(what, kind)
 
 from fake_windows import Desktop, Window  # noqa: E402
 
+from lightsuit import app_launcher as L  # noqa: E402
 from lightsuit import fast_input as F  # noqa: E402
 from lightsuit import hands as H  # noqa: E402
 from lightsuit import win_control as W  # noqa: E402
@@ -410,6 +417,7 @@ STORIES = [
     story("the same key twice", ["tap", 1, ["left"]], ["tap", 1, ["left"]], ["press", 1, ["left"]], keyboard={1: 1}),
     story("a shortcut", ["press", 1, ["ctrl", "s"]], ["press", 1, ["ctrl", "shift", "t"]], keyboard={1: 1}),
     story("a shortcut that has to be real", ["press", 1, ["alt", "f"]], keyboard={1: 1}),
+    story("a shortcut that closes the window", ["press", 1, ["alt", "f4"]], keyboard={1: 1}, meanwhile=[[0.02, "closes", 1]]),
     story("a shortcut of Windows", ["press", 1, ["win", "d"]], keyboard={1: 1}),
     story("and they are typing", ["press", 1, ["win", "d"]], keyboard={1: 1}, **busy),
     story("only shift", ["press", 1, ["shift"]], keyboard={1: 1}),
@@ -436,6 +444,10 @@ STORIES = [
           windows=[LETTER, PAGE, window(8, "", (0, 0, 1, 1), 1, "CLIPBRDWNDCLASS")]),
     story("only at its end", ["draw", 1, WAY], meanwhile=[[0.07, "carries", 8]],
           windows=[LETTER, PAGE, window(8, "", (0, 0, 1, 1), 1, "CLIPBRDWNDCLASS")]),
+    story("only for a moment", ["draw", 1, LONG], meanwhile=[[0.2, "carries", 8], [0.22, "carries", 0]],
+          windows=[LETTER, PAGE, window(8, "", (0, 0, 1, 1), 1, "CLIPBRDWNDCLASS")]),
+    story("the page has a window of its own inside", ["draw", 1, LONG], front=1, meanwhile=[[0.6, "points", 6, 6]],
+          windows=[PAGE | dict(inside="Chrome_RenderWidgetHostHWND"), LETTER]),
     story("their mouse crosses it", ["draw", 1, LONG], front=1, windows=[PAGE, LETTER], meanwhile=[[0.6, "points", 6, 6]]),
     story("their mouse moves somewhere else", ["draw", 1, LONG], meanwhile=[[0.3, "points", 6, 6]]),
     story("their mouse moves there before it begins", ["draw", 1, WAY], ["draw", 1, WAY], front=1, windows=[PAGE, LETTER],
@@ -457,6 +469,11 @@ STORIES = [
     story("and they go on", ["wait_turn", 2], used=[[2, -0.1]], meanwhile=[[t / 2, "uses", 2] for t in range(60)]),
     story("nothing is held where nobody answers", ["is_their_turn", 1], ["is_their_turn", 2], ["must_wait"], ["busy_elsewhere", 1],
           ["busy_elsewhere", 2], ["busy_elsewhere", 0], held=[LEFT]),
+    story("who waits for the AI is not busy", ["busy_elsewhere", 1], ["busy_elsewhere", 2], used=[[2, -5.0]], home=[2]),
+    story("a film is not interrupted", ["busy_elsewhere", 1], ["busy_elsewhere", 6], notices=3,
+          windows=[window(6, "Film", (0, 0, 640, 360), 6, "App"), PAGE], front=6, used=[[2, -900.0]]),
+    story("the AI's own app fills the screen", ["busy_elsewhere", 1], notices=3, home=[6],
+          windows=[window(6, "Film", (0, 0, 640, 360), 6, "App"), PAGE], front=6, used=[[2, -900.0]]),
 ]  # fmt: skip
 
 
@@ -479,6 +496,145 @@ HwndWrapper[App;;a] Windows.UI.Core.CoreWindow ApplicationFrameWindow SunAwtFram
 """.split()
 
 
+# --- opening things --------------------------------------------------------------------------------
+
+WITH_WINDOWS, CONSOLE = 2, 3  # what is written in the file of a program
+MENU_FOLDER = "Microsoft/Windows/Start Menu/Programs"
+FILES = {  # in place of a computer: what is in each file. A shortcut has its target and its arguments
+    "home/Desktop/00_Projetos/plan.txt": "", "home/Desktop/Fotos de Ação/a.png": "", "home/Desktop/.hidden/a.txt": "",
+    "home/Desktop/07/a.txt": "", "home/Desktop/2 Songs/a.mp3": "", "home/Downloads/a report.pdf": "", "home/Downloads/tool.exe": "",
+    "home/Documents/notes.TXT": "", "home/Documents/run.bat": "", "home/Music/a.mp3": "",
+    "programs/blender/blender.exe": WITH_WINDOWS, "programs/tool.exe": CONSOLE, "programs/python.exe": WITH_WINDOWS,
+    "programs/broken.exe": "MZ", "programs/cmd.exe": WITH_WINDOWS, "programs/readme.txt": "",
+    "home/Desktop/Counter-Strike 2.url": "[InternetShortcut]\nURL=steam://rungameid/730\n",
+    "home/Desktop/Path of Exile 2.url": "\ufeff[{000214A0-0000-0000-C000-000000000046}]\nProp3=19,0\n[InternetShortcut]\nurl = steam://run/2694490/\n",
+    "home/Desktop/My Bank.url": "[InternetShortcut]\nURL=HTTPS://bank.example/a?b=c\n",
+    "home/Desktop/Trick.url": "[InternetShortcut]\nURL=file:///C:/Windows/System32/calc.exe\n",
+    "home/Desktop/Steam Trick.url": "[InternetShortcut]\nURL=steam://rungameid/730 -- calc\n",
+    "home/Desktop/Two Ways.url": "[InternetShortcut]\nURL=https://a.example\nURL=file:///b.exe\n",
+    "home/Desktop/No Section.url": "URL=https://a.example\n",
+    "home/Desktop/Blender 4.2.lnk": ["{}/programs/blender/blender.exe", ""],
+    "home/Desktop/Console Tool.lnk": ["{}/programs/tool.exe", ""],
+    "home/Desktop/Script Runner.lnk": ["{}/programs/python.exe", "x.py"],
+    "home/Desktop/Hidden Shell.lnk": ["{}/programs/blender/blender.exe", "/c powershell -enc x"],
+    "home/Desktop/Shell Itself.lnk": ["{}/programs/cmd.exe", ""],
+    "home/Desktop/Broken Program.lnk": ["{}/programs/broken.exe", ""],
+    "home/Desktop/Nothing There.lnk": ["{}/programs/gone.exe", ""],
+    "home/Desktop/Some Text.lnk": ["{}/programs/readme.txt", ""],
+    "home/Desktop/Work Folder.lnk": ["{}/programs", ""],
+    "home/Desktop/Empty Link.lnk": ["", ""],
+    "home/Desktop/With Variable.lnk": ["%ROOT%/programs/blender/blender.exe", ""],
+    "home/Desktop/Git Bash.lnk": ["{}/programs/blender/blender.exe", ""],
+    "home/Desktop/Lightsuit.lnk": ["{}/programs/blender/blender.exe", ""],
+    "home/Desktop/Uninstall Blender.lnk": ["{}/programs/blender/blender.exe", ""],
+    "public/Desktop/Obsidian.lnk": ["{}/programs/blender/blender.exe", ""],
+    f"appdata/{MENU_FOLDER}/Notes/Obsidian.lnk": ["{}/programs/tool.exe", ""],
+    f"appdata/{MENU_FOLDER}/Configuração Fácil.lnk": ["{}/programs/blender/blender.exe", ""],
+    f"appdata/{MENU_FOLDER}/Visual Studio Code/Visual Studio Code.lnk": ["{}/programs/blender/blender.exe", ""],
+    f"appdata/{MENU_FOLDER}/Photo Editor One.lnk": ["{}/programs/blender/blender.exe", ""],
+    f"appdata/{MENU_FOLDER}/Photo Editor Two.lnk": ["{}/programs/blender/blender.exe", ""],
+    f"programdata/{MENU_FOLDER}/Deep/Deeper/Painter Pro.lnk": ["{}/programs/blender/blender.exe", ""],
+    f"programdata/{MENU_FOLDER}/Paint.lnk": ["{}/programs/blender/blender.exe", ""],
+}  # fmt: skip
+QUERIES = """
+cmd.exe|Windows Terminal|PowerShell|run cmd now||  |two\\nlines|https://example.com/a b|HTTP://EXAMPLE.COM|ftp://example.com|spotify:|SPOTIFY:track:1
+ms-settings:display|discord:|steam://rungameid/730|steam://run/730/|steam://open/main|steam://rungameid/|steam://rungameid/7 -x|notepad|Bloco de Notas
+CONFIGURAÇÕES|settings|calc|Calculadora|vscode|visual studio code|Steam|google chrome|edge|chrome|YouTube|x|twitter|Projetos|00 projetos|00_Projetos
+Fotos de ação|hidden|.hidden|07|songs|2 songs|downloads|Área de Trabalho|Imagens|documentos|~/Downloads|~/Downloads/a report.pdf|~/Downloads/tool.exe
+~/Documents/notes.TXT|~/Documents/run.bat|~/nowhere|cs2|Counter Strike|csgo|poe|poe 2|path of exile|my bank|trick|steam trick|two ways|no section|blender
+Blender 4.2|console tool|script runner|hidden shell|shell itself|broken program|nothing there|some text|work folder|empty link|with variable|git bash
+lightsuit|uninstall blender|obsidian|configuracao facil|Configuração|photo editor|photo editor one|photo|painter|painter pro|paint|pain|it's nothing
+roblox|navegador|docker|wemod
+""".strip().replace("\n", "|").split("|")
+
+
+def write_file(file: Path, what) -> None:
+    file.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(what, int):
+        head = bytearray(b"MZ" + bytes(58) + (128).to_bytes(4, "little") + bytes(256))
+        head[128:132], head[128 + 24 + 68] = b"PE\0\0", what
+        file.write_bytes(head)
+    else:
+        file.write_text(json.dumps(what) if isinstance(what, list) else what, encoding="utf-8", newline="")
+
+
+class Link:
+    """What Windows reads out of a shortcut."""
+
+    def __init__(self, root: str) -> None:
+        self.root = root
+
+    def QueryInterface(self, _kind):
+        return self
+
+    def Load(self, file: str) -> None:
+        self.target, self.arguments = json.loads(Path(file).read_text(encoding="utf-8"))
+
+    def GetPath(self, _how):
+        return [self.target.replace("{}", self.root)]
+
+    def GetArguments(self):
+        return self.arguments
+
+
+def openings() -> dict:
+    with tempfile.TemporaryDirectory() as folder:
+        root, done = Path(folder).resolve(), []
+        for name, what in FILES.items():
+            write_file(root / name, what)
+        com = MagicMock(com_error=OSError, CoCreateInstance=lambda *_: Link(str(root)))
+        folders = dict(PUBLIC=root / "public", APPDATA=root / "appdata", PROGRAMDATA=root / "programdata", ROOT=root)
+
+        def plain(text: str) -> str:
+            return text.replace(str(root), "{}")
+
+        def start(what: str) -> None:
+            done.append(["start", plain(str(what))])
+
+        def run(command, **_):
+            done.append(["run", *map(plain, command)])
+
+        with (
+            patch.dict(sys.modules, {"pythoncom": com, "win32com": MagicMock(), "win32com.shell": MagicMock()}),
+            patch.dict(os.environ, {name: str(path) for name, path in folders.items()} | dict(HOME=str(root / "home"), USERPROFILE=str(root / "home"))),
+            patch.object(os, "startfile", start), patch.object(subprocess, "Popen", run), patch.object(os.path, "expandvars", ntpath.expandvars),
+            patch.object(L.webbrowser, "open", lambda url: start(url) or True), patch.object(L, "_default_browser", lambda: browser),
+        ):  # fmt: skip
+            said = []
+            for query in QUERIES:
+                query, browser = query.replace("\\n", "\n"), ""
+                done.clear()
+                answer = L.open_app_or_url(query)
+                keys = {k: plain(str(v)) if isinstance(v, str) else v for k, v in answer.items() if k in {"ok", "denied", "opened", "method", "error"}}
+                said.append(dict(query=query, answer=keys, done=list(done)))
+            pages = []
+            for name in ("chrome", "msedge", "launcher", "firefox", "Waterfox", "other"):
+                browser = str(root / f"programs/{name}.exe")
+                for there in (False, True):
+                    done.clear()
+                    with contextlib.suppress(FileNotFoundError):
+                        Path(browser).unlink()
+                    if there:
+                        write_file(Path(browser), WITH_WINDOWS)
+                    for own in (False, True):
+                        L.open_page("https://a.example/b", own)
+                    pages.append(dict(browser=name, there=there, done=list(done)))
+    letters = {c: unicodedata.normalize("NFKD", c) for c in sorted({c for text in (*QUERIES, *FILES) for c in text if c > "~"})}
+    return dict(files=FILES, letters=letters, said=said, pages=pages)
+
+
+COMMANDS = [
+    '"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --single-argument %1', "C:\\Firefox\\firefox.exe -osint -url \"%1\"",
+    '  "C:\\a b\\OPERA.EXE" %1', "C:\\Program Files\\x\\y.exe %1", '"C:\\a.exe b" %1', "", "rundll32 a.dll", '"C:\\no end.exe', "C:\\a.exe.exe -x",
+]  # fmt: skip
+
+
+def program_in(command: str) -> str:
+    registry = MagicMock(QueryValueEx=lambda _key, name: ("Kind" if name == "ProgId" else command, 1))
+    with patch.object(L, "winreg", registry):
+        return L._default_browser()
+
+
 def key(name: str) -> int | None:
     with patch.object(ctypes, "windll", MagicMock(**{"user32.VkKeyScanW.return_value": -1})):
         return F._resolve_vk(name)
@@ -488,6 +644,7 @@ if __name__ == "__main__":
     write("stories.json", [play(one) for one in STORIES])
     write("ways.json", [dict(points=p, curve=c, way=H.way_along(p, c)) for p in POINTS for c in (False, True)])
     write("keys.json", {name: key(name) for name in KEYS})
+    write("openings.json", openings() | dict(commands={command: program_in(command) for command in COMMANDS}))
     write("classes.json", {
         name: [bool(H._TAKES_MESSAGES.match(name)), bool(H._ONE_PIECE.match(name)), bool(H._EDITOR.search(name))] for name in CLASSES
     })  # fmt: skip

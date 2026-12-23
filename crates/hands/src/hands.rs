@@ -117,7 +117,8 @@ fn messages_for(button: Button) -> (u32, u32, u32, usize) {
 }
 
 impl Hands {
-    pub fn new(watch: Arc<HumanWatch>, reader: Arc<Reader>, stopped: Asks) -> Hands {
+    /// The reader is the one of the eyes, or whatever else can use controls.
+    pub fn new(watch: Arc<HumanWatch>, reader: Arc<impl Controls + 'static>, stopped: Asks) -> Hands {
         Hands::on(crate::sys::this_computer(), watch, reader, stopped)
     }
 
@@ -249,7 +250,6 @@ impl Hands {
                 }
                 for key in part[letters.len()..].chars().map(|c| if c == '\n' { ENTER } else { TAB }) {
                     self.own_keys(focus, Self::wait)?;
-                    self.go_on()?;
                     self.on.tap(focus, key, &[], &self.stopped)?;
                 }
             }
@@ -279,7 +279,6 @@ impl Hands {
         let quiet = !MODIFIERS.contains(&key) && held.iter().all(|code| side_of(*code).is_some());
         if quiet && focus.is_some() && self.on.takes_messages(focus) {
             self.own_keys(focus, Self::wait)?;
-            self.go_on()?;
             if held.is_empty() {
                 self.strike_one(state, focus, key)?;
             } else {
@@ -298,7 +297,6 @@ impl Hands {
             self.wait(&mut || self.is_free(window), BUSY)?;
             // The person may have turned to another window meanwhile, and that one must not get it.
             if self.on.desk().front_window() == window {
-                self.go_on()?;
                 self.strike_one(state, Window::NONE, key)?; // nothing is to be given back
                 return Ok(Way::Real);
             }
@@ -380,7 +378,6 @@ impl Hands {
             )));
         }
         for key in new {
-            self.go_on()?;
             self.on.hold_down(focus, key, Does::Down, &self.stopped)?;
             state.down.push(Held { key, focus, window, due: desk.now() + HELD_S });
         }
@@ -590,9 +587,8 @@ impl Hands {
         Ok(())
     }
 
-    /// Nothing is clicked or typed after a stop. So this is asked right before each time.
     fn go_on(&self) -> Result<(), No> {
-        if (self.stopped)() { Err(unreachable(STOPPED)) } else { Ok(()) }
+        go_on(&self.stopped)
     }
 
     /// Windows of one app share what is held down, so there the person has to let go first.
