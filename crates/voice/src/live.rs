@@ -187,7 +187,7 @@ pub fn read(message: &[u8]) -> Result<Message, String> {
         "voiceActivityDetectionSignal",
         "voiceActivity",
     ];
-    let failed = |_| format!("Failed to parse response: {}", String::from_utf8_lossy(message));
+    let failed = |_| "Failed to parse response".to_owned();
     let said: Value = serde_json::from_slice(message).map_err(failed)?;
     if said != json!({}) && KNOWN.iter().all(|name| said[name].is_null()) {
         let status = said["status"].as_str().unwrap_or("None");
@@ -258,7 +258,7 @@ mod tests {
         let busy = r#"{"code": 429, "message": "Slow down", "status": "RESOURCE_EXHAUSTED"}"#;
         assert!(error(busy).starts_with("429 RESOURCE_EXHAUSTED. {"), "{}", error(busy));
         assert_eq!(error(&format!("{{\"error\": {busy}}}")), STRANGE);
-        assert!(error("what?").starts_with("Failed to parse response: what?"));
+        assert_eq!(error("what?"), "Failed to parse response");
         assert!(read(b"{}").is_ok() && read(br#"{"usageMetadata": {"totalTokenCount": 5}}"#).is_ok());
     }
 }

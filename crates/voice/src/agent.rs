@@ -650,8 +650,13 @@ impl Agent {
         let by_chance = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |now| now.subsec_micros());
         let delay = self.backoff_s.min(15.0) + f64::from(by_chance % 400) / 1000.0;
         self.backoff_s = (self.backoff_s * 1.8).min(15.0);
-        let kind = words.split([' ', ':']).next().filter(|kind| !kind.is_empty()).unwrap_or("TimeoutError");
-        log!("Live connection dropped ({kind}). Reconnecting in {delay:.1}s (attempt {})...", self.failures);
+        // Only the number of what the other side has said, because its words can be about the person.
+        let kind = words.split('.').next().filter(|kind| !kind.is_empty()).unwrap_or("it took too long");
+        log!(
+            "Live connection dropped ({}). Reconnecting in {delay:.1}s (attempt {})...",
+            kind.trim_end_matches(" None"),
+            self.failures
+        );
         self.around.status("CONNECTING", &format!("Reconnecting ({delay:.0}s)..."));
         self.phase = Phase::Pause(self.now() + delay);
     }
@@ -946,7 +951,7 @@ impl Agent {
 /// One AI at a time, so that the person can follow what happens.
 fn use_tool(tools: &Tools, around: &Around, name: &str, args: &Value, leash: &Arc<Leash>) -> Result<Value, Stop> {
     match around.body.turn() {
-        Ok(_turn) => tools.execute(name, args, leash),
+        Ok(_turn) => leash.check().and_then(|()| tools.execute(name, args, leash)),
         Err(who) => Ok(json!({"ok": false, "error": who})),
     }
 }

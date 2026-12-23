@@ -50,7 +50,7 @@ type Run = (usize, usize, usize);
 /// together stay apart. Nothing when there are far too many.
 fn regions(mask: &[bool], wide: usize) -> Vec<Region> {
     let (mut found, mut above, mut count): (Vec<Option<Region>>, Vec<Run>, _) = (vec![], vec![], 0);
-    for (y, row) in mask.chunks_exact(wide).enumerate() {
+    for (y, row) in mask.chunks_exact(wide.max(1)).enumerate() {
         let (mut here, mut at) = (vec![], 0);
         while let Some(start) = row[at..].iter().position(|cell| *cell).map(|more| at + more) {
             at = row[start..].iter().position(|cell| !cell).map_or(wide, |more| start + more);
