@@ -310,7 +310,7 @@ Any other app that speaks [MCP](https://modelcontextprotocol.io) can use Lightsu
 {
   "mcpServers": {
     "lightsuit": {
-      "command": "C:\\Users\\YOUR NAME\\AppData\\Local\\Programs\\Lightsuit\\current\\.venv\\Scripts\\lightsuit-mcp.exe"
+      "command": "C:\\Users\\YOUR NAME\\AppData\\Local\\Programs\\Lightsuit\\current\\lightsuit-mcp.exe"
     }
   }
 }

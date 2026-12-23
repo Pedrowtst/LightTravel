@@ -1,4 +1,4 @@
-The log of a real run on 22 December 2026, as tests/bench_goals.py wrote it. Calls are cut after 1,500 characters.
+The log of a real run on 22 December 2026. Calls are cut after 1,500 characters.
 The model was gemini-4-hydrogen, the goal "fox" in its arrangement 11. The film docs/learn.mp4 is drawn from it.
 
 ">" is what the AI wanted, "?" what the person would have been asked, and "<" what Lightsuit answered.

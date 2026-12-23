@@ -34,7 +34,7 @@ version on, updates come by themselves again.
   could have sent something twice.
 - A small program that an AI writes could take all the memory of the computer in a single step, or begin a step
   that never ends, and then not even Stop helped. Such steps are refused now, and behind that Windows itself watches over
-  two limits: Lightsuit gets no more than 4 GB, and it is ended when nothing in it has moved for 20 seconds.
+  two limits: Lightsuit gets no more than 4 GB, and it is ended when nothing in it has moved for 40 seconds.
 - An AI app and Lightsuit prove to each other who they are before anything is said. Now each of them does it with its own
   name in the proof, so that no other program can pass on what one of them has said.
 

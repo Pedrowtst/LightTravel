@@ -197,7 +197,7 @@ fn only_one_can_have_the_name() {
 }
 
 /// Apps go on running for days with the connector that they have started, so an update meets that of 0.5, too.
-/// tools/try_package.py tries that one.
+/// crates/trial tries that one.
 #[test]
 fn the_connector_gets_along_with_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
