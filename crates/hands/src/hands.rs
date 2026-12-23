@@ -44,6 +44,7 @@ const CROSSING: &str = "The person is moving their mouse across that place. Try 
 const HOLDING: &str = "The person is holding down a key.";
 const CARRIED: &str = "A line of places draws or slides, but here it picked something up to carry it away, so \
                        Lightsuit put it back. Use drag with a target and to for that.";
+const LATE: &str = "The person was busy for a moment, so look again.";
 const NOT_IN_FRONT: &str = "Windows did not let that window come to the front.";
 
 /// What the hands have to know about the person.
@@ -547,6 +548,7 @@ impl Hands {
         self.need(window, (x, y))?;
         let hold_nothing = &mut || !self.on.holding(&BUTTONS) && !self.on.holding(&SHIFTS);
         self.wait(hold_nothing, "The person is holding down a mouse button or a key.")?;
+        self.still_shows(window, (x, y))?;
         self.go_on()?;
         self.on.real_scroll((x, y), sideways, sign * amount.clamp(1, 30))?;
         Ok(Way::Real)
@@ -560,7 +562,10 @@ impl Hands {
         let mut resting = self.at_rest();
         self.need(onto, to)?;
         self.soon_after(REST_S, &mut resting, MOVING)?;
-        self.borrow(window, from, || self.on.real_drag(from, to))?;
+        self.borrow(window, from, || {
+            // The window has come forward for this, and may lie over the other one now.
+            if self.shows(onto, to) { self.on.real_drag(from, to) } else { Err(self.is_behind(onto, to)) }
+        })?;
         Ok(Way::Real)
     }
 
@@ -642,7 +647,7 @@ impl Hands {
         let began = self.on.desk().now();
         self.wait(ready, otherwise)?;
         if self.on.desk().now() - began > usual + LATE_S {
-            return Err(No::Late("The person was busy for a moment, so look again.".into()));
+            return Err(No::Late(LATE.into()));
         }
         Ok(())
     }
@@ -659,25 +664,44 @@ impl Hands {
         Ok(())
     }
 
+    /// Whether the real mouse would reach this window there.
+    fn shows(&self, window: Window, (x, y): (i32, i32)) -> bool {
+        let desk = self.on.desk();
+        desk.main_window(desk.under(x, y)) == window && desk.on_screen(x as f64, y as f64)
+    }
+
+    /// The person may have moved another window there while Lightsuit waited for them.
+    fn still_shows(&self, window: Window, at: (i32, i32)) -> Result<(), No> {
+        if self.shows(window, at) { Ok(()) } else { Err(No::Late(LATE.into())) }
+    }
+
+    fn is_behind(&self, window: Window, (x, y): (i32, i32)) -> No {
+        let desk = self.on.desk();
+        let name = desk.title_of(desk.window_at(x as f64, y as f64));
+        let name = if name.is_empty() { "another window".into() } else { format!("“{name}”") };
+        unreachable(format!(
+            "“{}” is behind {name} there, and it only takes a real mouse. Ask the person to make room for it.",
+            desk.title_of(window)
+        ))
+    }
+
     /// The real mouse can only reach what shows. Lightsuit's bar steps aside by itself.
-    fn need(&self, window: Window, (x, y): (i32, i32)) -> Result<(), No> {
+    fn need(&self, window: Window, at: (i32, i32)) -> Result<(), No> {
         let desk = self.on.desk();
         let (mut end, mut raised, place) = (desk.now() + 0.4, None, desk.frame_of(window));
-        while desk.main_window(desk.under(x, y)) != window || !desk.on_screen(x as f64, y as f64) {
+        while !self.shows(window, at) {
             if desk.frame_of(window) != place {
                 return Err(No::Late("That window has just moved, so look again.".into()));
             }
             self.go_on()?;
-            let (now, above) = (desk.now(), desk.window_at(x as f64, y as f64));
+            let now = desk.now();
             if now > end {
-                let name = desk.title_of(above);
-                let name = if name.is_empty() { "another window".into() } else { format!("“{name}”") };
-                return Err(unreachable(format!(
-                    "“{}” is behind {name} there, and it only takes a real mouse. Ask the person to make room for it.",
-                    desk.title_of(window)
-                )));
+                return Err(self.is_behind(window, at));
             }
-            if above != window && raised.is_none_or(|at| now - at > 0.3) && !self.busy_elsewhere(window) {
+            if desk.window_at(at.0 as f64, at.1 as f64) != window
+                && raised.is_none_or(|at| now - at > 0.3)
+                && !self.busy_elsewhere(window)
+            {
                 if raised.is_none() {
                     end = now + FORWARD_S;
                 }
@@ -694,6 +718,7 @@ impl Hands {
         let desk = self.on.desk();
         self.need(window, at)?;
         self.soon(&mut || self.is_free(window), BUSY)?;
+        self.still_shows(window, at)?;
         self.go_on()?;
         let theirs = desk.front_window();
         let done = act();
