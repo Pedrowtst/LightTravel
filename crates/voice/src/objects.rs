@@ -43,11 +43,13 @@ fn hsv([b, g, r, _]: [u8; 4]) -> [i32; 3] {
 
 /// A connected part: left, top, right, bottom, and how many pixels it has.
 type Region = (usize, usize, usize, usize, usize);
+/// The pixels of a row that belong together: where they begin and end, and the region they are in.
+type Run = (usize, usize, usize);
 
 /// Joins the runs of a row with those above that they touch, but not across a corner. So things that stand close
 /// together stay apart. Nothing when there are far too many.
 fn regions(mask: &[bool], wide: usize) -> Vec<Region> {
-    let (mut found, mut above, mut count): (Vec<Option<Region>>, Vec<(usize, usize, usize)>, _) = (vec![], vec![], 0);
+    let (mut found, mut above, mut count): (Vec<Option<Region>>, Vec<Run>, _) = (vec![], vec![], 0);
     for (y, row) in mask.chunks_exact(wide).enumerate() {
         let (mut here, mut at) = (vec![], 0);
         while let Some(start) = row[at..].iter().position(|cell| *cell).map(|more| at + more) {

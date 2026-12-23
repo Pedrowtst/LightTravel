@@ -224,7 +224,10 @@ mod tests {
     #[test]
     fn it_works_or_says_why_not() {
         let (tell, told) = channel();
-        match open(true, Box::new(move |sound, _| drop(tell.send(sound.len())))) {
+        let hears = move |sound: Vec<u8>, _| {
+            let _ = tell.send(sound.len());
+        };
+        match open(true, Box::new(hears)) {
             Err(why) => assert!(!why.is_empty()),
             Ok(sound) => {
                 assert_eq!(told.recv_timeout(Duration::from_secs(20)), Ok(1280));

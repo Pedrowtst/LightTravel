@@ -53,10 +53,13 @@ struct Reading {
     done: Condvar,
 }
 
+/// The newest picture, and its words once somebody has asked for them.
+type Newest = (Arc<Frame>, Option<Arc<Reading>>);
+
 /// The words in the newest picture. They are read once, however many targets a request has.
 pub struct Labels {
     eyes: Arc<dyn Eyes>,
-    newest: Mutex<Option<(Arc<Frame>, Option<Arc<Reading>>)>>,
+    newest: Mutex<Option<Newest>>,
 }
 
 impl Labels {

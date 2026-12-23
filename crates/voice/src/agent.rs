@@ -380,7 +380,7 @@ impl Agent {
             return self.around.status("LISTENING", "Listening");
         }
         let was_on = std::mem::take(&mut self.voice_active);
-        for sound in &self.sound {
+        if let Some(sound) = &self.sound {
             sound.mute(true);
             sound.clear();
         }
@@ -735,7 +735,7 @@ impl Agent {
             if !self.model_busy && self.jobs.is_empty() {
                 return self.on_end("go_away");
             }
-            self.go_away_at = Some(self.now() + (go_away.seconds() - 5.0).min(8.0).max(1.0));
+            self.go_away_at = Some(self.now() + (go_away.seconds() - 5.0).clamp(1.0, 8.0));
         }
         for id in message.tool_call_cancellation.and_then(|cancelled| cancelled.ids).unwrap_or_default() {
             if let Some(at) = self.jobs.iter().position(|job| job.key == id)

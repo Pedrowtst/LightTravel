@@ -234,7 +234,9 @@ mod tests {
         let desk = Arc::new(Desk::default());
         *lock(&desk.shots) = (0..9).map(|i| window(160, i)).collect();
         let (streamer, (sends, sent)) = (Streamer::new(desk.clone(), &settings(), true), std::sync::mpsc::channel());
-        streamer.start(move |frame| drop(sends.send(frame.shot.number)));
+        streamer.start(move |frame| {
+            let _ = sends.send(frame.shot.number);
+        });
         streamer.look_now();
         assert!(sent.recv_timeout(Duration::from_millis(400)).is_err());
         assert_eq!(lock(&desk.shots).len(), 9);
