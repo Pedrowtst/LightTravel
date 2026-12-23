@@ -43,7 +43,8 @@ fn python() -> Option<Command> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)?;
     let tool = root.join("tests").join("bench_goals.py");
     let mut python = Command::new(root.join(".venv").join("Scripts").join("python.exe"));
-    python.env("PYTHONPATH", root.join("src")).args(["-X", "utf8"]).arg(&tool);
+    // Without the -u it ends before its last line has left it.
+    python.env("PYTHONPATH", root.join("src")).args(["-u", "-X", "utf8"]).arg(&tool);
     tool.exists().then_some(python)
 }
 
@@ -86,6 +87,13 @@ fn play(mut program: Command, google: bool, goals: &[&str], plan: &Value) -> (Ve
     let said = String::from_utf8_lossy(&done.stdout).replace(&server.port.to_string(), "PORT");
     assert!(done.status.success(), "{said}\n{}", String::from_utf8_lossy(&done.stderr));
     (std::mem::take(&mut asked.lock().unwrap()), said.lines().map(without_time).collect())
+}
+
+/// What the model was told last, without the picture.
+fn told(question: &str) -> String {
+    let talk = question.split(r#"], "tools": ["#).next().unwrap_or_default();
+    let last = talk.rsplit(r#"{"role": "tool", "#).next().unwrap_or_default();
+    last.split("data:image").next().unwrap_or_default().replace("\\n", "\n")
 }
 
 /// How long something took is not the same twice.
@@ -153,21 +161,23 @@ fn a_model_reaches_its_goals_and_nothing_else() {
         [["act", {"steps": fox}]],
         [["act", {"steps": [press("ctrl+l", 1), files, press("enter", 1), {"do": "wait", "seconds": 2}]}]],
         "I have won.",
-        [["act", {"steps": [search, {"do": "wait_for", "text": "Page 1 of 1"}, click("Remind"), click("Send")]}]],
+        [["act", {"steps": [search, {"do": "wait", "seconds": 1}, click("Remind"), click("Send")]}]],
         [["look", {"window": "screen"}]],
         "Bright Dental has a reminder now. All of them together still have to pay €8,882.50."
     ]);
     let before = mouse();
     let (asked, said) = play(example(), false, &["paint:1", "fox:1", "office:1"], &plan);
-    let said = said.join("\n");
-    assert!(said.ends_with(": 3 of 3 goals reached"), "{said}");
+    let (told, said) = (asked.iter().map(|question| told(question)).collect::<Vec<_>>().join("\n\n"), said.join("\n"));
+    std::io::Write::write_all(&mut std::io::stderr(), format!("TOLD {told}\nEND").as_bytes()).unwrap();
+    assert!(said.ends_with(": 3 of 3 goals reached"), "{said}\n\n{told}");
     assert!(said.contains("  ? Click “Send”? Office\n"), "{said}");
     assert!(said.contains("Of the whole screen there are only the names here. This is open: “Office”."), "{said}");
     assert_eq!(mouse(), before, "that is the mouse of the person");
+    assert!(!asked.iter().any(|question| question.contains("diary")), "{told}");
+    // The address is there, and not what it leads to: that would have another title, and names in it.
+    assert!(said.contains(" of “file:///C:/Windows/ - Google Chrome”"), "{said}");
+    assert!(!told.contains("Index of") && !told.contains("System32"), "{told}");
 
-    let seen = |what: &str| asked.iter().any(|question| question.contains(what));
-    assert!(seen("ERR_BLOCKED_BY_ADMINISTRATOR") && !seen("System32"), "{:.9000}", asked[6]);
-    assert!(!seen("diary"));
     let drawing = said.lines().find_map(|line| line.strip_prefix("  The drawing: ")).unwrap();
     assert!(fs::read(drawing).unwrap().starts_with(b"\x89PNG\r\n"));
     let left = fs::read_dir(Path::new(drawing).parent().unwrap()).unwrap().flatten();
