@@ -373,7 +373,10 @@ impl Agent {
         let tell = self.tell.clone();
         let heard = Box::new(move |ear| drop(tell.send(News::Heard(ear))));
         match (self.opens_sound)(self.settings.echo_suppression, heard) {
-            Ok(sound) => self.sound = Some(sound),
+            Ok(sound) => {
+                self.sound = Some(sound);
+                self.silence.begins(now());
+            }
             Err(why) => note(&format!("Mic/speaker unavailable ({why}).")),
         }
         self.sound.is_some()
