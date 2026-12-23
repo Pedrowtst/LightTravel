@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What needs real windows. They run only on GitHub's machine, or wherever CI is set, and each test in a program of its
-//! own. What is recorded stands on the screen, because Windows does not go on drawing a window beside it.
+//! own.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -413,6 +413,21 @@ fn a_window_behind_another_one_goes_on_being_seen() {
         for color in [(200, 40, 40), (40, 200, 40), (31, 122, 224)] {
             paint(window, color);
             turns(&eye, color);
+        }
+    });
+}
+
+/// Windows records it there, too, but after the first picture it never sends another one.
+#[test]
+fn a_window_beside_the_screen_is_printed() {
+    alone("a_window_beside_the_screen_is_printed", || {
+        let window = stage(|| open(PLAIN, Window::NONE, 0));
+        let eye = recorded(window);
+        for (x, color) in [(9000, (200, 40, 40)), (9000, (40, 200, 40)), (60, (31, 122, 224))] {
+            place(window, (x, 60, 200, 120));
+            paint(window, color);
+            turns(&eye, color);
+            assert_eq!(eye.is_recorded(), x < 9000);
         }
     });
 }
@@ -832,78 +847,118 @@ fn in_python(window: Window) -> BTreeMap<String, Vec<f64>> {
     })
 }
 
-// TEMPORARY: what is in the picture of a recorded window? It always fails, so that nobody joins this commit.
+// TEMPORARY: which pictures get lost, and when is a menu in one? It always fails, so that nobody joins this commit.
 #[test]
-fn what_is_in_the_picture() {
-    alone("what_is_in_the_picture", || {
-        let python = |window: Window| {
-            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-            let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
-            let script = r#"
-import sys, time
+fn what_gets_lost() {
+    alone("what_gets_lost", || {
+        use crate::window_screen::SLOW;
+        let raw = |eye: &WindowScreen| told(&eye.as_recorded());
+        // Painted at once after the recording has begun, again and again, first in peace and then with a busy processor.
+        for busy in [0, 12] {
+            let end = std::sync::Arc::new(AtomicUsize::new(0));
+            let load: Vec<_> = (0..busy)
+                .map(|_| {
+                    let end = end.clone();
+                    thread::spawn(move || {
+                        while end.load(Ordering::Relaxed) == 0 {
+                            std::hint::spin_loop()
+                        }
+                    })
+                })
+                .collect();
+            let (mut lost, mut longest) = (vec![], 0.0f64);
+            for n in 0..40u8 {
+                let window = stage(|| open(PLAIN, Window::NONE, 0));
+                let (eye, color, began) = (recorded(window), (5 * n, 200, 40), now());
+                paint(window, color);
+                while !shows(&eye, color) && now() < began + 1.5 {
+                    sleep(Duration::from_millis(1));
+                }
+                if shows(&eye, color) {
+                    longest = longest.max(now() - began);
+                } else {
+                    let was = raw(&eye);
+                    paint(window, color);
+                    sleep(Duration::from_millis(300));
+                    lost.push(format!("{n}: {was}, painted once more: {}", shows(&eye, color)));
+                }
+                drop(eye);
+                close(window);
+            }
+            end.store(1, Ordering::Relaxed);
+            load.into_iter().for_each(|one| one.join().unwrap());
+            println!(
+                "{TELL}{busy} busy threads: {} of 40 lost, the slowest other one took {:.0} ms",
+                lost.len(),
+                longest * 1000.0
+            );
+            lost.iter().take(4).for_each(|one| println!("{TELL}  {one}"));
+        }
+        // More changes than the pool has room for, while nobody fetches them.
+        for slow in [0, 100, 400] {
+            let window = stage(|| open(PLAIN, Window::NONE, 0));
+            let eye = recorded(window);
+            eye.grab().unwrap();
+            sleep(Duration::from_millis(300));
+            SLOW.store(slow, Ordering::Relaxed);
+            for n in 1..=8 {
+                paint(window, (20 * n, 60, 60));
+                sleep(Duration::from_millis(50));
+            }
+            sleep(Duration::from_millis(3000));
+            SLOW.store(0, Ordering::Relaxed);
+            println!("{TELL}fetched {slow} ms late, the last of 8 colours is (160, 60, 60): {}", raw(&eye));
+            drop(eye);
+            close(window);
+        }
+        // A menu that opens after the recording has begun.
+        let page = stage(|| open(PLAIN, Window::NONE, 0));
+        paint(page, (10, 90, 10));
+        let eye = recorded(page);
+        eye.grab().unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let script = r#"
+import sys
 import numpy as np
 from lightsuit.fast_input import ensure_dpi_aware
 from lightsuit.window_screen import WindowScreen, prepare
 ensure_dpi_aware(); prepare()
 eye = WindowScreen(int(sys.argv[1]))
-eye.grab(); time.sleep(0.5)
-shot = eye.grab()
-pixels = np.frombuffer(bytes(shot.pixels), np.uint8).reshape(shot.height, shot.width, 4)[..., 2::-1]
-colors, where, count = np.unique(pixels.reshape(-1, 3), axis=0, return_inverse=True, return_counts=True)
-where, said = where.reshape(shot.height, shot.width), []
-for i in np.argsort(-count)[:6]:
-    ys, xs = np.nonzero(where == i)
-    said.append(f"{tuple(map(int, colors[i]))}: {count[i]} in {[int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())]}")
-print("printed" if eye._prints else "recorded", "with menus" if eye._menus_too else "without menus", shot.width, "x", shot.height, "; ".join(said))
+eye.grab()
+print("ready", flush=True)
+for line in sys.stdin:
+    shot = eye.grab()
+    pixels = np.frombuffer(bytes(shot.pixels), np.uint8).reshape(shot.height, shot.width, 4)[..., 2::-1]
+    colors, count = np.unique(pixels.reshape(-1, 3), axis=0, return_counts=True)
+    print([(tuple(map(int, colors[i])), int(count[i])) for i in np.argsort(-count)[:3]], flush=True)
 "#;
-            python.args(["-X", "utf8", "-c", script, &window.0.to_string()]);
-            let done = python.env("PYTHONPATH", root.join("src")).current_dir(&root).output();
-            let said = done.map_or_else(|why| why.to_string().into(), |done| [done.stdout, done.stderr].concat());
-            String::from_utf8_lossy(&said).trim().replace(['\r', '\n'], " | ")
-        };
-        let tell = |what: &str, window: Window| {
-            crate::window_screen::REFUSES.set(false);
-            let eye = recorded(window);
-            eye.grab().unwrap();
-            sleep(Duration::from_millis(500));
-            println!("{TELL}{what}, in Rust {} {}", eye.menus(), told(&eye.grab().unwrap()));
-            println!("{TELL}{what}, in Python {}", python(window));
-            crate::window_screen::REFUSES.set(true);
-            println!("{TELL}{what}, printed {}", told(&WindowScreen::new(window).unwrap().grab().unwrap()));
-        };
-        let window = stage(|| open(PLAIN, Window::NONE, 0));
-        paint(window, (200, 40, 40));
-        sleep(Duration::from_millis(300));
-        tell("a red window", window);
-        let eye = {
-            crate::window_screen::REFUSES.set(false);
-            recorded(window)
-        };
-        paint(window, (40, 200, 40));
-        for wait in [20, 80, 400, 1000] {
-            sleep(Duration::from_millis(wait));
-            println!("{TELL}{wait} ms after it was painted green: {}", told(&eye.grab().unwrap()));
-        }
-        drop(eye);
-        close(window);
-
-        let menu =
-            Look { class: "A test menu", title: "", how: QUIET | WS_EX_TOPMOST, place: (160, 120, 400, 300), ..PLAIN };
-        let (page, own) = stage(move || {
-            let page = open(PLAIN, Window::NONE, 0);
-            (page, open(menu, page, 0))
+        let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
+        python.args(["-X", "utf8", "-c", script, &page.0.to_string()]).env("PYTHONPATH", root.join("src"));
+        let python = python.current_dir(&root).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
+        let mut python = python.ok().map(|mut python| {
+            let said = BufReader::new(python.stdout.take().unwrap()).lines();
+            (python.stdin.take().unwrap(), said, python)
         });
-        paint(page, (10, 90, 10));
-        paint(own, (200, 200, 20));
-        sleep(Duration::from_millis(300));
-        tell("a menu of its own", page);
-        close(own);
+        let ready = python.as_mut().map(|(_, said, _)| said.next());
+        println!("{TELL}Python: {ready:?}");
+        let mut tell = |what: &str| {
+            let theirs = python.as_mut().map(|(ask, said, _)| {
+                writeln!(ask, "look").unwrap();
+                said.next()
+            });
+            println!(
+                "{TELL}{what}: recorded {}, with what is printed over it {}",
+                raw(&eye),
+                told(&eye.grab().unwrap())
+            );
+            println!("{TELL}{what}: in Python {theirs:?}");
+        };
         unsafe { PostMessageW(Some(handle(page)), WM_APP + 7, WPARAM(0), LPARAM(0)) }.unwrap();
         sleep(Duration::from_millis(700));
-        let menus =
-            lightsuit_windows::menus_of(page).into_iter().map(|w| (lightsuit_windows::class_of(w), outline_of(w)));
-        println!("{TELL}menus of the page: {:?}", menus.collect::<Vec<_>>());
-        tell("a menu of Windows", page);
+        tell("a menu that opened later");
+        paint(page, (10, 120, 10));
+        sleep(Duration::from_millis(400));
+        tell("and after the page has drawn");
         panic!("this is known now, and red on purpose");
     });
 }

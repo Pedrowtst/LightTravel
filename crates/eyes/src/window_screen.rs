@@ -21,6 +21,7 @@ use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromWindow};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::WinRT::Direct3D11::IDirect3DDxgiInterfaceAccess;
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
@@ -53,6 +54,7 @@ struct Eye {
 struct Now {
     title: String,
     inside: Window, // the app in a frame of Windows
+    beside: bool,   // the screen, where Windows gives us its first picture and no other one after that
     closed: bool,
     recording: Option<Recording>,
     turn: u64,                   // which recording that is, because an old one may still have something to say
@@ -73,6 +75,7 @@ impl WindowScreen {
         let now = Now {
             title: title_of(window),
             inside: app_inside(window),
+            beside: is_beside(window),
             closed: false,
             recording: None,
             turn: 0,
@@ -100,10 +103,11 @@ impl WindowScreen {
         self.eye.now().title.clone()
     }
 
+    /// Without the menus that grab() prints over it.
     #[cfg(test)]
-    pub fn menus(&self) -> &'static str {
-        let too = self.eye.now().recording.as_ref().is_some_and(|recording| recording.menus_too);
-        if too { "with menus" } else { "without menus" }
+    pub fn as_recorded(&self) -> Shot {
+        let now = self.eye.now();
+        Shot::new(now.part((0, 0, now.size.0, now.size.1)).unwrap(), 0, 0)
     }
 
     #[cfg(test)]
@@ -117,14 +121,15 @@ impl WindowScreen {
             return Err(now.stopped());
         }
         now.turn += 1;
-        let session = Recording::of(self.window, &self.eye, now.turn).map(|recording| {
+        let recording = if now.beside { None } else { Recording::of(self.window, &self.eye, now.turn).ok() };
+        let session = recording.map(|recording| {
             let session = recording.session.clone();
             now.recording = Some(recording); // before it begins, or the first picture would find nobody
             session
         });
         now.prints = false;
         drop(now);
-        if session.and_then(|session| session.StartCapture()).is_ok() {
+        if session.is_some_and(|session| session.StartCapture().is_ok()) {
             return Ok(());
         }
         self.end(); // it is a dialog, in many versions of Windows. Those have to be printed
@@ -198,9 +203,10 @@ impl WindowScreen {
         };
         now.read = now.frames;
         now.last = Some(shot.clone());
-        let menus_too = now.recording.as_ref().is_none_or(|recording| recording.menus_too);
+        let printed = now.prints; // and its menus with it
         drop(now);
-        if menus_too || menus_of(self.window).is_empty() {
+        // Windows 11 24H2 takes the wish to record menus as well, and then leaves them out all the same.
+        if printed || menus_of(self.window).is_empty() {
             return Ok(shot);
         }
         let mut pixels = pixels_of(shot.view());
@@ -240,7 +246,7 @@ impl WindowScreen {
     /// Whether it is still there, what it is called now, and whether an app has moved into it.
     fn check(&self) -> Result<(), Unseen> {
         let why = why_unseen(self.window);
-        let (title, inside) = (title_of(self.window), app_inside(self.window));
+        let (title, inside, beside) = (title_of(self.window), app_inside(self.window), is_beside(self.window));
         let mut now = self.eye.now();
         if !why.is_empty() {
             return Err(Unseen::new(format!("“{}” {why}.", now.title)));
@@ -249,10 +255,10 @@ impl WindowScreen {
             now.title = title;
         }
         let lost = now.recording.as_ref().is_some_and(|recording| recording.gpu.is_lost());
-        if inside == now.inside && !lost {
+        if (inside, beside) == (now.inside, now.beside) && !lost {
             return Ok(());
         }
-        now.inside = inside; // what was recorded until now stays a frame with a start picture
+        (now.inside, now.beside) = (inside, beside); // what was recorded until now stays a frame with a start picture
         drop(now);
         self.end();
         self.open()
@@ -273,6 +279,12 @@ impl WindowScreen {
         drop(now);
         drop(recording); // only now, because a thread of Windows may be waiting for the lock, and this for that thread
     }
+}
+
+/// Whether nothing of it is on any screen.
+fn is_beside(window: Window) -> bool {
+    // Safe: this only looks something up.
+    unsafe { MonitorFromWindow(handle(window), MONITOR_DEFAULTTONULL) }.is_invalid()
 }
 
 impl Drop for WindowScreen {
@@ -301,6 +313,8 @@ impl Eye {
 
     /// Keeps a copy of the newest picture on the graphics card. Runs on a thread of Windows.
     fn arrived(&self, turn: u64) {
+        #[cfg(test)]
+        sleep(Duration::from_millis(SLOW.load(std::sync::atomic::Ordering::Relaxed)));
         let now = &mut *self.now();
         let Some(recording) = now.recording.as_mut().filter(|_| now.turn == turn) else { return };
         while let Some(kept) = recording.next() {
@@ -335,8 +349,10 @@ struct Recording {
     asked: SizeInt32, // of the pictures that Windows makes for us
     copy: Option<ID3D11Texture2D>,
     room: (u32, u32), // in the copy
-    menus_too: bool,
 }
+
+#[cfg(test)]
+pub static SLOW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[cfg(test)]
 thread_local! {
@@ -366,9 +382,9 @@ impl Recording {
         // Newer versions of Windows have more of these settings. An error means that this one does not.
         _ = session.SetIsCursorCaptureEnabled(false); // the person's pointer in the picture
         _ = session.SetIsBorderRequired(false); // a yellow border on the screen
-        let menus_too = session.SetIncludeSecondaryWindows(true).is_ok();
+        _ = session.SetIncludeSecondaryWindows(true); // its open menus
         _ = session.SetMinUpdateInterval(TimeSpan { duration: 10_000 }); // up to 1,000 pictures a second
-        Ok(Recording { gpu, pool, session, asked, copy: None, room: (0, 0), menus_too })
+        Ok(Recording { gpu, pool, session, asked, copy: None, room: (0, 0) })
     }
 
     /// Copies the next picture that Windows has for us. Says how large it is, and when it was drawn.
@@ -401,7 +417,8 @@ impl Recording {
             _ = self.pool.Recreate(&self.gpu.winrt, PIXELS, 2, whole);
         }
         let size = (whole.Width.clamp(0, self.room.0 as i32), whole.Height.clamp(0, self.room.1 as i32));
-        Ok(((size.0 as usize, size.1 as usize), since_began(when)))
+        // Windows can name the moment at which the screen is going to show it.
+        Ok(((size.0 as usize, size.1 as usize), since_began(when).min(now())))
     }
 
     /// Room for a picture that the processor can read.
