@@ -8,7 +8,7 @@ use std::{env, fs, process};
 use crate::desktop::{Window, beyond_the_edge, open_windows};
 use crate::job::Job;
 use crate::patience::{Done, lost, until};
-use crate::programs::installed;
+use crate::programs::{self, installed};
 
 /// Straight to the page and nothing sent, as in the tests of its makers.
 const FIREFOX: &str = r#"user_pref("browser.aboutwelcome.enabled", false);
@@ -17,6 +17,9 @@ user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("termsofuse.bypassNotification", true);
 "#;
+
+/// How their folders are called, among those that nobody needs for long. Behind it stands whose they are.
+const NAME: &str = "lightsuit-trial-";
 
 pub struct Browser {
     job: Job,
@@ -34,7 +37,8 @@ pub fn usual_one() -> Done<String> {
 impl Browser {
     /// With tabs it has its usual ones, of which the first one shows, and the page behind them. Else there is only the page.
     pub fn open(program: &str, tabs: &[String], page: &str, unseen: bool) -> Done<Browser> {
-        let folder = env::temp_dir().join(format!("lightsuit-trial-{}-{}", process::id(), number()));
+        forget_the_lost_ones();
+        let folder = env::temp_dir().join(format!("{NAME}{}-{}", process::id(), number()));
         fs::create_dir_all(&folder)?;
         let words = if program.to_lowercase().contains("firefox") {
             fs::write(folder.join("user.js"), FIREFOX)?;
@@ -66,6 +70,17 @@ impl Drop for Browser {
         let _ = until("its end", patience, || (!self.is_there()).then_some(()));
         self.job.end(); // what is still there, so that it lets go of its files
         let _ = until("its folder", patience, || fs::remove_dir_all(&self.folder).ok());
+    }
+}
+
+/// The folders of trials that were stopped in the middle.
+fn forget_the_lost_ones() {
+    for entry in fs::read_dir(env::temp_dir()).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let whose = name.strip_prefix(NAME).and_then(|rest| rest.split('-').next()?.parse().ok());
+        if whose.is_some_and(|id| programs::process(id).is_none()) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
     }
 }
 

@@ -504,7 +504,7 @@ fn playground(trial: &mut Trial, name: &str) -> Done {
         let (dropped, carried) = (count("dropped"), count("carried"));
         trial.check(
             format!("{name}: messages carry nothing away"),
-            dropped == 1 && 1 + noticed <= carried && carried <= 2,
+            dropped == 1 && (1 + noticed..=2).contains(&carried),
             format!("dropped {dropped}, carried {carried}\n{away}"),
         );
         trial.check(format!("{name}: a card is carried into its box"), dropped > 0, kept);
