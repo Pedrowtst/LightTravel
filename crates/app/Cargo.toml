@@ -19,11 +19,9 @@ harness = false
 [dependencies]
 lightsuit-bar = { path = "../bar" }
 lightsuit-host = { path = "../host" }
-lightsuit-judge = { path = "../judge" }
 lightsuit-settings = { path = "../settings" }
 lightsuit-voice = { path = "../voice" }
 lightsuit-web = { path = "../web" }
-lightsuit-windows = { path = "../windows" }
 serde.workspace = true
 serde_json.workspace = true
 
