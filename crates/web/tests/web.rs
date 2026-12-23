@@ -1,0 +1,368 @@
+// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Against a small server on this computer, which is as slow, wrong and unfriendly as any on the internet.
+
+mod server;
+
+use std::io::Write;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::channel;
+use std::thread::{scope, sleep};
+use std::time::{Duration, Instant};
+
+use lightsuit_web::{Client, Reply, Socket, Trouble};
+use server::{BINARY, CLOSE, PING, PONG, Peer, Server, TEXT, say};
+
+const PATIENCE: Duration = Duration::from_secs(20); // with a computer that is busy
+const KEY: &str = "a-key-that-nobody-may-see";
+
+fn client(server: &Server) -> Client {
+    Client::new(&server.at("http"), &[], PATIENCE)
+}
+
+fn broken<T: std::fmt::Debug>(answer: Result<T, Trouble>) -> String {
+    match answer {
+        Err(Trouble::Broken(words)) => words,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn it_sends_and_brings_everything() {
+    let server = Server::new(|request, to| {
+        let heads = ["user-agent", "x-goog-api-key", "content-type"].map(|name| request.header(name).unwrap_or("-"));
+        let body = String::from_utf8(request.body.clone()).unwrap();
+        say(to, 200, "", format!("{} {} {heads:?} {body}", request.verb, request.path).as_bytes())
+    });
+    let client = Client::new(&(server.at("http") + "/v1"), &[("x-goog-api-key", KEY)], PATIENCE);
+    let text = |reply: Result<Reply, Trouble>| String::from_utf8(reply.unwrap().body).unwrap();
+    let said = text(client.get("/models/a:b?c=d%20e"));
+    assert_eq!(said, format!(r#"GET /v1/models/a:b?c=d%20e ["lightsuit", "{KEY}", "-"] "#));
+    let said = text(client.post("/ask", "{\"é\": \"日本\"}"));
+    assert_eq!(said, format!("POST /v1/ask [\"lightsuit\", \"{KEY}\", \"application/json\"] {{\"é\": \"日本\"}}"));
+}
+
+#[test]
+fn the_line_stays_open() {
+    let server = Server::new(|request, to| say(to, 200, "", &request.body));
+    let client = client(&server);
+    for i in 0..20 {
+        assert_eq!(client.post("/", &i.to_string()).unwrap().body, i.to_string().as_bytes());
+    }
+    assert_eq!(server.lines.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_line_that_the_server_has_closed_meanwhile_is_opened_again() {
+    // It promises to keep the line open, and does not.
+    let server = Server::new(|request, to| say(to, 200, "", &request.body).map(|_| false));
+    let client = client(&server);
+    for wait in [0, 0, 50, 0, 200] {
+        assert_eq!(client.post("/", "hello").unwrap().body, b"hello");
+        sleep(Duration::from_millis(wait));
+        assert_eq!(client.get("/").unwrap().status, 200);
+    }
+}
+
+#[test]
+fn from_many_threads_at_once() {
+    let server = Server::new(|request, to| say(to, 200, "", &request.body));
+    let client = client(&server);
+    scope(|scope| {
+        for a in 0..8 {
+            let client = &client;
+            scope.spawn(move || {
+                for b in 0..20 {
+                    let text = format!("{a} {b}");
+                    assert_eq!(client.post("/", &text).unwrap().body, text.as_bytes());
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn a_slow_answer_is_waited_for_and_one_that_takes_too_long_is_not() {
+    let server = Server::new(|request, to| {
+        match request.path.as_str() {
+            "/slow" => sleep(Duration::from_millis(1500)),
+            "/never" => sleep(PATIENCE * 10),
+            _ => {
+                // Something always comes, but it never ends. So only the time for all of it counts.
+                write!(to, "HTTP/1.1 200 So\r\nContent-Length: 100000\r\n\r\n")?;
+                for _ in 0..100_000 {
+                    to.write_all(b".")?;
+                    sleep(Duration::from_millis(20));
+                }
+            }
+        }
+        say(to, 200, "", b"at last")
+    });
+    assert_eq!(client(&server).get("/slow").unwrap().body, b"at last");
+    for path in ["/never", "/endless"] {
+        let (hasty, start) = (Client::new(&server.at("http"), &[], Duration::from_millis(600)), Instant::now());
+        assert_eq!(hasty.get(path), Err(Trouble::TookTooLong));
+        let took = start.elapsed();
+        assert!(Duration::from_millis(500) < took && took < PATIENCE / 2, "{path} {took:?}");
+    }
+    // A large file may take as long as it wants, as long as it comes.
+    let (hasty, mut size) = (Client::new(&server.at("http"), &[], Duration::from_millis(600)), 0);
+    let status = hasty.download("/endless", &mut |part| {
+        size += part.len();
+        size < 60
+    });
+    assert_eq!(status, Ok(200));
+    assert_eq!(hasty.download("/never", &mut |_| true), Err(Trouble::TookTooLong));
+}
+
+#[test]
+fn a_line_that_breaks_off() {
+    let server = Server::new(|request, to| {
+        match request.path.as_str() {
+            "/half" => write!(to, "HTTP/1.1 200 So\r\nContent-Length: 100\r\n\r\nonly this")?,
+            "/chunks" => write!(to, "HTTP/1.1 200 So\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nonly\r\n")?,
+            "/nonsense" => write!(to, "What do you want?\r\n\r\n")?,
+            _ => {}
+        }
+        Ok(false)
+    });
+    let mut answers =
+        ["/half", "/chunks", "/nonsense", "/nothing"].map(|path| (path, client(&server).get(path))).to_vec();
+    answers.retain(|(_, answer)| !matches!(answer, Err(Trouble::Broken(_))));
+    assert_eq!(answers, [], "these were taken for whole answers");
+    assert!(client(&server).download("/half", &mut |_| true).is_err());
+    let nobody = Client::new("http://127.0.0.1:9", &[], PATIENCE);
+    assert!(matches!(nobody.get("/"), Err(Trouble::Broken(_))));
+}
+
+#[test]
+fn large_answers() {
+    let server = Server::new(|request, to| {
+        let size: usize = request.path[1..].parse().unwrap();
+        say(to, 200, "", &(0..size).map(|i| (i % 251) as u8).collect::<Vec<u8>>())
+    });
+    let client = client(&server);
+    let body = client.get("/20000000").unwrap().body;
+    assert_eq!(body.len(), 20_000_000);
+    assert!(body.iter().enumerate().all(|(i, byte)| *byte == (i % 251) as u8));
+    let (mut size, mut largest) = (0, 0);
+    let status = client.download("/90000000", &mut |part| {
+        assert!(part.iter().enumerate().all(|(i, byte)| *byte == ((size + i) % 251) as u8));
+        (size, largest) = (size + part.len(), largest.max(part.len()));
+        true
+    });
+    assert_eq!((status, size), (Ok(200), 90_000_000));
+    assert!(largest <= 1 << 16, "it comes in parts, and is never in the memory as a whole");
+    let mut parts = 0;
+    let status = client.download("/90000000", &mut |_| {
+        parts += 1;
+        parts < 3
+    });
+    assert_eq!((status, parts), (Ok(200), 3));
+    assert!(broken(client.get("/90000000")).contains("too large"));
+}
+
+#[test]
+fn an_answer_that_says_no_is_an_answer() {
+    let server = Server::new(|request, to| match request.path.as_str() {
+        "/busy" => say(to, 429, "", b"Please retry in 1.5s."),
+        _ => say(to, 404, "", b"not here"),
+    });
+    let reply = Reply { status: 429, body: b"Please retry in 1.5s.".to_vec() };
+    assert_eq!(client(&server).post("/busy", "{}"), Ok(reply));
+    let mut heard = false;
+    assert_eq!(client(&server).download("/file", &mut |_| std::mem::replace(&mut heard, true)), Ok(404));
+    assert!(!heard, "the page about an error is not the file");
+}
+
+#[test]
+fn it_goes_where_it_is_sent_but_never_with_a_key() {
+    let server = Server::new(|request, to| match request.path.as_str() {
+        "/latest" => say(to, 302, "Location: /v2/file\r\n", b"over there"),
+        "/v2/file" => say(to, 200, "", b"the file"),
+        "/away" => say(to, 302, "Location: http://example.com/\r\n", b""),
+        "/round" => say(to, 301, "Location: /round\r\n", b""),
+        _ => say(to, 302, "", b""),
+    });
+    assert_eq!(client(&server).get("/latest").unwrap().body, b"the file");
+    let mut file = vec![];
+    let whole = Client::new("", &[], PATIENCE);
+    let status = whole.download(&(server.at("http") + "/latest"), &mut |part| {
+        file.extend(part);
+        true
+    });
+    assert_eq!((status, file), (Ok(200), b"the file".to_vec()));
+    let with_key = Client::new(&server.at("http"), &[("x-goog-api-key", KEY)], PATIENCE);
+    assert_eq!(with_key.get("/latest").unwrap().status, 302);
+    assert_eq!(client(&server).post("/latest", "{}").unwrap().status, 302);
+    assert!(broken(client(&server).get("/away")).contains("safe connections"));
+    assert!(broken(client(&server).get("/nowhere")).contains("safe connections"));
+    assert!(broken(client(&server).get("/round")).contains("in circles"));
+}
+
+#[test]
+fn no_error_tells_a_key() {
+    let server = Server::new(|_, _| Ok(false));
+    let headers = [("Authorization", KEY)];
+    let line_break = format!("{KEY}\r\nHost: elsewhere");
+    let path = format!("/?key={KEY}");
+    let mut said = vec![];
+    for base in [server.at("http"), "http://127.0.0.1:9".into(), "http://example.com".into(), server.at("https")] {
+        for headers in [&headers, &[("Authorization", line_break.as_str())]] {
+            let client = Client::new(&base, headers, PATIENCE);
+            said.push(broken(client.get(&path)));
+            said.push(broken(client.post(&path, KEY)));
+            said.push(broken(client.download(&path, &mut |_| true)));
+        }
+        let socket = Socket::open(&format!("{}{path}", base.replacen("http", "ws", 1)), &headers).map(|_| ());
+        said.push(broken(socket));
+    }
+    assert!(said.iter().all(|words| !words.is_empty() && !words.contains(KEY)), "{said:?}");
+}
+
+/// Once on GitHub's machine, because the certificates and the way to the internet are not ours.
+#[test]
+fn a_safe_connection_to_a_real_server() {
+    if std::env::var_os("CI").is_none_or(|ci| ci.is_empty()) {
+        return;
+    }
+    let client = Client::new("https://api.github.com", &[], PATIENCE);
+    let reply = client.get("/").unwrap();
+    // Without a login, GitHub answers only so many questions from one address.
+    assert!([200, 403, 429].contains(&reply.status), "{}", reply.status);
+    let said: serde_json::Value = serde_json::from_slice(&reply.body).unwrap();
+    assert!(said.get("current_user_url").or(said.get("message")).is_some(), "{said}");
+    assert!(matches!(Client::new("https://nobody.invalid", &[], PATIENCE).get("/"), Err(Trouble::Broken(_))));
+}
+
+// --- web sockets ----------------------------------------------------------------------------
+
+/// A server that does this with every web socket.
+fn sockets(talk: impl Fn(Peer) -> std::io::Result<()> + Send + Sync + 'static) -> Server {
+    Server::new(move |request, line| talk(Peer::welcome(request, line)?).map(|_| false))
+}
+
+fn open(server: &Server) -> Socket {
+    Socket::open(&(server.at("ws") + "/ws/live"), &[("x-goog-api-key", KEY)]).unwrap()
+}
+
+fn text(socket: &Socket) -> String {
+    String::from_utf8(socket.receive().unwrap().expect("it is still open")).unwrap()
+}
+
+#[test]
+fn a_web_socket_speaks_both_ways() {
+    let server = Server::new(|request, line| {
+        let mut peer = Peer::welcome(request, line)?;
+        peer.say(&format!("{} {}", request.path, request.header("x-goog-api-key").unwrap()))?;
+        loop {
+            let (kind, what) = peer.receive()?;
+            if kind == CLOSE {
+                peer.send(CLOSE, true, &what)?;
+                return Ok(false);
+            }
+            peer.send(kind, true, &what)?;
+        }
+    });
+    let socket = open(&server);
+    assert_eq!(text(&socket), format!("/ws/live {KEY}"));
+    for words in ["hello", "ação, 日本, 🎉", &"x".repeat(125), &"y".repeat(70_000), &"z".repeat(3_000_000)] {
+        socket.send(words).unwrap();
+        assert!(text(&socket) == words, "{}", words.len());
+    }
+    socket.close();
+    assert_eq!(socket.receive(), Ok(None));
+    assert_eq!(socket.why(), (1000, String::new()));
+    assert!(socket.send("too late").is_err());
+}
+
+#[test]
+fn messages_in_pieces_and_binary_ones_and_a_ping_between_them() {
+    let (heard, hears) = channel();
+    let server = sockets(move |mut peer| {
+        peer.send(TEXT, false, b"in ")?;
+        peer.send(PING, true, b"still there?")?;
+        peer.send(0, false, b"three ")?;
+        peer.send(0, true, b"pieces")?;
+        peer.send(BINARY, true, br#"{"setupComplete": {}}"#)?;
+        peer.send(BINARY, true, &vec![7; 200_000])?;
+        heard.send(peer.receive()?).unwrap();
+        peer.receive().map(|_| ())
+    });
+    let socket = open(&server);
+    assert_eq!(text(&socket), "in three pieces");
+    assert_eq!(text(&socket), r#"{"setupComplete": {}}"#);
+    assert_eq!(socket.receive().unwrap().unwrap(), vec![7; 200_000]);
+    assert_eq!(hears.recv_timeout(PATIENCE).unwrap(), (PONG, b"still there?".to_vec()));
+}
+
+#[test]
+fn one_thread_sends_while_another_one_waits() {
+    let server = sockets(|mut peer| {
+        for _ in 0..200 {
+            peer.receive()?;
+        }
+        peer.say("I have heard all of it")?;
+        peer.receive().map(|_| ())
+    });
+    let socket = open(&server);
+    scope(|scope| {
+        let waits = scope.spawn(|| text(&socket));
+        for _ in 0..4 {
+            scope.spawn(|| (0..50).for_each(|_| socket.send(&"sound ".repeat(300)).unwrap()));
+        }
+        assert_eq!(waits.join().unwrap(), "I have heard all of it");
+    });
+}
+
+#[test]
+fn when_the_other_side_closes_it_says_why() {
+    let (heard, hears) = channel();
+    let server = sockets(move |mut peer| {
+        peer.say("last words")?;
+        peer.goodbye(1008, "policy: the session is too old")?;
+        heard.send(peer.receive()?).unwrap();
+        Ok(())
+    });
+    let socket = open(&server);
+    assert_eq!(text(&socket), "last words");
+    assert_eq!(socket.receive(), Ok(None));
+    assert_eq!(socket.why(), (1008, "policy: the session is too old".into()));
+    assert_eq!(socket.receive(), Ok(None));
+    assert_eq!(hears.recv_timeout(PATIENCE).unwrap().0, CLOSE, "and it gets a goodbye, too");
+}
+
+#[test]
+fn when_it_breaks_off_that_is_an_error() {
+    let server = sockets(|mut peer| peer.say("and then"));
+    let socket = open(&server);
+    assert_eq!(text(&socket), "and then");
+    broken(socket.receive());
+    assert_eq!(socket.why().0, 1006);
+}
+
+#[test]
+fn closing_ends_the_wait_even_when_nobody_answers() {
+    let server = sockets(|mut peer| {
+        while peer.receive()?.0 != CLOSE {}
+        sleep(PATIENCE * 10);
+        Ok(())
+    });
+    let (socket, start) = (open(&server), Instant::now());
+    scope(|scope| {
+        let waits = scope.spawn(|| socket.receive());
+        sleep(Duration::from_millis(100));
+        socket.close();
+        assert_eq!(waits.join().unwrap(), Ok(None));
+    });
+    assert!(start.elapsed() < PATIENCE / 2, "{:?}", start.elapsed());
+}
+
+#[test]
+fn a_server_that_wants_no_web_socket() {
+    let server = Server::new(|_, to| say(to, 403, "", b"no"));
+    let no = Socket::open(&server.at("ws"), &[]).map(|_| ());
+    assert_eq!(broken(no), "server rejected WebSocket connection: HTTP 403");
+    let elsewhere = Server::new(|_, to| say(to, 302, "Location: /there\r\n", b""));
+    assert!(broken(Socket::open(&elsewhere.at("ws"), &[]).map(|_| ())).ends_with("HTTP 302"));
+    assert!(broken(Socket::open("ws://example.com", &[]).map(|_| ())).contains("safe connections"));
+}
