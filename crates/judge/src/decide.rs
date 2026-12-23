@@ -106,7 +106,7 @@ impl Decider {
                     Seen::Words(screen) => Input::Words(words(screen)),
                     Seen::View(view) => Input::Picture([
                         Shared::Text { text: format!("Rule: {rule}\n") },
-                        // Python sends WebP, which Windows does not make.
+                        // WebP would be smaller, but Windows does not make it.
                         Shared::Image { mime_type: "image/jpeg", resolution: "low", data: view.packed() },
                     ]),
                 };

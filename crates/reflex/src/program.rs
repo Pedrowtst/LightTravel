@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The world of a script: what it can see in one window, and what the AI's hands can do there. From program.py.
+//! The world of a script: what it can see in one window, and what the AI's hands can do there.
 //!
 //! A script looks, decides and acts in a loop, up to the speed of the display and without any model. So an AI that needs
 //! seconds for a thought can still play a game it has never seen: it works out the rules, writes them down once, and
@@ -45,7 +45,7 @@ const ANY: usize = usize::MAX;
 /// Lets the light go to a place on the screen, with how large the thing there is.
 pub type Touch<'a> = &'a mut dyn FnMut(i32, i32, (f64, f64));
 
-/// One window for one run of a script. The fields are those of World.__init__ in Python, and mean the same.
+/// One window for one run of a script.
 pub struct Start<'a> {
     pub eye: Eye<'a>,
     /// Hands, or in a test something that writes down what it was told.
@@ -82,9 +82,9 @@ pub struct Played {
     /// How often it moved the mouse without a click.
     pub moves: u32,
     pub notes: Vec<String>,
-    /// What each key and each click did, when there were only a few. steps() in Python.
+    /// What each key and each click did, when there were only a few.
     pub steps: String,
-    /// What it needs to find its mistake. afterwards() in Python.
+    /// What the AI needs to find its mistake.
     pub afterwards: String,
     /// Evenly from the whole run, with their seconds.
     pub moments: Vec<(f64, Arc<Image>)>,

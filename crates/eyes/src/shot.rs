@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! One picture of a screen or a window, what an AI gets of it, and waiting until it stands still. From screen.py.
+//! One picture of a screen or a window, what an AI gets of it, and waiting until it stands still.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -50,7 +50,7 @@ impl Shot {
         self.width() == other.width && self.view().rows().eq(other.view().rows())
     }
 
-    /// image() in Python: made smaller, never larger.
+    /// Made smaller, never larger.
     pub fn small(&self, most_wide: usize) -> Image {
         small(self.view(), most_wide)
     }

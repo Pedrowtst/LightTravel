@@ -1,5 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Asks the same as the Python version was asked (see tests/expected/make.py), and compares the answers.
+//! Sentences, tools, questions and sounds, and what came of each. The Python version of commit RECORDED wrote it
+//! down, and the stories in stories.rs and the scenes in objects.rs as well.
 
 use std::sync::{Arc, Mutex};
 
@@ -39,7 +40,7 @@ fn compare<'a>(cases: impl Iterator<Item = (&'a Value, Value, Value)>) {
     let mut wrong = vec![];
     for (asked, ours, theirs) in cases {
         if ours != theirs {
-            wrong.push(format!("{asked}\n   in Rust {ours}\n in Python {theirs}"));
+            wrong.push(format!("{asked}\n  is {ours}\n not {theirs}"));
         }
     }
     assert!(wrong.is_empty(), "{} are different:\n{}", wrong.len(), wrong[..wrong.len().min(20)].join("\n"));
@@ -67,7 +68,7 @@ fn it_speaks_and_is_silent_at_the_same_times() {
     }));
 }
 
-// --- what tests/expected/cases.py has asked ------------------------------------------------------
+// --- the tools, the beginning of a talk, and sounds ----------------------------------------------
 
 fn cases(name: &str) -> Value {
     read(include_str!("../tests/expected/tools.json"))[name].take()

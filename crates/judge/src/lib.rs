@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Quick decisions, so that every click can be a thought. From judge.py, where the way to ask was found by measuring.
+//! Quick decisions, so that every click can be a thought. The way to ask was found by measuring.
 //!
 //! The AI in charge is clever but needs seconds for each answer. It states a rule once, and a quick model applies that
 //! rule to whatever the screen shows next: to the words in it, or to the picture itself. Gemini Decision 2 is the default,
@@ -55,7 +55,7 @@ pub enum Trouble {
     NoAnswer(Reason),
 }
 
-/// What went wrong, in one word: the one that Python has for it.
+/// What went wrong, in one word such as ConnectError.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reason {
     word: String,
@@ -89,7 +89,7 @@ pub trait Judge: Send + Sync {
     }
     /// The one thing that the rule says to click now.
     fn pick(&self, rule: &str, screen: &str, options: &[String]) -> Result<Choice, Trouble>;
-    /// match() in Python: everything that belongs together, except what turned out not to.
+    /// Everything that belongs together, except what turned out not to.
     fn pairs(&self, rule: &str, screen: &str, options: &[String], apart: &Apart) -> Result<Choice, Trouble>;
     /// The field of the picture with the thing that the rule says to click now.
     fn find(&self, rule: &str, view: &Map) -> Result<Choice, Trouble>;

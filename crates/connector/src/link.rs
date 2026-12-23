@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! How the connector reaches the host. It speaks what Python's multiprocessing.connection speaks: both sides
-//! prove that they know the same key before anything else is said.
+//! How the connector reaches the host. Both sides prove that they know the same key before anything else is said.
+//! crates/host/src/line.rs says why it is done in this way, and has the other end.
 
 use std::io::Write;
 use std::time::{Duration, Instant};

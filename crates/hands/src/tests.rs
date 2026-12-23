@@ -1,5 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The hands on a made-up computer: nothing here moves a real mouse or presses a real key.
+//! The Python version of commit RECORDED wrote all that is in tests/expected.
 
 use std::sync::Arc;
 
@@ -12,7 +13,7 @@ use crate::hands::Hands;
 use crate::messages::{ACTIVATE, CHAR, LEFT};
 use crate::{No, Step, Way, way_along};
 
-// --- beside the Python version ----------------------------------------------------------------
+// --- recorded stories --------------------------------------------------------------------------
 
 fn number(value: &Value) -> i32 {
     value.as_i64().unwrap() as i32
@@ -98,7 +99,7 @@ fn said(way: Result<Way, No>) -> Value {
     }
 }
 
-/// Carries out one line of a story. The answer is written as Python wrote it.
+/// Carries out one line of a story, and writes the answer as it is written there.
 fn carry_out(hands: &Hands, fake: &Fake, order: &Value) -> Option<Value> {
     let is = |i: usize| number(&order[i]);
     let window = Window(order[1].as_i64().unwrap_or(0) as isize);
@@ -160,7 +161,7 @@ fn play(story: &Value, fake: &Arc<Fake>) -> (Vec<Value>, Vec<Value>) {
 }
 
 #[test]
-fn they_do_the_same_as_in_python() {
+fn every_story_goes_as_recorded() {
     let stories = stories();
     let mut different = vec![];
     for story in &stories {
@@ -173,7 +174,7 @@ fn they_do_the_same_as_in_python() {
                 let line = |all: &Vec<Value>| all.get(same).map_or("nothing".into(), |line| line.to_string());
                 let name = story["name"].as_str().unwrap();
                 different.push(format!(
-                    "{name}, {what} {same}:\n    {}\n    and in Python\n    {}",
+                    "{name}, {what} {same}:\n    {}\n    and not\n    {}",
                     line(ours),
                     line(theirs)
                 ));
@@ -302,7 +303,7 @@ fn nor_when_a_window_closes() {
     }
 }
 
-// --- where the Rust version is more careful than the one in Python ------------------------------
+// --- what no story tells -----------------------------------------------------------------------
 
 fn page() -> Pane {
     Pane { kind: "Chrome_WidgetWin_1", ..Pane::new(1, "Page", (0, 0, 300, 200)) }

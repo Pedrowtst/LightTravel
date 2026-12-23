@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What an AI asks for is JSON of any shape. This reads it as Python does, so that both versions understand the same, and
-//! say the same about what makes no sense.
+//! What an AI asks for is JSON of any shape. This makes the best of it, such as a number out of "12", and has a word for
+//! what makes no sense.
 
 use lightsuit_eyes::Unseen;
 use lightsuit_hands as hands;
@@ -15,7 +15,7 @@ pub enum No {
     Unseen(Unseen),
     /// The hands had to wait for the person, so the place has to be found once more.
     Late,
-    /// What the AI has sent makes no sense. This is what Python calls that.
+    /// What the AI has sent makes no sense. The word says in which way, such as KeyError.
     Broken(&'static str),
 }
 
@@ -92,12 +92,12 @@ pub fn float(value: &Value) -> Done<f64> {
     }
 }
 
-/// max(least, min(value, most)) in Python, where the least is left of a "nan".
+/// No less than this and no more than that. Of what is no number, the least is left.
 pub fn between(least: f64, value: f64, most: f64) -> f64 {
     if value.is_nan() { least } else { value.min(most).max(least) }
 }
 
-/// round() in Python.
+/// The nearest whole number. A half goes to the even one.
 pub fn rounded(value: f64) -> Done<i64> {
     match value {
         _ if value.is_nan() => Err(No::Broken("ValueError")),
@@ -106,7 +106,7 @@ pub fn rounded(value: f64) -> Done<i64> {
     }
 }
 
-/// int(args.get(name, default))
+/// A whole number, without what comes behind the point.
 pub fn whole(args: &Value, name: &str, default: i64) -> Done<i64> {
     match args.get(name) {
         None => Ok(default),
@@ -122,7 +122,7 @@ pub fn whole(args: &Value, name: &str, default: i64) -> Done<i64> {
     }
 }
 
-/// Python allows a line between two digits, as in 1_000.
+/// There may be a line between two digits, as in 1_000.
 fn without_lines(text: &str) -> Option<String> {
     let text = strip(text);
     let fine = |(at, _): (usize, &str)| {
@@ -132,7 +132,7 @@ fn without_lines(text: &str) -> Option<String> {
     text.match_indices('_').all(fine).then(|| text.replace('_', ""))
 }
 
-/// [float(v) for v in value]
+/// A list of numbers.
 pub fn numbers(value: &Value) -> Done<Vec<f64>> {
     match value {
         Value::Array(list) => list.iter().map(float).collect(),
@@ -142,7 +142,7 @@ pub fn numbers(value: &Value) -> Done<Vec<f64>> {
     }
 }
 
-/// key.strip().capitalize() in Python.
+/// The first letter large and all others small, as keys are written.
 pub fn capitalized(text: &str) -> String {
     let mut letters = strip(text).chars();
     let first: String = letters.next().map_or(String::new(), |c| c.to_uppercase().collect());
@@ -162,7 +162,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn numbers_as_python_reads_them() {
+    fn a_number_can_come_in_many_ways() {
         for (value, wanted) in [
             (json!(2), Ok(2.0)),
             (json!(" 1_000.5\n"), Ok(1000.5)),

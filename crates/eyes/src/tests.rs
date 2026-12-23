@@ -535,7 +535,7 @@ fn the_screen_is_seen_without_lightsuit() {
     });
 }
 
-/// Two buttons on a light page, as in tests/live_probe.py.
+/// Two buttons on a light page.
 fn scene() -> Image {
     let mut paper = Paper::new(1280, 720).unwrap();
     unsafe {
@@ -597,7 +597,7 @@ fn pictures_become_files() {
         let [large_file, file] = [90, 35].map(|quality| jpeg(small.view(), quality));
         assert!(file.starts_with(&[0xFF, 0xD8]) && file.ends_with(&[0xFF, 0xD9]) && file.len() < large_file.len());
         assert!(png(small.view()).starts_with(b"\x89PNG\r\n\x1a\n"));
-        // A quality means the same as in Python: these numbers say how coarse the first sixteen shades are.
+        // What a quality means: these numbers say how coarse the first sixteen shades are.
         const USUAL: [u32; 16] = [16, 11, 12, 14, 12, 10, 16, 14, 13, 14, 18, 17, 16, 19, 24, 40];
         for quality in [35, 48, 61, 74, 90] {
             let file = jpeg(small.view(), quality as u8);

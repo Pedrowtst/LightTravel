@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Finds words in a text as Python's regular expressions do with re.I, and turns values into text as Python's str() does.
+//! Finds words in a text, whatever their capitals are, and turns values into text.
 
 use std::fmt::Write;
 
@@ -14,7 +14,7 @@ const TERMINAL: &[&str] = &[
     "wsl", "git bash", "bash", "cscript", "wscript", "mshta", "rundll32",
 ];
 
-/// TERMINAL.search() in Python: for the names of apps, windows and buttons.
+/// For the names of apps, windows and buttons.
 pub fn names_a_terminal(text: &str) -> bool {
     found(text, TERMINAL)
 }
@@ -37,7 +37,7 @@ pub fn starts<'a>(text: &'a str, word: &str) -> Option<&'a str> {
     })
 }
 
-/// These four are the only letters beyond ASCII that Python takes for one of ours when capitals do not matter.
+/// These four are the only letters beyond ASCII that count as one of ours when capitals do not matter.
 fn small(c: char) -> char {
     match c {
         'İ' | 'ı' => 'i',
@@ -47,7 +47,7 @@ fn small(c: char) -> char {
     }
 }
 
-/// \w in Python.
+/// What a word is made of: letters and digits of all scripts, and the line below.
 pub fn is_letter(c: char) -> bool {
     is_in(&LETTERS, c)
 }
@@ -66,12 +66,12 @@ fn is_in(table: &[u32], c: char) -> bool {
     table.partition_point(|&place| place <= c as u32) % 2 == 1
 }
 
-/// \s in Python, which counts four more signs than Rust does.
+/// Four more signs count as a space than Rust has.
 pub fn is_space(c: char) -> bool {
     c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
 }
 
-/// bool() in Python: neither empty, nor zero, nor false.
+/// Neither empty, nor zero, nor false.
 pub fn is_something(value: &Value) -> bool {
     match value {
         Value::Null => false,
@@ -88,7 +88,7 @@ pub fn one_of(args: &Value, name: &str) -> Option<String> {
     args.get(name).filter(|value| is_something(value)).map(said)
 }
 
-/// str() in Python. An AI can send anything, and a name inside of a list is a name as well.
+/// A value as text. An AI can send anything, and a name inside of a list is a name as well.
 pub fn said(value: &Value) -> String {
     match value {
         Value::Null => "None".into(),
@@ -103,7 +103,7 @@ pub fn said(value: &Value) -> String {
     }
 }
 
-/// repr() in Python: with quotes around it, and nothing in it that could not be seen.
+/// The same, but a text has quotes around it, and nothing in it that could not be seen.
 pub fn quoted(value: &Value) -> String {
     let Value::String(text) = value else { return said(value) };
     let quote = if text.contains('\'') && !text.contains('"') { '"' } else { '\'' };
@@ -131,11 +131,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_sign_is_what_python_takes_it_for() {
-        let python: Value = serde_json::from_str(include_str!("../tests/expected/policy.json")).unwrap();
+    fn every_sign_is_what_it_has_always_been() {
+        let recorded: Value = serde_json::from_str(include_str!("../tests/expected/policy.json")).unwrap();
         for (name, table) in [("letters", &LETTERS[..]), ("seen", &SEEN)] {
             let all = ('\0'..=char::MAX).filter(|c| is_in(table, *c)).map(|c| u64::from(u32::from(c)));
-            assert_eq!(python[name], all.sum::<u64>(), "{name}");
+            assert_eq!(recorded[name], all.sum::<u64>(), "{name}");
         }
     }
 }

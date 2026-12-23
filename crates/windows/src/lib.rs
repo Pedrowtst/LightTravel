@@ -1,6 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What is where on the desktop, and moving windows without taking anything from the person. From win_control.py, with
-//! the same names as there.
+//! What is where on the desktop, and moving windows without taking anything from the person.
 //!
 //! Each function asks the real desktop. The logic is in desktop.rs, and all that talks to Windows is in sys.rs. Between
 //! them stands the trait [`Desktop`], so tests can go through the same logic with a made-up desktop (fake.rs, which other
@@ -72,7 +71,7 @@ impl Area {
     pub fn moved(&self, dx: i32, dy: i32) -> Area {
         Area::new(self.left + dx, self.top + dy, self.right + dx, self.bottom + dy)
     }
-    /// holds() in Python.
+    /// Whether this place is inside. The right and the lower edge are not.
     pub fn holds(&self, x: f64, y: f64) -> bool {
         self.left as f64 <= x && x < self.right as f64 && self.top as f64 <= y && y < self.bottom as f64
     }

@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Reads the file with the settings, .env, as python-dotenv does. People have such files from the Python version, with
-//! quotes, comments and whatever else works there.
+//! Reads the file with the settings, .env, with quotes, comments and all that has ever worked in there, because people
+//! have such files from the first version on.
 
 /// A name and its value. A name can stand there alone, too.
 type Setting = (String, Option<String>);
@@ -32,7 +32,7 @@ pub fn read(text: &str, outside: impl Fn(&str) -> Option<String>) -> Vec<Setting
     found
 }
 
-/// Python counts four more signs as a space than Rust does.
+/// Four more signs count as a space than Rust has.
 pub fn is_space(c: char) -> bool {
     c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
 }

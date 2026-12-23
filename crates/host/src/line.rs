@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The private line between AI apps and Lightsuit. It speaks what Python's multiprocessing.connection speaks, because
-//! connectors in Python go on running for days after an update: both sides prove that they know the same key before
-//! anything else is said. crates/connector/src/link.rs has the other end.
+//! The private line between AI apps and Lightsuit. Both sides prove that they know the same key before anything else is
+//! said, just as Python's multiprocessing.connection does it, because the connectors of versions before 0.6 use that, and
+//! they go on running for days after an update. crates/connector/src/link.rs has the other end.
 
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
@@ -77,8 +77,8 @@ pub fn ask_to_leave(name: &str, key: &[u8]) {
     }
 }
 
-/// A message with half a letter in it, as some AIs send them, is JSON for Python and none for Rust. So such a half gets
-/// replaced: \ud83d without the other part of its emoji.
+/// Some AIs send half a letter: \ud83d without the other part of its emoji. That would make the whole message unreadable
+/// here, so such a half gets replaced.
 pub fn with_whole_letters(message: &[u8]) -> Vec<u8> {
     let half = |at: usize| {
         let digits = message.get(at + 2..at + 6).filter(|_| message[at..].starts_with(b"\\u"))?;

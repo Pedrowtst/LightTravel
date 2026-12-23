@@ -16,7 +16,7 @@ const COLORS: &[(&str, &str)] = &[
     ("yellow", "#FFE34C"), ("amarelo", "#FFE34C"), ("purple", "#8559E8"), ("roxo", "#8559E8"), ("white", "#FFFFFF"),
     ("branco", "#FFFFFF"), ("black", "#17191F"), ("preto", "#17191F"),
 ];
-/// Apps, websites and folders that everybody means the same by. These are the names in app_launcher.py.
+/// Apps, websites and folders that everybody means the same by. crates/hands/src/open.rs knows what they open.
 #[rustfmt::skip]
 const KNOWN: &[&str] = &[
     "notepad", "bloco de notas", "calculator", "calc", "calculadora", "explorer", "file explorer", "explorador", "arquivos", "files",

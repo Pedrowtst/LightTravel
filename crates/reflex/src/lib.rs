@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Loops fast enough to live beside a window: see a change, decide, click. From reflex.py. The world of the programs
-//! that an AI writes itself is in program.rs, from program.py.
+//! Loops fast enough to live beside a window: see a change, decide, click. The world of the programs that an AI writes
+//! itself is in program.rs.
 //!
 //! on_sight() reacts to a colour or a look-alike within milliseconds. by_rule() reads the words, and a quick model
 //! decides what the rule calls for, every single time. by_look() shows that model the picture itself, for things

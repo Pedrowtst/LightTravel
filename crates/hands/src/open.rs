@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Opens apps, games, shortcuts, folders and web pages, and never a terminal. From app_launcher.py.
+//! Opens apps, games, shortcuts, folders and web pages, and never a terminal.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use lightsuit_windows::{names_terminal, quoted};
 
-/// What came of opening an app, a file or a page: the same fields as in Python.
+/// What came of opening an app, a file or a page.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Opened {
     pub ok: bool,
@@ -525,7 +525,7 @@ mod tests {
     }
 
     #[test]
-    fn the_same_things_open_as_in_python() {
+    fn the_same_things_open_as_ever() {
         let expected = expected();
         let made = Made::new("openings", &expected);
         let shell: &dyn Shell = &made;
@@ -570,7 +570,7 @@ mod tests {
         }
     }
 
-    /// Those of tests/test_desktop.py.
+    /// Whichever way it is asked for, nothing opens a terminal.
     #[test]
     fn no_shell_routes() {
         let made = Made::new("routes", &expected());

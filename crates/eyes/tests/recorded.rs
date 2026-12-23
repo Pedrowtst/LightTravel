@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Asks the same as expected/make.py has asked the Python version, and compares the answers.
+//! Titles, words and pictures, and what was made of them. The Python version of commit RECORDED wrote it down.
 
 use lightsuit_eyes::*;
 use lightsuit_sight::{Image, Picture};
@@ -103,7 +103,7 @@ fn the_same_words_belong_together() {
     }
 }
 
-/// The same picture as noise() in make.py.
+/// It looks like noise, and is the same picture every time.
 fn noise(width: usize, height: usize) -> Image {
     let every = 0..(width * height * 4) as u64;
     Image::new(every.map(|n| ((n * 2_654_435_761 % (1 << 32)) >> 24) as u8).collect(), width, height)

@@ -1,6 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Which window is which, on a made-up desktop. The tests of tests/test_hands.py and tests/test_awake.py that belong to
-//! win_control.py, with the same names.
+//! Which window is which, on a made-up desktop.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -12,7 +11,7 @@ use crate::*;
 
 const WIDE: (i32, i32, i32, i32) = (0, 0, WIDTH, HEIGHT);
 
-/// The bar in Python, as it was on the screen.
+/// The bar as it was before 0.6. Such a one can still be on the screen.
 fn bar() -> Pane {
     Pane {
         program: 9,
@@ -22,7 +21,7 @@ fn bar() -> Pane {
     }
 }
 
-/// The one in Rust.
+/// The one of today.
 fn new_bar() -> Pane {
     Pane { kind: "QtLightsuitBar", ..bar() }
 }
@@ -76,7 +75,7 @@ fn everything_of_the_bar_is_ours() {
     let of_the_bar = |id, title, kind| Pane { program: 9, kind, ..menu(id, WIDE).titled(title) };
     let made = desk([
         of_the_bar(20, "", "#32768"), // the menu of its text field, or of the icon beside the clock
-        of_the_bar(21, "", "Qt6112QWindowPopupDropShadowSaveBits"), // the same in Python
+        of_the_bar(21, "", "Qt6112QWindowPopupDropShadowSaveBits"), // the same before 0.6
         new_bar(),
         of_the_bar(22, "Lightsuit", "QtLightsuitTray"),
         of_the_bar(23, "Lightsuit Canvas", "Qt6112QWindowToolSaveBits"),

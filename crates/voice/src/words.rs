@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Looking for words in a text, the way the patterns of the Python version do.
+//! Looking for words in a text.
 
 use lightsuit_policy::is_letter;
 

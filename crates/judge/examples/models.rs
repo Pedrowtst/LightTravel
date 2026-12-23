@@ -76,7 +76,7 @@ fn pool() -> Vec<(&'static str, Pair)> {
     pairs.filter_map(|(kind, pair)| pair.split_once('-').map(|(a, b)| (kind, [a.into(), b.into()]))).collect()
 }
 
-/// The random numbers of Python (MT19937), and what it makes of them. So a seed means the same questions as there.
+/// A Mersenne Twister (MT19937), used just as in the first version of this tool. So a seed still means the same questions.
 #[derive(Clone)]
 pub struct Random {
     state: [u32; 624],
@@ -152,7 +152,7 @@ impl Random {
     }
 
     fn sample<T: Clone>(&mut self, all: &[T], many: usize) -> Vec<T> {
-        let mut large = 1; // enough for a set of so many, as Python has it
+        let mut large = 1; // from here on it is quicker to remember what was drawn. This, too, decides what a seed means
         while many > 5 && large < many * 3 {
             large *= 4;
         }
@@ -183,7 +183,6 @@ fn sum(rng: &mut Random) -> Pair {
 }
 
 /// A question, its answer, and 24 cards of which exactly one is the answer. A seed always lays them out the same way.
-/// In Python that changes each time it starts, because a set has no order there.
 fn deal_one(rng: &mut Random) -> (String, String, Vec<String>) {
     let pool = pool();
     let (question, answer, mut cards);

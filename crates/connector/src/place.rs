@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Where this program is, and where Lightsuit keeps what belongs to the person. The same rules as in place.py.
+//! Where this program is, and where Lightsuit keeps what belongs to the person.
 
 use std::path::{Path, PathBuf};
 use std::{env, fs};

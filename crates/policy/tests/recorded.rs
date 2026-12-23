@@ -1,5 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The same calls through the rules of both versions. See expected/make.py for those of Python.
+//! Calls, requests and marks, and what the rules say about them. The Python version of commit RECORDED wrote it
+//! down.
 
 use lightsuit_policy::*;
 use serde_json::{Value, json};
@@ -13,7 +14,7 @@ fn cases(name: &str) -> Vec<Value> {
 fn the_same_calls_are_refused_and_asked_about() {
     for case in cases("calls") {
         let (tool, args) = (case[0].as_str().unwrap(), &case[1]);
-        // What Python fails at is never done there, so here it is refused.
+        // Where nothing is said about it, the call makes no sense, and then it is refused.
         assert_eq!(blocked(tool, args), case[2].as_bool().unwrap_or(true), "blocked: {case}");
         assert_eq!(sensitive(tool, args), case[3].as_bool().unwrap_or(true), "sensitive: {case}");
         if let Some(text) = case[4].as_str() {

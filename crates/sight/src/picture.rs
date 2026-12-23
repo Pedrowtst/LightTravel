@@ -149,7 +149,7 @@ struct Shares {
 }
 
 impl Shares {
-    /// The rounding is that of Pillow, which the Python version uses, so that both see the same.
+    /// The rounding is that of Pillow, so that what was measured before 0.6 still means the same.
     fn new(old: usize, new: usize, way: Way) -> Shares {
         let scale = old as f64 / new as f64;
         let wide = scale.max(1.0);

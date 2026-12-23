@@ -1,5 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What goes to a service and what comes back, in the same order as in Python, because the order is part of the question.
+//! What goes to a service and what comes back. The order of the parts belongs to the question, so it stays as it was when
+//! the models were measured.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -109,7 +110,7 @@ pub struct Answers {
     pub answers: InOrder<Answer>,
 }
 
-/// Something that the answer has to have, by the name that Python gives to what is wrong without it.
+/// Something that the answer has to have.
 pub fn needed<T>(what: Option<T>) -> Result<T, Trouble> {
     what.ok_or_else(|| Trouble::NoAnswer("KeyError".into()))
 }

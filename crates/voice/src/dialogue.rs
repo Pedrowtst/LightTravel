@@ -1,6 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! How a conversation goes. The desktop is the result of an action, so words are only for what cannot be seen there. From
-//! dialogue.py.
+//! How a conversation goes. The desktop is the result of an action, so words are only for what cannot be seen there.
 
 use std::collections::HashSet;
 

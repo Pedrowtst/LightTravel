@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The controls in a window, through the interface that Windows has for screen readers: their names and places, and
-//! pressing them. From uia.py.
+//! pressing them.
 //!
 //! A press that way needs no mouse, no keyboard and no focus. It works in the apps that ignore a click sent as a message,
 //! such as the ones that come with Windows 11.

@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! One bar and one owner of the desktop: the small host makes room for the app. From tests/test_host.py. The pipes are real.
+//! One bar and one owner of the desktop: the small host makes room for the app. The pipes are real.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};

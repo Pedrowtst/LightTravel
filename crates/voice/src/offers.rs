@@ -1,6 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The tools that the model is offered, in the words that were found by measuring. From build_tool_declarations() in
-//! tools.py, without the browser of NVIDIA's controllers.
+//! The tools that the model is offered, in the words that were found by measuring.
 
 use serde_json::{Value, json};
 
@@ -142,7 +141,7 @@ pub fn offers(thinking: &str) -> Vec<Value> {
             }),
             &[],
         ),
-        // These three needed NVIDIA's controllers in Python, and everybody has them here. So their names are gone.
+        // These three go through the interface that Windows has for screen readers.
         offer(
             "list_open_windows",
             "List currently open desktop windows.",

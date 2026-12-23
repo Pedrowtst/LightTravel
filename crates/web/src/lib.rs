@@ -112,7 +112,7 @@ impl Client {
         Err(Trouble::say("the answer is far too large"))
     }
 
-    /// Goes where an answer sends it, as Python does. But with headers it never does, because a key may be in them.
+    /// Goes where an answer sends it. But with headers it never does, because a key may be in them.
     fn ask(&self, verb: &str, path: &str, body: &str, end: Option<Instant>) -> Result<Line, Trouble> {
         let kind = if body.is_empty() { "" } else { "Content-Type: application/json\r\n" };
         let headers = self.headers.clone()? + kind;

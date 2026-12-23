@@ -1,5 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The same stories through the desk of both versions. See tests/expected/make.py for what the Python one said and did.
+//! Stories with a made-up desktop, and what the desk said and did in each. The Python version of commit RECORDED wrote
+//! it down.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -56,7 +57,7 @@ fn whole_one(kind: &str, one: &Value) -> Value {
 fn pane(w: &Value) -> Pane {
     let w = &whole_one("window", w);
     let place = |place: &Value| (text(&place[0]), (whole(&place[1]), whole(&place[2])));
-    // As a dict in Python has them: in the place of the first one with that name, the last one counts.
+    // Of two with the same name the last one counts, in the place of the first one.
     let mut controls: Vec<(String, (i32, i32))> = vec![];
     for (name, at) in list(&w["controls"]).iter().map(place) {
         match controls.iter_mut().find(|(other, _)| *other == name) {
@@ -184,7 +185,7 @@ fn prepare(stage: &Stage, call: &Value, known: &Value) {
             why => Err(No::Unreachable(why[4..].into())),
         }
     }));
-    let tab = call["tab"].clone(); // like some others, only there when Python had a use for it
+    let tab = call["tab"].clone(); // like some others, only there when it was needed
     *locked(&fake.chooses) = Some(Box::new(move |desktop, _| {
         happen(desktop, &list(&tab)[1..]);
         ["turned", "there"].into_iter().find(|way| tab[0] == *way).unwrap_or_default()
@@ -242,7 +243,7 @@ fn painted(now: &Image, part: &Value) -> Arc<Image> {
     Arc::new(Image::new(pixels, now.width, now.height))
 }
 
-/// What came of a call, in the same words as in make.py.
+/// What came of a call, in the words of the record.
 fn told(stage: &Stage, call: &Value) -> Value {
     let done = stage.desk.call(&stage.session, call["tool"].as_str().unwrap(), &call["args"]);
     let threads = mem::take(&mut *locked(&stage.fake.threads));
@@ -321,7 +322,7 @@ fn same(a: &Value, b: &Value) -> bool {
 }
 
 #[test]
-fn both_desks_say_and_do_the_same() {
+fn every_story_goes_as_recorded() {
     let (stories, next, wrong) = (&STORIES[1..], AtomicUsize::new(0), Mutex::new(vec![]));
     // Some of them wait for something, so many can be told at once.
     thread::scope(|scope| {
@@ -329,20 +330,21 @@ fn both_desks_say_and_do_the_same() {
             scope.spawn(|| {
                 while let Some(one) = stories.get(next.fetch_add(1, SeqCst)) {
                     let stage = stage(&one["story"]);
-                    for (n, (call, python)) in list(&one["story"]["calls"]).iter().zip(list(&one["told"])).enumerate() {
-                        let (call, python) = (&whole_one("call", call), &whole_one("told", python));
-                        prepare(&stage, call, &python["known"]);
-                        let rust = told(&stage, call);
-                        let names = python
+                    for (n, (call, recorded)) in list(&one["story"]["calls"]).iter().zip(list(&one["told"])).enumerate()
+                    {
+                        let (call, recorded) = (&whole_one("call", call), &whole_one("told", recorded));
+                        prepare(&stage, call, &recorded["known"]);
+                        let now = told(&stage, call);
+                        let names = recorded
                             .as_object()
                             .unwrap()
                             .keys()
-                            .filter(|name| *name != "known" && (*name != "light" || !python["light"].is_null()));
-                        let differ: Vec<_> = names.filter(|name| !same(&rust[*name], &python[*name])).collect();
+                            .filter(|name| *name != "known" && (*name != "light" || !recorded["light"].is_null()));
+                        let differ: Vec<_> = names.filter(|name| !same(&now[*name], &recorded[*name])).collect();
                         if !differ.is_empty() {
                             let parts = differ
                                 .iter()
-                                .map(|name| format!("{name}\n   Rust {}\n Python {}", rust[*name], python[*name]));
+                                .map(|name| format!("{name}\n  is {}\n not {}", now[*name], recorded[*name]));
                             let parts = parts.collect::<Vec<_>>().join("\n");
                             let (tool, args) = (&call["tool"], &call["args"]);
                             locked(&wrong)

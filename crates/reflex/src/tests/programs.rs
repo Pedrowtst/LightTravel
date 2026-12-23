@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Programs that an AI writes for one window: what they see, what they may do, and how they end. From test_program.py.
+//! Programs that an AI writes for one window: what they see, what they may do, and how they end.
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};

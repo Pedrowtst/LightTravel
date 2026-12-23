@@ -26,13 +26,13 @@ pub fn copy_of(picture: Picture) -> Image {
     Image::new(pixels_of(picture).into_flattened(), picture.width, picture.height)
 }
 
-/// resize() in Pillow.
+/// The picture in any other size.
 pub fn resized(picture: Picture, wide: usize, high: usize, way: Way) -> Image {
     let span = (picture.width as f32, picture.height as f32);
     resize(pixels_of(picture), (picture.width, picture.height), span, (wide, high), way)
 }
 
-/// resize() with BOX and a reducing_gap of 2: first whole blocks of pixels, and then the rest of the way.
+/// Much smaller, and quicker: first whole blocks of pixels, and then the rest of the way.
 pub fn reduced(picture: Picture, wide: usize, high: usize) -> Image {
     let block = |old: usize, new: usize| ((old as f64 / new as f64 / 2.0) as usize).max(1);
     let (across, down) = (block(picture.width, wide), block(picture.height, high));
@@ -54,7 +54,7 @@ pub fn reduced(picture: Picture, wide: usize, high: usize) -> Image {
     resize(pixels, from, span, (wide, high), Way::Average)
 }
 
-/// span: how many of the old pixels the new picture stands for, which can end within one. As exact as in Pillow.
+/// span: how many of the old pixels the new picture stands for, which can end within one.
 fn resize(pixels: Vec<Pixel>, from: (usize, usize), span: (f32, f32), to: (usize, usize), way: Way) -> Image {
     if pixels.is_empty() || to.0 * to.1 == 0 {
         return Image::new(vec![0; to.0 * to.1 * 4], to.0, to.1); // nothing can be made of nothing

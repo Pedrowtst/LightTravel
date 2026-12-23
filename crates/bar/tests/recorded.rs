@@ -1,5 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Plays the stories that the Python version has played (see expected/make.py) and compares what comes out.
+//! Small stories, and what came of them: how the glass moves, how large each view is, where notes find room.
+//! The Python version of commit RECORDED wrote it down.
 
 use std::rc::Rc;
 
@@ -33,7 +34,7 @@ fn text(v: &Value) -> &str {
 
 fn close(got: &[f64], wanted: &[f64], off: f64, at: &str) {
     let same = got.len() == wanted.len() && got.iter().zip(wanted).all(|(a, b)| (a - b).abs() <= off);
-    assert!(same, "{at}\n   Rust {got:?}\n Python {wanted:?}");
+    assert!(same, "{at}\n  is {got:?}\n not {wanted:?}");
 }
 
 #[test]
@@ -158,7 +159,7 @@ fn every_view_has_the_same_size() {
                 bar.written();
             } else if let Some(row) = command.get("press") {
                 bar.click(Control::App(row.as_u64().unwrap() as usize));
-                (bar.active, bar.focus) = (false, None); // the Python one has no window here
+                (bar.active, bar.focus) = (false, None); // nobody had the keyboard there
             } else {
                 hear(serde_json::from_value(command.clone()).unwrap(), &mut bar, &mut ink);
             }
@@ -223,25 +224,4 @@ fn notes_find_the_same_room() {
         }
         assert_eq!(ink.marks.len(), list(&case["marks"]).len());
     }
-}
-
-/// The glass is made by the same lines, apart from two things that only save time: what PLAIN leaves out,
-/// and how the numbers get to the graphics card.
-#[test]
-fn the_shader_is_the_same() {
-    let python = include_str!("../../../src/lightsuit/glass.py").replace("\r\n", "\n");
-    let wanted = python.split_once("SHADER = \"\"\"\n").unwrap().1.split_once("\"\"\"").unwrap().0;
-    let (mut lines, mut left_out) = (vec![], false);
-    for line in include_str!("../src/glass.hlsl").lines().skip(2) {
-        match line {
-            "#ifndef PLAIN" => {}
-            "#ifdef PLAIN" => left_out = true,
-            "#else" | "#endif" => left_out = false,
-            _ if left_out => {}
-            _ if line.starts_with("tbuffer Scene : register(t3) {") => lines.push("cbuffer Scene : register(b0) {"),
-            _ => lines.push(line),
-        }
-    }
-    let different = lines.iter().zip(wanted.lines()).find(|(a, b)| *a != b);
-    assert_eq!((different, lines.len()), (None, wanted.lines().count()));
 }

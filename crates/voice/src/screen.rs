@@ -1,6 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Pictures of the screen for the model: as few as possible, and each as soon as the screen stands still again. From
-//! AdaptiveScreenStreamer in media.py.
+//! Pictures of the screen for the model: as few as possible, and each as soon as the screen stands still again.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};

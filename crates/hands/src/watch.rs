@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Notices where the person clicks and types, so an AI can work beside them, and notices Escape. From takeover.py.
+//! Notices where the person clicks and types, so an AI can work beside them, and notices Escape.
 //!
 //! Lightsuit marks the input it sends, so everything unmarked is the person. Which keys they press
 //! is never looked at, apart from Escape, and nothing is stored but the time and the window. Moving
