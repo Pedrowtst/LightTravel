@@ -91,6 +91,8 @@ pub enum Op {
     Return,
     /// By its number in tries.
     Try(u32),
+    /// On to there, when the mistake that is dealt with is none of these kinds.
+    Other(u16, u32),
     LeaveTry,
     EndLast,
     End,
@@ -139,6 +141,7 @@ pub struct Code {
     pub globals: Vec<Text>,
     /// Where to go when something is wrong, and what to do in the end.
     pub tries: Vec<(u32, u32)>,
+    pub kinds: Vec<Vec<Text>>, // of errors, as each "except" names them
     pub slots: u16,
 }
 
@@ -213,7 +216,7 @@ impl<'a> Compiler<'a> {
 
     /// Lets a jump that was written before lead to this step.
     fn land_at(&mut self, at: usize, here: u32) {
-        if let Op::Jump(to) | Op::JumpIf(_, to) | Op::JumpUnless(_, to) | Op::JumpWith(_, to) | Op::Next(to) | Op::CompareAnd(_, to) = &mut self.code.ops[at] {
+        if let Op::Jump(to) | Op::JumpIf(_, to) | Op::JumpUnless(_, to) | Op::JumpWith(_, to) | Op::Next(to) | Op::CompareAnd(_, to) | Op::Other(_, to) = &mut self.code.ops[at] {
             *to = here;
         }
     }
@@ -420,7 +423,7 @@ impl<'a> Compiler<'a> {
                 self.block(other);
                 self.land([end]);
             }
-            Do::While(test, body) => {
+            Do::While(test, body, other) => {
                 let again = self.here();
                 self.op(Op::Line(s.line));
                 let no = self.unless(test);
@@ -429,9 +432,9 @@ impl<'a> Compiler<'a> {
                 self.block(body);
                 self.op(Op::Jump(again));
                 self.land(no);
-                self.end_loop();
+                self.end_loop(other);
             }
-            Do::For(target, iter, body) => {
+            Do::For(target, iter, body, other) => {
                 self.expr(iter);
                 self.op(Op::Walk);
                 let next = self.op(Op::Next(NOWHERE));
@@ -441,9 +444,9 @@ impl<'a> Compiler<'a> {
                 self.block(body);
                 self.op(Op::Jump(next as u32));
                 self.land([next]);
-                self.end_loop();
+                self.end_loop(other);
             }
-            Do::Try { body, rescue, good, last } => self.try_(body, rescue.as_ref(), good, last),
+            Do::Try { body, rescues, good, last } => self.try_(body, rescues, good, last),
             Do::Assign(targets, value) => {
                 self.expr(value);
                 for (at, target) in targets.iter().enumerate() {
@@ -481,9 +484,12 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    fn end_loop(&mut self) {
+    /// other: what comes when no break has ended it. A break in there belongs to the loop around this one.
+    fn end_loop(&mut self, other: &'a [Stmt]) {
         self.op(Op::Broke(false));
-        if let Some(Around::Loop { breaks, .. }) = self.around.pop()
+        let around = self.around.pop();
+        self.block(other);
+        if let Some(Around::Loop { breaks, .. }) = around
             && !breaks.is_empty()
         {
             let end = self.op(Op::Jump(NOWHERE));
@@ -546,7 +552,9 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    fn try_(&mut self, body: &'a [Stmt], rescue: Option<&'a (Option<Text>, Vec<Stmt>)>, good: &'a [Stmt], last: &'a [Stmt]) {
+    /// Of several "except", the first one that names the error gets it, or else the last one. So a single one gets them
+    /// all, whichever it names: an AI cannot know how Lightsuit calls a mistake.
+    fn try_(&mut self, body: &'a [Stmt], rescues: &'a [Rescue], good: &'a [Stmt], last: &'a [Stmt]) {
         let number = self.code.tries.len();
         self.code.tries.push((NOWHERE, NOWHERE));
         self.op(Op::Try(number as u32));
@@ -555,8 +563,14 @@ impl<'a> Compiler<'a> {
         self.block(good);
         self.op(Op::LeaveTry);
         let mut ends = vec![self.op(Op::Jump(NOWHERE))];
-        if let Some((name, body)) = rescue {
+        if !rescues.is_empty() {
             self.code.tries[number].0 = self.here();
+        }
+        for (at, Rescue { kinds, name, body }) in rescues.iter().enumerate() {
+            let other = kinds.as_ref().filter(|_| at + 1 < rescues.len()).map(|kinds| {
+                self.code.kinds.push(kinds.clone());
+                self.op(Op::Other(self.code.kinds.len() as u16 - 1, NOWHERE))
+            });
             match name {
                 Some(name) => self.store_in(self.scope, name),
                 None => drop(self.op(Op::Pop)),
@@ -564,6 +578,7 @@ impl<'a> Compiler<'a> {
             self.block(body);
             self.op(Op::LeaveTry);
             ends.push(self.op(Op::Jump(NOWHERE)));
+            self.land(other);
         }
         self.around.pop();
         if !last.is_empty() {
