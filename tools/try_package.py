@@ -30,8 +30,12 @@ HOME = Path(os.environ.get("LIGHTSUIT_FOLDER") or Path(os.environ["LOCALAPPDATA"
 PROGRAMS = HOME / "current" / ".venv" / "Scripts"
 LISTED = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lightsuit"
 DOOR = ("127.0.0.1", 47891)  # held by the one that is open
+QUIETLY = subprocess.CREATE_NO_WINDOW  # so every black window that opens is one of Lightsuit's
 kernel, user = C.WinDLL("kernel32"), C.WinDLL("user32")
 kernel.OpenProcess.restype = W.HANDLE
+
+
+BLACK = 0  # windows that were there before
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -62,7 +66,7 @@ def until(what: str, true: Callable[[], bool], seconds: float = 60) -> None:
 def run(*words: str | Path, say: str = "", **env: str) -> str:
     done = subprocess.run(
         [str(w) for w in words], input=say, env=os.environ | env, cwd=tempfile.gettempdir(),
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500, creationflags=QUIETLY,
     )  # fmt: skip
     if done.returncode:
         log = HOME / "data" / "logs" / "update.log"
@@ -110,21 +114,30 @@ def running(folder: Path) -> list[str]:
     return sorted(Path(p).name.lower() for p in programs if os.path.normcase(p).startswith(inside))
 
 
-def can_be_seen() -> bool:
-    """Whether there is a window of Lightsuit on the screen."""
-    inside, found = os.path.normcase(HOME) + os.sep, []
+def windows() -> Iterator[tuple[str, str]]:
+    """Every window on the screen: the program behind it, and what kind it is."""
+    found = []
 
     @C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
     def look(window, _) -> bool:
-        process, box = W.DWORD(), W.RECT()
+        process, box, kind = W.DWORD(), W.RECT(), C.create_unicode_buffer(256)
         if user.IsWindowVisible(window) and user.GetWindowRect(window, C.byref(box)) and box.right > box.left:
             user.GetWindowThreadProcessId(window, C.byref(process))
-            if os.path.normcase(program_of(process.value)).startswith(inside):
-                found.append(window)
-        return not found
+            user.GetClassNameW(window, kind, 256)
+            found.append((process.value, kind.value))
+        return True
 
     user.EnumWindows(look, 0)
-    return bool(found)
+    return ((program_of(process), kind) for process, kind in found)
+
+
+def can_be_seen() -> bool:
+    inside = os.path.normcase(HOME) + os.sep
+    return any(os.path.normcase(program).startswith(inside) for program, _ in windows())
+
+
+def black_windows() -> int:
+    return sum(kind in {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"} for _, kind in windows())
 
 
 def listed() -> str:
@@ -191,7 +204,8 @@ def photo(name: str) -> None:
             [Drawing.Graphics]::FromImage($picture).CopyFromScreen($all.Location, [Drawing.Point]::Empty, $all.Size)
             $picture.Save($env:LS_TO)"""
         to = {"LS_TO": str(Path(folder, f"{name}.png").absolute())}
-        subprocess.run(["powershell", "-NoProfile", "-Command", take], env=os.environ | to, timeout=60, check=False)
+        words = ["powershell", "-NoProfile", "-Command", take]
+        subprocess.run(words, env=os.environ | to, timeout=60, check=False, creationflags=QUIETLY)
 
 
 def about(program: Path) -> str:
@@ -230,7 +244,7 @@ class Person(threading.Thread):
         self.answers = 0
         self.eyes = subprocess.Popen(
             ["powershell", "-NoProfile", "-Command", self.EYES], env=os.environ | {"LS_HOME": str(HOME)},
-            stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
+            stdout=subprocess.PIPE, encoding="utf-8", errors="replace", creationflags=QUIETLY,
         )  # fmt: skip
         self.start()
 
@@ -257,8 +271,8 @@ class App:
     def __init__(self) -> None:
         self.many = 0
         self.connector = subprocess.Popen(
-            [PROGRAMS / "lightsuit-mcp.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8"
-        )
+            [PROGRAMS / "lightsuit-mcp.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8",
+        )  # fmt: skip
         self.version = self.ask("initialize", clientInfo={"name": "try"})["serverInfo"]["version"]
 
     def ask(self, method: str, **params) -> dict:
@@ -314,6 +328,7 @@ def check(version: str) -> None:
         photo(f"{version} is open")
         print(f"  an AI app looks: {app.look()}")
         photo(f"{version} after a look")
+        assert black_windows() == BLACK, "a black window has opened"
         assert f"Lightsuit {version}" in in_a_console("--version")
     app.quit()
     if not (PROGRAMS / "python.exe").exists():
@@ -362,6 +377,7 @@ def update(dist: Path, place: Path) -> str:
         until(f"{old} has made room for it", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old) and is_open())
         time.sleep(2)
         photo(f"{new['version']} right after the update")
+        assert black_windows() == BLACK, "a black window has opened"
         print(f"  the AI app still has the connector of {old}, and looks: {app.look()}")
     server.shutdown()
     assert version_in(HOME / "current") == new["version"], version_in(HOME / "current")
@@ -392,7 +408,8 @@ def main() -> None:
         raise SystemExit("This installs and removes Lightsuit for real, so it only runs on a test machine.")
     if HOME.exists():
         raise SystemExit(f"{HOME} is already there.")
-    person = None if PORTABLE else Person()
+    global BLACK
+    BLACK, person = black_windows(), None if PORTABLE else Person()
     with tempfile.TemporaryDirectory(prefix="try lightsuit ", ignore_cleanup_errors=True) as place:
         for name in ("new", "old", "site"):
             (Path(place) / name).mkdir()
