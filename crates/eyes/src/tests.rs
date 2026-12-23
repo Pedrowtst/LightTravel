@@ -38,8 +38,12 @@ const SHOWN: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_VISIBLE.0);
 const TELL: &str = "measured: "; // what follows this gets into the log on GitHub
 const MEASURES: &str = "how_long_a_look_takes";
 /// These have the computer to themselves, because time counts, or what lies above what.
-const BY_THEMSELVES: [&str; 3] =
-    [MEASURES, "a_window_behind_another_one_goes_on_being_seen", "nothing_else_gets_into_the_picture"];
+const BY_THEMSELVES: [&str; 4] = [
+    "who_else_is_in_the_picture",
+    MEASURES,
+    "a_window_behind_another_one_goes_on_being_seen",
+    "nothing_else_gets_into_the_picture",
+];
 
 /// Once more in a program of its own, where nothing else has touched COM, the graphics card or the desktop.
 fn alone(name: &str, test: fn()) {
@@ -891,4 +895,83 @@ fn in_python(window: Window) -> BTreeMap<String, Vec<f64>> {
         println!("{TELL}nothing from Python: {:?}", String::from_utf8_lossy(&trouble));
         BTreeMap::new()
     })
+}
+
+// TEMPORARY: do windows of an entirely different program get into the pictures of the Python version, and is one line
+// enough to keep them out? It always fails, so that nobody joins this commit.
+#[test]
+fn who_else_is_in_the_picture() {
+    alone("who_else_is_in_the_picture", || {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let python = |script: &str, words: &[&str]| {
+            let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
+            python.args(["-X", "utf8", "-c", script]).args(words).env("PYTHONPATH", root.join("src"));
+            python.current_dir(&root).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap()
+        };
+        let said = |python: Child| {
+            let done = python.wait_with_output().unwrap();
+            String::from_utf8_lossy(&[done.stdout, done.stderr].concat()).trim().replace(['\r', '\n'], " | ")
+        };
+        let window = stage(|| open(PLAIN, Window::NONE, 0));
+        paint(window, (200, 40, 40));
+        sleep(Duration::from_millis(500));
+        let opens = r#"
+import ctypes, sys, time
+from ctypes import wintypes
+user32 = ctypes.windll.user32
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+end, count, message = time.time() + float(sys.argv[1]), 0, wintypes.MSG()
+def go_on(seconds):
+    until = time.time() + seconds
+    while time.time() < until:
+        while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+            user32.DispatchMessageW(ctypes.byref(message))
+        time.sleep(0.002)
+while time.time() < end:
+    window = user32.CreateWindowExW(0x08040000, "STATIC", "Another program", 0x10CF0000, 60, 60, 900, 600, None, None, None, None)
+    go_on(0.06)
+    user32.DestroyWindow(wintypes.HWND(window))
+    go_on(0.02)
+    count += 1
+print(count, "windows of python.exe opened")
+"#;
+        let looks = r#"
+import sys, time
+import numpy as np
+from lightsuit import window_screen as W
+from lightsuit.fast_input import ensure_dpi_aware
+ensure_dpi_aware(); W.prepare()
+if sys.argv[2] == "repaired":
+    original = W.WindowScreen._set
+    W.WindowScreen._set = lambda self, iid, put, value: False if iid is W._IID_MENUS_TOO else original(self, iid, put, value)
+tries, foreign, first, end = 0, 0, "", time.monotonic() + 20
+while time.monotonic() < end:
+    eye = W.WindowScreen(int(sys.argv[1])); tries += 1
+    for look in range(12):
+        shot = eye.grab()
+        pixels = np.frombuffer(bytes(shot.pixels), np.uint8).reshape(shot.height, shot.width, 4)[12:-12, 12:-12, 2::-1]
+        if not (pixels == (200, 40, 40)).all():
+            foreign += 1
+            colors, count = np.unique(pixels.reshape(-1, 3), axis=0, return_counts=True)
+            first = first or str([(tuple(map(int, colors[i])), int(count[i])) for i in np.argsort(-count)[:4]])
+            break
+        time.sleep(0.004)
+    eye.close()
+print(f"{foreign} of {tries} recordings had something foreign {first}, menus too: {eye._menus_too}")
+"#;
+        let opener = python(opens, &["52"]);
+        for how in ["as it is", "repaired"] {
+            println!("{TELL}Python {how}: {}", said(python(looks, &[&window.0.to_string(), how])));
+        }
+        println!("{TELL}{}", said(opener));
+        // And is an open menu in the picture of the repaired version?
+        unsafe { PostMessageW(Some(handle(window)), OPEN_MENU, WPARAM(0), LPARAM(0)) }.unwrap();
+        sleep(Duration::from_millis(700));
+        let once = looks.replace("time.monotonic() + 20", "time.monotonic() + 0.01");
+        for how in ["as it is", "repaired"] {
+            println!("{TELL}with an open menu, Python {how}: {}", said(python(&once, &[&window.0.to_string(), how])));
+        }
+        panic!("this is known now, and red on purpose");
+    });
 }
