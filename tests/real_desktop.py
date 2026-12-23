@@ -506,6 +506,7 @@ class Model:
                 pass
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), Serve)
+        server.handle_error = lambda *_: None  # the host leaves without a goodbye
         threading.Thread(target=server.serve_forever, daemon=True).start()
         os.environ["LIGHTSUIT_QUICK_URL"] = f"http://127.0.0.1:{server.server_address[1]}/v1"
         os.environ["LIGHTSUIT_QUICK_MODEL"] = "stand-in"
@@ -544,8 +545,8 @@ def races(trial: Trial, commands: str, papers: Path) -> None:
     paper.write_text("A secret for nobody but me\n" * 80)
     subprocess.Popen(["notepad.exe", str(paper)])
     letter = wait_until(lambda: "secret letter" in title_of(front_window()) and front_window())
-    user32.SetWindowPos(letter, ctypes.c_void_p(-1), 60, 110, 760, 860, 0)  # always on top, but not over the bar
-    rounds, model, person = B.Rounds(trial.app, commands), trial.model, trial.person
+    user32.SetWindowPos(letter, ctypes.c_void_p(-1), 40, 110, 900, 860, 0)  # always on top, but not over the bar
+    rounds, model, person, mode = B.Rounds(trial.app, commands), trial.model, trial.person, ""
     try:
         for mode, unseen in ("look", False), ("color", True), ("one", False), ("board", True):
             rounds.unseen, asked = unseen, person.answers
@@ -574,7 +575,7 @@ def races(trial: Trial, commands: str, papers: Path) -> None:
                     len(model.bright) > before + 5 and len(model.words) > 5 and nothing_else,
                     f"{len(model.bright)} pictures, of the brightest {max(model.bright):.0%}\n{model.words[-3:]}")  # fmt: skip
     except (SystemExit, B.No) as trouble:
-        trial.check("races: they run", False, str(trouble))
+        trial.check(f"races: “{mode}” runs", False, str(trouble))
     finally:
         user32.PostMessageW(letter, 0x10, 0, 0)
 
