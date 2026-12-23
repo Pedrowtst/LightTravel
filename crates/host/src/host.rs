@@ -284,7 +284,7 @@ impl Inside {
             Err(no) => return log::note(&format!("Refused a connection: {no}")),
         }
         let Some(hello) = read(&pipe) else { return };
-        if text(&hello, "leave") != "" {
+        if !text(&hello, "leave").is_empty() {
             return self.leave();
         }
         let who = Some(text(&hello, "who")).filter(|who| !who.is_empty()).unwrap_or("An AI app".into());

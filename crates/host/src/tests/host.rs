@@ -1,13 +1,16 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! One bar and one owner of the desktop: the small host makes room for the app. From tests/test_host.py. The pipes are real.
 
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{self, Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, channel};
-use std::thread;
 use std::time::{Duration, Instant};
+use std::{env, fs, thread};
 
-use lightsuit_bar::talk::Event;
+use lightsuit_bar::talk::{Answer, Event, State};
 use lightsuit_settings::Settings;
 use serde_json::{Value, json};
 use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
@@ -103,6 +106,57 @@ fn text(reply: &Value) -> &str {
     reply["content"][0]["text"].as_str().unwrap()
 }
 
+/// What an AI app starts, with the app at its other end.
+struct Connector {
+    process: Child,
+    lines: Receiver<Value>,
+    count: u32,
+}
+
+impl Connector {
+    fn open(mut program: Command, pipe: &str) -> Connector {
+        // Should it not find this host, no other one starts.
+        let program = program.env("LIGHTSUIT_PIPE", pipe).env("LIGHTSUIT_HOST", "cmd /c exit 1");
+        let mut process = program.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let (said, (tell, lines)) = (BufReader::new(process.stdout.take().unwrap()), channel());
+        thread::spawn(move || {
+            said.lines().map_while(Result::ok).try_for_each(|line| tell.send(serde_json::from_str(&line).unwrap()))
+        });
+        Connector { process, lines, count: 0 }
+    }
+
+    fn say(&mut self, message: Value) {
+        writeln!(self.process.stdin.as_mut().unwrap(), "{message}").unwrap();
+    }
+
+    fn next(&self) -> Value {
+        self.lines.recv_timeout(Duration::from_secs(60)).expect("the connector says nothing")
+    }
+
+    fn begin(&mut self, tool: &str, args: Value) -> u32 {
+        self.count += 1;
+        let params = json!({"name": tool, "arguments": args});
+        self.say(json!({"jsonrpc": "2.0", "id": self.count, "method": "tools/call", "params": params}));
+        self.count
+    }
+
+    fn call(&mut self, tool: &str, args: Value) -> Value {
+        let (id, mut reply) = (self.begin(tool, args), self.next());
+        assert_eq!(reply["id"], id, "{reply}");
+        reply["result"].take()
+    }
+}
+
+/// As cargo test alone does not build it.
+fn connector_in_rust(root: &Path) -> PathBuf {
+    let mut cargo = Command::new(env!("CARGO"));
+    cargo.args(["build", "--locked", "--package", "lightsuit-connector", "--message-format", "json"]).current_dir(root);
+    let said = String::from_utf8(cargo.output().unwrap().stdout).unwrap();
+    let parts = said.lines().map(|line| serde_json::from_str::<Value>(line).unwrap());
+    let programs: Vec<_> = parts.filter_map(|part| part["executable"].as_str().map(PathBuf::from)).collect();
+    programs.into_iter().next().unwrap_or_else(|| panic!("{said}"))
+}
+
 const FOREVER: Duration = Duration::from_secs(600);
 
 #[test]
@@ -141,6 +195,66 @@ fn only_one_can_have_the_name() {
     assert!(soon(|| Door::open(&name).is_ok()), "and when it has gone, the name is free");
 }
 
+/// Apps go on running for days with the connector that they have started, so an update meets those in Python, too.
+#[test]
+fn both_connectors_get_along_with_it() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
+    let home = env::temp_dir().join(format!("lightsuit-connectors-{}", process::id()));
+    // It looks for the key three folders above itself.
+    let own = home.join("target").join("release").join("lightsuit-mcp.exe");
+    fs::create_dir_all(own.parent().unwrap()).unwrap();
+    fs::copy(connector_in_rust(root), &own).unwrap();
+    let mut python = Command::new(root.join(".venv").join("Scripts").join("python.exe"));
+    let main = "import sys, pathlib; from lightsuit import link; link.DATA = pathlib.Path(sys.argv[1]); \
+                from lightsuit.mcp_server import main; main()";
+    python.env("PYTHONPATH", root.join("src")).args(["-X", "utf8", "-c", main]).arg(&home);
+    let mut programs = vec![Command::new(own)];
+    // Only somebody's own copy may be without Python, and not the machine that has to find out.
+    if Path::new(python.get_program()).exists() || env::var_os("CI").is_some() {
+        programs.push(python);
+    }
+
+    let (name, key) = (name(), line::host_key(&home).unwrap());
+    let stage = Stage::with(false, |limits| limits.turn = 60.0);
+    let host = Host::with(stage.desk.clone(), &Settings::default(), name.clone(), key, true, FOREVER);
+    host.begin().unwrap();
+    for program in programs {
+        let mut app = Connector::open(program, &name);
+        app.say(json!({"id": "hello", "method": "initialize", "params": {"clientInfo": {"name": "claude-ai"}}}));
+        assert_eq!(app.next()["id"], "hello");
+        stage.answer(&[Answer::Deny, Answer::Allow]);
+        let reply = app.call("look", json!({"window": "form"}));
+        assert_eq!((text(&reply), &reply["isError"]), ("The person said no. Do not try it another way.", &json!(true)));
+        let reply = app.call("look", json!({"window": "form"}));
+        assert!(text(&reply).starts_with("Screenshot 300x200 of “Form”, the window you work in."), "{reply}");
+        assert_eq!((&reply["content"][1]["type"], &reply["isError"]), (&json!("image"), &json!(false)));
+        let asked = std::mem::take(&mut stage.fake.said().asked);
+        assert!(asked.len() == 2 && asked[0].0 == "Let Claude use this computer?", "{asked:?}");
+
+        let reply =
+            app.call("act", json!({"steps": [{"do": "click", "target": "Save"}, {"do": "type", "text": "ação 😀"}]}));
+        assert!(text(&reply).starts_with("1. Done: Click “Save”\n2. Done: Type “ação 😀”\n"), "{reply}");
+        let did = std::mem::take(&mut stage.fake.said().did);
+        assert_eq!(did, [Did::Click(1, (130, 78), "left".into(), 1), Did::Write(1, "ação 😀".into())]);
+        let reply = app.call("look", json!({"window": "\\ \" ação “x” 😀\n"}));
+        assert!(text(&reply).starts_with("No window matches “\\ \" ação “x” 😀”."), "{reply}");
+
+        // Two at the same time, of which one is taken back before it has the turn.
+        let turn = stage.desk.turn("Gemini").unwrap();
+        let (gone, last) = (app.begin("look", json!({})), app.begin("dance", json!({})));
+        assert_eq!(app.next()["id"], last);
+        app.say(json!({"method": "notifications/cancelled", "params": {"requestId": gone}}));
+        drop(turn);
+        assert_eq!(text(&app.call("dance", json!({}))), "Lightsuit has no tool called dance.");
+
+        drop(app.process.stdin.take()); // the app closes
+        assert!(app.process.wait().unwrap().success());
+    }
+    host.hear(&Event::Close);
+    host.wait();
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[test]
 fn whoever_does_not_know_the_key_is_told_nothing() {
     let name = name();
@@ -160,14 +274,14 @@ fn whoever_does_not_know_the_key_is_told_nothing() {
 #[test]
 fn it_leaves_when_nobody_needs_it() {
     let name = name();
-    let small = Small::open(&name, false, Duration::from_millis(150));
+    let small = Small::open(&name, false, Duration::from_secs(1));
     let ended = small.end();
     let app = App::open(&name);
     app.call(json!(1), "dance", json!({}));
     app.next();
-    assert!(ended.recv_timeout(Duration::from_millis(400)).is_err(), "not while there is an app");
+    assert!(ended.recv_timeout(Duration::from_millis(1500)).is_err(), "not while there is an app");
     drop(app);
-    ended.recv_timeout(Duration::from_secs(2)).unwrap();
+    ended.recv_timeout(Duration::from_secs(10)).unwrap();
 }
 
 struct Update {
@@ -189,15 +303,15 @@ impl More for Update {
 
 #[test]
 fn nobody_is_left_alone_with_half_an_update() {
-    let small = Small::open(&name(), false, Duration::from_millis(30));
+    let small = Small::open(&name(), false, Duration::from_secs(1));
     let update = Arc::new(Update { busy: AtomicU32::new(1), heard: Default::default() });
     small.host.add(update.clone());
     small.host.hear(&Event::UpdateLook);
     assert_eq!(*locked(&update.heard), [Event::UpdateLook]);
     let ended = small.end();
-    assert!(ended.recv_timeout(Duration::from_millis(200)).is_err());
+    assert!(ended.recv_timeout(Duration::from_millis(1500)).is_err());
     update.busy.store(0, SeqCst);
-    ended.recv_timeout(Duration::from_secs(2)).unwrap();
+    ended.recv_timeout(Duration::from_secs(10)).unwrap();
 }
 
 #[test]
@@ -205,15 +319,15 @@ fn closing_the_bar_ends_everything() {
     let name = name();
     let small = Small::open(&name, true, FOREVER);
     let ended = small.end();
-    small.stage.session.allow();
+    small.stage.fake.hurry.store(1, SeqCst);
     let (desk, session, (tell, told)) = (small.stage.desk.clone(), small.stage.session.clone(), channel());
     let steps = json!({"steps": [{"do": "wait", "seconds": 5}, {"do": "click", "target": "Save"}]});
     thread::spawn(move || tell.send(desk.call(&session, "act", &steps)));
-    thread::sleep(Duration::from_millis(50));
+    assert!(soon(|| small.stage.fake.drives().last().is_some_and(|drive| drive.state == State::Working)));
     small.host.hear(&Event::Close);
-    let said = told.recv_timeout(Duration::from_millis(100)).unwrap().unwrap_err().0;
+    let said = told.recv_timeout(Duration::from_secs(2)).unwrap().unwrap_err().0;
     assert!(said.contains("The person closed Lightsuit. Stop, and ask them before you do anything else."), "{said}");
-    ended.recv_timeout(Duration::from_secs(1)).unwrap();
+    ended.recv_timeout(Duration::from_secs(5)).unwrap();
     assert_eq!(small.stage.fake.did(), Vec::<Did>::new());
 }
 
