@@ -22,6 +22,7 @@ const THING: f64 = 500.0; // pixels of the last screenshot: what is smaller is a
 const PLACES: usize = 4; // of each colour that an AI is told of
 const MAX_ITEMS: usize = 140;
 const FRESH_S: f64 = 15.0; // how long a reading may be reused while its target looks the same
+const NAMES: f64 = 0.5; // and the names of a window, while all of it looks the same
 const REACT_S: f64 = 1.6; // how long an app may take to show what a step did
 
 /// A picture that an AI has got, and what is in it.
@@ -37,6 +38,9 @@ pub struct View {
     pub window: Window,
     /// The window whose controls were read.
     pub front: Window,
+    /// What it said they are, and when.
+    pub named: Arc<[Control]>,
+    pub asked: f64,
     /// In the whole screen, front to back.
     pub windows: Vec<(Window, Area)>,
     /// On grey ground, so that a pixel is a thousandth in both directions.
@@ -219,16 +223,27 @@ impl Job<'_> {
             let same = |a: &Shot, b: &Shot| a.number == b.number || a.view().rows().eq(b.view().rows());
             (last.window, last.front) == (window, front) && (last.complete || !words) && same(&last.shot, &shot)
         });
+        // A browser tells what is in its page only some time after it was asked for the first time. So names can appear
+        // while the picture stays the same. A window that is too slow says nothing, and keeps those it has.
+        let mut anew = None;
+        let known = known.filter(|last| {
+            eyes.now() < last.asked + NAMES || {
+                let named = anew.insert(eyes.controls(front));
+                named.is_empty() || named[..] == last.named[..]
+            }
+        });
         let view = if let Some(last) = known {
-            View { shot, windows: around, square, ..(**last).clone() }
+            let asked = if anew.is_some() { eyes.now() } else { last.asked };
+            View { shot, windows: around, square, asked, ..(**last).clone() }
         } else {
             let (named, texts) = thread::scope(|scope| {
                 let texts = words.then(|| scope.spawn(|| eyes.read(shot.view())));
-                (eyes.controls(front), texts.map_or(vec![], |texts| texts.join().unwrap_or_default()))
+                let named = anew.unwrap_or_else(|| eyes.controls(front));
+                (named, texts.map_or(vec![], |texts| texts.join().unwrap_or_default()))
             });
             let items = name_items(&named, texts, &shot, |text| eyes.norm(text)).into();
-            let title = windows.title_of(front);
-            View { shot, items, title, complete: words, window, front, windows: around, square }
+            let (title, named, asked) = (windows.title_of(front), named.into(), eyes.now());
+            View { shot, items, title, complete: words, window, front, named, asked, windows: around, square }
         };
         let view = Arc::new(view);
         self.work.view = Some(view.clone());

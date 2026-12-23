@@ -397,6 +397,23 @@ fn another_app_cannot_cancel_this_one() {
 }
 
 #[test]
+fn a_page_that_tells_its_names_late_is_asked_again() {
+    // Browsers do so, and nothing moves in the picture when the names come. An AI would never get them.
+    let stage = Stage::new();
+    let silent = |yes| stage.fake.windows().pane(1).silent = yes;
+    let later = || thread::sleep(Duration::from_millis(20));
+    stage.fake.hurry.store(100, SeqCst); // so that is two seconds
+    silent(true);
+    lacks!(stage.say("look", json!({"window": "form"})), "button “Save”");
+    silent(false);
+    later();
+    has!(stage.say("look", json!({})), "button “Save”");
+    silent(true); // it is busy, and has told them before
+    later();
+    has!(stage.say("look", json!({})), "button “Save”");
+}
+
+#[test]
 fn a_target_that_looks_the_same_is_not_searched_again() {
     let stage = Stage::new();
     let click = |target| json!({"do": "click", "target": target});
@@ -604,6 +621,8 @@ fn both_ways_to_count_give_the_same_place() {
             complete: true,
             window,
             front: window,
+            named: [].into(),
+            asked: 0.0,
             windows: vec![],
             square: true,
         };
