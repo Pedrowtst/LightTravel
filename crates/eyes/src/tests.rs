@@ -275,9 +275,6 @@ fn a_dialog_is_printed_where_windows_does_not_record_it() {
         let words =
             |shot: &Shot| shot.view().part(12, 40, 230, 120).all().filter(|p| p[..3].iter().all(|c| *c < 90)).count();
         assert!(words(&shot) > 0, "its words are in the picture");
-        let fourth =
-            |least: bool| shot.view().all().map(|p| p[3]).reduce(|a, b| if least { a.min(b) } else { a.max(b) });
-        println!("{TELL}the fourth byte of a printed dialog is {:?} to {:?}", fourth(true), fourth(false));
         assert_eq!(eye.grab().unwrap().number, shot.number);
         assert!(eye.watch((0, 0, 9, 9), 1).unwrap().is_none());
         unsafe {
@@ -730,26 +727,4 @@ fn how_long_a_look_takes() {
             println!("{TELL}{name:<7} in Rust {}, in Python {}", told(&mut own), told(&mut theirs));
         }
     });
-}
-
-// TEMPORARY: lets GitHub measure once in the release build.
-#[test]
-fn measure_once() {
-    if env::var_os("CI").is_none() || !cfg!(debug_assertions) {
-        return;
-    }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let cargo = |more: &[&str]| {
-        let mut command = Command::new(env!("CARGO"));
-        command.args(["test", "--release", "--locked", "-p", "lightsuit-eyes", "--lib"]).args(more).current_dir(&root);
-        command.env("CARGO_PROFILE_RELEASE_LTO", "off").env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16");
-        let done = command.env("CARGO_TARGET_DIR", root.join("target/measure")).output().unwrap();
-        let said = String::from_utf8_lossy(&[done.stdout, done.stderr].concat()).into_owned();
-        assert!(done.status.success(), "{said}");
-        said
-    };
-    cargo(&["--no-run"]);
-    sleep(Duration::from_secs(5));
-    let said = cargo(&["--", "--exact", "tests::how_long_a_look_takes", "--nocapture"]);
-    said.lines().filter_map(|line| line.split_once(TELL)).for_each(|(_, line)| _ = writeln!(stderr(), "{TELL}{line}"));
 }
