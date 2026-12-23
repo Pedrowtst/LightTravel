@@ -2,6 +2,13 @@
 //! The assistant that the person talks to: Gemini Live hears, sees the screen, and works on it. From live_agent.py,
 //! tools.py, dialogue.py, media.py, grounder.py and objects.py.
 
+#[cfg(test)]
+mod as_in_python;
+mod asked;
+mod dialogue;
+mod objects;
+mod words;
+
 use std::sync::Arc;
 
 use lightsuit_bar::talk::Event;
