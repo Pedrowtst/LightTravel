@@ -3,7 +3,7 @@
 The newest version is always at the same address:
 https://github.com/Pedrowtst/lightsuit/releases/latest
 
-## 0.6.0
+## 0.6.0 (comes next)
 
 **Lightsuit is written anew, in Rust.** It looks the same and does the same. But it opens ten times as fast, and instead
 of 528 MB it takes 7 MB on your disk. On the same machine at GitHub, before and after:
@@ -31,7 +31,6 @@ checks. Your settings, your key and your connected apps stay as they are.
   once. And no sentence gets lost any more while the line to Google is renewed.
 - Browsers tell the names of the fields in a page only after a moment. Before, an AI that had looked too early never got
   them while nothing in the page moved.
-- In a program that an AI writes, `else` after a loop and several `except` do what they say.
 
 **No longer there**
 - NVIDIA's NOCA controllers. The assistant that you talk to uses your windows without them now, and has no tools of its own
@@ -49,6 +48,7 @@ checks. Your settings, your key and your connected apps stay as they are.
   there. A key that it holds down stays down.
 - An AI that learns a game is also told about a new score when something has moved just above it or left of it.
 - A line that an AI draws in a browser no longer begins with a jump to where your mouse is. That happened to 7 lines of 1,000.
+- In a program that an AI writes, `else` after a loop and several `except` do what they say.
 - **Safer:** when news about an update arrived while an AI was asking for permission, its card got the buttons of the
   news. Whoever pressed "Update" there allowed the AI what it had asked for. Now each card keeps its own buttons.
 - **Safer:** with NVIDIA's NOCA controllers installed, the voice assistant could press the buttons of Lightsuit itself by
