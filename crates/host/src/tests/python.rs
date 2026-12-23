@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::{mem, thread};
 
-use lightsuit_bar::talk::{Answer, Event};
+use lightsuit_bar::talk::{Answer, Command, Event};
 use lightsuit_eyes::Item;
 use lightsuit_hands::{No, Opened, Way};
 use lightsuit_reflex::Run;
@@ -97,6 +97,7 @@ fn happen(desktop: &mut Desktop, events: &[Value]) {
             ("enabled", _) => desktop.pane(id).enabled = yes(how),
             ("shade", _) => desktop.pane(id).shade = whole(how) as u8,
             ("title", _) => desktop.pane(id).title = text(how),
+            ("kind", _) => desktop.pane(id).kind = text(how),
             other => panic!("{other:?}"),
         }
     }
@@ -154,7 +155,7 @@ fn prepare(stage: &Stage, call: &Value, known: &Value) {
     {
         fake.windows().notices = whole(&call["notices"]);
         let mut said = fake.said();
-        (said.did, said.commands, said.asked) = Default::default();
+        (said.did, said.commands, said.asked, said.given) = Default::default();
         said.last_used = (whole(&call["last_used"][0]) as isize, number(&call["last_used"][1]));
         said.since_used = number(&call["since_used"]);
         (said.busy_elsewhere, said.is_busy) = (yes(&call["busy_elsewhere"]), yes(&call["is_busy"]));
@@ -259,11 +260,24 @@ fn told(stage: &Stage, call: &Value) -> Value {
             json!([state, drive.at, drive.steps, drive.hidden, drive.programs])
         })
         .collect();
-    let drawn = stage.drawn();
     let fake = stage.fake.said();
+    let (mut drawn, mut stay, mut light) = (vec![], 0.0, vec![]);
+    for command in &fake.commands {
+        match command {
+            Command::Draw { items, seconds, .. } => {
+                (drawn, stay) = (items.clone(), *seconds);
+            }
+            Command::Act { kind, x, y, w, h, press, .. } => {
+                light.push(json!([x, y, w, h, press, format!("{kind:?}").to_lowercase()]));
+            }
+            Command::Rest => light.push(json!(["rest"])),
+            _ => {}
+        }
+    }
     json!({
         "said": said, "kinds": kinds, "film": content.get(2).map_or(json!(""), |part| part["text"].clone()),
         "did": fake.did.iter().map(did).collect::<Vec<_>>(), "window": stage.session.window().0, "asked": fake.asked, "shown": shown,
+        "stay": stay, "light": light, "given": fake.given,
         "drawn": drawn.iter().map(|i| json!({"shape": i.shape, "text": i.text, "x": i.x, "y": i.y, "w": i.w, "h": i.h})).collect::<Vec<_>>(),
     })
 }
@@ -315,7 +329,11 @@ fn both_desks_say_and_do_the_same() {
                         let (call, python) = (&whole_one("call", call), &whole_one("told", python));
                         prepare(&stage, call, &python["known"]);
                         let rust = told(&stage, call);
-                        let names = python.as_object().unwrap().keys().filter(|name| *name != "known");
+                        let names = python
+                            .as_object()
+                            .unwrap()
+                            .keys()
+                            .filter(|name| *name != "known" && (*name != "light" || !python["light"].is_null()));
                         let differ: Vec<_> = names.filter(|name| !same(&rust[*name], &python[*name])).collect();
                         if !differ.is_empty() {
                             let parts = differ

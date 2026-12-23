@@ -99,7 +99,8 @@ class World:
     stage: Stage
     left: dict
 
-    def __init__(self, *_args) -> None:
+    def __init__(self, eye, _hands, window, _picture, scale, origin, keys, seconds, _stop, judge, _touch, area, shown) -> None:
+        self.stage.given.append(["program", window, scale, origin, sorted(keys), seconds, judge is not None, eye.area, area, shown])
         for name in ("why", "looks", "settled", "moves", "notes", "thousandths"):
             setattr(self, name, self.left[name])
 
@@ -121,6 +122,10 @@ class World:
 
     def moments(self) -> list:
         return [(at, D.np.zeros((200, 300, 4), D.np.uint8)) for at in self.left["moments"]]
+
+
+def spot(x=None, y=None, size=(0.0, 0.0), press=False, kind="point") -> list:
+    return [x, y, *size, press, kind]
 
 
 class Stage(T.Shared):
@@ -158,9 +163,9 @@ class Stage(T.Shared):
             patch.multiple(
                 D, time=clock.time, asyncio=clock.asyncio, WindowScreen=Picture, SOON_S=1e9, PLAN_LIMIT_S=story["plan"], TAB_S=0.2,
                 ANSWER_LIMIT_S=0.01, World=World, open_app_or_url=self.opened, answers=lambda window, *_: not self.now["is_busy"],
-                phrases=lambda _, shot: read(shot.array()), by_rule=self.reflex, by_look=self.reflex, powers=said,
-                on_sight=lambda eye, find, act, stop, times, seconds: self.reflex(act=act),
-                Eye=MagicMock(), Words=lambda: contextlib.nullcontext(SimpleNamespace(read=read)), caret_of=lambda _: None,
+                phrases=lambda _, shot: read(shot.array()), powers=said, on_sight=self.on_sight,
+                by_rule=lambda *args, **how: self.by_rule("words", *args, **how), by_look=lambda *args, **how: self.by_rule("pictures", *args, **how),
+                Eye=lambda _, area: SimpleNamespace(area=area), Words=lambda: contextlib.nullcontext(SimpleNamespace(read=read)), caret_of=lambda _: None,
             ),
         ):  # fmt: skip
             for name in ("click", "hold_button", "type", "press", "tap", "hold_for", "scroll", "drag", "draw"):
@@ -239,7 +244,17 @@ class Stage(T.Shared):
         self.happen(events)
         return turned
 
-    def reflex(self, *_args, act, **_) -> Run:
+    def on_sight(self, eye, find, act, _stop, times, seconds) -> Run:
+        left, top, right, bottom = eye.area
+        thing, _ = find(Picture(self.session.window).grab().array()[top:bottom, left:right], [])
+        self.given.append(["sight", eye.area, times, seconds, thing and thing.spot])
+        return self.reflex(act)
+
+    def by_rule(self, by, eye, _judge, rule, act, stop, times, seconds, guess, pairs=False) -> Run:
+        self.given.append([by, eye.area, times, seconds, rule, guess, pairs])
+        return self.reflex(act)
+
+    def reflex(self, act) -> Run:
         run = Run(**self.now["run"])
         self.used |= dict(run=True, acts=True, during=True)
         self.happen(self.now["during"])
@@ -259,7 +274,7 @@ class Stage(T.Shared):
         self.happen(call["before"])
         await asyncio.sleep(0)
         D.ANSWER_LIMIT_S = 1.0 if self.answers and not self.session.paused else 0.01
-        self.stopped = []
+        self.stopped, self.given = [], []
         self.notices = call["notices"]
         self.watch.last_used.return_value, self.watch.since_used.return_value = tuple(call["last_used"]), call["since_used"]
         self.hands.busy_elsewhere.return_value = call["busy_elsewhere"]
@@ -275,11 +290,15 @@ class Stage(T.Shared):
         # Python still shows that it works right after the person has paused it, so that the button to go on is gone.
         drives = zip(self.overlay.drive.call_args_list, self.stopped)
         drives = [(c.args, c.kwargs) for c, stopped in drives if not (stopped and c.args and c.args[1] == "working")]
+        light = [spot(*args, **how) if name == "act" else [name] for name, args, how in self.overlay.mock_calls if name in ("act", "rest")]
+        if call["tool"] == "react" or any(what == "draw" for what, *_ in self.done):
+            light = None  # there it depends on the time how often it is seen
         self.results.append(dict(
             said=said, kinds=[part["type"] for part in content], film=content[2]["text"] if len(content) > 2 else "",
             did=self.done, window=self.session.window, asked=[[k["question"], k["detail"]] for _, k in drives if k.get("question")],
             shown=[[args[1], args[3], args[2], k["hidden"], k["programs"]] if args else ["", 0, [], False, []] for args, k in drives],
             drawn=[mark for c in self.overlay.draw.call_args_list for mark in c.args[0]], known=self.known,
+            stay=sum(c.args[1] for c in self.overlay.draw.call_args_list), given=json.loads(json.dumps(self.given)), light=light,
             used=self.used | {name: len(call[name]) - len(left) for name, left in (("hands", self.now["hands"]), ("answers", self.answers))},
         ))  # fmt: skip
 
@@ -449,36 +468,65 @@ def by_hand() -> list[dict]:
     """What nobody finds by chance."""
     some = Chance(0)
     quiet = dict(before=[], during=[], notices=5, last_used=[0, 999.0], since_used=999.0, busy_elsewhere=False, is_busy=False, hands=[], answers=[], tab=[""])
-    form = some.window(1) | dict(title="Form", area=[100, 60, 400, 260], look="window", kind="App", app="form", shade=60, minimized=False, enabled=True,
+    form = some.window(1) | dict(title="Form", owner=0, program=1, area=[100, 60, 400, 260], look="window", kind="App", app="form", shade=60, minimized=False, enabled=True,
                                  controls=[["Save", 30, 18], ["Send", 80, 18]], words=[])  # fmt: skip
     many = form | dict(words=[[f"word {n}", 5 + n % 7 * 40, 40 + n // 7 * 6, 30, 5] for n in range(160)])
-    call = lambda tool, args, **more: some.call() | quiet | dict(tool=tool, args=args) | more  # noqa: E731
-    plan = lambda window, *calls, limit=1e9: some.story() | dict(windows=[window], allowed=True, plan=limit, calls=list(calls))  # noqa: E731
-    wait = {"do": "wait", "seconds": 5}
-    menu = form | dict(id=2, title="", area=[120, 80, 160, 110], look="menu", shade=200, controls=[])
+    calls = lambda *calls: [some.call() | quiet | dict(tool=tool, args=args) | (more[0] if more else {}) for tool, args, *more in calls]  # noqa: E731
+    story = lambda windows, *given, limit=1e9: some.story() | dict(windows=windows, judge=True, allowed=True, plan=limit, calls=calls(*given))  # noqa: E731
+    act = lambda *steps, **more: ("act", {"steps": steps}, more)  # noqa: E731
+    screen, look = ("look", {"window": "screen"}), ("look", {})
     ran = some.call()["left"] | dict(film=[[16, 12, 44, 24, 90]], steps="", run=dict(seconds=1.0, delays=[], paused=0.0, trouble="", clicks=0, keys=9))
+    yes, send = dict(answers=["always"] * 3), {"do": "click", "target": "Send"}
+    menus = [form | dict(id=n, title="", area=[60 + 50 * n, 80, 80 + 50 * n, 92], look="menu", shade=200, controls=[]) for n in range(2, 8)]
+    menu = menus[0] | dict(area=[120, 80, 160, 110])
+    shell = form | dict(id=9, title="Shell", area=[420, 60, 620, 160], program=9, kind="ConsoleWindowClass", app="conhost")
+    named = lambda letters, id=1: form | dict(id=id, title=f"{id:x}" * letters)  # noqa: E731
+    from_to = lambda x, y, to_x, to_y: {"do": "drag", "x": x, "y": y, "to_x": to_x, "to_y": to_y}  # noqa: E731
+    reacts = [
+        {**how, "seconds": seconds, "times": times} for seconds, times in ((0, 0), (100, 5000))
+        for how in ({"rule": "a", "pairs": True}, {"rule": "a", "see": True, "unsure": "guess"}, {"when": {"color": "#969696"}}, {"program": "look()"}, {"program": "explore()"})
+    ]  # fmt: skip
     return [
-        plan(form, call("act", {"steps": [wait] * 3}), limit=4.9),
-        plan(many, call("look", {"window": "form"}), call("look", {})),
-        plan(form, call("act", {"steps": [{"do": "click", "target": "Send"}]}, answers=[]), call("act", {"steps": [{"do": "click", "target": "Send"}]}, notices=2)),
-        plan(form, call("look", {}), call("react", {"program": "look()"}, before=[["open", 2, menu]], answers=["allow"], left=ran)),
-        plan(form | dict(app="chrome"), call("act", {"steps": [{"do": "focus", "target": "bank"}]})),
-        *(plan(form, call("look", {}), call("act", {"steps": [{"do": "drag"} | way]}, hands=[["late"]] * 3))
-          for way in ({"path": [[20, 20], [80, 20]]}, {"target": "Save", "to": "Send"})),
-        plan(form | dict(area=[0, 0, 640, 360]), call("act", {"steps": [{"do": "click", "target": "Send"}]}, notices=2)),
+        # how long, how many, how large
+        story([form], act(*[{"do": "wait", "seconds": 5}] * 3), limit=4.9),
+        story([form], *(act(*[{"do": "press", "keys": "a"}] * n) for n in (5, 6)), *(act(*[{"do": "x"}] * n) for n in (40, 41))),
+        story([form | dict(words=[[f"word {n}", 5 + n % 7 * 40, 40 + n // 7 * 6, 30, 5] for n in range(160)])], ("look", {"window": "form"}), look),
+        story([form], look, *(act({"do": "type", "text": "a" * n}) for n in (32, 33)), *(("react", {"program": f"# {'a' * n}\nlook()"}, yes) for n in (70, 71))),
+        *(story([named(n)], ("react", {"program": "look()"}, yes)) for n in (41, 42)),
+        story([named(81), named(80, 2), named(61, 3), named(60, 4)], screen, act({"do": "focus", "target": "nowhere"})),
+        story([named(9, n) for n in range(1, 14)], screen, act({"do": "focus", "target": "nowhere"})),
+        story([form], look, *(act({"do": "drag", "path": [[20, 20]] * n}) for n in (1, 2, 401))),
+        story([form], look, *(act({"do": "click", "x": x, "y": 10}) for x in (299, 299.6, 300, 330, -0.5, 330.1))),
+        story([form], look, *(("look", {"area": area}) for area in ([5, 5, 330, 220], [5, 5, 8, 8], [0, 0, 5000, 5000], [299, 5, 300, 9], [5, 5, 331, 9]))),
+        story([form], look, *(("react", {"when": {"looks_like": [0, 0, wide, 200]}}, yes | dict(acts=[])) for wide in (200, 201))),
+        *(story([form], look, ("react", how, yes | dict(acts=[]))) for how in reacts),
+        story([form], look, *(("show", {"notes": [{"x": 9, "y": 9, "say": "a" * 241}] * 9, "seconds": seconds}) for seconds in (1, 100))),
+        story([form], look, act({"do": "press", "keys": "a", "times": 41}), act({"do": "press", "keys": "a", "times": 0}, {"do": "press", "keys": "a", "seconds": 11}),
+              act({"do": "scroll", "amount": 31}, {"do": "scroll", "amount": 0}, {"do": "click", "x": 9, "y": 9, "seconds": 11})),
+        story([form], look, ("look", {"area": [0, 0, 300, 200]}, dict(before=[["open", m["id"], m] for m in menus]))),
+        story([form], look, ("react", {"program": "look()"}, yes | dict(before=[["open", 2, menu]], left=ran))),
+        # what it must not do, and what the person has to allow
+        *(story([form, shell], screen, act(step)) for step in (
+            from_to(130, 78, 450, 78), from_to(450, 78, 130, 78), {"do": "click", "x": 450, "y": 78}, {"do": "type", "x": 450, "y": 78, "text": "a"},
+            {"do": "scroll", "x": 450, "y": 78}, {"do": "focus", "target": "Shell"}, {"do": "drag", "path": [[450, 78], [460, 78]]},
+        )),
+        story([form], look, ("react", {"rule": "a"}, dict(before=[["kind", 1, "ConsoleWindowClass"]])), act({"do": "press", "keys": "a"})),
+        story([form], act(send), act(send, notices=2)),
+        story([form | dict(area=[0, 0, 640, 360])], act(send, notices=2)),
+        story([form | dict(app="chrome")], act({"do": "focus", "target": "bank"})),
+        *(story([form], look, act({"do": "drag"} | way, hands=[["late"]] * 3)) for way in ({"path": [[20, 20], [80, 20]]}, {"target": "Save", "to": "Send"})),
     ]  # fmt: skip
 
 
-def needed(told: list[dict]) -> list[dict]:
-    """A few of the stories, the shortest ones, in which everything is said that is said in any of them."""
-    begins = [dict(story=one["story"] | dict(calls=one["story"]["calls"][:n]), told=one["told"][:n]) for one in told for n in range(1, len(one["told"]) + 1)]
+def needed(told: list[dict], hand: int) -> list[dict]:
+    """The first ones, and as few others as say everything that is said in any of them."""
+    begins = [dict(story=one["story"] | dict(calls=one["story"]["calls"][:n]), told=one["told"][:n]) for one in told[hand:] for n in range(1, len(one["told"]) + 1)]
     left = [(len(json.dumps(one)), sentences(one["told"]), one) for one in begins]
-    few, said = [], set()
-    while left:
+    few, said = [], set().union(*(sentences(one["told"]) for one in told[:hand]))
+    while left := [one for one in left if one[1] - said]:
         few.append(max(left, key=lambda one: len(one[1] - said) / one[0]))
         said |= few[-1][1]
-        left = [one for one in left if one[1] - said]
-    return [one for _, _, one in few]
+    return told[:hand] + [one for _, _, one in few]
 
 
 def play(stories: list[dict]) -> list[list[dict]]:
@@ -501,7 +549,7 @@ def sentences(told: list[dict]) -> set[str]:
 USUAL = dict(
     call=dict(notices=5, last_used=[0, 999.0], since_used=999.0, busy_elsewhere=False, is_busy=False, before=[], hands=[], answers=[]),
     window=dict(owner=0, look="window", kind="App", enabled=True, minimized=False, controls=[], words=[]),
-    told=dict(kinds=["text", "image"], film="", did=[], asked=[], drawn=[], known=None),
+    told=dict(kinds=["text", "image"], film="", did=[], asked=[], drawn=[], known=None, stay=0, given=[], light=[]),
 )
 
 
@@ -544,7 +592,7 @@ if __name__ == "__main__":
             worker.stdin.close()
         results = [json.loads(worker.stdout.read()) for worker in workers]
     told = [short(story, results[i % 8][i // 8]) for i, story in enumerate(stories)]
-    told = told if "all" in sys.argv else needed(told)
+    told = told if "all" in sys.argv else needed(told, len(by_hand()))
     lines = [json.dumps(one, ensure_ascii=False, separators=(",", ":")) for one in (USUAL, *told)]
     FILE.write_text("[\n" + ",\n".join(lines) + "\n]\n", encoding="utf-8", newline="\n")
     print(FILE.name, len(told), "stories,", sum(len(one["told"]) for one in told), "calls,", FILE.stat().st_size // 1000, "kB")

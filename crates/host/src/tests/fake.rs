@@ -20,7 +20,7 @@ use lightsuit_reflex::{Act, Find, Limits as Bounds, Refused, Run};
 use lightsuit_script::{Map, Script};
 use lightsuit_sight::{Image, Picture};
 use lightsuit_windows::{Area, Listed, Window};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::desk::{LIMITS, Limits, Session};
 use crate::parts::{Bar, Body, Eye, Eyes, Parts, Reflexes, Rule, Sight, Start, Windows};
@@ -364,6 +364,8 @@ pub struct Said {
     /// What the person answers, one after the other. Without an answer they do not even look.
     pub answers: VecDeque<Does>,
     pub asked: Vec<(String, String)>,
+    /// What each reflex and each program began with.
+    pub given: Vec<Value>,
     pub last_used: (isize, f64),
     pub since_used: f64,
     pub busy_elsewhere: bool,
@@ -899,13 +901,25 @@ impl Judge for Gemini {
 }
 
 impl Reflexes for Fake {
-    fn on_sight(&self, _: Sight, _: Find, act: Act, _: Bounds) -> Result<Run, Unseen> {
+    fn on_sight(&self, sight: Sight, find: Find, act: Act, limits: Bounds) -> Result<Run, Unseen> {
+        let (now, (left, top, right, bottom)) = (sight.eye.grab()?, sight.part);
+        let thing = find(now.view().part(left, top, right, bottom), &mut vec![], 0.0).map(|thing| thing.spot);
+        self.said().given.push(json!(["sight", sight.part, limits.times, limits.seconds, thing]));
         Ok(locked(&self.reacts).as_mut().map_or(Run::default(), |reacts| reacts(act)))
     }
-    fn by_rule(&self, _: Sight, _: &Rule, act: Act, _: Bounds) -> Result<Run, Unseen> {
+    fn by_rule(&self, sight: Sight, rule: &Rule, act: Act, limits: Bounds) -> Result<Run, Unseen> {
+        let by = if rule.see { "pictures" } else { "words" };
+        let Rule { text, guess, pairs, .. } = rule;
+        self.said().given.push(json!([by, sight.part, limits.times, limits.seconds, text, guess, pairs]));
         Ok(locked(&self.reacts).as_mut().map_or(Run::default(), |reacts| reacts(act)))
     }
     fn play(&self, script: &Script, memory: &mut Map, start: Start) -> Result<Played, Unseen> {
+        let Start { window, scale, origin, seconds, judge, sight, part, shown, .. } = &start;
+        let mut keys = start.keys.clone();
+        keys.sort();
+        let thinks = judge.is_some();
+        let given = json!(["program", window.0, scale, origin, keys, seconds, thinks, sight.part, part, shown]);
+        self.said().given.push(given);
         Ok(locked(&self.plays).as_mut().map_or(Played::default(), |plays| plays(script, memory, start.stop)))
     }
     /// Those that stand in it as texts, as in program.py, but only for the keys that the tests use.
