@@ -502,8 +502,9 @@ impl Hands {
         let carried = Cell::new(false);
         on.as_if_held(inner, &[], true, &*self.stopped, || {
             // Joining an app makes Windows tell it once more where the person's mouse is. That has to
-            // be over before the button is down, or the line would begin with a jump to there and back.
-            for _ in 0..if is_there(theirs) { 2 } else { 1 } {
+            // be over before the button is down, or the line would begin with a jump to there and back. With
+            // one round less, 4 of 600 lines in Chrome and Edge did, although the mouse rested elsewhere.
+            for _ in 0..if is_there(theirs) { 3 } else { 2 } {
                 on.tell(inner, MOVE, 0, place(x, y))?;
                 on.taken(inner, 5, &*self.stopped)?;
             }
