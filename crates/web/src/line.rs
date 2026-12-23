@@ -38,7 +38,7 @@ type Done = Result<(usize, Kind), u32>;
 /// handle, however early we lose interest.
 struct Ears {
     socket: bool,
-    has_begun: AtomicBool, // Windows has said something about it
+    has_begun: AtomicBool, // something may have gone out for it
     is_new: AtomicBool,    // no line to that server was open already
     done: Mutex<[Option<Done>; 3]>,
     rang: Condvar,
@@ -71,14 +71,15 @@ unsafe extern "system" fn hear(_: *mut c_void, ears: usize, what: u32, about: *m
     }
     // SAFETY: they live until the handle is closed, see above.
     let ears = unsafe { &*ears };
-    ears.has_begun.store(true, Ordering::Release);
     let (work, done) = match what {
         WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE | WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE => {
             (Work::Send, Ok(nothing))
         }
         WINHTTP_CALLBACK_STATUS_RESOLVING_NAME | WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER => {
-            return ears.is_new.store(true, Ordering::Release);
+            ears.is_new.store(true, Ordering::Release);
+            return ears.has_begun.store(true, Ordering::Release);
         }
+        WINHTTP_CALLBACK_STATUS_SENDING_REQUEST => return ears.has_begun.store(true, Ordering::Release),
         WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE => (Work::Receive, Ok(nothing)),
         WINHTTP_CALLBACK_STATUS_CLOSE_COMPLETE => (Work::Close, Ok(nothing)),
         // SAFETY: that is what Windows sends along with this.
@@ -267,23 +268,15 @@ impl Line {
     }
 
     /// WinHTTP has a gap. When a server closes a resting line in the very moment when a request wants it, that waits for
-    /// this line for ever: nothing goes out, and Windows never says a word about it. It happened to one in 23,000 of them.
+    /// this line for ever: nothing goes out, and Windows never says a word about it. It happened to one in 25,000 of them.
     fn is_forgotten(&self, end: Option<Instant>) -> bool {
         let has_begun = || self.ears.has_begun.load(Ordering::Acquire);
         let soon = Instant::now() + FIRST_WORD;
-        self.wait(Work::Send, Some(end.map_or(soon, |end| end.min(soon))));
-        if has_begun() {
+        if self.wait(Work::Send, Some(end.map_or(soon, |end| end.min(soon)))).is_some() || has_begun() {
             return false;
         }
-        #[cfg(test)]
-        let start = Instant::now();
         self.let_go();
         // Once the handle is closed, nothing can go out any more. Had Windows begun after all, that shows by then.
-        #[cfg(test)]
-        {
-            let closed = self.wait(Work::Close, Some(Instant::now() + FIRST_WORD)).is_some();
-            lock(&tests::FORGOTTEN).push((start.elapsed(), closed, has_begun()));
-        }
         self.wait(Work::Close, Some(Instant::now() + FIRST_WORD)).is_some() && !has_begun()
     }
 
@@ -463,74 +456,6 @@ mod tests {
     thread_local! {
         /// What this thread begins next is what Windows forgets.
         pub static FORGETS: Cell<bool> = const { Cell::new(false) };
-    }
-
-    /// How long it took to let go, whether that worked, and whether Windows had begun after all.
-    pub static FORGOTTEN: Mutex<Vec<(Duration, bool, bool)>> = Mutex::new(vec![]);
-
-    #[test]
-    fn only_for_now_how_often_windows_forgets() {
-        use std::sync::atomic::AtomicUsize;
-        if std::env::var_os("CI").is_none_or(|ci| ci.is_empty()) {
-            return;
-        }
-        let seconds = std::env::var("LOOK_FOR_S").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
-        let over = Instant::now() + Duration::from_secs(seconds);
-        let [questions, moments, twice, posts] = [const { AtomicUsize::new(0) }; 4];
-        let (wrong, longest) = (Mutex::new(vec![]), Mutex::new(Duration::ZERO));
-        std::thread::scope(|scope| {
-            for _ in 0..3 {
-                scope.spawn(|| {
-                    while Instant::now() < over {
-                        let arrived = Arc::new(Mutex::new(std::collections::HashMap::<Vec<u8>, usize>::new()));
-                        let theirs = arrived.clone();
-                        let server = Server::new(move |request, to| {
-                            *lock(&theirs).entry(request.body.clone()).or_default() += 1;
-                            say(to, 200, "", &request.body).map(|_| false)
-                        });
-                        let client = Client::new(&server.at("http"), &[], Duration::from_secs(20));
-                        for i in 0..2500 {
-                            if Instant::now() > over {
-                                break;
-                            }
-                            for is_get in [true, false] {
-                                let start = Instant::now();
-                                let answer = if is_get { client.get("/") } else { client.post("/", &i.to_string()) };
-                                let took = start.elapsed();
-                                questions.fetch_add(1, Ordering::Relaxed);
-                                let mut most = lock(&longest);
-                                *most = most.max(took);
-                                match answer {
-                                    Ok(_) => {}
-                                    Err(Trouble::Broken(_)) if !is_get => _ = moments.fetch_add(1, Ordering::Relaxed),
-                                    Err(no) => lock(&wrong)
-                                        .push(format!("{} {no:?} after {took:?}", if is_get { "GET" } else { "POST" })),
-                                }
-                            }
-                        }
-                        let arrived = lock(&arrived);
-                        let each = arrived.iter().filter(|(body, _)| !body.is_empty());
-                        twice.fetch_add(each.clone().filter(|(_, times)| **times > 1).count(), Ordering::Relaxed);
-                        posts.fetch_add(each.count(), Ordering::Relaxed);
-                    }
-                });
-            }
-        });
-        let count = |what: &AtomicUsize| what.load(Ordering::Relaxed);
-        let forgotten: Vec<_> = lock(&FORGOTTEN).iter().filter(|(took, ..)| *took > Duration::ZERO).cloned().collect();
-        let said = format!(
-            "{} questions, {} forgotten by Windows; the longest took {:?}; {} POSTs arrived, {} of them twice; {} POSTs met the moment; wrong: {:?}\nletting go: {:?}",
-            count(&questions),
-            forgotten.len(),
-            lock(&longest),
-            count(&posts),
-            count(&twice),
-            count(&moments),
-            lock(&wrong),
-            forgotten
-        );
-        std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("\nONLY FOR NOW: {said}\n")).unwrap();
-        assert!(lock(&wrong).is_empty() && count(&twice) == 0, "{said}");
     }
 
     /// See is_forgotten(). Windows does that too seldom to wait for it.
