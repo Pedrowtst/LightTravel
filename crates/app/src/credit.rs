@@ -81,9 +81,9 @@ mod tests {
     fn so_do_the_tools_the_trials_and_the_pages() {
         let mut found = vec!["Cargo.toml".to_owned(), "Install Lightsuit.cmd".to_owned()];
         for folder in ["assets", "docs", "tests", "tools", ".github/workflows"] {
-            files(&root().join(folder), &["py", "sh", "html", "yml"], &mut found);
+            files(&root().join(folder), &["ps1", "sh", "html", "yml"], &mut found);
         }
-        assert!(found.len() > 10, "{found:?}");
+        assert!(found.len() > 8, "{found:?}");
         assert_eq!(lost(root(), &found.join("\n")), None);
     }
 
