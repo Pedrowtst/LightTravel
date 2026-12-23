@@ -11,6 +11,7 @@ import socket
 import sys
 import threading
 import time
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
@@ -196,16 +197,18 @@ def main() -> None:
     try:
         code = asyncio.run(_run_gui_session(settings, log_fh, door, "--updated" in sys.argv))
         sys.exit(code)
-    except Exception as exc:
-        log_fh.write(f"[FATAL] {type(exc).__name__}\n")
+    except Exception:
+        why = traceback.format_exc()
+        if settings.gemini_api_key:
+            why = why.replace(settings.gemini_api_key, "(the key)")
+        log_fh.write(f"\n{time.strftime('%Y-%m-%d %H:%M:%S')} Lightsuit {__version__} has stopped\n{why}")
         log_fh.flush()
-        try:
+        with contextlib.suppress(Exception):
             _show_notice_gui(
-                "Lightsuit Error",
-                f"Lightsuit could not start ({type(exc).__name__}). Check {log_path}",
+                "Lightsuit",
+                "Lightsuit has stopped. Please open it again.\n\n"
+                f"If that does not help, the end of this file says why:\n{log_path}",
             )
-        except Exception:
-            pass
         sys.exit(1)
     finally:
         with contextlib.suppress(Exception):
