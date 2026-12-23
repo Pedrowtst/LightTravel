@@ -131,6 +131,7 @@ windows! {
     fn is_start_menu(window: Window) -> bool;
     fn is_terminal(window: Window, by_title: bool) -> bool;
     fn is_locked() -> bool;
+    fn taskbar() -> Window;
     fn in_full_screen(but: &HashSet<u32>) -> bool;
     fn raise_window(window: Window);
     fn show_window(window: Window, behind: Window);
@@ -144,6 +145,10 @@ pub trait Eyes: Send + Sync {
     fn screen(&self) -> Arc<dyn Eye>;
     fn settled(&self, eye: &dyn Eye, since: &Shot, limit: f64, answers: &dyn Fn() -> bool) -> Result<Shot, Unseen>;
     fn controls(&self, window: Window) -> Vec<Control>;
+    /// Its buttons with the names that its maker gave them, which are the same in every language.
+    fn with_ids(&self, _window: Window) -> Vec<(String, Control)> {
+        vec![]
+    }
     fn read(&self, picture: Picture) -> Vec<Item>;
     fn tabs(&self, window: Window) -> Vec<String>;
     /// "turned", or "there" when it showed already.
@@ -174,6 +179,14 @@ pub trait Body: Send + Sync {
     fn open_app(&self, target: &str) -> Opened;
     /// For the person, who has asked for it on the bar.
     fn open_page(&self, address: &str);
+    /// The page of something that most people use in their browser, unless it is installed here.
+    fn site(&self, _name: &str) -> Option<String> {
+        None
+    }
+    /// What the browser is called that opens pages by itself.
+    fn browser_name(&self) -> String {
+        String::new()
+    }
 
     fn is_their_turn(&self, window: Window) -> bool;
     fn must_wait(&self) -> bool;
@@ -262,6 +275,9 @@ impl Eyes for Computer {
     fn controls(&self, window: Window) -> Vec<Control> {
         self.reader.controls(window, Duration::from_millis(500))
     }
+    fn with_ids(&self, window: Window) -> Vec<(String, Control)> {
+        self.reader.with_ids(window)
+    }
     fn read(&self, picture: Picture) -> Vec<Item> {
         match eyes::read_labels(picture) {
             Ok(rows) => eyes::phrases(&rows, picture),
@@ -340,6 +356,12 @@ impl Body for Computer {
     }
     fn open_app(&self, target: &str) -> Opened {
         hands::open_app_or_url(target, true)
+    }
+    fn site(&self, name: &str) -> Option<String> {
+        hands::site(name)
+    }
+    fn browser_name(&self) -> String {
+        hands::browser_name()
     }
     fn open_page(&self, address: &str) {
         hands::open_page(address, false);

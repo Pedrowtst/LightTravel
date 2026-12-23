@@ -17,7 +17,7 @@
 //! those pages. Any app it wants to open is "not found", and any web address leads to the page of the goal, so it touches
 //! nothing else and nothing on the internet.
 //!
-//! Only because of that, nobody is asked here. The library has no way to work without asking, and gets none for this file
+//! Only because of that, nobody is asked here. The library lets no AI app work without asking, and does not for this file
 //! either. So the desk is taken from its source, with something else where it looks for the bar.
 
 use std::collections::{HashSet, VecDeque};
@@ -55,6 +55,7 @@ from_the_source! {
     acting: "../src/acting.rs",
     asked: "../src/asked.rs",
     audit: "../src/audit.rs",
+    by_hand: "../src/by_hand.rs",
     desk: "../src/desk.rs",
     line: "../src/line.rs",
     parts: "../src/parts.rs",
@@ -373,6 +374,10 @@ impl Windows for World {
     }
     fn showing(&self) -> Vec<(Window, Area)> {
         vec![]
+    }
+    /// It leads to everything else on this computer.
+    fn taskbar(&self) -> Window {
+        Window::NONE
     }
     as_usual! {
         front_window() -> Window;

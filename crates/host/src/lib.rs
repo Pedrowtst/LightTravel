@@ -4,6 +4,7 @@
 mod acting;
 mod asked;
 mod audit;
+mod by_hand;
 mod desk;
 mod host;
 mod line;

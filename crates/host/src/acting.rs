@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use lightsuit_bar::talk::{Command, Kind, State};
 use lightsuit_eyes::{Item, Shot, Unseen};
 use lightsuit_hands::{self as hands, Way};
-use lightsuit_policy::{blocked, is_letter, is_space, quoted, sensitive};
+use lightsuit_policy::{blocked, is_a_chat, is_letter, is_space, needs_a_yes, quoted, sensitive, stands_for};
 use lightsuit_sight::{self as sight, Steps, Watcher, same_spot, what_changed};
 use lightsuit_windows::{Listed, Window};
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ use crate::seeing::{View, say};
 const NO_CLICK: &str = " (changed without a click, because another window is in front. If the app has not noticed, use \
                         focus and click again)";
 const CROSSED: &str = " (the person's mouse came in between, so see whether it is right)";
-const BROWSERS: &[&str] = &["chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "arc"];
+pub const BROWSERS: &[&str] = &["chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "arc"];
 pub const ROW: usize = 5; // keys as in a game. An AI that sends more in one plan is guessing
 const SEEN_S: f64 = 0.3; // how long to wait for what one of them does
 
@@ -218,6 +218,54 @@ impl Job<'_> {
         Ok(self.report(view, notes.join("\n"), vec![]))
     }
 
+    /// The same for Lightsuit's own assistant, whose steps still come while the first ones are done. A last one that only
+    /// says "finished" means that nobody needs to see what came of them.
+    pub fn act_along(&mut self, steps: &mut dyn Iterator<Item = Value>) -> Done<(Vec<Value>, bool)> {
+        let desk = self.desk;
+        self.work.before = None;
+        let (mut plan, mut notes, mut failed, mut waited) = (vec![], vec![], false, false);
+        while !failed && let Some(step) = steps.next() {
+            if step.get("do").is_none() && is_there(&step, "finished") {
+                desk.check()?;
+                return Ok((vec![say(notes.join("\n") + "\nFinished.")], true));
+            }
+            plan.push(describe(&self.with_names(&step))?);
+            let number = plan.len();
+            desk.set_plan(plan.clone(), number - 1);
+            desk.tell(State::Working);
+            let started = desk.parts.eyes.now();
+            let what = step.get("do").map_or("None".into(), lightsuit_policy::said);
+            let record = desk.audit.start(&desk.record, &self.session.who, &format!("step:{what}"), &json!({}));
+            if record == 0 {
+                return Err(No::Broken("OperationalError")); // what cannot be written down is not done
+            }
+            let done = self.step(&step);
+            let took = (desk.parts.eyes.now() - started) * 1000.0;
+            desk.audit.finish(record, took, if done.is_ok() { "succeeded" } else { "failed" }, true, None);
+            waited = is(&step, "do", "wait_for");
+            match done {
+                Ok(hint) => notes.push(format!("{number}. Done: {}{hint}", plan[number - 1])),
+                Err(No::Halt(why) | No::Unseen(Unseen { text: why, .. })) => {
+                    failed = true;
+                    notes.push(format!("{number}. Not done: {}. {why}\nNo later step was run.", plan[number - 1]));
+                }
+                Err(no) => return Err(no),
+            }
+        }
+        if desk.is_stopped() {
+            notes.extend((!failed).then(|| desk.why()));
+            return halt(notes.join("\n"));
+        }
+        desk.set_at(plan.len());
+        desk.tell(State::Working);
+        let before = self.work.before.clone().filter(|_| failed || !waited);
+        let view = self.see(true, before.as_ref()).map_err(|no| {
+            notes.push(no.text);
+            No::Unseen(Unseen { text: notes.join("\n"), hint: no.hint })
+        })?;
+        Ok((self.report(view, notes.join("\n"), vec![]), !failed))
+    }
+
     fn one_step(&mut self, step: &Value, last: Option<&Value>, row: &mut Option<Steps>) -> Done<String> {
         if let Some(row) = row.as_mut().filter(|row| row.is_waiting() && !is(step, "do", "wait")) {
             let soon = self.work.before.clone().filter(|_| last.is_some_and(plays));
@@ -298,8 +346,15 @@ impl Job<'_> {
         Ok(shot)
     }
 
+    /// The app of a window by the names that it has.
+    fn names_of(&self, window: Window) -> (String, String) {
+        let (windows, root) = (&self.desk.parts.windows, self.desk.parts.windows.root_window(window));
+        let app = windows.list_top_windows().into_iter().find(|w| w.window == root).map(|w| w.app);
+        (app.unwrap_or_default(), windows.title_of(window))
+    }
+
     /// One thing the hands do.
-    fn with_hands<T>(&self, action: impl FnOnce(&dyn Body) -> Result<T, hands::No>) -> Done<T> {
+    pub fn with_hands<T>(&self, action: impl FnOnce(&dyn Body) -> Result<T, hands::No>) -> Done<T> {
         self.desk.check()?;
         action(&*self.desk.parts.body).or_else(|no| {
             self.desk.check()?; // when the person stopped it, that is the reason to give
@@ -426,7 +481,11 @@ impl Job<'_> {
             if blocked("click_visual_target", &what) {
                 return halt(format!("Lightsuit does not open “{}”.", place.name()));
             }
-            if sensitive("click_visual_target", &what) && asked.as_deref() != Some(place.name()) {
+            let asks = match self.session.wish() {
+                Some(wish) => needs_a_yes(place.name(), &wish),
+                None => sensitive("click_visual_target", &what),
+            };
+            if asks && asked.as_deref() != Some(place.name()) {
                 let (name, title) = (place.name().to_owned(), self.desk.parts.windows.title_of(place.window));
                 let kind = format!("click {}", self.desk.parts.eyes.norm(&name));
                 self.review(&kind, &format!("Click “{name}”?"), &title)?;
@@ -491,7 +550,15 @@ impl Job<'_> {
         if blocked("type_text", &what) {
             return halt("Lightsuit does not type into terminals or the Run box.");
         }
-        if sensitive("type_text", &what) {
+        let asks = match self.session.wish() {
+            // There, every line is sent by itself.
+            Some(wish) => {
+                let (app, title) = self.names_of(window);
+                text.contains(['\n', '\r']) && is_a_chat(&app, &title) && needs_a_yes("Send", &wish)
+            }
+            None => sensitive("type_text", &what),
+        };
+        if asks {
             let title = parts.windows.title_of(window);
             self.review(&format!("lines {title}"), "Type several lines here?", &title)?;
         }
@@ -505,6 +572,9 @@ impl Job<'_> {
             parts.bar.act(spot, (0.0, 0.0), false, Kind::Type);
         }
         let window = self.here()?;
+        if self.session.wish().is_some() {
+            return self.type_out(window, text);
+        }
         self.with_hands(|hands| hands.write(window, text))?;
         Ok(())
     }
@@ -520,7 +590,14 @@ impl Job<'_> {
             return halt("Lightsuit does not use that shortcut. To start an app, use open with its name.");
         }
         let window = self.here()?;
-        if sensitive("press_hotkey", &what) {
+        let asks = match self.session.wish() {
+            Some(wish) => {
+                let (app, title) = self.names_of(window);
+                stands_for(&keys, &app, &title).is_some_and(|button| needs_a_yes(button, &wish))
+            }
+            None => sensitive("press_hotkey", &what),
+        };
+        if asks {
             let title = self.desk.parts.windows.title_of(window);
             let shown = keys.iter().map(|key| capitalized(key)).collect::<Vec<_>>().join(" + ");
             self.review(&format!("{shown} {title}"), &format!("Press {shown}?"), &title)?;
@@ -542,10 +619,15 @@ impl Job<'_> {
         if blocked("open_app", &json!({"target": target})) {
             return halt(format!("Lightsuit does not open “{target}”."));
         }
-        let (parts, limits) = (&self.desk.parts, self.desk.limits);
+        if self.session.wish().is_some()
+            && let Some(hint) = self.open_by_hand(target)?
+        {
+            return Ok(hint);
+        }
+        let parts = &self.desk.parts;
         let (busy, theirs, began) =
             (parts.body.busy_elsewhere(Window::NONE), parts.windows.front_window(), parts.eyes.now());
-        let titles: HashMap<_, _> = self.work.were_open.iter().map(|w| (*w, parts.windows.title_of(*w))).collect();
+        let titles = self.titles();
         let result = parts.body.open_app(target);
         if result.denied {
             return halt("Lightsuit does not allow that. Do not try it another way.");
@@ -563,16 +645,8 @@ impl Job<'_> {
             };
             return halt(why + " Another app may do the same, and so may a website: open takes a web address, too.");
         }
-        let (mut window, mut waited) = (Window::NONE, 0.0);
-        while !window.is_some() && waited < limits.open {
-            self.desk.pause(0.05)?;
-            waited = parts.eyes.now() - began;
-            window = self.opened(&titles);
-            if !window.is_some() && waited > 1.5 {
-                // It was open already, and nothing has moved.
-                window = self.find_window(target).map_or(Window::NONE, |found| found.window);
-            }
-        }
+        let window = self.await_opened(&titles, target, began)?;
+        let waited = parts.eyes.now() - began;
         let program = |window: Window| parts.windows.program_of(window);
         if busy && window.is_some() && program(parts.windows.front_window()) == program(window) {
             let (used, ago) = parts.body.last_used(); // it opened over what they are doing
@@ -580,6 +654,26 @@ impl Job<'_> {
         }
         self.start_in(window)?;
         Ok(String::new())
+    }
+
+    /// What the windows are called before something opens.
+    pub fn titles(&self) -> HashMap<Window, String> {
+        self.work.were_open.iter().map(|w| (*w, self.desk.parts.windows.title_of(*w))).collect()
+    }
+
+    /// Waits for the window of what was opened, for as long as an app may take. It may not get one.
+    pub fn await_opened(&self, titles: &HashMap<Window, String>, target: &str, began: f64) -> Done<Window> {
+        let (mut window, mut waited) = (Window::NONE, 0.0);
+        while !window.is_some() && waited < self.desk.limits.open {
+            self.desk.pause(0.05)?;
+            waited = self.desk.parts.eyes.now() - began;
+            window = self.opened(titles);
+            if !window.is_some() && waited > 1.5 {
+                // It was open already, and nothing has moved.
+                window = self.find_window(target).map_or(Window::NONE, |found| found.window);
+            }
+        }
+        Ok(window)
     }
 
     /// The window that an app or a page has just opened in, once it is there.
@@ -599,7 +693,7 @@ impl Job<'_> {
         page.map_or(Window::NONE, |page| page.window)
     }
 
-    fn start_in(&mut self, window: Window) -> Done<()> {
+    pub fn start_in(&mut self, window: Window) -> Done<()> {
         self.work_in(window);
         self.mark();
         self.work.before = Some(self.picture(None)?);

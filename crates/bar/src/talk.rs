@@ -108,6 +108,7 @@ pub enum Kind {
 #[serde(default)]
 pub struct Drive {
     pub who: String,
+    pub title: String, // what it is about, in a few words. Without one, the name stands there
     pub state: State,
     pub steps: Vec<String>,
     pub at: usize,

@@ -147,7 +147,10 @@ pub fn say(text: impl Into<String>) -> Value {
 
 impl Job<'_> {
     pub fn look(&mut self, args: &Value) -> Done<Vec<Value>> {
-        self.desk.tell(State::Working);
+        // Their own assistant looks before it knows whether there is anything to do at all.
+        if self.session.wish().is_none() {
+            self.desk.tell(State::Working);
+        }
         self.follow();
         self.mark();
         let wanted = text(args, "window");

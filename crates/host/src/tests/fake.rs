@@ -647,6 +647,9 @@ impl Windows for Fake {
     fn is_locked(&self) -> bool {
         self.windows().notices == 1
     }
+    fn taskbar(&self) -> Window {
+        self.windows().panes.iter().find(|p| p.kind == "Shell_TrayWnd").map_or(Window::NONE, |p| Window(p.id))
+    }
     fn in_full_screen(&self, but: &HashSet<u32>) -> bool {
         let desktop = self.windows();
         let Some(front) = desktop.find(desktop.root(desktop.front)) else { return false };
@@ -711,6 +714,10 @@ impl Eyes for Eyeing {
             area: area(p.area.left + x - 14, p.area.top + y - 6, p.area.left + x + 14, p.area.top + y + 6),
         };
         p.controls.iter().map(control).collect()
+    }
+    /// The names of the taskbar are the ones that its maker gave them.
+    fn with_ids(&self, window: Window) -> Vec<(String, Control)> {
+        self.controls(window).into_iter().map(|control| (control.name.clone(), control)).collect()
     }
     fn read(&self, picture: Picture) -> Vec<Item> {
         let desktop = self.0.windows();

@@ -65,6 +65,10 @@ pub struct App {
     window: AtomicIsize,
     eye: Mutex<Option<(Window, Arc<dyn Eye>)>>,
     own: Mutex<Own>,
+    /// What the person wants, in their own words. Only their own assistant knows that.
+    wish: Mutex<Option<String>>,
+    /// What that is about, in a few words for the bar.
+    title: Mutex<String>,
 }
 
 /// What only its own calls look at.
@@ -104,7 +108,44 @@ impl Session {
             window: AtomicIsize::new(0),
             eye: Mutex::new(None),
             own: Mutex::default(),
+            wish: Mutex::default(),
+            title: Mutex::default(),
         }))
+    }
+
+    /// For Lightsuit's own assistant, and for nothing else. The person has asked Lightsuit itself, so it needs no other yes
+    /// to begin, and it does everything where they can watch. No app can get here, because this never leaves the program.
+    pub fn of_the_person() -> Session {
+        let session = Session::new("Lightsuit", HashSet::new());
+        session.wants("");
+        session
+    }
+
+    /// From now on it works on this. words: what the person has said or written, and nothing that stood on the screen,
+    /// because these words are their yes to what cannot be taken back.
+    pub fn wants(&self, words: &str) {
+        *locked(&self.wish) = Some(words.to_owned());
+        locked(&self.title).clear();
+        self.allowed.store(true, SeqCst);
+        self.paused.store(false, SeqCst);
+        self.set_window(Window::NONE);
+        let mut own = locked(&self.own);
+        own.granted.clear();
+    }
+
+    /// They have said more, and that counts as well.
+    pub fn wants_more(&self, words: &str) {
+        if let Some(wish) = &mut *locked(&self.wish) {
+            *wish = format!("{wish}\n{words}");
+        }
+    }
+
+    pub fn set_title(&self, title: &str) {
+        *locked(&self.title) = title.to_owned();
+    }
+
+    pub(crate) fn wish(&self) -> Option<String> {
+        locked(&self.wish).clone()
     }
 
     fn is(&self, other: &Session) -> bool {
@@ -279,6 +320,15 @@ impl Desk {
         self.call_with(session, tool, args, &Ticket::default())
     }
 
+    /// The steps of an act while they still come, for Lightsuit's own assistant. Also whether all of them worked.
+    pub fn act_along(
+        &self,
+        session: &Session,
+        steps: &mut dyn Iterator<Item = Value>,
+    ) -> Result<(Vec<Value>, bool), Halt> {
+        self.guarded(|| self.with_turn(session, &Ticket::default(), |job| job.act_along(steps)))
+    }
+
     /// The same for a call that can be taken back meanwhile.
     pub(crate) fn call_with(
         &self,
@@ -287,7 +337,11 @@ impl Desk {
         args: &Value,
         ticket: &Ticket,
     ) -> Result<Vec<Value>, Halt> {
-        let done = catch_unwind(AssertUnwindSafe(|| self.run(session, tool, args, ticket)));
+        self.guarded(|| self.run(session, tool, args, ticket))
+    }
+
+    fn guarded<T>(&self, act: impl FnOnce() -> Done<T>) -> Result<T, Halt> {
+        let done = catch_unwind(AssertUnwindSafe(act));
         done.unwrap_or(Err(No::Broken("Panic"))).map_err(|no| {
             Halt(match no {
                 No::Halt(text) => text,
@@ -299,19 +353,29 @@ impl Desk {
     }
 
     fn run(&self, session: &Session, tool: &str, args: &Value, ticket: &Ticket) -> Done<Vec<Value>> {
-        let action = match tool {
-            "look" => Job::look,
-            "act" => Job::act,
-            "react" => Job::react,
-            "show" => Job::show,
-            _ => return halt(format!("Lightsuit has no tool called {tool}.")),
-        };
+        if !["look", "act", "react", "show"].contains(&tool) {
+            return halt(format!("Lightsuit has no tool called {tool}."));
+        }
+        self.with_turn(session, ticket, |job| match tool {
+            "look" => job.look(args),
+            "act" => job.act(args),
+            "react" => job.react(args),
+            _ => job.show(args),
+        })
+    }
+
+    fn with_turn<T>(
+        &self,
+        session: &Session,
+        ticket: &Ticket,
+        action: impl FnOnce(&mut Job) -> Done<T>,
+    ) -> Done<T> {
         let _turn = self.take_turn(&session.who, Some((session, ticket))).map_err(|Halt(text)| No::Halt(text))?;
         let _ending = Ending(self, session);
         self.parts.body.set_home(&session.home);
         let mut job = Job { desk: self, session, own: locked(&session.own), work: locked(&self.work) };
         job.permission()?;
-        action(&mut job, args)
+        action(&mut job)
     }
 
     /// One AI at a time, so that the person can follow what happens.
@@ -359,8 +423,16 @@ impl Desk {
         }
     }
 
+    /// The person has stopped their own assistant.
+    pub fn halt(&self, session: &Session) {
+        let mut state = self.state();
+        if state.driver.as_ref().is_some_and(|driver| driver.is(session)) {
+            self.interrupt(&mut state, "The person stopped you.");
+        }
+    }
+
     /// The AI is done or gone: fold the bar away.
-    pub(crate) fn finish(&self, done: bool) {
+    pub fn finish(&self, done: bool) {
         self.finish_if(done, |_| true);
     }
 
@@ -449,13 +521,20 @@ impl Desk {
     pub(crate) fn escaped(&self) {
         let paused = {
             let mut state = self.state();
-            let driver = state.driver.clone().filter(|_| state.active);
-            if let Some(driver) = &driver {
-                driver.paused.store(true, SeqCst);
-                state.resumed = false;
-                self.interrupt(&mut state, "The person paused you.");
+            match state.driver.clone().filter(|_| state.active) {
+                // Their own assistant does not wait to go on: it does that with their next words.
+                Some(driver) if driver.wish().is_some() => {
+                    self.interrupt(&mut state, "The person stopped you.");
+                    false
+                }
+                Some(driver) => {
+                    driver.paused.store(true, SeqCst);
+                    state.resumed = false;
+                    self.interrupt(&mut state, "The person paused you.");
+                    true
+                }
+                None => false,
             }
-            driver.is_some()
         };
         if paused {
             self.parts.bar.send(Command::Rest);
@@ -524,7 +603,8 @@ impl Desk {
         self.changed.notify_all();
     }
 
-    pub(crate) fn is_stopped(&self) -> bool {
+    /// Whether the person has ended what was going on.
+    pub fn is_stopped(&self) -> bool {
         self.stop.load(SeqCst) || !self.parts.bar.is_there()
     }
 
@@ -594,6 +674,7 @@ impl Desk {
         let (windows, window) = (&self.parts.windows, driver.window());
         Drive {
             who: driver.who.clone(),
+            title: locked(&driver.title).clone(),
             state: shown,
             steps,
             at,
@@ -665,7 +746,11 @@ impl Desk {
             None => Some(Answer::Deny),
         });
         self.state().question = None;
+        let is_theirs = session.wish().is_some();
         let Some(answer) = answered else {
+            if is_theirs {
+                self.interrupt(&mut self.state(), "The person has not answered.");
+            }
             self.fold();
             return if self.parts.windows.in_full_screen(&session.home) {
                 // Where the bar does not disturb them.
@@ -683,6 +768,9 @@ impl Desk {
         self.check()?; // it was paused or stopped, or the app left
         match answer {
             Answer::Deny => {
+                if is_theirs {
+                    self.interrupt(&mut self.state(), "The person said no."); // that ends all of it
+                }
                 self.finish(false);
                 return halt("The person said no. Do not try it another way.");
             }
