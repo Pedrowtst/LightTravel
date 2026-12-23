@@ -29,6 +29,8 @@ checks. Your settings, your key and your connected apps stay as they are.
 - Menus of programs such as VLC and OBS are menus for Lightsuit now. Before, it clicked on what lies under them.
 - When you talk to Lightsuit yourself, an error stays on the bar until you have read it. Before, "Ready" took its place at
   once. And no sentence gets lost any more while the line to Google is renewed.
+- Browsers tell the names of the fields in a page only after a moment. Before, an AI that had looked too early never got
+  them while nothing in the page moved.
 - In a program that an AI writes, `else` after a loop and several `except` do what they say.
 
 **No longer there**
