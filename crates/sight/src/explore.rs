@@ -501,8 +501,11 @@ fn where_not_alike(old: Picture, new: Picture) -> Option<(usize, usize, usize, u
 /// What the things did that have moved is known already, so it does not count here.
 fn news(step: &Step, change: &Change, read: &mut impl FnMut(Picture) -> Vec<Item>) -> String {
     let Some((before, after)) = &step.changed else { return String::new() };
-    let differs = before.view().all().zip(after.view().all()).map(|(a, b)| u8::from(a != b)).collect();
-    let mut differs = Mask { cells: differs, width: before.width, height: before.height };
+    let mut cells = Vec::with_capacity(before.width * before.height);
+    for (a, b) in before.view().rows().zip(after.view().rows()) {
+        cells.extend(a.iter().zip(b).map(|(a, b)| u8::from(a != b)));
+    }
+    let mut differs = Mask { cells, width: before.width, height: before.height };
     let things = change
         .moved
         .iter()

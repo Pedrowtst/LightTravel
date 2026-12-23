@@ -68,14 +68,19 @@ impl Image {
         Image { pixels, width, height }
     }
 
+    /// A copy. It is made in whole rows, because one pixel after the other takes ten times as long.
     pub fn of(picture: Picture) -> Self {
-        Image::new(picture.rows().flat_map(<[Pixel]>::as_flattened).copied().collect(), picture.width, picture.height)
+        let mut pixels = Vec::with_capacity(picture.width * picture.height);
+        picture.rows().for_each(|row| pixels.extend_from_slice(row));
+        Image::new(pixels.into_flattened(), picture.width, picture.height)
     }
 
     /// Every second pixel of every second row.
     pub fn half_of(picture: Picture) -> Self {
-        let pixels = picture.rows().step_by(2).flat_map(|row| row.chunks(2)).flat_map(|both| both[0]).collect();
-        Image::new(pixels, picture.width.div_ceil(2), picture.height.div_ceil(2))
+        let (width, height) = (picture.width.div_ceil(2), picture.height.div_ceil(2));
+        let mut pixels: Vec<Pixel> = Vec::with_capacity(width * height);
+        picture.rows().step_by(2).for_each(|row| pixels.extend(row.iter().step_by(2)));
+        Image::new(pixels.into_flattened(), width, height)
     }
 
     pub fn view(&self) -> Picture<'_> {

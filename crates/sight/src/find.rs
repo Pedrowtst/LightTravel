@@ -225,9 +225,10 @@ fn middle(cells: &Mask, patch: Cells, step: usize) -> (usize, usize) {
 
 impl Mask {
     fn part(&self, part: Cells) -> Mask {
-        let rows =
-            (part.top..part.bottom).flat_map(|y| &self.cells[y * self.width + part.left..y * self.width + part.right]);
-        Mask { cells: rows.copied().collect(), width: part.right - part.left, height: part.bottom - part.top }
+        let (width, height) = (part.right - part.left, part.bottom - part.top);
+        let mut cells = Vec::with_capacity(width * height);
+        (part.top..part.bottom).for_each(|y| cells.extend_from_slice(&self.row(y)[part.left..part.right]));
+        Mask { cells, width, height }
     }
 
     fn clear(&mut self, part: Cells) {
