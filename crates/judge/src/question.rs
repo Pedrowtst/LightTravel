@@ -8,7 +8,7 @@ use lightsuit_web::{Client, Reply, Trouble as Lost};
 use serde::de::{DeserializeOwned, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::Trouble;
+use crate::{Reason, Trouble};
 
 /// Names with something to each of them, in their own order. The same name counts once.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -126,10 +126,11 @@ pub fn were_apart(apart: &BTreeSet<BTreeSet<String>>, a: &str, b: &str) -> bool 
 
 pub fn post(web: &Client, path: &str, body: &impl Serialize) -> Result<Reply, Trouble> {
     let body = serde_json::to_string(body).map_err(|_| Trouble::NoAnswer("ValueError".into()))?;
-    web.post(path, &body).map_err(|why| match why {
-        Lost::TookTooLong => Trouble::NoAnswer("ReadTimeout".into()),
-        Lost::Broken(_) => Trouble::NoAnswer("ConnectError".into()),
-    })
+    web.post(path, &body).map_err(lost)
+}
+
+pub fn lost(why: Lost) -> Trouble {
+    Trouble::NoAnswer(Reason::from(if why == Lost::TookTooLong { "ReadTimeout" } else { "ConnectError" }))
 }
 
 /// What a reply says, if it is a good one.
@@ -138,11 +139,11 @@ pub fn checked<T: DeserializeOwned>(reply: &Reply) -> Result<T, Trouble> {
         return Err(Trouble::Busy(pause_in(&String::from_utf8_lossy(&reply.body)).unwrap_or(2.0).min(30.0)));
     }
     if !(200..300).contains(&reply.status) {
-        return Err(Trouble::NoAnswer("HTTPStatusError".into()));
+        return Err(Trouble::NoAnswer(Reason { status: Some(reply.status), ..Reason::from("HTTPStatusError") }));
     }
     serde_json::from_slice(&reply.body).map_err(|why| {
         let missing = why.classify() == serde_json::error::Category::Data;
-        Trouble::NoAnswer(if missing { "KeyError" } else { "JSONDecodeError" }.into())
+        Trouble::NoAnswer(Reason::from(if missing { "KeyError" } else { "JSONDecodeError" }))
     })
 }
 

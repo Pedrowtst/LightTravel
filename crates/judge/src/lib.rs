@@ -15,6 +15,7 @@ mod question;
 mod tests;
 
 use std::collections::BTreeSet;
+use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -51,8 +52,27 @@ impl Choice {
 pub enum Trouble {
     /// The provider asks for a pause of so many seconds.
     Busy(f64),
-    /// What went wrong, in one word: the one that Python has for it.
-    NoAnswer(String),
+    NoAnswer(Reason),
+}
+
+/// What went wrong, in one word: the one that Python has for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reason {
+    word: String,
+    /// Of a reply that says no, such as 401.
+    pub status: Option<u16>,
+}
+
+impl From<&str> for Reason {
+    fn from(word: &str) -> Reason {
+        Reason { word: word.into(), status: None }
+    }
+}
+
+impl fmt::Display for Reason {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.word)
+    }
 }
 
 pub type Apart = BTreeSet<BTreeSet<String>>;
@@ -62,6 +82,11 @@ pub trait Judge: Send + Sync {
     fn name(&self) -> &str;
     /// Get ready, so that the first decision is not the slowest.
     fn warm(&self);
+    /// The same, and say what is in the way, if something is.
+    fn ready(&self) -> Result<(), Trouble> {
+        self.warm();
+        Ok(())
+    }
     /// The one thing that the rule says to click now.
     fn pick(&self, rule: &str, screen: &str, options: &[String]) -> Result<Choice, Trouble>;
     /// match() in Python: everything that belongs together, except what turned out not to.
@@ -74,14 +99,18 @@ pub trait Judge: Send + Sync {
 
 /// The quick model from the settings, or nothing when there is not one yet.
 pub fn judge_of(settings: &Settings) -> Option<Arc<dyn Judge>> {
-    let Settings { quick_url: url, quick_model: model, quick_key: key, gemini_key, .. } = settings;
-    if url.ends_with("/systemone") {
-        Some(Arc::new(decide::Decider::local(url, model, key)))
-    } else if !url.is_empty() {
-        Some(Arc::new(chat::Chat::new(url, model, key)))
-    } else if !gemini_key.is_empty() {
-        Some(Arc::new(decide::Decider::gemini(gemini_key, model)))
+    let Settings { quick_url: url, quick_model: model, quick_key, gemini_key, .. } = settings;
+    let key = if url.is_empty() { gemini_key } else { quick_key };
+    (!url.is_empty() || !key.is_empty()).then(|| judge_at(url, model, key))
+}
+
+/// The quick model at an address, or without one the model of Google.
+pub fn judge_at(url: &str, model: &str, key: &str) -> Arc<dyn Judge> {
+    if url.is_empty() {
+        Arc::new(decide::Decider::gemini(key, model))
+    } else if url.ends_with("/systemone") {
+        Arc::new(decide::Decider::local(url, model, key))
     } else {
-        None
+        Arc::new(chat::Chat::new(url, model, key))
     }
 }

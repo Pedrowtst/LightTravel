@@ -1,0 +1,1117 @@
+{
+ "runs": [
+  {
+   "words": [
+    "--seed",
+    "22",
+    "--cards",
+    "6",
+    "--boards",
+    "3",
+    "--squares",
+    "4",
+    "m@http://127.0.0.1:1/v1"
+   ],
+   "settings": {
+    "quick_url": "",
+    "quick_model": "gemini-decision-2",
+    "quick_key": "",
+    "gemini_api_key": ""
+   },
+   "replies": [
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"ready\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"hard\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"cheese\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"32\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"none\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"Rome\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"hate\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"sailor = boat\\nhard = soft\\nJapan = Tokyo\\nbig = small\\ngreen = verde\\nIran = Tehran\\nlaugh = cry\\ntable = mesa\\nnorth = south\\n8 times 4 = 32\\n21 plus 6 = 27\\n53 minus 5 = 48\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"chef = recipe\\nsalt = pepper\\ntoothbrush = toothpaste\\ndoor = porta\\nduck = duckling\\nstrong = weak\\nEgypt = weak\\nbee = Cairo\\nGermany = honey\\n5 times 9 = Berlin\\n8 times 11 = 45\\n43 minus 7 = 88\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"salt = 34\\nTurkey = pepper\\nopen = Ankara\\nbird = closed\\ntrue = nest\\nduck = false\\nFrance = duckling\\nhot = Paris\\nfull = cold\\n10 times 6 = empty\\n9 plus 22 = 60\\n24 plus 10 = 31\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"E8\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"A15\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"B2\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"none\"}, \"finish_reason\": \"stop\"}]}"
+    ]
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\nsoft\\nazul | hot | slow | rich | doctor | Austria\\npush | love | south | before | above | Tokyo\\nhard | laugh | snow | pepper | kid | key\\nMoscow | war | Thailand | big | school | lightning\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\ncheese\\nBogota | big | before | fogo | true | manteiga\\npeixe | chuva | sweet | boat | janela | closed\\nTurkey | full | bread | cygnet | hot | France\\nqueijo | mesa | duckling | dog | flor | leite\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n24 plus 8\\nsheep | 29 | Egypt | poor | north | down\\nthunder | deep | frog | 36 | Oslo | cry\\nkey | Rome | 28 | fire | first | 42\\n34 | 32 | 33 | empty | above | sour\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\nancient\\nchair | leite | suit | sea | depart | toothbrush\\nazul | estrela | Bogota | Tokyo | soft | Tehran\\nmodern | hammer | pull | lose | Ireland | cold\\nfogo | peace | late | slow | last | Canada\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\nItaly\\nclosed | Tehran | Budapest | Lima | south | doctor\\ncold | flor | Paris | Bangkok | Austria | London\\ntoothbrush | sapato | Rome | leite | Dublin | dry\\nTokyo | Greece | Ankara | lightning | ancient | Warsaw\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\nlove\\nend | lose | deer | butter | poor | hate\\nstreet | table | Tehran | soft | empty | camera\\nEgypt | Bogota | lock | duck | down | kid\\ndoor | laugh | depart | kitten | modern | last\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with every pair on its own line, as: first = second. Or reply none.\"},{\"role\":\"user\",\"content\":\"Rule: Every card belongs with exactly one other card. Click the two that belong together.\\nScreen:\\n21 plus 6 | laugh | Tokyo | boat | table | small\\ngreen | Iran | mesa | 53 minus 5 | Tehran | verde\\n48 | Japan | big | 27 | 8 times 4 | north\\nsouth | sailor | cry | hard | soft | 32\"}],\"max_tokens\":384,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with every pair on its own line, as: first = second. Or reply none.\"},{\"role\":\"user\",\"content\":\"Rule: Every card belongs with exactly one other card. Click the two that belong together.\\nScreen:\\ntoothpaste | salt | honey | toothbrush | door | bee\\nporta | 88 | Egypt | 8 times 11 | weak | Germany\\n45 | Cairo | duck | chef | Berlin | 43 minus 7\\n36 | strong | recipe | pepper | duckling | 5 times 9\"}],\"max_tokens\":384,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with every pair on its own line, as: first = second. Or reply none.\"},{\"role\":\"user\",\"content\":\"Rule: Every card belongs with exactly one other card. Click the two that belong together.\\nScreen:\\nhot | duck | full | 10 times 6 | Ankara | 31\\nfalse | Paris | pepper | nest | bird | salt\\ncold | 34 | 9 plus 22 | 60 | true | duckling\\nopen | Turkey | closed | France | empty | 24 plus 10\"}],\"max_tokens\":384,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and a picture with letters above it and numbers beside it. Reply with only the letter and the number of the field to click, such as C7, or none.\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Rule: Click the lit square.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,\"}}]}],\"max_tokens\":10,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and a picture with letters above it and numbers beside it. Reply with only the letter and the number of the field to click, such as C7, or none.\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Rule: Click the lit square.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,\"}}]}],\"max_tokens\":10,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and a picture with letters above it and numbers beside it. Reply with only the letter and the number of the field to click, such as C7, or none.\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Rule: Click the lit square.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,\"}}]}],\"max_tokens\":10,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and a picture with letters above it and numbers beside it. Reply with only the letter and the number of the field to click, such as C7, or none.\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Rule: Click the lit square.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,\"}}]}],\"max_tokens\":10,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    }
+   ],
+   "waited": [],
+   "said": "Questions number 22. Use --seed 22 to ask the same ones again.\n\nm@http://127.0.0.1:1/v1\n  cards    66.7 % right, # ms, p95 # ms\n  boards   50.0 % right, # ms, p95 # ms\n  squares  50.0 % right, # ms, p95 # ms\n"
+  },
+  {
+   "words": [
+    "--seed=7",
+    "--cards",
+    "6",
+    "--boards",
+    "3",
+    "--squares",
+    "4",
+    "d@http://127.0.0.1:1/v1/systemone"
+   ],
+   "settings": {
+    "quick_url": "",
+    "quick_model": "gemini-decision-2",
+    "quick_key": "",
+    "gemini_api_key": ""
+   },
+   "replies": [
+    [
+     200,
+     "{\"answers\": {\"ready\": {\"noul\": 1.0}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"pick\": {\"probabilities\": {\"sad\": 0.8, \"happy\": 0.1}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"pick\": {\"probabilities\": {\"above\": 0.8, \"below\": 0.1}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"pick\": {\"probabilities\": {\"rain\": 0.1}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"pick\": {\"probabilities\": {\"kitten\": 0.8, \"cat\": 0.1}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"pick\": {\"probabilities\": {\"porta\": 0.8, \"door\": 0.1}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"pick\": {\"probabilities\": {\"salt\": 0.8, \"pepper\": 0.1}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"q0\": {\"probabilities\": {\"below\": 1.0}}, \"q1\": {\"probabilities\": {\"dry\": 1.0}}, \"q2\": {\"probabilities\": {\"Peru\": 1.0}}, \"q3\": {\"probabilities\": {\"full\": 1.0}}, \"q4\": {\"probabilities\": {\"door\": 1.0}}, \"q5\": {\"probabilities\": {\"96\": 1.0}}, \"q6\": {\"probabilities\": {\"wet\": 1.0}}, \"q7\": {\"probabilities\": {\"11 times 6\": 1.0}}, \"q8\": {\"probabilities\": {\"tadpole\": 1.0}}, \"q9\": {\"probabilities\": {\"66\": 1.0}}, \"q10\": {\"probabilities\": {\"8 times 12\": 1.0}}, \"q11\": {\"probabilities\": {\"Lima\": 1.0}}, \"q12\": {\"probabilities\": {\"below\": 1.0}}, \"q13\": {\"probabilities\": {\"England\": 1.0}}, \"q14\": {\"probabilities\": {\"empty\": 1.0}}, \"q15\": {\"probabilities\": {\"frog\": 1.0}}, \"q16\": {\"probabilities\": {\"12 plus 18\": 1.0}}, \"q17\": {\"probabilities\": {\"porta\": 1.0}}, \"q18\": {\"probabilities\": {\"sad\": 1.0}}, \"q19\": {\"probabilities\": {\"happy\": 1.0}}, \"q20\": {\"probabilities\": {\"bee\": 1.0}}, \"q21\": {\"probabilities\": {\"above\": 1.0}}, \"q22\": {\"probabilities\": {\"honey\": 1.0}}, \"q23\": {\"probabilities\": {\"London\": 1.0}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"q0\": {\"probabilities\": {\"laugh\": 1.0}}, \"q1\": {\"probabilities\": {\"livro\": 1.0}}, \"q2\": {\"probabilities\": {\"48\": 1.0}}, \"q3\": {\"probabilities\": {\"36 minus 4\": 1.0}}, \"q4\": {\"probabilities\": {\"cry\": 1.0}}, \"q5\": {\"probabilities\": {\"owl\": 1.0}}, \"q6\": {\"probabilities\": {\"owlet\": 1.0}}, \"q7\": {\"probabilities\": {\"airplane\": 1.0}}, \"q8\": {\"probabilities\": {\"pilot\": 1.0}}, \"q9\": {\"probabilities\": {\"sweet\": 1.0}}, \"q10\": {\"probabilities\": {\"milk\": 1.0}}, \"q11\": {\"probabilities\": {\"early\": 1.0}}, \"q12\": {\"probabilities\": {\"sour\": 1.0}}, \"q13\": {\"probabilities\": {\"late\": 1.0}}, \"q14\": {\"probabilities\": {\"city\": 1.0}}, \"q15\": {\"probabilities\": {\"chuva\": 1.0}}, \"q16\": {\"probabilities\": {\"4 times 12\": 1.0}}, \"q17\": {\"probabilities\": {\"leite\": 1.0}}, \"q18\": {\"probabilities\": {\"cidade\": 1.0}}, \"q19\": {\"probabilities\": {\"32\": 1.0}}, \"q20\": {\"probabilities\": {\"51\": 1.0}}, \"q21\": {\"probabilities\": {\"33 plus 18\": 1.0}}, \"q22\": {\"probabilities\": {\"book\": 1.0}}, \"q23\": {\"probabilities\": {\"rain\": 1.0}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"q0\": {\"probabilities\": {\"below\": 1.0}}, \"q1\": {\"probabilities\": {\"owlet\": 1.0}}, \"q2\": {\"probabilities\": {\"above\": 1.0}}, \"q3\": {\"probabilities\": {\"24 plus 24\": 1.0}}, \"q4\": {\"probabilities\": {\"Sweden\": 1.0}}, \"q5\": {\"probabilities\": {\"120\": 1.0}}, \"q6\": {\"probabilities\": {\"neve\": 1.0}}, \"q7\": {\"probabilities\": {\"book\": 1.0}}, \"q8\": {\"probabilities\": {\"king\": 1.0}}, \"q9\": {\"probabilities\": {\"40 minus 8\": 1.0}}, \"q10\": {\"probabilities\": {\"livro\": 1.0}}, \"q11\": {\"probabilities\": {\"lamb\": 1.0}}, \"q12\": {\"probabilities\": {\"thread\": 1.0}}, \"q13\": {\"probabilities\": {\"48\": 1.0}}, \"q14\": {\"probabilities\": {\"needle\": 1.0}}, \"q15\": {\"probabilities\": {\"sheep\": 1.0}}, \"q16\": {\"probabilities\": {\"owl\": 1.0}}, \"q17\": {\"probabilities\": {\"rich\": 1.0}}, \"q18\": {\"probabilities\": {\"32\": 1.0}}, \"q19\": {\"probabilities\": {\"Stockholm\": 1.0}}, \"q20\": {\"probabilities\": {\"12 times 10\": 1.0}}, \"q21\": {\"probabilities\": {\"snow\": 1.0}}, \"q22\": {\"probabilities\": {\"queen\": 1.0}}, \"q23\": {\"probabilities\": {\"poor\": 1.0}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"where\": {\"found\": 0.9, \"box\": {\"left\": 0.625, \"right\": 0.6875, \"top\": 0.25, \"bottom\": 0.3125}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"where\": {\"found\": 0.9, \"box\": {\"left\": 0.0625, \"right\": 0.125, \"top\": 0.0625, \"bottom\": 0.125}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"where\": {\"found\": 0.9, \"box\": {\"left\": 0.125, \"right\": 0.1875, \"top\": 0.1875, \"bottom\": 0.25}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"where\": {\"found\": 0.9, \"box\": {\"left\": 0.6875, \"right\": 0.75, \"top\": 0.0625, \"bottom\": 0.125}}}}"
+    ]
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Say yes.\\nWords on the screen now, row by row:\\nready\",\"questions\":{\"ready\":{\"type\":\"noul\",\"instructions\":\"Is this ready?\"}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\nhappy\\ncity | north | judge | goat | book | Athens\\nafter | blue | laugh | sad | small | pull\\nempty | Lisbon | cheap | open | sheep | Beijing\\nweak | night | lose | down | pig | soft\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"city\":\"\",\"north\":\"\",\"judge\":\"\",\"goat\":\"\",\"book\":\"\",\"Athens\":\"\",\"after\":\"\",\"blue\":\"\",\"laugh\":\"\",\"sad\":\"\",\"small\":\"\",\"pull\":\"\",\"empty\":\"\",\"Lisbon\":\"\",\"cheap\":\"\",\"open\":\"\",\"sheep\":\"\",\"Beijing\":\"\",\"weak\":\"\",\"night\":\"\",\"lose\":\"\",\"down\":\"\",\"pig\":\"\",\"soft\":\"\",\"happy\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\nbelow\\nhard | closed | above | early | Baghdad | casa\\nweb | Bangkok | school | amigo | rich | porta\\nsnow | thunder | thread | expensive | push | butter\\nblack | love | novel | true | Stockholm | fast\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"hard\":\"\",\"closed\":\"\",\"above\":\"\",\"early\":\"\",\"Baghdad\":\"\",\"casa\":\"\",\"web\":\"\",\"Bangkok\":\"\",\"school\":\"\",\"amigo\":\"\",\"rich\":\"\",\"porta\":\"\",\"snow\":\"\",\"thunder\":\"\",\"thread\":\"\",\"expensive\":\"\",\"push\":\"\",\"butter\":\"\",\"black\":\"\",\"love\":\"\",\"novel\":\"\",\"true\":\"\",\"Stockholm\":\"\",\"fast\":\"\",\"below\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\nrain\\nMadrid | sapato | Lisbon | weak | black | casa\\nsheep | frog | leite | mar | hot | Stockholm\\nbook | Poland | recipe | cry | Havana | manteiga\\nazul | chuva | queijo | door | amigo | rua\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"Madrid\":\"\",\"sapato\":\"\",\"Lisbon\":\"\",\"weak\":\"\",\"black\":\"\",\"casa\":\"\",\"sheep\":\"\",\"frog\":\"\",\"leite\":\"\",\"mar\":\"\",\"hot\":\"\",\"Stockholm\":\"\",\"book\":\"\",\"Poland\":\"\",\"recipe\":\"\",\"cry\":\"\",\"Havana\":\"\",\"manteiga\":\"\",\"azul\":\"\",\"chuva\":\"\",\"queijo\":\"\",\"door\":\"\",\"amigo\":\"\",\"rua\":\"\",\"rain\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\ncat\\ncygnet | Moscow | strong | up | calf | verde\\ntadpole | recipe | thread | foal | piglet | big\\nkid | Kenya | janela | end | war | owlet\\nspider | cheese | deer | estrela | chick | kitten\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"cygnet\":\"\",\"Moscow\":\"\",\"strong\":\"\",\"up\":\"\",\"calf\":\"\",\"verde\":\"\",\"tadpole\":\"\",\"recipe\":\"\",\"thread\":\"\",\"foal\":\"\",\"piglet\":\"\",\"big\":\"\",\"kid\":\"\",\"Kenya\":\"\",\"janela\":\"\",\"end\":\"\",\"war\":\"\",\"owlet\":\"\",\"spider\":\"\",\"cheese\":\"\",\"deer\":\"\",\"estrela\":\"\",\"chick\":\"\",\"kitten\":\"\",\"cat\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\ndoor\\nneve | toothpaste | England | pilot | leite | verde\\nblack | big | before | peace | cadeira | pull\\nmorango | janela | cat | king | porta | Canada\\nwin | fogo | Turkey | mesa | rua | thunder\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"neve\":\"\",\"toothpaste\":\"\",\"England\":\"\",\"pilot\":\"\",\"leite\":\"\",\"verde\":\"\",\"black\":\"\",\"big\":\"\",\"before\":\"\",\"peace\":\"\",\"cadeira\":\"\",\"pull\":\"\",\"morango\":\"\",\"janela\":\"\",\"cat\":\"\",\"king\":\"\",\"porta\":\"\",\"Canada\":\"\",\"win\":\"\",\"fogo\":\"\",\"Turkey\":\"\",\"mesa\":\"\",\"rua\":\"\",\"thunder\":\"\",\"door\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\npepper\\nowlet | north | classroom | sailor | spider | sweet\\nPeru | Cairo | airplane | camera | foal | lock\\nchef | Tokyo | rich | early | salt | baker\\nking | open | deer | chuva | doctor | chick\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"owlet\":\"\",\"north\":\"\",\"classroom\":\"\",\"sailor\":\"\",\"spider\":\"\",\"sweet\":\"\",\"Peru\":\"\",\"Cairo\":\"\",\"airplane\":\"\",\"camera\":\"\",\"foal\":\"\",\"lock\":\"\",\"chef\":\"\",\"Tokyo\":\"\",\"rich\":\"\",\"early\":\"\",\"salt\":\"\",\"baker\":\"\",\"king\":\"\",\"open\":\"\",\"deer\":\"\",\"chuva\":\"\",\"doctor\":\"\",\"chick\":\"\",\"pepper\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Every card belongs with exactly one other card. Click the two that belong together.\\nWords on the screen now, row by row:\\nabove | wet | Lima | tadpole | porta | 11 times 6\\ndry | 96 | full | 12 plus 18 | empty | Peru\\nbee | London | 8 times 12 | honey | 66 | door\\nhappy | sad | below | 30 | frog | England\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Do some of the words on the screen now belong together, as the rule says?\"},\"q0\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"above\\\"?\",\"criteria\":{\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q1\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"wet\\\"?\",\"criteria\":{\"above\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q2\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"Lima\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q3\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"tadpole\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q4\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"porta\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q5\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"11 times 6\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q6\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"dry\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q7\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"96\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q8\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"full\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q9\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"12 plus 18\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q10\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"empty\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q11\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"Peru\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q12\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"bee\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q13\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"London\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q14\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"8 times 12\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q15\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"honey\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q16\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"66\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q17\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"door\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q18\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"happy\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q19\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"sad\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q20\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"below\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"30\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q21\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"30\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"frog\":\"\",\"England\":\"\"}},\"q22\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"frog\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"England\":\"\"}},\"q23\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"England\\\"?\",\"criteria\":{\"above\":\"\",\"wet\":\"\",\"Lima\":\"\",\"tadpole\":\"\",\"porta\":\"\",\"11 times 6\":\"\",\"dry\":\"\",\"96\":\"\",\"full\":\"\",\"12 plus 18\":\"\",\"empty\":\"\",\"Peru\":\"\",\"bee\":\"\",\"London\":\"\",\"8 times 12\":\"\",\"honey\":\"\",\"66\":\"\",\"door\":\"\",\"happy\":\"\",\"sad\":\"\",\"below\":\"\",\"30\":\"\",\"frog\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Every card belongs with exactly one other card. Click the two that belong together.\\nWords on the screen now, row by row:\\ncry | book | 4 times 12 | 32 | laugh | owlet\\nowl | pilot | airplane | sour | leite | late\\nsweet | early | cidade | rain | 48 | milk\\ncity | 36 minus 4 | 33 plus 18 | 51 | livro | chuva\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Do some of the words on the screen now belong together, as the rule says?\"},\"q0\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"cry\\\"?\",\"criteria\":{\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q1\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"book\\\"?\",\"criteria\":{\"cry\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q2\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"4 times 12\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q3\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"32\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q4\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"laugh\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q5\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"owlet\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q6\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"owl\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q7\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"pilot\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q8\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"airplane\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q9\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"sour\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q10\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"leite\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q11\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"late\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q12\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"sweet\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q13\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"early\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q14\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"cidade\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q15\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"rain\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q16\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"48\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q17\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"milk\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q18\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"city\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q19\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"36 minus 4\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q20\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"33 plus 18\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"51\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q21\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"51\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"livro\":\"\",\"chuva\":\"\"}},\"q22\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"livro\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"chuva\":\"\"}},\"q23\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"chuva\\\"?\",\"criteria\":{\"cry\":\"\",\"book\":\"\",\"4 times 12\":\"\",\"32\":\"\",\"laugh\":\"\",\"owlet\":\"\",\"owl\":\"\",\"pilot\":\"\",\"airplane\":\"\",\"sour\":\"\",\"leite\":\"\",\"late\":\"\",\"sweet\":\"\",\"early\":\"\",\"cidade\":\"\",\"rain\":\"\",\"48\":\"\",\"milk\":\"\",\"city\":\"\",\"36 minus 4\":\"\",\"33 plus 18\":\"\",\"51\":\"\",\"livro\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Every card belongs with exactly one other card. Click the two that belong together.\\nWords on the screen now, row by row:\\nabove | owl | below | 48 | Stockholm | 12 times 10\\nsnow | livro | queen | 32 | book | sheep\\nneedle | 24 plus 24 | thread | lamb | owlet | poor\\n40 minus 8 | Sweden | 120 | neve | king | rich\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Do some of the words on the screen now belong together, as the rule says?\"},\"q0\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"above\\\"?\",\"criteria\":{\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q1\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"owl\\\"?\",\"criteria\":{\"above\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q2\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"below\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q3\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"48\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q4\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"Stockholm\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q5\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"12 times 10\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q6\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"snow\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q7\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"livro\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q8\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"queen\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q9\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"32\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q10\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"book\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q11\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"sheep\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q12\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"needle\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q13\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"24 plus 24\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q14\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"thread\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q15\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"lamb\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q16\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"owlet\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q17\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"poor\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q18\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"40 minus 8\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q19\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"Sweden\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q20\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"120\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"neve\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q21\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"neve\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"king\":\"\",\"rich\":\"\"}},\"q22\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"king\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"rich\":\"\"}},\"q23\":{\"type\":\"choice\",\"instructions\":\"Which words belong with \\\"rich\\\"?\",\"criteria\":{\"above\":\"\",\"owl\":\"\",\"below\":\"\",\"48\":\"\",\"Stockholm\":\"\",\"12 times 10\":\"\",\"snow\":\"\",\"livro\":\"\",\"queen\":\"\",\"32\":\"\",\"book\":\"\",\"sheep\":\"\",\"needle\":\"\",\"24 plus 24\":\"\",\"thread\":\"\",\"lamb\":\"\",\"owlet\":\"\",\"poor\":\"\",\"40 minus 8\":\"\",\"Sweden\":\"\",\"120\":\"\",\"neve\":\"\",\"king\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Click the lit square.\",\"questions\":{\"where\":{\"type\":\"box\",\"instructions\":\"Where is the thing to click? Rule: Click the lit square.\"}},\"model\":\"d\",\"images\":[\"data:image/jpeg;base64,\"]}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Click the lit square.\",\"questions\":{\"where\":{\"type\":\"box\",\"instructions\":\"Where is the thing to click? Rule: Click the lit square.\"}},\"model\":\"d\",\"images\":[\"data:image/jpeg;base64,\"]}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Click the lit square.\",\"questions\":{\"where\":{\"type\":\"box\",\"instructions\":\"Where is the thing to click? Rule: Click the lit square.\"}},\"model\":\"d\",\"images\":[\"data:image/jpeg;base64,\"]}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Click the lit square.\",\"questions\":{\"where\":{\"type\":\"box\",\"instructions\":\"Where is the thing to click? Rule: Click the lit square.\"}},\"model\":\"d\",\"images\":[\"data:image/jpeg;base64,\"]}"
+    }
+   ],
+   "waited": [],
+   "said": "Questions number 7. Use --seed 7 to ask the same ones again.\n\nd@http://127.0.0.1:1/v1/systemone\n  cards    83.3 % right, # ms, p95 # ms\n  boards   80.6 % right, # ms, p95 # ms\n  squares  75.0 % right, # ms, p95 # ms\n"
+  },
+  {
+   "words": [
+    "d@http://127.0.0.1:1/v1/systemone",
+    "--boards=0",
+    "--cards",
+    "3",
+    "--squares",
+    "2",
+    "--seed",
+    "123456"
+   ],
+   "settings": {
+    "quick_url": "",
+    "quick_model": "gemini-decision-2",
+    "quick_key": "",
+    "gemini_api_key": ""
+   },
+   "replies": [
+    [
+     200,
+     "{\"answers\": {\"ready\": {\"noul\": 1.0}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"pick\": {\"probabilities\": {\"queen\": 0.8, \"king\": 0.1}}}}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 7s.\"}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"pick\": {\"probabilities\": {\"44\": 0.8, \"50 minus 6\": 0.1}}}}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 0.25s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1s.\"}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"pick\": {\"probabilities\": {\"teacher\": 0.1}}}}"
+    ],
+    [
+     400,
+     "{}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"column\": {\"probabilities\": {\"J\": 1.0}}, \"row\": {\"probabilities\": {\"1\": 1.0}}}}"
+    ],
+    [
+     200,
+     "{\"answers\": {\"fits\": {\"noul\": 0.9}, \"column\": {\"probabilities\": {\"B\": 1.0}}, \"row\": {\"probabilities\": {\"2\": 1.0}}}}"
+    ]
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Say yes.\\nWords on the screen now, row by row:\\nready\",\"questions\":{\"ready\":{\"type\":\"noul\",\"instructions\":\"Is this ready?\"}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\nking\\nhoney | thread | Warsaw | Hungary | poor | spider\\nsheep | cidade | deer | hospital | Santiago | big\\nkey | school | laugh | black | recipe | closed\\nsuit | classroom | queen | nail | novel | modern\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"honey\":\"\",\"thread\":\"\",\"Warsaw\":\"\",\"Hungary\":\"\",\"poor\":\"\",\"spider\":\"\",\"sheep\":\"\",\"cidade\":\"\",\"deer\":\"\",\"hospital\":\"\",\"Santiago\":\"\",\"big\":\"\",\"key\":\"\",\"school\":\"\",\"laugh\":\"\",\"black\":\"\",\"recipe\":\"\",\"closed\":\"\",\"suit\":\"\",\"classroom\":\"\",\"queen\":\"\",\"nail\":\"\",\"novel\":\"\",\"modern\":\"\",\"king\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\n50 minus 6\\nestrela | Oslo | Kathmandu | fawn | salt | court\\npeixe | 40 | book | cadeira | 54 | sapato\\nmorango | sea | 41 | rich | friend | 45\\n44 | France | full | 42 | 48 | wet\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"estrela\":\"\",\"Oslo\":\"\",\"Kathmandu\":\"\",\"fawn\":\"\",\"salt\":\"\",\"court\":\"\",\"peixe\":\"\",\"40\":\"\",\"book\":\"\",\"cadeira\":\"\",\"54\":\"\",\"sapato\":\"\",\"morango\":\"\",\"sea\":\"\",\"41\":\"\",\"rich\":\"\",\"friend\":\"\",\"45\":\"\",\"44\":\"\",\"France\":\"\",\"full\":\"\",\"42\":\"\",\"48\":\"\",\"wet\":\"\",\"50 minus 6\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\n50 minus 6\\nestrela | Oslo | Kathmandu | fawn | salt | court\\npeixe | 40 | book | cadeira | 54 | sapato\\nmorango | sea | 41 | rich | friend | 45\\n44 | France | full | 42 | 48 | wet\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"estrela\":\"\",\"Oslo\":\"\",\"Kathmandu\":\"\",\"fawn\":\"\",\"salt\":\"\",\"court\":\"\",\"peixe\":\"\",\"40\":\"\",\"book\":\"\",\"cadeira\":\"\",\"54\":\"\",\"sapato\":\"\",\"morango\":\"\",\"sea\":\"\",\"41\":\"\",\"rich\":\"\",\"friend\":\"\",\"45\":\"\",\"44\":\"\",\"France\":\"\",\"full\":\"\",\"42\":\"\",\"48\":\"\",\"wet\":\"\",\"50 minus 6\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\nteacher\\nearly | bread | toothpaste | verde | last | Colombia\\ntractor | Baghdad | thread | Budapest | novel | win\\nchick | expensive | recipe | wet | bird | sailor\\nhoney | fish | queen | black | classroom | pepper\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"early\":\"\",\"bread\":\"\",\"toothpaste\":\"\",\"verde\":\"\",\"last\":\"\",\"Colombia\":\"\",\"tractor\":\"\",\"Baghdad\":\"\",\"thread\":\"\",\"Budapest\":\"\",\"novel\":\"\",\"win\":\"\",\"chick\":\"\",\"expensive\":\"\",\"recipe\":\"\",\"wet\":\"\",\"bird\":\"\",\"sailor\":\"\",\"honey\":\"\",\"fish\":\"\",\"queen\":\"\",\"black\":\"\",\"classroom\":\"\",\"pepper\":\"\",\"teacher\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\nteacher\\nearly | bread | toothpaste | verde | last | Colombia\\ntractor | Baghdad | thread | Budapest | novel | win\\nchick | expensive | recipe | wet | bird | sailor\\nhoney | fish | queen | black | classroom | pepper\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"early\":\"\",\"bread\":\"\",\"toothpaste\":\"\",\"verde\":\"\",\"last\":\"\",\"Colombia\":\"\",\"tractor\":\"\",\"Baghdad\":\"\",\"thread\":\"\",\"Budapest\":\"\",\"novel\":\"\",\"win\":\"\",\"chick\":\"\",\"expensive\":\"\",\"recipe\":\"\",\"wet\":\"\",\"bird\":\"\",\"sailor\":\"\",\"honey\":\"\",\"fish\":\"\",\"queen\":\"\",\"black\":\"\",\"classroom\":\"\",\"pepper\":\"\",\"teacher\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nWords on the screen now, row by row:\\nteacher\\nearly | bread | toothpaste | verde | last | Colombia\\ntractor | Baghdad | thread | Budapest | novel | win\\nchick | expensive | recipe | wet | bird | sailor\\nhoney | fish | queen | black | classroom | pepper\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Is there something on the screen now that the rule says to click?\"},\"pick\":{\"type\":\"choice\",\"instructions\":\"Which words does the rule say to click now?\",\"criteria\":{\"early\":\"\",\"bread\":\"\",\"toothpaste\":\"\",\"verde\":\"\",\"last\":\"\",\"Colombia\":\"\",\"tractor\":\"\",\"Baghdad\":\"\",\"thread\":\"\",\"Budapest\":\"\",\"novel\":\"\",\"win\":\"\",\"chick\":\"\",\"expensive\":\"\",\"recipe\":\"\",\"wet\":\"\",\"bird\":\"\",\"sailor\":\"\",\"honey\":\"\",\"fish\":\"\",\"queen\":\"\",\"black\":\"\",\"classroom\":\"\",\"pepper\":\"\",\"teacher\":\"\"}}},\"model\":\"d\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Click the lit square.\",\"questions\":{\"where\":{\"type\":\"box\",\"instructions\":\"Where is the thing to click? Rule: Click the lit square.\"}},\"model\":\"d\",\"images\":[\"data:image/jpeg;base64,\"]}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Click the lit square.\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Does the picture show something now that the rule says to click?\"},\"column\":{\"type\":\"choice\",\"instructions\":\"Which letter marks the column of the thing that the rule says to click?\",\"criteria\":{\"A\":\"\",\"B\":\"\",\"C\":\"\",\"D\":\"\",\"E\":\"\",\"F\":\"\",\"G\":\"\",\"H\":\"\",\"I\":\"\",\"J\":\"\",\"K\":\"\",\"L\":\"\",\"M\":\"\",\"N\":\"\",\"O\":\"\",\"P\":\"\"}},\"row\":{\"type\":\"choice\",\"instructions\":\"Which number marks the row of the thing that the rule says to click?\",\"criteria\":{\"1\":\"\",\"2\":\"\",\"3\":\"\",\"4\":\"\",\"5\":\"\",\"6\":\"\",\"7\":\"\",\"8\":\"\",\"9\":\"\",\"10\":\"\",\"11\":\"\",\"12\":\"\",\"13\":\"\",\"14\":\"\",\"15\":\"\",\"16\":\"\"}}},\"model\":\"d\",\"images\":[\"data:image/jpeg;base64,\"]}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Click the lit square.\",\"questions\":{\"fits\":{\"type\":\"noul\",\"instructions\":\"Does the picture show something now that the rule says to click?\"},\"column\":{\"type\":\"choice\",\"instructions\":\"Which letter marks the column of the thing that the rule says to click?\",\"criteria\":{\"A\":\"\",\"B\":\"\",\"C\":\"\",\"D\":\"\",\"E\":\"\",\"F\":\"\",\"G\":\"\",\"H\":\"\",\"I\":\"\",\"J\":\"\",\"K\":\"\",\"L\":\"\",\"M\":\"\",\"N\":\"\",\"O\":\"\",\"P\":\"\"}},\"row\":{\"type\":\"choice\",\"instructions\":\"Which number marks the row of the thing that the rule says to click?\",\"criteria\":{\"1\":\"\",\"2\":\"\",\"3\":\"\",\"4\":\"\",\"5\":\"\",\"6\":\"\",\"7\":\"\",\"8\":\"\",\"9\":\"\",\"10\":\"\",\"11\":\"\",\"12\":\"\",\"13\":\"\",\"14\":\"\",\"15\":\"\",\"16\":\"\"}}},\"model\":\"d\",\"images\":[\"data:image/jpeg;base64,\"]}"
+    }
+   ],
+   "waited": [
+    7.5,
+    0.75,
+    1.5
+   ],
+   "said": "Questions number 123456. Use --seed 123456 to ask the same ones again.\n\nd@http://127.0.0.1:1/v1/systemone\n  cards    66.7 % right, # ms, p95 # ms\n  squares  50.0 % right, # ms, p95 # ms\n"
+  },
+  {
+   "words": [
+    "--seed",
+    "5",
+    "--boards",
+    "0",
+    "--squares",
+    "0",
+    "m@http://127.0.0.1:1/v1"
+   ],
+   "settings": {
+    "quick_url": "",
+    "quick_model": "gemini-decision-2",
+    "quick_key": "",
+    "gemini_api_key": ""
+   },
+   "replies": [
+    [
+     429,
+     "{\"error\": \"Please retry in 2s.\"}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"ready\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"manteiga\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"38\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 1.5s.\"}"
+    ]
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\nbutter\\ncasa | hate | day | early | rua | window\\ncow | swan | flor | fogo | Japan | cadeira\\nnest | deep | sapato | Poland | Budapest | Iraq\\nazul | manteiga | Egypt | cry | doctor | livro\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n24 plus 14\\n36 | open | Sweden | milk | 39 | gosling\\nmoon | Italy | Ankara | Iran | 35 | 38\\nday | 34 | poor | shoe | 41 | Budapest\\nup | Oslo | 48 | bread | nest | Nairobi\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n36 plus 16\\npiglet | 42 | bird | 53 | black | 52\\ndoctor | 55 | after | 54 | late | casa\\namigo | morango | moon | Ottawa | Poland | 49\\nsad | end | court | Colombia | 56 | Baghdad\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    }
+   ],
+   "waited": [
+    2.5,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0
+   ],
+   "said": "Questions number 5. Use --seed 5 to ask the same ones again.\n\nm@http://127.0.0.1:1/v1\n  cards    asks for too many pauses, after 2 answers\n"
+  },
+  {
+   "words": [
+    "--seed",
+    "5",
+    "m@http://127.0.0.1:1/v1",
+    "d@http://127.0.0.1:1/v1/systemone"
+   ],
+   "settings": {
+    "quick_url": "",
+    "quick_model": "gemini-decision-2",
+    "quick_key": "",
+    "gemini_api_key": ""
+   },
+   "replies": [
+    [
+     429,
+     "{\"error\": \"Please retry in 1s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 2s.\"}"
+    ],
+    [
+     429,
+     "{\"error\": \"Please retry in 3s.\"}"
+    ],
+    [
+     401,
+     "{}"
+    ]
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/systemone",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"state\":\"Rule: Say yes.\\nWords on the screen now, row by row:\\nready\",\"questions\":{\"ready\":{\"type\":\"noul\",\"instructions\":\"Is this ready?\"}},\"model\":\"d\"}"
+    }
+   ],
+   "waited": [
+    1.5,
+    2.5,
+    3.5
+   ],
+   "said": "Questions number 5. Use --seed 5 to ask the same ones again.\n\nm@http://127.0.0.1:1/v1\n  is busy\n\nd@http://127.0.0.1:1/v1/systemone\n  cannot be reached (401)\n"
+  },
+  {
+   "words": [
+    "--seed",
+    "5",
+    "m@http://127.0.0.1:1/v1",
+    "m@http://127.0.0.1:1/v1"
+   ],
+   "settings": {
+    "quick_url": "",
+    "quick_model": "gemini-decision-2",
+    "quick_key": "",
+    "gemini_api_key": ""
+   },
+   "replies": [
+    [
+     200,
+     "<html>"
+    ],
+    [
+     200,
+     "{}"
+    ]
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    }
+   ],
+   "waited": [],
+   "said": "Questions number 5. Use --seed 5 to ask the same ones again.\n\nm@http://127.0.0.1:1/v1\n  cannot be reached (JSONDecodeError)\n\nm@http://127.0.0.1:1/v1\n  cannot be reached (KeyError)\n"
+  },
+  {
+   "words": [
+    "--seed",
+    "5",
+    "--cards",
+    "2",
+    "--boards",
+    "1",
+    "--squares",
+    "1",
+    "m@http://127.0.0.1:1/v1"
+   ],
+   "settings": {
+    "quick_url": "",
+    "quick_model": "gemini-decision-2",
+    "quick_key": "",
+    "gemini_api_key": ""
+   },
+   "replies": [
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"ready\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"manteiga\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     500,
+     "{}"
+    ],
+    [
+     200,
+     "<html>"
+    ],
+    [
+     200,
+     "{}"
+    ]
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\nbutter\\ncasa | hate | day | early | rua | window\\ncow | swan | flor | fogo | Japan | cadeira\\nnest | deep | sapato | Poland | Budapest | Iraq\\nazul | manteiga | Egypt | cry | doctor | livro\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n24 plus 14\\n36 | open | Sweden | milk | 39 | gosling\\nmoon | Italy | Ankara | Iran | 35 | 38\\nday | 34 | poor | shoe | 41 | Budapest\\nup | Oslo | 48 | bread | nest | Nairobi\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with every pair on its own line, as: first = second. Or reply none.\"},{\"role\":\"user\",\"content\":\"Rule: Every card belongs with exactly one other card. Click the two that belong together.\\nScreen:\\nchair | Oslo | 30 | king | fawn | 8 times 10\\n3 times 10 | porta | 3 times 5 | Italy | manteiga | 15\\n80 | queen | butter | deer | Rome | bird\\nblue | door | nest | Norway | cadeira | azul\"}],\"max_tokens\":384,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"m\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and a picture with letters above it and numbers beside it. Reply with only the letter and the number of the field to click, such as C7, or none.\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Rule: Click the lit square.\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,\"}}]}],\"max_tokens\":10,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    }
+   ],
+   "waited": [],
+   "said": "Questions number 5. Use --seed 5 to ask the same ones again.\n\nm@http://127.0.0.1:1/v1\n  cards    does not work (500)\n  boards   does not work (JSONDecodeError)\n  squares  does not work (KeyError)\n"
+  },
+  {
+   "words": [
+    "--seed",
+    "5",
+    "x@http://127.0.0.1:9/v1"
+   ],
+   "settings": {
+    "quick_url": "",
+    "quick_model": "gemini-decision-2",
+    "quick_key": "",
+    "gemini_api_key": ""
+   },
+   "replies": [],
+   "sent": [],
+   "waited": [],
+   "said": "Questions number 5. Use --seed 5 to ask the same ones again.\n\nx@http://127.0.0.1:9/v1\n  cannot be reached (ConnectError)\n"
+  },
+  {
+   "words": [
+    "--seed",
+    "1",
+    "--cards",
+    "1",
+    "--boards",
+    "0",
+    "--squares",
+    "0"
+   ],
+   "settings": {
+    "quick_url": "http://127.0.0.1:1/v1",
+    "quick_model": "mine",
+    "quick_key": "secret",
+    "gemini_api_key": ""
+   },
+   "replies": [
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"ready\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"28\"}, \"finish_reason\": \"stop\"}]}"
+    ]
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer secret",
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"mine\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "authorization": "Bearer secret",
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"mine\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n4 times 7\\ndoctor | 38 | flor | lamb | 26 | hot\\n32 | hammer | spider | full | big | Bogota\\n28 | Germany | Thailand | Tehran | ancient | 24\\n29 | mesa | street | 31 | judge | thread\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    }
+   ],
+   "waited": [],
+   "said": "Questions number 1. Use --seed 1 to ask the same ones again.\n\nmine\n  cards    100.0 % right, # ms, p95 # ms\n"
+  },
+  {
+   "words": [
+    "--seed",
+    "-3",
+    "--cards",
+    "1",
+    "--boards",
+    "0",
+    "--squares",
+    "0",
+    "other@http://127.0.0.1:1/v1"
+   ],
+   "settings": {
+    "quick_url": "http://127.0.0.1:9/v1",
+    "quick_model": "mine",
+    "quick_key": "",
+    "gemini_api_key": ""
+   },
+   "replies": [
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"ready\"}, \"finish_reason\": \"stop\"}]}"
+    ],
+    [
+     200,
+     "{\"choices\": [{\"message\": {\"content\": \"43\"}, \"finish_reason\": \"stop\"}]}"
+    ]
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"other\",\"messages\":[{\"role\":\"system\",\"content\":\"Reply with the word ready.\"},{\"role\":\"user\",\"content\":\"Are you ready?\"}],\"max_tokens\":4,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/v1/chat/completions",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "body": "{\"model\":\"other\",\"messages\":[{\"role\":\"system\",\"content\":\"You control a mouse. You get a rule and the words now on the screen, row by row. Reply with only the exact words to click, or none.\"},{\"role\":\"user\",\"content\":\"Rule: The first line is a card. Click the other card that belongs with it.\\nScreen:\\n33 plus 10\\nhappy | London | star | 39 | 46 | cidade\\ngoose | 33 | 53 | 41 | 42 | toothpaste\\n43 | hen | night | calf | cygnet | lightning\\nThailand | sour | nest | butter | ancient | Spain\"}],\"max_tokens\":40,\"temperature\":0,\"reasoning_effort\":\"none\"}"
+    }
+   ],
+   "waited": [],
+   "said": "Questions number -3. Use --seed -3 to ask the same ones again.\n\nother@http://127.0.0.1:1/v1\n  cards    100.0 % right, # ms, p95 # ms\n"
+  }
+ ],
+ "pictures": [
+  {
+   "seed": 0,
+   "field": "M14",
+   "sum": 120510912905838
+  },
+  {
+   "seed": 1,
+   "field": "E3",
+   "sum": 119891725243758
+  },
+  {
+   "seed": 22,
+   "field": "E8",
+   "sum": 120172854715758
+  },
+  {
+   "seed": 4294967301,
+   "field": "F16",
+   "sum": 120622749723918
+  }
+ ]
+}
