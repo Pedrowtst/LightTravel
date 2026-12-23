@@ -232,11 +232,12 @@ Version 0.6.0, on 23 December 2026. GitHub's machine has no graphics card, the l
 | First answer of the connector for an AI app | 7 ms | 6 to 8 ms |
 | Another look at a window in which nothing has changed | | 6 to 7 ms |
 | First look at a window: a picture, and the names of everything in it | 139 to 153 ms | |
-| Hits in the grid test in one minute, by colour and without a model | 1,248 to 1,584 | 2,070 |
+| Hits in the grid test in one minute, by colour and without a model | 1,248 to 1,584 | 2,070 and 3,612 |
 | The download, and on the disk | 3.2 MB and 7.0 MB | |
 | Installing it | 0.3 s | 0.5 s |
 
-The laptop's numbers are from a single run. In its ten seconds of the grid test, no click missed.
+The laptop's numbers are from one or two runs of ten seconds, in Edge, and no click missed. It also filled in a form there,
+turned to a hidden tab, drew lines, held a key down, let a small program play and carried a card into its box.
 
 The quick model gets its pictures as JPEG files since 0.6.0 and no longer as WebP, which may make a small difference to the
 results above.
