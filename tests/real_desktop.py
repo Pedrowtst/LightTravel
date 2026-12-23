@@ -542,14 +542,14 @@ class Model:
         return str({"times": a * b, "plus": a + b, "minus": a - b}[sum_[2]])
 
 
-def races(trial: Trial, version: str, papers: Path) -> None:
+def races(trial: Trial, commands: str, papers: Path) -> None:
     """The four races of bench_clicks.py, while a letter lies over them. No model may see anything of that letter."""
     paper, user32 = papers / "secret letter.txt", ctypes.windll.user32
     paper.write_text("A secret for nobody but me\n" * 80)
     subprocess.Popen(["notepad.exe", str(paper)])
     letter = wait_until(lambda: "secret letter" in title_of(front_window()) and front_window())
     user32.SetWindowPos(letter, ctypes.c_void_p(-1), 40, 110, 900, 860, 0)  # always on top, but not over the bar
-    rounds, model, person, mode = B.Rounds(trial.app, B.programs(version).commands), trial.model, trial.person, ""
+    rounds, model, person, mode = B.Rounds(trial.app, commands), trial.model, trial.person, ""
     try:
         for mode, unseen in ("look", False), ("color", True), ("one", False), ("board", True):
             rounds.unseen, asked = unseen, person.answers
@@ -561,7 +561,7 @@ def races(trial: Trial, version: str, papers: Path) -> None:
             if person.answers == asked:  # or their own click on the bar counts, too
                 trial.check(f"races: and leaves the person's mouse and keyboard alone in “{mode}”",
                             not rounds.meanwhile.used, str(rounds.meanwhile))  # fmt: skip
-        as_people_do = [sys.executable, "-X", "utf8", B.__file__, version, "look:5"]
+        as_people_do = [sys.executable, "-X", "utf8", B.__file__, "look:5"]
         said = subprocess.run(as_people_do, capture_output=True, encoding="utf-8", timeout=120, check=False).stdout
         hits = re.search(r'"clicks": (\d+)', said)
         trial.check("races: they can be started as docs/tests.md says", hits and int(hits[1]) > 5, said)
@@ -665,7 +665,7 @@ def main(folder: Path, only: list[str]) -> int:
             ("Explorer", explorer, papers), ("Paint", paint),
             *((name, part, name) for name in filter(installed, BROWSERS)
               for part in (first_start, grid, form, playground, behind)),
-            ("The races", races, version, papers),
+            ("The races", races, programs.commands, papers),
         ):  # fmt: skip
             if only and name not in only:
                 continue
