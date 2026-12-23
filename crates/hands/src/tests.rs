@@ -4,12 +4,12 @@
 use std::sync::Arc;
 
 use lightsuit_windows::fake::{BEGAN, Look, Pane};
-use lightsuit_windows::{Desktop, Window};
+use lightsuit_windows::{Area, Desktop, Window};
 use serde_json::{Value, json};
 
 use crate::fake::*;
 use crate::hands::Hands;
-use crate::messages::LEFT;
+use crate::messages::{ACTIVATE, CHAR, LEFT};
 use crate::{No, Step, Way, way_along};
 
 // --- beside the Python version ----------------------------------------------------------------
@@ -53,9 +53,9 @@ fn computer(story: &Value) -> Arc<Fake> {
         let used = story["used"].as_array().unwrap().iter();
         state.used = used.map(|u| (number(&u[0]) as isize, BEGAN + when(&u[1]))).collect();
         state.typed = BEGAN + when(&story["typed"]);
-        state.press = story["press"].as_str().unwrap().into();
-        state.ticks = story["ticks"].as_str().unwrap().into();
-        state.fills = story["fills"].as_bool().unwrap();
+        state.press = story["press"].as_str().map(str::to_owned);
+        state.ticks = story["ticks"].as_str().map(str::to_owned);
+        state.fills = story["fills"].as_bool();
     });
     for event in story["meanwhile"].as_array().unwrap().clone() {
         fake.later(when(&event[0]), move |fake| {
@@ -73,7 +73,7 @@ fn computer(story: &Value) -> Arc<Fake> {
                 "raises" => fake.made.raise(some[0] as isize),
                 "stops" => fake.stops(),
                 "moves" => fake.made.change(some[0] as isize, |pane| {
-                    pane.area = lightsuit_windows::Area::new(some[1], some[2], some[3], some[4]);
+                    pane.area = Area::new(some[1], some[2], some[3], some[4]);
                 }),
                 "closes" => fake.made.shut(some[0] as isize),
                 "carries" => fake.with(|state| state.carrier = some[0] as isize),
@@ -358,6 +358,36 @@ fn text_stops_when_they_turn_to_another_window() {
     assert_eq!(sent(&fake, "sends"), 0);
 }
 
+/// Lightsuit has looked what is there, and then waits until they let go of the mouse. But that is how windows are moved.
+#[test]
+fn a_window_that_they_have_moved_there_gets_nothing() {
+    for (moved, let_go) in [(0.3, 0.4), (0.05, 0.1)] {
+        let (fake, hands) = at_work([letter(), old_app()]);
+        fake.with(|state| state.held.insert(LEFT));
+        fake.later(moved, |fake| fake.made.change(2, |pane| pane.area = Area::new(300, 0, 640, 200)));
+        fake.later(let_go, |fake| fake.with(|state| state.held.clear()));
+        let done = match let_go {
+            0.4 => hands.scroll(Window(3), 400, 50, "down", 1),
+            _ => hands.click(Window(3), 400, 50, "left", 1),
+        };
+        assert_eq!(done, Err(No::Late("The person was busy for a moment, so look again.".into())));
+        assert_eq!(sent(&fake, "sends"), 0);
+    }
+}
+
+#[test]
+fn nothing_is_dropped_into_the_window_it_comes_from() {
+    let folder = Pane { program: 4, kind: "CabinetWClass", ..Pane::new(4, "Folder", (200, 0, 500, 200)) };
+    let fake = Fake::new([folder, old_app()]);
+    let hands = hands_on(&fake);
+    assert_eq!(hands.drag(Window(3), (550, 50), Window(4), (400, 60)), Ok(Way::Real), "both show");
+    fake.made.raise(4);
+    let before = sent(&fake, "sends");
+    let no = hands.drag(Window(3), (450, 50), Window(4), (400, 60)).unwrap_err(); // it comes forward for that
+    assert!(no.to_string().starts_with("“Folder” is behind “Old app” there"), "{no}");
+    assert_eq!(sent(&fake, "sends"), before);
+}
+
 #[test]
 fn a_window_they_have_just_turned_to_stays_in_front() {
     let (fake, hands) = at_work([letter(), old_app(), Pane { program: 7, ..Pane::new(7, "Mail", (0, 0, 200, 90)) }]);
@@ -380,7 +410,7 @@ fn their_window_comes_back_after_a_click_that_failed_too() {
 
 #[test]
 fn a_window_may_take_its_time_to_come_forward() {
-    let (fake, hands) = at_work([Pane { area: lightsuit_windows::Area::new(0, 0, 640, 360), ..letter() }, old_app()]);
+    let (fake, hands) = at_work([Pane { area: Area::new(0, 0, 640, 360), ..letter() }, old_app()]);
     fake.with(|state| state.used = vec![(2, fake.made.now() - 60.0)]);
     fake.made.with(|desk| desk.is_closed_off = true);
     fake.later(1.0, |fake| fake.made.with(|desk| desk.is_closed_off = false));
@@ -393,7 +423,9 @@ fn a_long_text_arrives_whole_and_ends_with_a_stop() {
     let text = "Lisbon ".repeat(3000); // Windows keeps only 10,000 messages for an app
     let (fake, hands) = at_work([letter(), page()]);
     assert_eq!(hands.write(Window(1), &text), Ok(Way::Message));
-    assert_eq!(sent(&fake, "post"), text.len());
+    let of_kind = |kind| fake.with(|state| state.log.iter().filter(|line| line[4] == kind).count());
+    assert_eq!(of_kind(CHAR), text.len());
+    assert!(of_kind(ACTIVATE) > 40, "the browser is reminded all along that it has the keyboard");
     let (fake, hands) = at_work([letter(), page()]);
     fake.with(|state| state.stops_at = 4000);
     assert_eq!(hands.write(Window(1), &text).unwrap_err().to_string(), "The person stopped this.");
@@ -403,7 +435,7 @@ fn a_long_text_arrives_whole_and_ends_with_a_stop() {
 #[test]
 fn a_field_is_only_clicked_where_it_shows() {
     let (fake, hands) = at_work([old_app(), letter()]);
-    fake.with(|state| state.press = "field".into());
+    fake.with(|state| state.press = Some("field".into()));
     assert_eq!(hands.click(Window(3), 400, 50, "left", 1), Ok(Way::Control));
     let clock = Pane { program: 5, on_top: true, ..Pane::new(5, "Clock", (380, 30, 420, 70)) };
     fake.made.with(|desk| desk.panes.insert(0, clock)); // it opens over the field, and stays on top
