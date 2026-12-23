@@ -172,7 +172,7 @@ pub struct Session(Handle);
 
 impl Session {
     pub fn open(to: &Address) -> Result<Session, Trouble> {
-        let proxy = if to.safe { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY } else { WINHTTP_ACCESS_TYPE_NO_PROXY };
+        let proxy = if to.here { WINHTTP_ACCESS_TYPE_NO_PROXY } else { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY };
         let open = || {
             // SAFETY: the name is a constant.
             let session = Handle::new(unsafe { WinHttpOpen(w!("lightsuit"), proxy, None, None, WINHTTP_FLAG_ASYNC) })?;
@@ -182,6 +182,9 @@ impl Session {
             session.set(WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, Some(&u32::MAX.to_ne_bytes()))?;
             // Whoever is sent on goes there by themselves, see Client::ask().
             session.set(WINHTTP_OPTION_REDIRECT_POLICY, Some(&WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_ne_bytes()))?;
+            // "localhost" is [::1] first. Where nobody listens there, Windows would try that for two seconds before it goes on
+            // to 127.0.0.1. An older Windows does not know this option, and is only slower.
+            let _ = session.set(WINHTTP_OPTION_IPV6_FAST_FALLBACK, Some(&1u32.to_ne_bytes()));
             Ok(Session(session))
         };
         open().map_err(trouble)
