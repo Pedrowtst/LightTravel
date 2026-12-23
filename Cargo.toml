@@ -15,6 +15,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 windows = "0.101"
 
+[profile.dev]
+opt-level = 1 # without it, a deep recursion needs many times the stack of the finished program
+
 [profile.dev.package."*"]
 opt-level = 2
 
