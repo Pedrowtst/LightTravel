@@ -75,6 +75,9 @@ impl Controls for Reader {
     }
 }
 
+/// How to wait for the person: soon() or wait().
+type Waits = fn(&Hands, &mut dyn FnMut() -> bool, &str) -> Result<(), No>;
+
 /// A key that stays down.
 #[derive(Clone, Copy)]
 struct Held {
@@ -98,7 +101,7 @@ pub struct Hands {
     on: Arc<dyn Computer>,
     watch: Arc<dyn Person>,
     controls: Arc<dyn Controls>,
-    stopped: Asks,
+    stopped: Arc<dyn Fn() -> bool + Send + Sync>,
     home: Mutex<HashSet<u32>>,
     state: Mutex<State>,
 }
@@ -128,7 +131,7 @@ impl Hands {
         controls: Arc<dyn Controls>,
         stopped: Asks,
     ) -> Hands {
-        Hands { on, watch, controls, stopped, home: Default::default(), state: Default::default() }
+        Hands { on, watch, controls, stopped: stopped.into(), home: Default::default(), state: Default::default() }
     }
 
     /// The processes of the app that the AI lives in.
@@ -157,7 +160,7 @@ impl Hands {
             let again = if self.on.knows_double_clicks(inner) { again } else { down };
             let place = pair(x, y);
             self.own_keys(inner, Self::soon)?;
-            self.on.as_if_held(inner, &[], false, &self.stopped, || {
+            self.on.as_if_held(inner, &[], false, &*self.stopped, || {
                 self.on.tell(inner, MOVE, 0, place)?;
                 for i in 0..count {
                     self.go_on()?;
@@ -236,21 +239,21 @@ impl Hands {
                 if !letters.is_empty() {
                     self.own_keys(focus, Self::wait)?;
                     let units: Vec<u16> = letters.encode_utf16().collect();
-                    self.on.as_if_held(focus, &[], false, &self.stopped, || {
+                    self.on.as_if_held(focus, &[], false, &*self.stopped, || {
                         for piece in units.chunks(PIECE) {
                             for unit in piece {
                                 self.go_on()?;
                                 self.on.tell(focus, CHAR, *unit as usize, 1)?;
                             }
                             // Windows keeps only 10,000 of them for an app, and refuses more.
-                            self.on.worked_off(focus, piece.len(), &self.stopped)?;
+                            self.on.worked_off(focus, piece.len(), &*self.stopped)?;
                         }
-                        self.on.taken(focus, 0, &self.stopped)
+                        self.on.taken(focus, 0, &*self.stopped)
                     })?;
                 }
                 for key in part[letters.len()..].chars().map(|c| if c == '\n' { ENTER } else { TAB }) {
                     self.own_keys(focus, Self::wait)?;
-                    self.on.tap(focus, key, &[], &self.stopped)?;
+                    self.on.tap(focus, key, &[], &*self.stopped)?;
                 }
             }
         }
@@ -282,7 +285,7 @@ impl Hands {
             if held.is_empty() {
                 self.strike_one(state, focus, key)?;
             } else {
-                self.on.tap(focus, key, held, &self.stopped)?;
+                self.on.tap(focus, key, held, &*self.stopped)?;
             }
             return Ok(Way::Message);
         }
@@ -313,10 +316,10 @@ impl Hands {
         if state.down.iter().any(|held| held.key == key) {
             return Ok(());
         }
-        self.on.hold_down(focus, key, Does::Down, &self.stopped)?;
-        let (on, again) = (self.on.clone(), state.again.clone());
+        self.on.hold_down(focus, key, Does::Down, &*self.stopped)?;
+        let (on, stopped, again) = (self.on.clone(), self.stopped.clone(), state.again.clone());
         let lift = move || {
-            on.let_go(focus, key, &|| false);
+            on.let_go(focus, key, &*stopped);
             *open(&again) = on.desk().now() + APART_S;
         };
         state.tapped = key;
@@ -348,7 +351,7 @@ impl Hands {
         state.down.retain(|held| {
             let stays = wanted.contains(&held.key);
             if !stays {
-                self.on.let_go(held.focus, held.key, &self.stopped);
+                self.on.let_go(held.focus, held.key, &*self.stopped);
             }
             stays
         });
@@ -378,7 +381,7 @@ impl Hands {
             )));
         }
         for key in new {
-            self.on.hold_down(focus, key, Does::Down, &self.stopped)?;
+            self.on.hold_down(focus, key, Does::Down, &*self.stopped)?;
             state.down.push(Held { key, focus, window, due: desk.now() + HELD_S });
         }
         Ok(())
@@ -410,7 +413,7 @@ impl Hands {
             }
             if now >= due {
                 state.down[i].due = now + AGAIN_S;
-                self.on.hold_down(focus, key, Does::Again, &self.stopped)?;
+                self.on.hold_down(focus, key, Does::Again, &*self.stopped)?;
             }
         }
         Ok(())
@@ -463,11 +466,11 @@ impl Hands {
         if !on.takes_messages(inner) || on.place_in(inner, (x, y)).is_none() {
             self.need(part, (x, y))?;
             self.soon_after(REST_S, &mut self.at_rest(), MOVING)?;
-            let whole = self.borrow(part, (x, y), || on.real_draw(way, &self.stopped, true))?;
+            let whole = self.borrow(part, (x, y), || on.real_draw(way, &*self.stopped, true))?;
             return Ok(if whole { Way::Real } else { Way::Crossed });
         }
         let place = |x: i32, y: i32| {
-            let (x, y) = on.from_screen(inner, (x, y));
+            let (x, y) = on.inside_of(inner, (x, y));
             pair(x, y)
         };
         // Whether the person's mouse is over this app, which then hears of it, too.
@@ -478,12 +481,12 @@ impl Hands {
         self.own_keys(inner, Self::soon)?;
         let (mut theirs, mut crossed) = (on.pointer(), false);
         let carried = Cell::new(false);
-        on.as_if_held(inner, &[], true, &self.stopped, || {
+        on.as_if_held(inner, &[], true, &*self.stopped, || {
             // Joining an app makes Windows tell it once more where the person's mouse is. That has to
             // be over before the button is down, or the line would begin with a jump to there and back.
             for _ in 0..if is_there(theirs) { 2 } else { 1 } {
                 on.tell(inner, MOVE, 0, place(x, y))?;
-                on.taken(inner, 5, &self.stopped)?;
+                on.taken(inner, 5, &*self.stopped)?;
             }
             self.go_on()?;
             on.believe(&[], true);
@@ -493,7 +496,7 @@ impl Hands {
                 let _up = Finally(|| {
                     // An app may begin to carry only at the last of the places. One that is so busy that it begins
                     // after the button is up drops nothing: browsers end it themselves then.
-                    let _ = on.taken(inner, way.len(), &self.stopped);
+                    let _ = on.taken(inner, way.len(), &*self.stopped);
                     carried.set(on.put_back(inner) || carried.get());
                     on.believe(&[], false); // first, because some apps look here whether it was the last button
                     on.tell_surely(inner, up, 0, place(at.get().0, at.get().1));
@@ -515,7 +518,7 @@ impl Hands {
                 }
                 on.desk().sleep(PICTURE_S);
             }
-            on.taken(inner, 0, &self.stopped)
+            on.taken(inner, 0, &*self.stopped)
         })?;
         if carried.get() {
             return Err(unreachable(CARRIED));
@@ -540,14 +543,14 @@ impl Hands {
             let turn = pair(0, 120 * amount * sign) as usize;
             self.own_keys(inner, Self::soon)?;
             // With ctrl, turning the wheel would zoom.
-            self.on.as_if_held(inner, &[], false, &self.stopped, || {
+            self.on.as_if_held(inner, &[], false, &*self.stopped, || {
                 self.on.tell(inner, if sideways { WHEEL_SIDEWAYS } else { WHEEL }, turn, pair(x, y))
             })?;
             return Ok(Way::Message);
         }
         self.need(window, (x, y))?;
-        let let_go = &mut || !self.on.holding(&BUTTONS) && !self.on.holding(&SHIFTS);
-        self.wait(let_go, "The person is holding down a mouse button or a key.")?;
+        let hold_nothing = &mut || !self.on.holding(&BUTTONS) && !self.on.holding(&SHIFTS);
+        self.wait(hold_nothing, "The person is holding down a mouse button or a key.")?;
         self.go_on()?;
         self.on.real_scroll((x, y), sideways, sign * amount.clamp(1, 30))?;
         Ok(Way::Real)
@@ -588,15 +591,11 @@ impl Hands {
     }
 
     fn go_on(&self) -> Result<(), No> {
-        go_on(&self.stopped)
+        go_on(&*self.stopped)
     }
 
     /// Windows of one app share what is held down, so there the person has to let go first.
-    fn own_keys(
-        &self,
-        window: Window,
-        wait: fn(&Hands, &mut dyn FnMut() -> bool, &str) -> Result<(), No>,
-    ) -> Result<(), No> {
+    fn own_keys(&self, window: Window, wait: Waits) -> Result<(), No> {
         if self.on.thread(self.on.desk().front_window()) == self.on.thread(window) {
             wait(self, &mut || !self.on.holding(&SHIFTS), HOLDING)?;
         }
@@ -719,7 +718,7 @@ impl Hands {
         self.go_on()?;
         let theirs = desk.front_window();
         if theirs != window {
-            desk.raise_window(window);
+            desk.come_forward(window);
             let end = desk.now() + 0.3;
             while desk.front_window() != window {
                 if desk.now() > end {
@@ -731,7 +730,7 @@ impl Hands {
         let focus = self.on.typing_in(window);
         let act = || self.still_in_front(window).and_then(|()| act());
         let done = if focus.is_some() && self.on.takes_messages(focus) {
-            self.on.until_read(focus, &self.stopped, act)
+            self.on.until_read(focus, &*self.stopped, act)
         } else {
             act()
         };

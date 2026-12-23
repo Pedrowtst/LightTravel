@@ -469,7 +469,7 @@ fn keys_have_the_same_names() {
     let fake = Fake::new([]);
     let on: &dyn crate::computer::Computer = &*fake;
     for (name, key) in expected.as_object().unwrap() {
-        let found = on.key_codes(&[name.clone()]).ok().map(|codes| codes[0] as i64);
+        let found = on.key_codes(std::slice::from_ref(name)).ok().map(|codes| codes[0] as i64);
         assert_eq!(found, key.as_i64(), "{name:?}");
     }
 }

@@ -118,18 +118,22 @@ pub trait Desktop: Send + Sync {
 
 impl dyn Desktop + '_ {
     /// Windows lets only that program do it that the last input came from, so one goes first in which nothing moves and
-    /// nothing is pressed. When an app that runs as administrator is in front, even that may not help. The window then at
-    /// least lies above all the others, where a click finds it.
-    pub fn raise_window(&self, window: Window) {
+    /// nothing is pressed.
+    pub fn come_forward(&self, window: Window) -> bool {
         if self.is_minimized(window) {
             self.bring_back(window, Show::Restored);
         }
-        if self.front() == window {
-            return;
+        self.front() == window || {
+            self.send_nothing();
+            self.set_front(window)
         }
-        self.send_nothing();
+    }
+
+    /// When an app that runs as administrator is in front, no other one may come forward. The window then at least lies
+    /// above all the others, where a click finds it.
+    pub fn raise_window(&self, window: Window) {
         let always_on_top = self.extra_style(window) & TOPMOST != 0;
-        if !self.set_front(window) && !always_on_top {
+        if !self.come_forward(window) && !always_on_top {
             self.place_window(window, None, ON_TOP);
             self.place_window(window, None, NOT_ON_TOP);
         }

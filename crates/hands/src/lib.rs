@@ -78,6 +78,12 @@ pub fn key_codes(keys: &[String]) -> Result<Vec<u16>, String> {
     sys::this_computer().key_codes(keys)
 }
 
+/// Brings up every real key and button that is down because of Lightsuit. This happens by itself when the hands are dropped
+/// and in a panic. Whoever ends the program without that has to call it before.
+pub fn let_go() {
+    sys::let_go();
+}
+
 /// Puts back what a Lightsuit that ended without a goodbye has left in a corner.
 pub fn rescue() {
     awake::rescue_on(sys::this_computer().desk());

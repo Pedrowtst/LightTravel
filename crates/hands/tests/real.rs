@@ -15,12 +15,24 @@ use app::{App, a_desktop_for_us, until};
 use lightsuit_hands::*;
 use lightsuit_windows::*;
 use windows::Win32::Foundation::*;
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[test]
 fn an_app() {
     app::run_if_it_is_the_app();
+}
+
+/// A Lightsuit that falls over while it holds a real key.
+#[test]
+fn it_falls_over() {
+    let Ok(window) = std::env::var("LIGHTSUIT_FALLS_OVER") else { return };
+    let work = Work::new();
+    work.hands.hold(Window(window.parse().unwrap()), &keys("right")).unwrap();
+    until("the key is down", || is_down(VK_RIGHT));
+    std::mem::forget(work); // so that nobody lets go of it in an orderly way
+    panic!("as it is meant to be");
 }
 
 // --- the person --------------------------------------------------------------------------------
@@ -274,6 +286,43 @@ fn real_keys_go_only_to_the_window_in_front() {
 }
 
 #[test]
+fn a_real_key_comes_up_even_when_lightsuit_falls_over() {
+    let Some(_turn) = a_desktop_for_us() else { return };
+    let app = App::start("LightsuitDraws", "Game", &[]);
+    raise_window(app.window);
+    until("the game is in front", || front_window() == app.window);
+    let it = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "it_falls_over"])
+        .env("LIGHTSUIT_FALLS_OVER", app.window.0.to_string())
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&it.stdout);
+    assert!(!it.status.success() && said.contains("as it is meant to be"), "{said}");
+    app.says("key 0x27");
+    app.says("key up 0x27");
+    assert!(!is_down(VK_RIGHT));
+}
+
+#[test]
+fn looking_while_an_app_hangs_holds_nobody_up() {
+    let Some(_turn) = a_desktop_for_us() else { return };
+    let app = App::start("Chrome_LightsuitTest", "Hangs", &[]);
+    raise_window(app.window);
+    until("it is in front", || front_window() == app.window);
+    let (x, y) = middle(app.window);
+    let mut thread = 0;
+    unsafe { thread = GetWindowThreadProcessId(HWND(app.window.0 as _), Some(&mut thread)) };
+    app.hang(4000);
+    assert!(share_keys(thread, true));
+    let began = Instant::now();
+    let there = window_at(x as f64, y as f64);
+    let took = began.elapsed();
+    share_keys(thread, false);
+    assert_eq!(there, app.window);
+    assert!(took < Duration::from_secs(1), "{took:?}");
+}
+
+#[test]
 fn the_person_is_noticed_and_escape_stops_the_ai() {
     let Some(_turn) = a_desktop_for_us() else { return };
     let (theirs, work) = (their_window(), Work::new());
@@ -367,6 +416,57 @@ fn a_page_steps_aside_and_comes_back() {
     assert_eq!(awake.keep(window), Ok(true));
     std::mem::forget(awake); // Lightsuit ends without a goodbye
     sleep(Duration::from_millis(50));
+}
+
+#[test]
+fn whoever_holds_the_mouse_in_the_left_hand_gets_the_same_clicks() {
+    let Some(_turn) = a_desktop_for_us() else { return };
+    let app = App::start("LightsuitDraws", "Game", &[]);
+    let work = Work::new();
+    raise_window(app.window);
+    until("the game is in front", || front_window() == app.window);
+    let (x, y) = middle(app.window);
+    let _ = unsafe { SwapMouseButton(true) };
+    let clicked = work.hands.click(app.window, x, y, "left", 1);
+    sleep(Duration::from_millis(200));
+    let _ = unsafe { SwapMouseButton(false) };
+    assert_eq!(clicked, Ok(Way::Real));
+    let said = app.said();
+    assert!(said.iter().any(|line| line.starts_with("down 0x1")), "{said:?}");
+    assert!(!said.iter().any(|line| line.starts_with("right")), "{said:?}");
+}
+
+/// Opens a program of Windows itself, and works in it while the person has another window in front.
+#[test]
+fn notepad() {
+    let Some(_turn) = a_desktop_for_us() else { return };
+    let (theirs, work) = (their_window(), Work::new());
+    let before = top_windows();
+    let opened = open_app_or_url("Notepad", true);
+    assert_eq!((opened.ok, opened.opened.as_str(), opened.method.as_str()), (true, "notepad", "shell"), "{opened:?}");
+    let mut window = Window::NONE;
+    until("it is open", || {
+        let is_it = |w: &Window| !before.contains(w) && class_of(*w) == "Notepad" && is_open(*w);
+        window = open_windows().into_iter().find(is_it).unwrap_or_default();
+        window.is_some()
+    });
+    until("it is done with starting", || answers(window, 0.1) && title_of(window).contains("Notepad"));
+    raise_window(theirs.window);
+    until("their window is in front", || front_window() == theirs.window);
+    assert_eq!(work.hands.write(window, "Bread\nMilk"), Ok(Way::Message));
+    let is_editor = |w: &Window| ["Edit", "RICHEDIT50W", "RichEditD2DPT"].contains(&class_of(*w).as_str());
+    let editor = parts_of(window).into_iter().find(is_editor).expect("it has no editor that we know");
+    let lines = || text_in(editor).split_whitespace().collect::<Vec<_>>().join(" ");
+    until("both lines are there", || lines() == "Bread Milk");
+    assert_eq!(work.hands.press(window, &keys("ctrl+a")), Ok(Way::Message));
+    assert_eq!(work.hands.write(window, "Eggs"), Ok(Way::Message));
+    until("the other line is there", || lines() == "Eggs");
+    assert_eq!(front_window(), theirs.window);
+    unsafe {
+        let it = OpenProcess(PROCESS_TERMINATE, false, program_of(window)).unwrap();
+        TerminateProcess(it, 0).unwrap(); // it would ask whether to save this
+        CloseHandle(it).unwrap();
+    }
 }
 
 #[test]

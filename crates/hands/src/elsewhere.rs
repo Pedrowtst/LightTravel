@@ -18,6 +18,8 @@ pub fn listen(_ready: Sender<u32>, _hears: impl FnMut(Option<Input>) -> Option<O
 
 pub fn end_thread(_thread: u32) {}
 
+pub fn let_go() {}
+
 pub fn beside<T: Send + 'static>(_does: impl FnOnce(&dyn Shell) -> T + Send + 'static) -> T {
     unimplemented!("only Windows has this")
 }

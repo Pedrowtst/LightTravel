@@ -168,7 +168,9 @@ impl Keeper {
             for (window, was) in &before {
                 if desk.front_window() == *window || !desk.is_open(*window) {
                     self.bring_back(&mut state, *window, true);
-                } else if beat % 8 == 0 && (desk.in_full_screen(&open(&self.home)) || would_show(desk, *window, was)) {
+                } else if beat.is_multiple_of(8)
+                    && (desk.in_full_screen(&open(&self.home)) || would_show(desk, *window, was))
+                {
                     self.bring_back(&mut state, *window, false);
                 }
             }

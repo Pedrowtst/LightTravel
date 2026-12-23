@@ -34,6 +34,20 @@ pub fn this_desktop() -> &'static dyn Desktop {
     &Real
 }
 
+thread_local!(static SHARES_KEYS: Cell<bool> = const { Cell::new(false) });
+
+/// Lets this thread share its keys and its focus with the one of an app, or ends that.
+pub fn share_keys(thread: u32, share: bool) -> bool {
+    // SAFETY: both threads go on whatever happens to the other one.
+    let done = unsafe {
+        // A thread that has not talked to Windows yet has nothing to share.
+        let _ = PeekMessageW(&mut MSG::default(), None, WM_USER, WM_USER, PM_NOREMOVE);
+        AttachThreadInput(GetCurrentThreadId(), thread, share).as_bool()
+    };
+    SHARES_KEYS.set(done && share);
+    done
+}
+
 struct Real;
 
 impl From<Window> for HWND {
@@ -110,7 +124,12 @@ impl Desktop for Real {
     }
 
     fn under(&self, x: i32, y: i32) -> Window {
-        unsafe { WindowFromPoint(POINT { x, y }) }.into()
+        let look = move || {
+            this_desktop();
+            Window::from(unsafe { WindowFromPoint(POINT { x, y }) })
+        };
+        // To a thread that shares its keys with an app, Windows only answers when it has asked that app, which may hang.
+        if SHARES_KEYS.get() { std::thread::spawn(look).join().unwrap_or_default() } else { look() }
     }
 
     fn find(&self, inside: Window, class: &str) -> Window {

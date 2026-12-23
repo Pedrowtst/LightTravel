@@ -5,7 +5,6 @@
 
 #![allow(dead_code)] // not every test needs all of it
 
-use std::cell::Cell;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
@@ -13,9 +12,9 @@ use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_windows::Window;
+use lightsuit_windows::{Window, class_of, outline_of, program_of, top_windows};
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH, ValidateRect};
+use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -24,7 +23,8 @@ use windows::core::{HSTRING, PCWSTR, w};
 const IT_IS_THE_APP: &str = "LIGHTSUIT_TEST_APP";
 const PATIENCE: Duration = Duration::from_secs(20); // with a computer that is busy
 
-pub const HANG: u32 = WM_APP + 1; // for so many milliseconds
+const HANG: u32 = WM_APP + 1; // for so many milliseconds
+const MENU: u32 = WM_APP + 2; // opens one, and tells what was chosen
 
 /// Whether real windows may open here, and the only turn at the one desktop there is.
 pub fn a_desktop_for_us() -> Option<MutexGuard<'static, ()>> {
@@ -101,6 +101,21 @@ impl App {
     }
 }
 
+impl App {
+    /// Opens a menu in the upper left corner of its window, and waits until it is there.
+    pub fn open_menu(&self) -> Window {
+        let before = top_windows();
+        unsafe { PostMessageW(Some(HWND(self.window.0 as _)), MENU, WPARAM(0), LPARAM(0)) }.unwrap();
+        let is_new = |w: &Window| !before.contains(w) && class_of(*w) == "#32768" && program_of(*w) == self.id();
+        let mut menu = Window::NONE;
+        until("its menu is open", || {
+            menu = top_windows().into_iter().find(is_new).unwrap_or_default();
+            menu.is_some() && outline_of(menu).height() > 20
+        });
+        menu
+    }
+}
+
 impl Drop for App {
     fn drop(&mut self) {
         let _ = self.process.kill();
@@ -161,8 +176,6 @@ unsafe fn open(
     }
 }
 
-thread_local!(static QUIET: Cell<bool> = const { Cell::new(false) });
-
 unsafe extern "system" fn hears(window: HWND, message: u32, what: WPARAM, l: LPARAM) -> LRESULT {
     let held = || {
         let keys = [(VK_SHIFT, "shift"), (VK_CONTROL, "ctrl"), (VK_MENU, "alt"), (VK_LBUTTON, "left")];
@@ -188,10 +201,15 @@ unsafe extern "system" fn hears(window: HWND, message: u32, what: WPARAM, l: LPA
             println!("hangs no more");
             return LRESULT(0);
         }
-        WM_PAINT if QUIET.get() => {
-            let _ = unsafe { ValidateRect(Some(window), None) };
+        MENU => unsafe {
+            let (menu, mut corner) = (CreatePopupMenu().unwrap(), RECT::default());
+            AppendMenuW(menu, MF_STRING, 1, w!("The first line")).unwrap();
+            AppendMenuW(menu, MF_STRING, 2, w!("The second line")).unwrap();
+            GetWindowRect(window, &mut corner).unwrap();
+            let chosen = TrackPopupMenu(menu, TPM_RETURNCMD, corner.left + 20, corner.top + 40, None, window, None);
+            println!("chose {}", chosen.0);
             return LRESULT(0);
-        }
+        },
         WM_DESTROY if unsafe { GetParent(window) }.is_err() => {
             unsafe { PostQuitMessage(0) };
             return LRESULT(0);

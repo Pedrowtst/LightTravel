@@ -112,11 +112,8 @@ impl dyn Computer + '_ {
         if taken == events.len() {
             return Ok(());
         }
-        let mut undo: Vec<Event> = vec![];
-        for event in &events[..taken] {
-            undo.retain(|up| !up.brings_up_the_same(*event));
-            undo.extend(event.undone());
-        }
+        let mut undo = vec![];
+        events[..taken].iter().for_each(|event| event.keep_book(&mut undo));
         undo.extend(events.last().filter(|last| matches!(last, Event::Mouse { button: None, .. })));
         self.bring_up(undo);
         Err(unreachable("Windows did not accept all input events."))

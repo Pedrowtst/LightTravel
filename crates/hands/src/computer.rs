@@ -54,18 +54,19 @@ impl Event {
         Event::Mouse { x, y, button: Some((button, down)) }
     }
 
-    /// What brings up again what goes down with this one.
-    pub fn undone(self) -> Option<Event> {
-        match self {
+    /// Keeps a list of what would bring up again all that is down.
+    pub fn keep_book(self, ups: &mut Vec<Event>) {
+        ups.retain(|up| !up.is_the_same_up(self));
+        ups.extend(match self {
             Event::Mouse { x, y, button: Some((button, true)) } => Some(Event::button((x, y), button, false)),
             Event::Key { key, down: true } => Some(Event::Key { key, down: false }),
             Event::Letter { unit, down: true } => Some(Event::Letter { unit, down: false }),
             _ => None,
-        }
+        });
     }
 
-    /// Whether this one brings up what the other one would, too, wherever the pointer is.
-    pub fn brings_up_the_same(self, other: Event) -> bool {
+    /// Wherever the pointer is.
+    fn is_the_same_up(self, other: Event) -> bool {
         match (self, other) {
             (Event::Mouse { button: one, .. }, Event::Mouse { button: two, .. }) => one.is_some() && one == two,
             _ => self == other,
@@ -93,8 +94,8 @@ pub trait Computer: Send + Sync {
     /// The part of a window at a place of the screen, one level deeper. Neither hidden nor disabled ones count.
     fn child_at(&self, window: Window, x: i32, y: i32) -> Window;
     /// A place of the screen, counted from the corner of a window's inside, and the other way round.
-    fn from_screen(&self, window: Window, at: (i32, i32)) -> (i32, i32);
-    fn to_screen(&self, window: Window, at: (i32, i32)) -> (i32, i32);
+    fn inside_of(&self, window: Window, at: (i32, i32)) -> (i32, i32);
+    fn outside_of(&self, window: Window, at: (i32, i32)) -> (i32, i32);
     /// How wide and how high the inside is.
     fn room(&self, window: Window) -> (i32, i32);
     fn knows_double_clicks(&self, window: Window) -> bool;

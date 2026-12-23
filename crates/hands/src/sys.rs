@@ -9,11 +9,11 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 use std::thread;
 use std::time::Duration;
 
-use lightsuit_windows::{Area, Desktop, MARKER, Window, this_desktop};
+use lightsuit_windows::{Area, Desktop, MARKER, Window, share_keys, this_desktop};
 use windows::Win32::Foundation::*;
 use windows::Win32::Globalization::{NormalizationKD, NormalizeString};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
@@ -57,18 +57,18 @@ impl Computer for Real {
     }
 
     fn child_at(&self, window: Window, x: i32, y: i32) -> Window {
-        let (x, y) = self.from_screen(window, (x, y));
+        let (x, y) = self.inside_of(window, (x, y));
         let seen = CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT;
         unsafe { ChildWindowFromPointEx(window.into(), POINT { x, y }, seen) }.into()
     }
 
-    fn from_screen(&self, window: Window, at: (i32, i32)) -> (i32, i32) {
+    fn inside_of(&self, window: Window, at: (i32, i32)) -> (i32, i32) {
         let mut at = point(at);
         let _ = unsafe { ScreenToClient(window.into(), &mut at) };
         (at.x, at.y)
     }
 
-    fn to_screen(&self, window: Window, at: (i32, i32)) -> (i32, i32) {
+    fn outside_of(&self, window: Window, at: (i32, i32)) -> (i32, i32) {
         let mut at = point(at);
         let _ = unsafe { ClientToScreen(window.into(), &mut at) };
         (at.x, at.y)
@@ -118,11 +118,7 @@ impl Computer for Real {
     }
 
     fn join(&self, thread: u32, join: bool) -> bool {
-        unsafe {
-            // A thread that has not talked to Windows yet has no key table to share.
-            let _ = PeekMessageW(&mut MSG::default(), None, WM_USER, WM_USER, PM_NOREMOVE);
-            AttachThreadInput(GetCurrentThreadId(), thread, join).as_bool()
-        }
+        share_keys(thread, join)
     }
 
     fn table(&self) -> [u8; 256] {
@@ -165,7 +161,19 @@ impl Computer for Real {
         }
         self.desk();
         let inputs: Vec<INPUT> = events.iter().map(|event| input(*event)).collect();
-        unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) as usize }
+        if !thread::panicking() {
+            LET_GO_IN_A_PANIC.call_once(|| {
+                let before = std::panic::take_hook();
+                std::panic::set_hook(Box::new(move |about| {
+                    let_go();
+                    before(about);
+                }));
+            });
+        }
+        let mut down = DOWN.lock().unwrap_or_else(|broken| broken.into_inner());
+        let taken = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) as usize };
+        events[..taken].iter().for_each(|event| event.keep_book(&mut down));
+        taken
     }
 
     fn later(&self, seconds: f64, what: Later) -> Later {
@@ -184,6 +192,20 @@ impl Computer for Real {
                 Box::new(|| ())
             }
         }
+    }
+}
+
+/// What brings up again the real keys and buttons that are down because of Lightsuit.
+static DOWN: Mutex<Vec<Event>> = Mutex::new(vec![]);
+static LET_GO_IN_A_PANIC: Once = Once::new();
+
+/// Brings them all up at once.
+pub fn let_go() {
+    // Whoever has it right now may be the one that falls over.
+    let Ok(mut down) = DOWN.try_lock() else { return };
+    let inputs: Vec<INPUT> = down.drain(..).map(input).collect();
+    if !inputs.is_empty() {
+        unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
     }
 }
 
@@ -380,4 +402,47 @@ fn registered(key: HKEY, path: &str, name: &str) -> Option<String> {
         RegGetValueW(key, &path, &name, RRF_RT_REG_SZ, None, Some(room.as_mut_ptr().cast()), Some(&mut size))
     };
     found.is_ok().then(|| String::from_utf16_lossy(&room[..size as usize / 2]).trim_end_matches('\0').into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcuts_are_read_by_windows() {
+        let file = env::temp_dir().join(format!("Lightsuit test ã {}.lnk", std::process::id()));
+        let (target, arguments) = (r"%SystemRoot%\notepad.exe", "\"a file.txt\" /x");
+        let its_file = file.clone();
+        let read = beside(move |shell| unsafe {
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+            link.SetPath(&HSTRING::from(target)).unwrap();
+            link.SetArguments(&HSTRING::from(arguments)).unwrap();
+            link.cast::<IPersistFile>().unwrap().Save(&HSTRING::from(its_file.as_path()), true).unwrap();
+            shell.shortcut(&its_file)
+        });
+        std::fs::remove_file(&file).unwrap();
+        let (found, its_arguments) = read.unwrap();
+        assert!(found.ends_with(target) && its_arguments == arguments, "{found} {its_arguments}");
+        assert_eq!(beside(move |shell| shell.shortcut(&file)), None, "it is not there any more");
+    }
+
+    #[test]
+    fn letters_and_their_accents_come_apart() {
+        for (text, apart) in
+            [("Ação", "Ac\u{327}a\u{303}o"), ("ＡＢ ﬁ ½ ①", "AB fi 1\u{2044}2 1"), ("", ""), ("🙂 x", "🙂 x")]
+        {
+            assert_eq!(beside(move |shell| shell.apart(text)), apart);
+        }
+    }
+
+    #[test]
+    fn pixels_come_out_as_they_went_in() {
+        let size = |which| i64::from(unsafe { GetSystemMetrics(which) });
+        this_desktop();
+        let (left, width) = (size(SM_XVIRTUALSCREEN), size(SM_CXVIRTUALSCREEN));
+        for x in left..left + width {
+            // This is how Windows turns it back.
+            assert_eq!(in_all_screens(x as i32, 0).0 as i64 * width / 65536 + left, x);
+        }
+    }
 }

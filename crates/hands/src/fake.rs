@@ -120,8 +120,7 @@ impl Fake {
     fn happens(&self, event: Event) {
         self.with(|state| {
             state.unread += usize::from(event == Event::Key { key: 0xE8, down: true });
-            state.ours.retain(|up| !up.brings_up_the_same(event));
-            state.ours.extend(event.undone());
+            event.keep_book(&mut state.ours);
         });
         if let Event::Mouse { x, y, button } = event {
             self.with(|state| state.pointer = (x, y));
@@ -145,11 +144,11 @@ impl Computer for Fake {
         let has_one = window.0 < INSIDE && !self.made.pane(window.0).inside.is_empty();
         if has_one { Window(window.0 + INSIDE) } else { window }
     }
-    fn from_screen(&self, window: Window, at: (i32, i32)) -> (i32, i32) {
+    fn inside_of(&self, window: Window, at: (i32, i32)) -> (i32, i32) {
         let (left, top) = self.made.pane(window.0).area.corner();
         (at.0 - left, at.1 - top)
     }
-    fn to_screen(&self, window: Window, at: (i32, i32)) -> (i32, i32) {
+    fn outside_of(&self, window: Window, at: (i32, i32)) -> (i32, i32) {
         let (left, top) = self.made.pane(window.0).area.corner();
         (at.0 + left, at.1 + top)
     }

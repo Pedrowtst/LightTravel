@@ -96,7 +96,7 @@ impl dyn Computer + '_ {
 
     pub fn caret_of(&self, window: Window) -> Option<(i32, i32)> {
         let (control, place) = self.keyboard_of(window).caret?;
-        Some(self.to_screen(control, (place.left, (place.top + place.bottom).div_euclid(2))))
+        Some(self.outside_of(control, (place.left, (place.top + place.bottom).div_euclid(2))))
     }
 
     /// The control that has this window's keyboard, or NONE when only the front window has one.
@@ -136,7 +136,7 @@ impl dyn Computer + '_ {
 
     /// The place in the window's own coordinates, unless it is on its frame.
     pub fn place_in(&self, window: Window, at: (i32, i32)) -> Option<(i32, i32)> {
-        let ((x, y), (width, height)) = (self.from_screen(window, at), self.room(window));
+        let ((x, y), (width, height)) = (self.inside_of(window, at), self.room(window));
         ((0..width).contains(&x) && (0..height).contains(&y)).then_some((x, y))
     }
 

@@ -90,6 +90,40 @@ fn windows_go_where_they_are_put() {
 }
 
 #[test]
+fn a_menu_belongs_to_its_window() {
+    let Some(_turn) = a_desktop_for_us() else { return };
+    let app = App::start("LightsuitTest", "Page", &[]);
+    raise_window(app.window);
+    until("it is in front", || front_window() == app.window);
+    let menu = app.open_menu();
+    let (x, y) = middle(outline_of(menu));
+    assert!(!is_ours(menu) && !stands_alone(menu));
+    assert_eq!((menus_of(app.window), part_at(app.window, x, y), window_at(x, y)), (vec![menu], menu, menu));
+    assert!(is_visible_at(app.window, x, y));
+}
+
+/// Whatever is asked for, no AI gets to the bar, to its icon beside the clock, or to the menus of both.
+#[test]
+fn the_bar_is_out_of_reach() {
+    let Some(_turn) = a_desktop_for_us() else { return };
+    for kind in ["QtLightsuitBar", "QtLightsuitTray", "Qt6112QWindowToolSaveBits"] {
+        let page = App::start("LightsuitTest", "Page", &[]);
+        let bar = App::start(kind, "Lightsuit", &[]);
+        place_window(page.window, Some((60, 40)), Window::NONE);
+        place_window(bar.window, Some((300, 200)), Window::NONE); // most of the page shows beside it
+        raise_window(bar.window);
+        until("the bar is in front", || front_window() == bar.window);
+        let menu = bar.open_menu();
+        let (x, y) = middle(outline_of(menu));
+        assert!(is_ours(bar.window) && is_ours(menu), "{kind}");
+        assert_eq!((window_at(x, y), front_app()), (page.window, page.window), "seen past the bar");
+        assert!(!showing().iter().any(|(window, _)| [menu, bar.window].contains(window)));
+        assert!(!open_windows().contains(&bar.window) && menus_of(bar.window).is_empty());
+        assert_eq!(window_control("close", Some("Lightsuit"))["ok"], false);
+    }
+}
+
+#[test]
 fn an_app_that_hangs_holds_nobody_up() {
     let Some(_turn) = a_desktop_for_us() else { return };
     let app = App::start("LightsuitTest", "Hangs", &["Edit"]);

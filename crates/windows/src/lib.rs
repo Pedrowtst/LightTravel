@@ -20,7 +20,7 @@ use std::collections::HashSet;
 pub use desktop::{Desktop, Show, uncovered};
 pub use names::{names_terminal, quoted};
 #[cfg(windows)]
-pub use sys::this_desktop;
+pub use sys::{share_keys, this_desktop};
 
 /// "LSUT": all mouse and keyboard input of Lightsuit carries it.
 pub const MARKER: usize = 0x4C53_5554;
@@ -103,8 +103,10 @@ macro_rules! on_this_desktop {
 }
 
 on_this_desktop! {
-    /// Brings a window to the front.
+    /// Brings a window to the front, or at least above all others.
     fn raise_window(window: Window);
+    /// The same, but only if Windows lets it have the keyboard. Else it stays where it is.
+    fn come_forward(window: Window) -> bool;
     /// Brings a minimized window back. With behind, it stays behind that one and out of the way.
     fn show_window(window: Window, behind: Window);
     /// The open windows of all apps, front to back, without their dialogs.
