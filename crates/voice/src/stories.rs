@@ -277,10 +277,15 @@ fn play(story: &Value) -> std::result::Result<(), String> {
     let mut settings = settings();
     settings.standby_s = story["settings"]["standby"].as_f64().unwrap_or(settings.standby_s);
     settings.text_only = story["settings"]["text_only"] == true;
+    settings.voice_start = story["settings"]["voice"] == true;
+    settings.approval_mode = story["settings"]["approval"].as_str().unwrap_or("smart").to_owned();
     settings.thinking = story["settings"]["thinking"].as_str().unwrap_or("minimal").to_owned();
     let mic = Arc::<Mutex<Option<crate::sound::Hears>>>::default();
-    let (theirs, speaker) = (mic.clone(), desk.clone());
+    let (theirs, speaker, deaf) = (mic.clone(), desk.clone(), story["settings"]["deaf"] == true);
     let opens = Box::new(move |_, hears| {
+        if deaf {
+            return Err("there is no microphone".to_owned());
+        }
         *lock(&theirs) = Some(hears);
         Ok(Box::new(Speaker(speaker.clone())) as Box<dyn Sound>)
     });
@@ -316,6 +321,10 @@ fn play(story: &Value) -> std::result::Result<(), String> {
     if json!(shares) != story["shares"] {
         return Err(format!("the picture was shared at other times: {shares:?}, in Python {}", story["shares"]));
     }
+    // The same words once more change nothing on the bar.
+    let said_again = |one: &mut Command, before: &mut Command| one == before && matches!(one, Command::Status { .. });
+    seen.dedup_by(said_again);
+    wanted.dedup_by(said_again);
     if seen != wanted {
         let list = |all: &[Command]| all.iter().map(|one| format!("    {one:?}")).collect::<Vec<_>>().join("\n");
         return Err(format!("the person saw\n{}\n  in Python\n{}", list(&seen), list(&wanted)));

@@ -12,6 +12,7 @@ import io
 import json
 import random
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -166,20 +167,21 @@ def colors() -> list:
 # --- the talk with Gemini Live ----------------------------------------------------------------
 
 
-def stories(only: str) -> list:
-    done = []
-    for name, steps in STORIES.items():
-        if only in name:
-            settings = SETTINGS.get(name, {})
-            done.append({"name": name, "settings": settings, "steps": steps} | asyncio.run(play(steps, settings)))
-            print("   ", name)
-    return done
+def story(name: str) -> dict:
+    steps, settings = STORIES[name], SETTINGS.get(name, {})
+    return {"name": name, "settings": settings, "steps": steps} | asyncio.run(play(steps, settings))
 
 
-# The browser tools need NVIDIA's controllers, so they are not in the Rust version, nor is what is said about them.
-said = INSTRUCTIONS + WITH_CONTROLLERS.replace(" The browser tools operate in a separate browser.", "")
-write("words.json", {"instructions": said, "norm": [[name, _norm(name)] for name in NAMES], "asked": asked(), "turns": turns()})
-write("objects.json", {"hsv": colors(), "scenes": things()})
-tools = {"cases": all_cases(), "setups": setups(), "grounder": grounded(), "sounds": heard()}
-write("tools.json", {name: asyncio.run(work) for name, work in tools.items()})
-write("stories.json", stories(sys.argv[1] if len(sys.argv) > 1 else ""))
+def main() -> None:
+    # The browser tools need NVIDIA's controllers, so they are not in the Rust version, nor is what is said about them.
+    said = INSTRUCTIONS + WITH_CONTROLLERS.replace(" The browser tools operate in a separate browser.", "")
+    write("words.json", {"instructions": said, "norm": [[name, _norm(name)] for name in NAMES], "asked": asked(), "turns": turns()})
+    write("objects.json", {"hsv": colors(), "scenes": things()})
+    tools = {"cases": all_cases(), "setups": setups(), "grounder": grounded(), "sounds": heard()}
+    write("tools.json", {name: asyncio.run(work) for name, work in tools.items()})
+    with ProcessPoolExecutor(8) as several:  # they wait most of the time
+        write("stories.json", list(several.map(story, STORIES)))
+
+
+if __name__ == "__main__":
+    main()

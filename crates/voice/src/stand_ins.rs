@@ -149,11 +149,15 @@ impl Rules for Desk {
         let words = ["label", "target_description", "element_query"].map(|name| args[name].to_string());
         args.get("review").is_some()
             || (tool == "window_control" && args["action"] == "close")
-            || (tool == "type_text" && args["press_enter"] == true)
+            || (tool == "type_text" && (args["press_enter"] == true || args["text"].to_string().contains("\\n")))
             || words.iter().any(|words| words.contains("Send") || words.contains("Delete"))
     }
     fn review_text(&self, _: &str, args: &Value) -> String {
-        args["review"].as_str().unwrap_or("Continue?").to_owned()
+        match (args["review"].as_str(), args["target"].as_str()) {
+            (Some(effect), _) => effect.to_owned(),
+            (_, Some(target)) => format!("Continue with “{target}”?"),
+            _ => "Continue?".to_owned(),
+        }
     }
 }
 
@@ -209,10 +213,10 @@ impl Body for Desk {
     fn open(&self, target: &str) -> Opened {
         let error = || "There is no such app.".to_owned();
         match target.to_lowercase().as_str() {
-            "slow" => {
+            target @ ("slow" | "documents" | "short") => {
                 lock(&self.done).push("slow".to_owned());
-                std::thread::sleep(std::time::Duration::from_secs(3));
-                Opened::default()
+                std::thread::sleep(std::time::Duration::from_millis(if target == "short" { 500 } else { 3000 }));
+                Opened { ok: true, opened: target.to_owned(), method: "exe".to_owned(), ..Default::default() }
             }
             "blocked" => Opened { denied: true, ..Default::default() },
             "" | "missing" | "settings" => Opened { error: error(), ..Default::default() },
