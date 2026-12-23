@@ -177,7 +177,7 @@ fn check(download: &Path, version: &str, black: usize) -> Done {
     is_same("the number of black windows", black_windows(), black)?;
     let said = in_a_console("--version")?;
     is_true(&format!("a console shows the version: {said}"), said.contains(&format!("Lightsuit {version}")))?;
-    drop(app);
+    app.close()?;
     is_same("what Windows says about it", about(&program("lightsuit.exe"))?, format!("Lightsuit {version}"))?;
     println!("  {version} works: version, connector, tools, shortcuts, list of apps");
     Ok(())
@@ -206,7 +206,7 @@ fn without_it() -> Done {
     quietly("cmd").raw_arg(format!("/c start \"\" \"{}\"", shortcut.display())).status()?;
     comes("opened by its shortcut, it takes over", PATIENCE, || is_open() && running(&home(), "lightsuit.exe") == 1)?;
     println!("  and the AI app looks again: {}", look(&mut app)?);
-    Ok(())
+    app.close()
 }
 
 /// Whether this version can get a newer one over the internet some day, which nobody could repair later. It asks the real
@@ -295,9 +295,9 @@ fn update(dist: &Path, site: &Site, person: &Person) -> Done {
     sleep(Duration::from_secs(2));
     photo(&format!("{new} right after the update"));
     println!("  the AI app still has the connector of {old}, and looks: {}", look(&mut app)?);
-    is_true("the connector of the app has gone on all the time", app.is_open() && app.version == old)?;
+    is_true("the connector of the app has gone on all the time", app.is_connected() && app.version == old)?;
     is_true("one can still go back", folder_of(&old).is_dir())?;
-    drop(app);
+    app.close()?;
     println!("  with the version before: {:.1} MB", size_of_folder(&home()));
     Ok(())
 }
@@ -312,6 +312,7 @@ fn back_and_forth(old: &str, new: &str) -> Done {
         is_same("what the connector calls itself", &*app.version, version)?;
         let tools = app.ask("tools/list", json!({}))?;
         is_same("the number of tools", tools["tools"].as_array().map(Vec::len), Some(TOOLS.len()))?;
+        app.close()?;
     }
     println!("  back to {old} and to {new} again works");
     Ok(())

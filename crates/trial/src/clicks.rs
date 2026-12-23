@@ -63,7 +63,7 @@ pub fn run(words: &[String]) -> Done {
             }
         }
     }
-    Ok(())
+    app.close()
 }
 
 #[cfg(test)]

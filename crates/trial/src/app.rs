@@ -74,17 +74,21 @@ impl App {
         Ok(self.said.clone())
     }
 
-    pub fn is_open(&mut self) -> bool {
+    /// Whether its connector is still there.
+    pub fn is_connected(&mut self) -> bool {
         matches!(self.connector.try_wait(), Ok(None))
+    }
+
+    /// Closes the app. Its connector has to notice that and end by itself.
+    pub fn close(mut self) -> Done {
+        self.input = None;
+        if ends(&mut self.connector, PATIENCE) { Ok(()) } else { lost("The connector did not end with its app.") }
     }
 }
 
-/// The app is closed. Its connector notices that and ends by itself.
 impl Drop for App {
     fn drop(&mut self) {
-        self.input = None;
-        if !ends(&mut self.connector, PATIENCE) {
-            println!("       The connector did not end by itself.");
-        }
+        let _ = self.connector.kill();
+        let _ = self.connector.wait();
     }
 }

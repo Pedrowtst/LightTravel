@@ -740,7 +740,9 @@ pub fn run(words: &[String]) -> Done<bool> {
 
     let was_there = host_is_there();
     let Trial { app, mut checks, papers, .. } = trial;
-    drop(app);
+    if let Err(why) = app.close() {
+        checks.check("the connector ends", false, why.to_string());
+    }
     println!("The connector is closed. Now the host has three minutes until it leaves by itself.");
     let began = Instant::now();
     let _ = until("its end", LEAVES + Duration::from_secs(20), || has_left().then_some(()));
