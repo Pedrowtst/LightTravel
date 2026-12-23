@@ -20,6 +20,8 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
   news. Whoever pressed "Update" there allowed the AI what it had asked for. Now each card keeps its own buttons.
 - **Safer:** with NVIDIA's NOCA controllers installed, the voice assistant could press the buttons of Lightsuit itself by
   their names, also "Allow". Now they are out of its reach.
+- **Safer:** on Windows 11 24H2 and later, another window of the same program could get into an AI's picture when it opened
+  above the one the AI works in, for example a second browser window. Now it never does, and open menus are in the picture.
 
 ## 0.5.0
 

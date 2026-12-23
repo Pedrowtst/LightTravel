@@ -3,6 +3,7 @@
 
 import ctypes
 import gc
+import os
 import subprocess
 import sys
 import textwrap
@@ -194,6 +195,62 @@ DIALOG = """
 """
 
 
+# Other windows of the same program open above the one that is recorded, again and again. They are white, and it is grey.
+ABOVE = """
+    import ctypes, sys, threading, time
+    from ctypes import wintypes
+    from lightsuit import window_screen as W
+    from lightsuit.fast_input import ensure_dpi_aware
+
+    ensure_dpi_aware()
+    user32, (popup, visible, black, white) = ctypes.windll.user32, (0x80000000, 0x10000000, 0x4, 0x6)
+    no_activation, taskbar_button = 0x08000000, 0x40000
+    message = wintypes.MSG()
+    warm = threading.Thread(target=W.prepare)
+    warm.start()
+    warm.join()
+
+    def open_one(title, kind, *place):
+        return user32.CreateWindowExW(
+            no_activation | taskbar_button, "STATIC", title, popup | visible | kind, *place, None, None, None, None
+        )
+
+    def live(seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+                user32.DispatchMessageW(ctypes.byref(message))
+            time.sleep(0.002)
+
+    window = open_one("The one it works in", black, 100, 100, 320, 220)
+    user32.SetWindowPos(window, None, 0, 0, 0, 0, 0x1 | 0x2 | 0x10)
+    live(0.5)
+    recordings, foreign, printed, over = 0, 0, 0, threading.Event()
+
+    def look():
+        global recordings, foreign, printed
+        while not over.is_set():
+            eye = W.WindowScreen(window)
+            try:
+                pictures = [eye.grab().array()[..., :3].max() for _ in range(8) if not time.sleep(0.004)]
+            finally:
+                eye.close()
+            recordings, foreign, printed = recordings + 1, foreign + (max(pictures) > 180), printed + eye._prints
+
+    looks = threading.Thread(target=look)
+    looks.start()
+    for _ in range(40):
+        other = open_one("Another one", white, 140, 140, 200, 120)
+        live(0.06)
+        user32.DestroyWindow(other)
+        live(0.03)
+    over.set()
+    while looks.is_alive():
+        live(0.02)
+    print(f"{recordings} recordings, {printed} of them printed, {foreign} with something else in them")
+"""
+
+
 class OneWindow(unittest.TestCase):
     def test_it_outlives_the_thread_that_warmed_it_up(self):
         """Windows takes its capture objects away with the last thread that uses COM."""
@@ -223,6 +280,14 @@ class OneWindow(unittest.TestCase):
         gc.collect()
         self.assertEqual((new_picture(listener, None, None), let_go(listener)), (0, 1))
         self.assertEqual(heard, [1], "nobody listens after the end")
+
+    @unittest.skipUnless(os.environ.get("CI"), "it opens windows in the middle of the screen")
+    def test_another_window_above_it_never_gets_into_its_picture(self):
+        done = subprocess.run([sys.executable, "-c", textwrap.dedent(ABOVE)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        many, printed, foreign = (int(part) for part in done.stdout.split() if part.isdigit())
+        self.assertGreater(many - printed, 5, done.stdout)
+        self.assertEqual(foreign, 0, done.stdout)
 
     def test_a_dialog_is_printed_where_windows_does_not_record_it(self):
         done = subprocess.run(

@@ -73,7 +73,6 @@ _FLAGS = (  # session settings, which newer versions of Windows have more of
     (guid("2c39ae40-7d2e-5044-804e-8b6799d4cf9e"), False),  # the person's pointer in the picture
     (guid("f2cdd966-22ae-5ea1-9596-3a289344c3be"), False),  # a yellow border on the screen
 )
-_IID_MENUS_TOO = guid("d7419236-be20-5e9f-bcd6-c4e98fd6afdc")
 _IID_MIN_INTERVAL = guid("67c0ea62-1f85-5061-925a-239be0ac09cb")
 
 _create_for_window = method(3, PTR, C.POINTER(Guid), OUT)
@@ -222,7 +221,9 @@ class WindowScreen:
         self._pool, self._session = pool, session
         for iid, wanted in _FLAGS:
             self._set(iid, _put_flag, wanted)
-        self._menus_too = self._set(_IID_MENUS_TOO, _put_flag, True)
+        # Never IncludeSecondaryWindows. Windows 11 24H2 leaves the open menus out all the same, and lets other windows in
+        # that open above this one. So the menus are printed over the picture.
+        self._menus_too = False
         self._set(_IID_MIN_INTERVAL, _put_interval, 10_000)  # up to 1,000 pictures a second
         _start_capture(session)
 
