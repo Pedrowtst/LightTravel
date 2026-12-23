@@ -288,6 +288,9 @@ fn it_sees_what_a_window_draws_and_how_large_it_is() {
                     let shot = eye.grab().unwrap();
                     ((shot.width(), shot.height()) == (width as usize, height as usize)).then_some(())
                 });
+                let turn = eye.turn();
+                (0..5).for_each(|_| _ = eye.grab().unwrap());
+                assert_eq!(eye.turn(), turn, "one recording is enough for a window of this size");
             }
             assert_eq!(why(eye.watch((0, 0, 420, 9), 0)), "“A test window” has become smaller.");
             unsafe { SetWindowTextW(handle(window), w!("Another name")) }.unwrap();
@@ -853,60 +856,4 @@ fn in_python(window: Window) -> BTreeMap<String, Vec<f64>> {
         println!("{TELL}nothing from Python: {:?}", String::from_utf8_lossy(&trouble));
         BTreeMap::new()
     })
-}
-
-// TEMPORARY: does Python see all of a window that gets larger, and how long do the steps of a look take? It always fails,
-// so that nobody joins this commit.
-#[test]
-fn measure_once() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    alone("measure_once", || {
-        let window = stage(|| open(PLAIN, Window::NONE, 0));
-        let script = r#"
-import sys
-from lightsuit.fast_input import ensure_dpi_aware
-from lightsuit.window_screen import WindowScreen, prepare
-ensure_dpi_aware(); prepare()
-eye = WindowScreen(int(sys.argv[1]))
-eye.grab()
-print("ready", flush=True)
-for line in sys.stdin:
-    shot = eye.grab()
-    print(shot.width, "x", shot.height, "printed" if eye._prints else "recorded", flush=True)
-"#;
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
-        python.args(["-X", "utf8", "-c", script, &window.0.to_string()]).env("PYTHONPATH", root.join("src"));
-        let mut python = python.current_dir(&root).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-        let (mut ask, mut said) = (python.stdin.take().unwrap(), BufReader::new(python.stdout.take().unwrap()).lines());
-        said.next().unwrap().unwrap();
-        let mut look = |what: &str| {
-            writeln!(ask, "look").unwrap();
-            println!("{TELL}in Python, {what}: {}", said.next().unwrap().unwrap());
-        };
-        look("a window of 200 x 120");
-        place(window, (60, 60, 420, 260));
-        sleep(Duration::from_millis(1500));
-        look("1.5 s after it has grown to 420 x 260");
-        paint(window, (1, 2, 3));
-        sleep(Duration::from_millis(500));
-        look("and after it has drawn once more");
-    });
-    if env::var_os("CI").is_none() || env::var_os("LIGHTSUIT_TEST").is_some() || !cfg!(debug_assertions) {
-        return;
-    }
-    let cargo = |more: &[&str]| {
-        let mut command = Command::new(env!("CARGO"));
-        command.args(["test", "--release", "--locked", "-p", "lightsuit-eyes", "--lib"]).args(more).current_dir(&root);
-        command.env("CARGO_PROFILE_RELEASE_LTO", "off").env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16");
-        let done = command.env("CARGO_TARGET_DIR", root.join("target/measure")).output().unwrap();
-        let said = String::from_utf8_lossy(&[done.stdout, done.stderr].concat()).into_owned();
-        assert!(done.status.success(), "{said}");
-        said
-    };
-    cargo(&["--no-run"]);
-    sleep(Duration::from_secs(5));
-    let said = cargo(&["--", "--exact", "tests::how_long_a_look_takes", "--nocapture"]);
-    said.lines().filter_map(|l| l.split_once(TELL)).for_each(|(_, line)| _ = writeln!(stderr(), "{TELL}{line}"));
-    panic!("this is measured now, and red on purpose");
 }
