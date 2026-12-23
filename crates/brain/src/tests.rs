@@ -1,0 +1,411 @@
+// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! A made-up server and made-up hands, so that every way a request can go is gone once.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use std::thread::sleep;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::steps::Steps;
+use crate::*;
+
+/// Says one thing after the other, cut into pieces of a few letters.
+#[derive(Default)]
+struct Server {
+    says: Mutex<VecDeque<(u16, String)>>,
+    heard: Mutex<Vec<Value>>,
+    /// Between two pieces.
+    pause: Duration,
+}
+
+impl Wire for Server {
+    fn ask(&self, _: &str, body: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<Reply, String> {
+        self.heard.lock().unwrap().push(serde_json::from_str(body).unwrap());
+        let (status, says) = self.says.lock().unwrap().pop_front().ok_or("nobody is there")?;
+        if status != 200 {
+            return Ok(Reply { status, no: says.into_bytes() });
+        }
+        for part in says.as_bytes().chunks(37) {
+            sleep(self.pause);
+            if !piece(part) {
+                break;
+            }
+        }
+        Ok(Reply { status, no: vec![] })
+    }
+}
+
+enum Block<'a> {
+    Text(&'a str),
+    Tool(&'a str, &'a str, &'a str),
+}
+use Block::*;
+
+fn event(kind: &str, mut what: Value) -> String {
+    what["type"] = kind.into();
+    format!("event: {kind}\ndata: {what}\n\n")
+}
+
+/// As Claude sends it.
+fn claude(blocks: &[Block], ends: &str) -> String {
+    let usage = json!({"input_tokens": 100, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 3000});
+    let mut all = event("message_start", json!({"message": {"usage": usage}}));
+    for (i, block) in blocks.iter().enumerate() {
+        let (start, deltas): (Value, Vec<Value>) = match block {
+            Text(text) => {
+                let cut = text.len() / 2;
+                let cut = (0..=cut).rev().find(|at| text.is_char_boundary(*at)).unwrap();
+                let parts = [&text[..cut], &text[cut..]].map(|part| json!({"type": "text_delta", "text": part}));
+                (json!({"type": "text", "text": ""}), parts.into())
+            }
+            Tool(id, name, args) => {
+                let letters: Vec<_> = args.chars().collect();
+                let parts = letters.chunks(9).map(|part| part.iter().collect::<String>());
+                let parts = parts.map(|part| json!({"type": "input_json_delta", "partial_json": part}));
+                (json!({"type": "tool_use", "id": id, "name": name, "input": {}}), parts.collect())
+            }
+        };
+        all += &event("content_block_start", json!({"index": i, "content_block": start}));
+        all += &event("ping", json!({}));
+        for delta in deltas {
+            all += &event("content_block_delta", json!({"index": i, "delta": delta}));
+        }
+        all += &event("content_block_stop", json!({"index": i}));
+    }
+    all += &event("message_delta", json!({"delta": {"stop_reason": ends}, "usage": {"output_tokens": 40}}));
+    all + &event("message_stop", json!({}))
+}
+
+/// Hands that write down what they do.
+#[derive(Default)]
+struct Notes {
+    did: Mutex<Vec<String>>,
+    fails: Option<&'static str>,
+    halts: bool,
+    slow: Duration,
+}
+
+impl Hands for Notes {
+    fn look(&self) -> Vec<Part> {
+        self.did.lock().unwrap().push("look".into());
+        vec![Part::Words("Screenshot of now".into()), Part::Picture("AAAA".into())]
+    }
+    fn act(&self, steps: &mut dyn Iterator<Item = Value>) -> Done {
+        let mut failed = false;
+        for step in steps {
+            let step = format!("{} {}", step["do"].as_str().unwrap(), step["target"].as_str().unwrap_or_default());
+            failed = self.fails.is_some_and(|fails| step.contains(fails));
+            self.did.lock().unwrap().push(step);
+            sleep(self.slow);
+            if failed {
+                break;
+            }
+        }
+        Done { parts: self.look(), failed, halted: self.halts }
+    }
+    fn call(&self, tool: &str, args: &Value) -> Done {
+        if tool == "act" {
+            return self.act(&mut args["steps"].as_array().unwrap().iter().cloned());
+        }
+        self.did.lock().unwrap().push(tool.into());
+        Done { parts: vec![Part::Words("so be it".into())], failed: false, halted: self.halts }
+    }
+}
+
+struct Scene {
+    server: Arc<Server>,
+    mind: Claude,
+    hands: Notes,
+    news: Mutex<Vec<News>>,
+    stopped: AtomicBool,
+    more: Mutex<Vec<String>>,
+}
+
+impl Scene {
+    fn new(says: &[(u16, String)]) -> Scene {
+        let server = Arc::new(Server { says: Mutex::new(says.to_vec().into()), ..Default::default() });
+        let tools = json!([{"name": "act", "title": "x", "description": "Does it", "inputSchema": {"type": "object"}}]);
+        let mind = Claude::new(server.clone(), "claude-haiku-5-5", "quick", "Be good.", &tools);
+        let (hands, news, more) = Default::default();
+        Scene { server, mind, hands, news, stopped: AtomicBool::new(false), more }
+    }
+
+    fn run(&mut self, words: &str) -> End {
+        let (news, stopped, more) = (&self.news, &self.stopped, &self.more);
+        let mut errand = Errand {
+            mind: &mut self.mind,
+            hands: &self.hands,
+            tell: &|what| news.lock().unwrap().push(what),
+            stopped: &|| stopped.load(SeqCst),
+            has_more: &|| !more.lock().unwrap().is_empty(),
+            more: &|| std::mem::take(&mut more.lock().unwrap()),
+            used: Used::default(),
+        };
+        errand.run(words, vec![Part::Words("Screenshot 1280x720 of the whole screen.".into())])
+    }
+
+    fn did(&self) -> Vec<String> {
+        self.hands.did.lock().unwrap().clone()
+    }
+
+    /// What was told, without when it thinks and when it acts.
+    fn told(&self) -> Vec<News> {
+        let news = self.news.lock().unwrap();
+        news.iter().filter(|news| !matches!(news, News::Thinks | News::Acts)).cloned().collect()
+    }
+
+    fn heard(&self) -> Vec<Value> {
+        self.server.heard.lock().unwrap().clone()
+    }
+}
+
+const OPEN: &str = r#"{"about": "Paint", "steps": [{"do": "open", "target": "Paint"}, {"do": "click", "target": "a \"}] trap"}], "finished": true}"#;
+
+#[test]
+fn steps_are_found_while_they_are_written() {
+    let mut steps = Steps::default();
+    let mut found = vec![];
+    for letter in OPEN.chars() {
+        found.extend(steps.add(&letter.to_string()));
+    }
+    let targets: Vec<_> = found.iter().map(|(i, step)| (*i, step["target"].as_str().unwrap())).collect();
+    assert_eq!(targets, [(0, "Paint"), (1, "a \"}] trap")]);
+    assert_eq!(steps.whole().unwrap()["finished"], true);
+    let mut other = Steps::default();
+    assert_eq!(other.add(r#"{"notes": [{"say": "steps"}], "path": [[1, 2]]}"#), []);
+    assert!(other.whole().is_some());
+    let mut cut = Steps::default();
+    assert_eq!(cut.add(r#"{"steps": [{"do": "wait"}, {"do": "cl"#).len(), 1);
+    assert_eq!((cut.whole(), Steps::default().whole()), (None, Some(json!({}))));
+}
+
+#[test]
+fn a_request_is_done_in_one_go() {
+    let says = [Text("I am opening Paint for you now."), Tool("t1", "act", OPEN)];
+    let mut scene = Scene::new(&[(200, claude(&says, "tool_use"))]);
+    assert_eq!(scene.run("abre o paint"), End::Done);
+    assert_eq!(scene.did(), ["open Paint", "click a \"}] trap", "look"]);
+    assert_eq!(scene.told(), [News::Title("Paint".into())], "a title, and not a word of what they see anyway");
+    let asked = &scene.heard()[0];
+    assert_eq!((&asked["thinking"]["type"], &asked["output_config"]["effort"]), (&json!("disabled"), &json!("low")));
+    assert_eq!(asked["tools"][0]["input_schema"], json!({"type": "object"}));
+    assert_eq!(asked["system"][0]["cache_control"]["type"], "ephemeral");
+    let hears = asked["messages"][0]["content"].as_array().unwrap();
+    assert!(hears[0].get("cache_control").is_none() && hears[1]["cache_control"]["type"] == "ephemeral");
+    assert_eq!(hears[1]["text"], "abre o paint");
+}
+
+#[test]
+fn it_goes_on_until_it_is_reached() {
+    let look = r#"{"steps": [{"do": "open", "target": "Paint"}]}"#;
+    let mut scene = Scene::new(&[
+        (529, r#"{"type": "error", "error": {"type": "overloaded_error", "message": "Later"}}"#.into()),
+        (200, claude(&[Text("Draw a circle"), Tool("t1", "act", look)], "tool_use")),
+        (200, claude(&[Tool("t2", "act", OPEN)], "tool_use")),
+        (200, claude(&[Text("Tidy")], "end_turn")),
+    ]);
+    assert_eq!(scene.run("draw a circle in paint"), End::Done);
+    let heard = scene.heard();
+    let talk = heard[2]["messages"].as_array().unwrap();
+    assert_eq!((talk.len(), &talk[1]["role"]), (3, &json!("assistant")));
+    assert_eq!(talk[1]["content"][1]["input"]["steps"][0]["target"], "Paint");
+    let result = &talk[2]["content"][0];
+    assert_eq!((&result["type"], &result["tool_use_id"]), (&json!("tool_result"), &json!("t1")));
+    assert_eq!(result["content"][1]["source"]["data"], "AAAA");
+    // The next request goes behind it, and both sides still take turns.
+    assert_eq!(scene.run("thanks, tidy"), End::Answered);
+    let talk = scene.heard()[3]["messages"].as_array().unwrap().clone();
+    let sides: Vec<_> = talk.iter().map(|message| message["role"].as_str().unwrap()).collect();
+    assert_eq!(sides, ["user", "assistant", "user", "assistant", "user"]);
+}
+
+#[test]
+fn an_answer_is_written_and_not_taken_for_a_title() {
+    let long = "The capital of Australia is Canberra. It lies between Sydney and Melbourne, which both wanted to be it, and it \
+                has been the seat of the government since 1927. Sydney is the largest city.";
+    let mut scene = Scene::new(&[
+        (200, claude(&[Text(&format!("{long}\n\n—"))], "end_turn")),
+        (200, claude(&[Text("Canberra.\n\n-")], "end_turn")),
+        (200, claude(&[Text(" -\n")], "end_turn")),
+    ]);
+    assert_eq!(scene.run("what is the capital of australia"), End::Answered);
+    let said: String = scene.told().iter().map(|news| if let News::Words(more) = news { more.as_str() } else { "?" }).collect();
+    assert_eq!(said, long);
+    scene.news.lock().unwrap().clear();
+    assert_eq!(scene.run("again, short"), End::Answered);
+    assert_eq!(scene.told(), [News::Words("Canberra.".into())]);
+    scene.news.lock().unwrap().clear();
+    assert_eq!(scene.run("no mum, I am eating later"), End::Nothing);
+    assert_eq!((scene.told(), scene.did()), (vec![], vec![]));
+}
+
+#[test]
+fn a_step_that_fails_ends_the_others_and_it_hears_about_that() {
+    let two = r#"{"steps": [{"do": "click", "target": "Gone"}, {"do": "click", "target": "Never"}], "finished": true}"#;
+    let mut scene = Scene::new(&[
+        (200, claude(&[Text("Click it"), Tool("t1", "act", two), Tool("t2", "show", "{}")], "tool_use")),
+        (200, claude(&[Text("Which one do you mean?")], "end_turn")),
+    ]);
+    scene.hands.fails = Some("Gone");
+    assert_eq!(scene.run("click gone"), End::Answered);
+    assert_eq!(scene.did(), ["click Gone", "look"]);
+    let results = scene.heard()[1]["messages"][2]["content"].clone();
+    assert_eq!((&results[0]["is_error"], &results[1]["is_error"]), (&json!(true), &json!(true)));
+    assert!(results[1]["content"][0]["text"].as_str().unwrap().starts_with("Not done"));
+}
+
+#[test]
+fn the_person_stops_it_or_says_more() {
+    let mut scene = Scene::new(&[(200, claude(&[Text("Paint"), Tool("t1", "act", OPEN)], "tool_use"))]);
+    scene.hands.halts = true;
+    assert_eq!(scene.run("open paint"), End::Stopped);
+
+    let mut scene = Scene::new(&[
+        (200, claude(&[Text("Paint"), Tool("t1", "act", OPEN)], "tool_use")),
+        (200, claude(&[Text("Word"), Tool("t2", "act", r#"{"steps": [{"do": "open", "target": "Word"}], "finished": true}"#)], "tool_use")),
+    ]);
+    scene.more.lock().unwrap().push("no, Word".into());
+    assert_eq!(scene.run("open paint"), End::Done);
+    assert_eq!(scene.did(), ["open Word", "look"], "what they said last counts");
+    let talk = scene.heard()[1]["messages"].clone();
+    assert_eq!((talk.as_array().unwrap().len(), &talk[0]["content"][2]["text"]), (1, &json!("no, Word")));
+
+    let mut scene = Scene::new(&[(200, claude(&[Text("Paint")], "end_turn"))]);
+    scene.stopped.store(true, SeqCst);
+    assert_eq!((scene.run("open paint"), scene.did().len()), (End::Stopped, 0));
+}
+
+#[test]
+fn every_no_of_the_server_has_a_name() {
+    let no = |kind: &str, words: &str| json!({"type": "error", "error": {"type": kind, "message": words}}).to_string();
+    let ends = |status: u16, no: String| Scene::new(&[(status, no)]).run("hello");
+    assert!(matches!(ends(401, no("authentication_error", "invalid x-api-key")), End::Trouble(Trouble::Key(_))));
+    let whole = "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header";
+    let End::Trouble(Trouble::Key(why)) = ends(400, no("invalid_request_error", whole)) else { panic!() };
+    assert!(why.contains("one workspace"));
+    let empty = "Your credit balance is too low to access the Claude API.";
+    assert!(matches!(ends(400, no("invalid_request_error", empty)), End::Trouble(Trouble::Limit(_))));
+    assert_eq!(ends(200, claude(&[], "refusal")), End::Trouble(Trouble::Refused));
+}
+
+#[test]
+fn a_line_that_breaks_in_the_middle_forgets_nothing() {
+    let whole = claude(&[Text("Paint"), Tool("t1", "act", OPEN)], "tool_use");
+    let cut = whole[..whole.rfind("input_json_delta").unwrap()].to_owned();
+    let mut scene = Scene::new(&[(200, cut), (200, claude(&[Text("It is open.")], "end_turn"))]);
+    assert_eq!(scene.run("open paint"), End::Answered);
+    assert_eq!((scene.did().first().unwrap().as_str(), scene.did().last().unwrap().as_str()), ("open Paint", "look"));
+    let hears = scene.heard()[1]["messages"][0]["content"].as_array().unwrap().clone();
+    let words: Vec<_> = hears.iter().filter_map(|block| block["text"].as_str()).collect();
+    assert_eq!(words[1..3], ["open paint", "Screenshot of now"]);
+    assert!(words[3].starts_with("(The line broke"));
+}
+
+#[test]
+fn old_pictures_go_in_one_sweep() {
+    let mut scene = Scene::new(&[]);
+    for i in 0..12 {
+        let look = format!("Screenshot {i} {}", "long ".repeat(100));
+        scene.mind.hear(vec![Part::Words(look), Part::Picture(format!("P{i}")), Part::Words(format!("request {i}"))]);
+    }
+    let _ = scene.mind.think(&mut |_| true);
+    let sent = scene.heard()[0]["messages"].to_string();
+    let left: Vec<_> = (0..12).filter(|i| sent.contains(&format!("\"P{i}\""))).collect();
+    assert!(left.len() <= 8 && left.ends_with(&[10, 11]), "{left:?}");
+    assert!((0..12).all(|i| sent.contains(&format!("request {i}"))), "but not a word of the person");
+    scene.mind.tidy();
+    scene.mind.hear(vec![Part::Words("and now".into())]);
+    let _ = scene.mind.think(&mut |_| true);
+    let sent = scene.heard().pop().unwrap()["messages"].to_string();
+    assert!(sent.contains("What was said before") && sent.contains("request 11") && !sent.contains("P11"));
+}
+
+#[test]
+fn gemini_does_the_same() {
+    let says = |parts: Value| {
+        let usage = json!({"promptTokenCount": 50, "candidatesTokenCount": 7});
+        let data = json!({"candidates": [{"content": {"role": "model", "parts": parts}}], "usageMetadata": usage});
+        (200, format!("data: {data}\r\n\r\n"))
+    };
+    let act: Value = serde_json::from_str(OPEN).unwrap();
+    let first = json!([{"text": "Paint"}, {"functionCall": {"name": "show", "args": {}}, "thoughtSignature": "s"}]);
+    let server = Arc::new(Server::default());
+    server.says.lock().unwrap().extend([
+        says(first),
+        says(json!([{"functionCall": {"name": "act", "args": act, "id": "g7"}}])),
+    ]);
+    let tools = json!([{"name": "act", "description": "Does it", "inputSchema": {"type": "object"}}]);
+    let mut mind = Gemini::new(server.clone(), "gemini-3.5-flash-lite", "quick", "Be good.", &tools);
+    let (hands, news) = (Notes::default(), Mutex::new(vec![]));
+    let mut errand = Errand {
+        mind: &mut mind,
+        hands: &hands,
+        tell: &|what| news.lock().unwrap().push(what),
+        stopped: &|| false,
+        has_more: &|| false,
+        more: &Vec::new,
+        used: Used::default(),
+    };
+    assert_eq!(errand.run("open paint", hands.look()), End::Done);
+    assert_eq!(errand.used, Used { read: 100, again: 0, written: 14 });
+    assert_eq!(*hands.did.lock().unwrap(), ["look", "show", "open Paint", "click a \"}] trap", "look"]);
+    assert!(news.lock().unwrap().contains(&News::Title("Paint".into())));
+    assert!(!news.lock().unwrap().iter().any(|news| matches!(news, News::Words(_))));
+    let heard = server.heard.lock().unwrap();
+    assert_eq!(heard[1]["contents"][1]["parts"][1]["thoughtSignature"], "s", "as Google wants it back");
+    let reply = &heard[1]["contents"][2]["parts"][0]["functionResponse"];
+    assert_eq!((&reply["name"], reply.get("id")), (&json!("show"), None));
+}
+
+#[test]
+fn the_first_step_begins_before_the_last_one_is_written() {
+    let many: Vec<_> = (0..12).map(|i| json!({"do": "click", "target": format!("Button number {i}")})).collect();
+    let call = json!({"steps": many, "finished": true}).to_string();
+    let mut scene = Scene::new(&[]);
+    let server = Arc::new(Server {
+        says: Mutex::new([(200, claude(&[Text("Many"), Tool("t1", "act", &call)], "tool_use"))].into()),
+        pause: Duration::from_millis(2),
+        ..Default::default()
+    });
+    scene.mind = Claude::new(server, "claude-haiku-5-5", "quick", "Be good.", &json!([]));
+    let news = Mutex::new(vec![]);
+    let (hands, written) = (Notes::default(), Mutex::new(None));
+    let mut mind = Watched(&mut scene.mind, &hands, &written);
+    let mut errand = Errand {
+        mind: &mut mind,
+        hands: &hands,
+        tell: &|what| news.lock().unwrap().push(what),
+        stopped: &|| false,
+        has_more: &|| false,
+        more: &Vec::new,
+        used: Used::default(),
+    };
+    assert_eq!(errand.run("many", vec![]), End::Done);
+    let done_by_then = written.lock().unwrap().unwrap();
+    assert!(done_by_then >= 3, "only {done_by_then} steps were done when the model was through");
+    assert_eq!(hands.did.lock().unwrap().len(), 13);
+}
+
+/// Notes how much was done when the model was through with its answer.
+struct Watched<'a>(&'a mut Claude, &'a Notes, &'a Mutex<Option<usize>>);
+
+impl Mind for Watched<'_> {
+    fn hear(&mut self, parts: Vec<Part>) {
+        self.0.hear(parts);
+    }
+    fn learn(&mut self, outcomes: Vec<Outcome>, more: Vec<Part>) {
+        self.0.learn(outcomes, more);
+    }
+    fn think(&mut self, tell: &mut dyn FnMut(Said) -> bool) -> Result<Thought, Trouble> {
+        let thought = self.0.think(tell);
+        *self.2.lock().unwrap() = Some(self.1.did.lock().unwrap().len());
+        thought
+    }
+    fn tidy(&mut self) {}
+    fn name(&self) -> &str {
+        "watched"
+    }
+}

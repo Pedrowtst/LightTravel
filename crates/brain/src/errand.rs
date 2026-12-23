@@ -1,0 +1,257 @@
+// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Carries one request through: think, do, look at what came of it, and on until it is reached.
+//!
+//! The first step begins while the model still writes the others. When the person says something meanwhile, that comes
+//! before everything it had in mind.
+
+use std::sync::mpsc::{Sender, channel};
+use std::thread;
+
+use serde_json::{Value, json};
+
+use crate::{Call, Mind, Outcome, Part, Said, Thought, Trouble, Used};
+
+const ROUNDS: usize = 60; // of thinking for one request. Whoever needs more goes round in circles
+const TALK: usize = 170; // letters. What is longer is an answer, and not only talk before a call
+const TITLE: usize = 40; // letters, too
+const BREAKS: usize = 3; // times that a line may break while something is done
+
+/// What it sees, and what it works with.
+pub trait Hands: Sync {
+    /// What is on the screen right now.
+    fn look(&self) -> Vec<Part>;
+    /// Does the steps of an act in their order, while they still come. Then it shows what that looks like.
+    fn act(&self, steps: &mut dyn Iterator<Item = Value>) -> Done;
+    fn call(&self, tool: &str, args: &Value) -> Done;
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Done {
+    pub parts: Vec<Part>,
+    pub failed: bool,
+    /// The person has paused or stopped it, or said no.
+    pub halted: bool,
+}
+
+/// What the person gets to see of it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum News {
+    /// What it is about now, in a few words.
+    Title(String),
+    /// More of an answer, or of a question.
+    Words(String),
+    /// It thinks again, or it does something again.
+    Thinks,
+    Acts,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum End {
+    Done,
+    /// It has said something, and now it is the person's turn.
+    Answered,
+    /// That was not meant for it.
+    Nothing,
+    Stopped,
+    /// It goes round in circles.
+    Lost,
+    Trouble(Trouble),
+}
+
+pub struct Errand<'a> {
+    pub mind: &'a mut dyn Mind,
+    pub hands: &'a dyn Hands,
+    pub tell: &'a (dyn Fn(News) + Sync),
+    /// Whether the person has ended it.
+    pub stopped: &'a (dyn Fn() -> bool + Sync),
+    /// Whether they have said more, and what that is. Each comes only once.
+    pub has_more: &'a (dyn Fn() -> bool + Sync),
+    pub more: &'a (dyn Fn() -> Vec<String> + Sync),
+    pub used: Used,
+}
+
+/// Holds the first words back until it is clear that they are an answer. Models like to announce what they do, and the
+/// person sees that anyway.
+#[derive(Default)]
+struct Saying {
+    held: String,
+    answers: bool,
+}
+
+impl Saying {
+    fn add(&mut self, more: &str, tell: &dyn Fn(News)) {
+        self.held += more;
+        if self.answers || self.held.trim_start().chars().count() > TALK {
+            // A dash at the very end only says that this was all.
+            let sure = self.held.trim_end_matches(is_rest).len();
+            let rest = self.held.split_off(sure);
+            let sure = std::mem::replace(&mut self.held, rest);
+            let sure = if self.answers { &sure } else { sure.trim_start() };
+            self.answers = true;
+            if !sure.is_empty() {
+                tell(News::Words(sure.to_owned()));
+            }
+        }
+    }
+
+    /// Now something is done instead.
+    fn begins(&mut self) {
+        *self = Saying::default();
+    }
+
+    /// Whether there was anything to say.
+    fn ends(&mut self, tell: &dyn Fn(News)) -> bool {
+        let held = std::mem::take(&mut self.held);
+        let held = held.trim_start().trim_end_matches(is_rest);
+        if held.is_empty() {
+            return self.answers;
+        }
+        tell(News::Words(held.to_owned()));
+        true
+    }
+}
+
+/// A dash is how it says that there is nothing to say.
+fn is_rest(sign: char) -> bool {
+    sign.is_whitespace() || "-–—".contains(sign)
+}
+
+impl Errand<'_> {
+    /// words: what the person wants. seen: what is on their screen, which goes before it.
+    pub fn run(&mut self, words: &str, mut seen: Vec<Part>) -> End {
+        seen.push(Part::Words(words.to_owned()));
+        self.mind.hear(seen);
+        let mut breaks = 0;
+        for _ in 0..ROUNDS {
+            if (self.stopped)() {
+                return End::Stopped;
+            }
+            (self.tell)(News::Thinks);
+            let mut saying = Saying::default();
+            let (thought, begun) = self.think(&mut saying);
+            let thought = match thought {
+                Ok(thought) => thought,
+                Err(_) if (self.stopped)() => return End::Stopped,
+                Err(Trouble::Stopped) => {
+                    // They have said more, so it begins anew with that.
+                    let mut hears = begun.map_or(vec![], |done| done.parts);
+                    hears.extend((self.more)().into_iter().map(Part::Words));
+                    self.mind.hear(hears);
+                    continue;
+                }
+                Err(Trouble::Line(_)) if begun.is_some() && breaks < BREAKS => {
+                    breaks += 1;
+                    let mut hears = begun.map_or(vec![], |done| done.parts);
+                    hears.push(Part::Words("(The line broke. This is what was done before that. Go on.)".into()));
+                    self.mind.hear(hears);
+                    continue;
+                }
+                Err(trouble) => return End::Trouble(trouble),
+            };
+            self.used += thought.used;
+            if thought.calls.is_empty() {
+                let has_said = saying.ends(&self.tell);
+                let more = (self.more)();
+                if more.is_empty() {
+                    return if has_said { End::Answered } else { End::Nothing };
+                }
+                let mut hears = self.hands.look();
+                hears.extend(more.into_iter().map(Part::Words));
+                self.mind.hear(hears);
+                continue;
+            }
+            let finished = thought.calls.iter().any(|call| finishes(call));
+            let (outcomes, halted) = self.carry_out(thought.calls, begun);
+            let failed = outcomes.iter().any(|outcome| outcome.failed);
+            let more: Vec<_> = (self.more)().into_iter().map(Part::Words).collect();
+            let is_over = halted || (self.stopped)();
+            let is_done = finished && !failed && more.is_empty();
+            self.mind.learn(outcomes, more);
+            if is_over {
+                return End::Stopped;
+            }
+            if is_done {
+                return End::Done;
+            }
+        }
+        End::Lost
+    }
+
+    /// Thinks once. The steps of its first act are done meanwhile, and what came of them is the second half.
+    fn think(&mut self, saying: &mut Saying) -> (Result<Thought, Trouble>, Option<Done>) {
+        let (hands, tell, stopped, has_more) = (self.hands, self.tell, self.stopped, self.has_more);
+        thread::scope(|scope| {
+            let (mut steps, mut acting): (Option<Sender<Value>>, _) = (None, None);
+            let mut first_acts = true;
+            let thought = self.mind.think(&mut |said| {
+                match said {
+                    Said::Words(more) => saying.add(&more, tell),
+                    Said::Begins => saying.begins(),
+                    Said::About(about) => {
+                        let title = about.trim_matches(|sign: char| sign.is_whitespace() || ".:…".contains(sign));
+                        if !title.is_empty() {
+                            tell(News::Title(title.chars().take(TITLE).collect()));
+                        }
+                    }
+                    Said::Step(0, number, step) if first_acts => {
+                        if number == 0 {
+                            let (give, get) = channel::<Value>();
+                            steps = Some(give);
+                            tell(News::Acts);
+                            // What they say now counts more than the steps that are left.
+                            let mut coming = get.into_iter().take_while(move |_| !has_more());
+                            acting = Some(scope.spawn(move || hands.act(&mut coming)));
+                        }
+                        // It fails when a step has failed, and then the others do not count either.
+                        first_acts = steps.as_ref().is_some_and(|steps| steps.send(step).is_ok());
+                    }
+                    Said::Step(..) => {}
+                }
+                !stopped() && (acting.is_some() || !has_more())
+            });
+            drop(steps);
+            let done = acting.map(|acting| acting.join().unwrap_or_else(|_| broke()));
+            (thought, done)
+        })
+    }
+
+    /// Everything that it wants done, one after the other. The first act has been done already while it was written.
+    fn carry_out(&self, calls: Vec<Call>, mut begun: Option<Done>) -> (Vec<Outcome>, bool) {
+        let (mut outcomes, mut skip, mut halted) = (vec![], false, false);
+        for call in calls {
+            let done = match (&call.args, begun.take()) {
+                (args, Some(mut done)) => {
+                    if args.is_none() {
+                        done.failed = true;
+                        done.parts.push(Part::Words("The end of this call did not arrive. Send what is left.".into()));
+                    }
+                    done
+                }
+                _ if skip => told("Not done, because something before it went wrong or the person said more.", true),
+                (None, None) => told("INVALID_JSON: that call could not be read. Send it again.", true),
+                (Some(args), None) => {
+                    (self.tell)(News::Acts);
+                    self.hands.call(&call.tool, args)
+                }
+            };
+            halted |= done.halted;
+            skip |= done.failed || done.halted || (self.stopped)() || (self.has_more)();
+            outcomes.push(Outcome { id: call.id, tool: call.tool, parts: done.parts, failed: done.failed });
+        }
+        (outcomes, halted)
+    }
+}
+
+fn finishes(call: &Call) -> bool {
+    let Some(args) = &call.args else { return false };
+    let steps = args["steps"].as_array().into_iter().flatten();
+    args["finished"] == json!(true) || steps.last().is_some_and(|step| step["finished"] == json!(true))
+}
+
+fn told(words: &str, failed: bool) -> Done {
+    Done { parts: vec![Part::Words(words.into())], failed, halted: false }
+}
+
+fn broke() -> Done {
+    told("Lightsuit hit a problem. Look at the screen again before going on.", true)
+}

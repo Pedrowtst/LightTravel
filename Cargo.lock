@@ -33,6 +33,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lightsuit-brain"
+version = "0.6.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "lightsuit-connector"
 version = "0.6.0"
 dependencies = [
