@@ -14,8 +14,9 @@ board  Pairs, everything on the table at once.
 
 Lightsuit asks the person at the computer, as it does for every AI app: once whether this test may use the computer,
 and once for each kind of round whether it may click on its own. They go on working meanwhile. It uses neither their
-mouse nor their keyboard, and in the end it says how much they used them. With --unseen, the race lies beyond the edge
-of the screen. Two pixels of a page show in a corner then, because a browser that nobody sees falls asleep.
+mouse nor their keyboard, and in the end it says how much they used them. With --unseen, Pairs lies behind the window
+that they work in, and the page beyond the edge of the screen. Two of its pixels show in a corner then, because a
+browser that nobody sees falls asleep.
 
 No model gets to see anything but the race. There is only one, Lightsuit's quick model, and it gets something only
 while Lightsuit follows a rule. That happens in one window, the one in the last picture that Lightsuit gave: the model
@@ -48,6 +49,7 @@ import numpy as np
 from PIL import Image
 from windows import (
     count_in_pixels,
+    frame_of,
     last_input,
     open_windows,
     pointer,
@@ -137,14 +139,17 @@ class Race:
         if called(title):
             raise SystemExit(f"There is a “{title}” already. Close it, or Lightsuit could take it for the race.")
 
-    def begin(self) -> None:
+    def begin(self, hidden: bool = False) -> None:
         """Until it is there, Lightsuit looks at it, and there is something to press."""
         end = time.monotonic() + 30
         while not (self.window and self.is_all_that_it_sees()):
             if time.monotonic() > end:
                 raise SystemExit("The race did not open. Lightsuit says: " + self.said[:300])
             time.sleep(0.3)
-            self.window = self.window or next(iter(called(self.title)), 0)
+            if not self.window and (found := called(self.title)):
+                self.window = found[0]
+                if hidden:
+                    hide(self.window)
             if self.window:
                 self.do("look", window=self.title)
         self.do("act", steps=[{"do": "wait_for", "text": "Start"}])
@@ -188,6 +193,21 @@ class Meanwhile(threading.Thread):
     def __str__(self) -> str:
         used, moved = self.used / 10, self.moved / 10
         return f"they used their mouse or keyboard for {used:.1f} s, and their mouse moved for {moved:.1f} s"
+
+
+def hide(window: int) -> None:
+    """At the very back, where one of the person's windows covers all of it. Beyond the edge of the screen, no window of
+    Pairs would draw itself."""
+    left, top, right, bottom = frame_of(window)
+    width, height, at_the_back, same_size_not_active = right - left, bottom - top, 1, 0x1 | 0x10
+    for other in open_windows():
+        left, top, right, bottom = frame_of(other)
+        x, y = (left + right - width) // 2, (top + bottom - height) // 2
+        if x >= left and y >= top and other != window and title_of(other) != "Program Manager":  # that is the desktop
+            put = ctypes.windll.user32.SetWindowPos
+            put(ctypes.c_void_p(window), ctypes.c_void_p(at_the_back), x, y, 0, 0, same_size_not_active)
+            return
+    raise SystemExit("No open window is large enough to hide the race.")
 
 
 class Page:
@@ -329,7 +349,7 @@ class Rounds:
         command = [self.commands, "pairs", "--seconds", str(seconds), "--out", str(out)]
         game = subprocess.Popen(command + ["--board"] * (mode == "board") + ["--unseen"] * self.unseen)
         try:
-            race.begin()
+            race.begin(self.unseen)
             size, start = re.search(r"Screenshot (\d+)x", race.said), re.search(r"“Start” (\d+),(\d+)", race.said)
             if not size or not start:
                 raise SystemExit("Lightsuit does not see the cards. It says: " + race.said[:300])
