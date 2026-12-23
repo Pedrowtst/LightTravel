@@ -52,7 +52,8 @@ impl Colors {
 
     /// Those that fill the most, each with how many pixels have it or one that looks the same.
     fn main(&self, most: usize, pixels: usize) -> Vec<(Rgb, u32)> {
-        let mut order: Vec<(std::cmp::Reverse<u32>, u32)> = self.all.iter().map(|(color, often)| (std::cmp::Reverse(*often), *color)).collect();
+        let mut order: Vec<(std::cmp::Reverse<u32>, u32)> =
+            self.all.iter().map(|(color, often)| (std::cmp::Reverse(*often), *color)).collect();
         if order.len() > 400 {
             order.select_nth_unstable(400);
             order.truncate(400);
@@ -97,9 +98,11 @@ fn equal_runs(row: &[Pixel], mut run: impl FnMut(u32, usize, usize)) {
 /// The colours that fill the most of a picture, exactly, each with its share.
 pub fn main_colors(picture: Picture, most: usize) -> Vec<(Rgb, f64)> {
     let mut colors = Colors::new();
-    picture.rows().for_each(|row| equal_runs(row, |color, start, end| {
-        colors.add(color, (end - start) as u32);
-    }));
+    picture.rows().for_each(|row| {
+        equal_runs(row, |color, start, end| {
+            colors.add(color, (end - start) as u32);
+        })
+    });
     let pixels = picture.width * picture.height;
     colors.main(most, pixels).into_iter().map(|(color, often)| (color, f64::from(often) / pixels as f64)).collect()
 }
@@ -107,7 +110,8 @@ pub fn main_colors(picture: Picture, most: usize) -> Vec<(Rgb, f64)> {
 /// The main colours of a picture and the patches that have them. Each pixel counts for one of them only.
 pub fn made_of(picture: Picture, near: u8, least: f64) -> Vec<(Rgb, Vec<Patch>)> {
     // Which colour each run of equal pixels has, and where it ends.
-    let (mut colors, mut all, mut rows): (_, Vec<(u32, u32)>, _) = (Colors::new(), Vec::new(), Vec::with_capacity(picture.height));
+    let (mut colors, mut all, mut rows): (_, Vec<(u32, u32)>, _) =
+        (Colors::new(), Vec::new(), Vec::with_capacity(picture.height));
     for row in picture.rows() {
         equal_runs(row, |color, start, end| all.push((colors.add(color, (end - start) as u32), end as u32)));
         rows.push(all.len());
