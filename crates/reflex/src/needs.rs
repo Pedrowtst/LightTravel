@@ -8,6 +8,10 @@ use lightsuit_eyes::{Item, Part, Shot, Unseen, WindowScreen, phrases, read_label
 use lightsuit_hands::{Hands, No, Step, Way};
 use lightsuit_sight::{Image, Picture};
 use lightsuit_windows::{Window, frame_of};
+use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
+use windows::Win32::System::Threading::GetCurrentProcess;
+
+pub use others::*;
 
 /// The window that a reflex lives beside, and the time that goes by there.
 pub trait Scene {
@@ -68,3 +72,41 @@ fingers! {
     fn scroll(&self, window: Window, x: i32, y: i32, direction: &str, amount: i32) -> Result<Way, No>;
     fn write(&self, window: Window, text: &str) -> Result<Way, No>;
 }
+
+/// How much memory this program has for itself.
+pub fn memory_used() -> usize {
+    let size = size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+    let mut info = PROCESS_MEMORY_COUNTERS_EX { cb: size, ..Default::default() };
+    // SAFETY: Windows writes no more than the size that it is told, which is that of info.
+    let _ = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut info).cast(), size) };
+    info.PrivateUsage
+}
+
+/// What other parts of Lightsuit know better.
+#[cfg(not(test))]
+mod others {
+    use lightsuit_eyes::Item;
+    use lightsuit_judge::Map;
+    use lightsuit_sight::Picture;
+
+    pub use lightsuit_hands::{key_codes, way_along};
+    pub use lightsuit_policy::{blocked, sensitive};
+
+    pub fn parts_of(item: &Item, text: &str) -> Vec<Item> {
+        item.parts(text)
+    }
+    pub fn map_of(picture: Picture) -> Map {
+        Map::new(picture)
+    }
+    pub fn photo_of(picture: Picture) -> Map {
+        Map::photo(picture)
+    }
+    pub fn field(map: &Map, name: &str) -> (f64, f64, f64, f64) {
+        map.field(name)
+    }
+}
+
+/// Until those parts are there, the tests of this crate have to do with these.
+#[cfg(test)]
+#[path = "tests/stand_in.rs"]
+mod others;
