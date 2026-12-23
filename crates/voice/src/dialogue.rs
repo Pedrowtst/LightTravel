@@ -20,9 +20,13 @@ Open apps, folders and games with open_app. Control windows with window_control.
 For actions that send, publish, share, purchase, grant access, or delete, supply the review field on the actual action with the effect, item and recipient. Wait for the client decision. Never type credentials or payment details. Yield immediately if interrupted.
 For named controls, prefer ui_action to clicking."#;
 
-/// Tools that only draw or read. The other ones change something.
 pub const GUIDANCE: [&str; 3] = ["draw_on_screen", "clear_screen", "set_caption_style"];
 pub const READS: [&str; 2] = ["list_open_windows", "inspect_ui_elements"];
+
+/// Whether a tool does more than to draw or to read.
+pub fn changes(tool: &str) -> bool {
+    !GUIDANCE.contains(&tool) && !READS.contains(&tool)
+}
 
 #[rustfmt::skip]
 const ANSWER: [&str; 32] = [
@@ -74,7 +78,7 @@ impl Turn {
     pub fn result(&mut self, tool: &str, result: &Value) {
         let ok = truth(&result["ok"]);
         self.drew |= ok && GUIDANCE.contains(&tool);
-        if !READS.contains(&tool) && !GUIDANCE.contains(&tool) {
+        if changes(tool) {
             self.success = ok;
         }
         self.failed = !ok;
