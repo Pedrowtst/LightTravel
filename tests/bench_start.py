@@ -18,9 +18,7 @@ import time
 from ctypes import wintypes as W
 from pathlib import Path
 
-from lightsuit.fast_input import ensure_dpi_aware
-from lightsuit.uia import Reader
-from lightsuit.win_control import is_ours, program_of, top_windows
+from windows import controls_of, count_in_pixels, is_ours, program_of, top_windows
 
 ROOT = Path(__file__).parents[1]
 BUILT = ROOT / "target" / "release"
@@ -63,7 +61,7 @@ def private(process: int) -> int:
         kernel32.CloseHandle(handle)
 
 
-def start(words: list[str], reader: Reader) -> tuple[float, float, int]:
+def start(words: list[str]) -> tuple[float, float, int]:
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         door = free.getsockname()[1]
@@ -74,7 +72,7 @@ def start(words: list[str], reader: Reader) -> tuple[float, float, int]:
     try:
         while True:
             bars = [w for w in top_windows() if is_ours(w)]
-            if any(c.kind == "button" for w in bars for c in reader.controls(w)):
+            if any(c.kind == "button" for w in bars for c in controls_of(w)):
                 break
             if time.perf_counter() - began > 60:
                 raise SystemExit("There is no bar.")
@@ -106,10 +104,10 @@ def answer(words: list[str]) -> float:
 
 
 def main(times: int) -> None:
-    ensure_dpi_aware()
-    reader, middle = Reader(), {}
+    count_in_pixels()
+    middle = {}
     for version, words in APPS.items():
-        runs = [start(words, reader) for _ in range(times + 1)][1:]
+        runs = [start(words) for _ in range(times + 1)][1:]
         said = [answer(CONNECTORS[version]) for _ in range(3 * times + 1)][1:]
         middle[version] = *(statistics.median(run[i] for run in runs) for i in range(3)), statistics.median(said)
         print(version, [round(run[0]) for run in runs], [round(run[1]) for run in runs], [round(s) for s in said], flush=True)
