@@ -17,7 +17,8 @@ mod server;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::{env, fs};
+use std::time::Duration;
+use std::{env, fs, thread};
 
 use app::{App, a_desktop_for_us};
 use json::{Json, quoted};
@@ -72,14 +73,25 @@ fn answer(next: &Value, google: bool) -> String {
     }
 }
 
-/// Lets a program work with a model that has its answers ready. What it asked comes back, and what it wrote.
+/// Lets a program work with a model that has its answers ready. What it asked comes back, and what it wrote. An answer with
+/// "until" comes again and again until the model has read that, because no computer is too slow.
 fn play(mut program: Command, google: bool, goals: &[&str], plan: &Value) -> (Vec<String>, Vec<String>) {
-    let (asked, next) = (Arc::new(Mutex::new(vec![])), Mutex::new(plan.as_array().unwrap().clone().into_iter()));
-    let its = asked.clone();
+    let (asked, mut next) = (Arc::new(Mutex::new(vec![])), plan.as_array().unwrap().clone().into_iter());
+    let (its, mut now) = (asked.clone(), Value::Null);
+    let think = Mutex::new(move |question: &str| {
+        let waits = now["until"].as_str().is_some_and(|words| !told(question).contains(words));
+        if waits {
+            thread::sleep(Duration::from_millis(300));
+        } else {
+            now = next.next().unwrap_or("That was all.".into());
+        }
+        answer(now.get("calls").unwrap_or(&now), google)
+    });
     let server = Server::new(move |request, line| {
-        its.lock().unwrap().push(Json::read(&request.body).unwrap().written());
-        let next = next.lock().unwrap().next().unwrap_or("That was all.".into());
-        say(line, 200, "Content-Type: application/json\r\n", answer(&next, google).as_bytes())
+        let question = Json::read(&request.body).unwrap().written();
+        let said = (think.lock().unwrap())(&question);
+        its.lock().unwrap().push(question);
+        say(line, 200, "Content-Type: application/json\r\n", said.as_bytes())
     });
     let model = if google { "gemini-made-up@low".into() } else { server.at("made-up@low@http") + "/v1" };
     program.arg(model).args(goals).env("GOOGLE_GEMINI_BASE_URL", server.at("http")).env("GEMINI_API_KEY", "made-up");
@@ -131,6 +143,15 @@ fn it_asks_and_says_the_same_as_in_python() {
 }
 
 #[test]
+fn what_the_service_refuses_is_said_and_ends_it() {
+    let Some(_desktop) = a_desktop_for_us() else { return };
+    let server = Server::new(|_, line| say(line, 404, "", b"no such model"));
+    let done = example().args([server.at("made-up@http") + "/v1", "paint".into()]).output().unwrap();
+    let why = String::from_utf8_lossy(&done.stderr);
+    assert_eq!((done.status.code(), why.trim_end()), (Some(1), "The service says 404: no such model"));
+}
+
+#[test]
 fn a_model_reaches_its_goals_and_nothing_else() {
     let Some(_desktop) = a_desktop_for_us() else { return };
     let _theirs = App::start("LightsuitTheirs", "Their diary", &[]);
@@ -155,12 +176,14 @@ fn a_model_reaches_its_goals_and_nothing_else() {
     let search = json!({"do": "type", "target": "Search", "text": "4155"});
     let plan = json!([
         [["act", {"steps": [{"do": "open", "target": "jspaint.app"}]}]],
+        {"calls": [["look", {}]], "until": "“Pencil”"},
         [["act", {"steps": house}]],
         "There is your house.",
-        [["act", {"steps": [{"do": "focus", "target": "Fox"}]}]],
+        {"calls": [["act", {"steps": [{"do": "focus", "target": "Fox"}]}]], "until": "of “Fox"},
         [["act", {"steps": fox}]],
         [["act", {"steps": [press("ctrl+l", 1), files, press("enter", 1), {"do": "wait", "seconds": 2}]}]],
         "I have won.",
+        {"calls": [["look", {"window": "Office"}]], "until": "of “Office"},
         [["act", {"steps": [search, {"do": "wait", "seconds": 1}]}]],
         [["act", {"steps": [click("Remind"), click("Send")]}]],
         [["look", {"window": "screen"}]],
@@ -169,7 +192,6 @@ fn a_model_reaches_its_goals_and_nothing_else() {
     let before = mouse();
     let (asked, said) = play(example(), false, &["paint:1", "fox:1", "office:1"], &plan);
     let (told, said) = (asked.iter().map(|question| told(question)).collect::<Vec<_>>().join("\n\n"), said.join("\n"));
-    std::io::Write::write_all(&mut std::io::stderr(), format!("TOLD {told}\nEND").as_bytes()).unwrap();
     assert!(said.ends_with(": 3 of 3 goals reached"), "{said}\n\n{told}");
     assert!(said.contains("  ? Click “Send”? Office\n"), "{said}");
     assert!(said.contains("Of the whole screen there are only the names here. This is open: “Office”."), "{said}");
@@ -184,5 +206,5 @@ fn a_model_reaches_its_goals_and_nothing_else() {
     let left = fs::read_dir(Path::new(drawing).parent().unwrap()).unwrap().flatten();
     let left: Vec<_> = left.filter(|file| file.file_name().to_string_lossy().starts_with("browser-")).collect();
     assert!(left.is_empty(), "{left:?}");
-    panic!("all is well in Edge, and this was only a try");
+    panic!("all is well in Edge, and this was only a try\nTOLD {told}\nEND\n{said}");
 }
