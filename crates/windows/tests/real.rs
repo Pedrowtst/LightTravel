@@ -83,7 +83,8 @@ fn windows_go_where_they_are_put() {
     until("it will be somewhere else", || spot_of(one.window) == (50, 70));
     assert_eq!(why_unseen(one.window), "is minimized");
     show_window(one.window, two.window);
-    assert_eq!((outline_of(one.window).corner(), front_window()), ((50, 70), two.window));
+    until("it is back, in its new place", || outline_of(one.window).corner() == (50, 70));
+    assert_eq!(front_window(), two.window);
     until("it came back behind", || covers(one.window).iter().any(|(window, _)| *window == two.window));
     assert_eq!(window_control("close", Some("One"))["ok"], true);
     until("it is closed", || !is_open(one.window));
