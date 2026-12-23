@@ -24,6 +24,9 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
   above the one the AI works in, for example a second browser window. Now it never does, and open menus are in the picture.
 - **Safer:** when an app takes long to say that it was pressed, Lightsuit never presses there a second time. Before, that
   could have sent something twice.
+- **Safer:** a small program that an AI writes could take all the memory of the computer in a single step, or begin a step
+  that never ends, and then not even Stop helped. Such steps are refused now, and behind that Windows itself watches over
+  two limits: Lightsuit gets no more than 4 GB, and it is ended when nothing in it has moved for 20 seconds.
 
 ## 0.5.0
 
