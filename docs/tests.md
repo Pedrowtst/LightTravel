@@ -5,9 +5,8 @@ something else on your computer, [please share it](https://github.com/Pedrowtst/
 
 **The computer:** a laptop with an Intel i7-11800H, 16 GB of memory, and a screen of 1920 × 1080 at 144 Hz
 and 125 %, driven by Intel UHD Graphics. Windows 11, build 26300. A home internet connection.
-Measured on 21 and 22 December 2026 with version 0.4.0, and [the goals](#goals-that-no-ai-has-seen-before) with 0.5.0.
-Both were written in Python. Version 0.6.0 is written in Rust and was [compared with them](#from-python-to-rust), but the
-results with models have not been measured again since.
+Measured on 21 and 22 December 2026 with version 0.4.0, and [the goals](#goals-that-no-ai-has-seen-before) with 0.5.0. The
+results with models have not been measured again since. [What version 0.6.0 takes](#what-it-takes) has been.
 
 All of it went through the whole product: an AI app's request, the connector, Lightsuit, the model,
 and a click in a real window. The windows with the tests count for themselves and know nothing of Lightsuit.
@@ -51,11 +50,10 @@ To repeat it (you need the source and a Google key in `.env`):
 
 ```
 cargo build --release --bins
-python -m pip install --require-hashes -r tests/requirements.txt
-python tests/bench_clicks.py look:60
+cargo run --release -p lightsuit-trial -- clicks look:60
 ```
 
-The test looks at Lightsuit only from the outside, so it is written in Python and not in Rust. Lightsuit asks you whether
+The test looks at Lightsuit only from the outside, as an AI app does. Lightsuit asks you whether
 it may use the computer, and once more for each kind of round. Then you can go on working meanwhile. With `--unseen`, only
 two pixels of the page show, in a corner of the screen, because a browser that nobody sees falls asleep.
 
@@ -65,7 +63,7 @@ The AI can also name a colour once. Then Lightsuit clicks wherever that colour a
 looks again. That reaches **4,200 hits in 60 seconds** without a miss, 14 ms each: two pictures of a 144 Hz screen.
 
 This is a reflex and not a thought, so it does not belong into the comparison above. It is good for things
-like a button that appears for a moment. To repeat it: `tests/bench_clicks.py color:60`
+like a button that appears for a moment. To repeat it: `cargo run --release -p lightsuit-trial -- clicks color:60`
 
 ## Pairs: every click needs a thought
 
@@ -86,7 +84,7 @@ read them. A wrong click costs a point.
   Since then, numbers in the list begin with a #.
 - During Claude's run, the person went on using their own mouse and keyboard.
 
-To repeat it: `tests/bench_clicks.py one:30 board:11`. To play yourself: `lightsuit pairs`.
+To repeat it: `cargo run --release -p lightsuit-trial -- clicks one:30 board:11`. To play yourself: `lightsuit pairs`.
 
 ## Goals that no AI has seen before
 
@@ -222,28 +220,26 @@ for 40 ms, because most small games never notice a shorter press. So a plan take
 | A program that an AI has written looks at the window (0.5.0) | 110 to 120 times a second |
 | From a change in the window to the key that such a program presses (0.5.0) | 6 to 7 ms |
 
-## From Python to Rust
+## What it takes
 
-Version 0.6.0 does the same as 0.5.1, in another language. Both did all of this on the same machine at GitHub, on
-23 December 2026. It has no graphics card, so a computer with one is quicker.
+Version 0.6.0, on 23 December 2026. GitHub's machine has no graphics card, the laptop is the one above, at 125 %.
 
-| | 0.5.1, in Python | 0.6.0, in Rust |
+| | At GitHub | On the laptop |
 |---|---:|---:|
-| From opening Lightsuit to a bar that can be used, the middle one of 7 | 1,071 ms | 100 ms |
-| Memory of all its programs while they wait | 123 MB | 28 MB |
-| First answer of the connector for an AI app, the middle one of 21 | 84 ms | 7 ms |
-| The download | 26.1 MB | 3.2 MB |
-| On the disk | 527.9 MB | 7.0 MB |
-| Installing it | 28.5 s | 0.3 s |
-| Hits in the grid test in one minute, by colour and without a model, in Chrome | 1,200 to 1,362 | 1,248 to 1,584 |
-| First look at a window: a picture, and the names of everything in it | 143 and 157 ms | 139 and 153 ms |
+| From opening Lightsuit to a bar that can be used | 100 ms | about 300 ms |
+| Memory while it waits | 28 MB | |
+| The most memory while the bar shows everything it can | | 112 MB |
+| First answer of the connector for an AI app | 7 ms | 6 to 8 ms |
+| Another look at a window in which nothing has changed | | 6 to 7 ms |
+| First look at a window: a picture, and the names of everything in it | 139 to 153 ms | |
+| Hits in the grid test in one minute, by colour and without a model | 1,248 to 1,584 | 2,070 |
+| The download, and on the disk | 3.2 MB and 7.0 MB | |
+| Installing it | 0.3 s | 0.5 s |
 
-The download and the disk were measured with 0.5.0, the last version in Python that was given out before. The last two
-lines move little, because most of that is Windows and the browser. To repeat the first three, on a computer that nobody
-is working at: set `CI=1` and start `tests/bench_start.py`.
+The laptop's numbers are from a single run. In its ten seconds of the grid test, no click missed.
 
-Not measured again: everything with a model. The quick model gets its pictures as JPEG files now and no longer as WebP,
-which may make a small difference.
+The quick model gets its pictures as JPEG files since 0.6.0 and no longer as WebP, which may make a small difference to the
+results above.
 
 ## On a machine at GitHub
 
@@ -298,14 +294,15 @@ This machine has already found twenty faults that the first computer did not sho
 - A browser tells the names in a page only some time after it was asked for them. While the picture stayed the same, Lightsuit
   never asked again, so an AI could not fill in a form by the names of its fields.
 
-To repeat it, on a computer that nobody is working at: set `CI=1` and start `tests/real_desktop.py`.
+To repeat it, on a computer that nobody is working at: set `CI=1` and start
+`cargo run --release -p lightsuit-trial -- real pictures`.
 
 ## What the automatic tests check
 
 About 660 smaller tests run there as well. They check among other things that no AI can press its own
 Allow button, reach a terminal or see another window, that the person's keys and clicks stay theirs, and that
 an update leaves the old version alone until the new one works. The small language that AIs write their reflexes in has to
-do the same as real Python did in 2,357 programs, and 290 programs that were written to do harm have to end without any.
+get 2,357 programs right whose results are known, and 290 programs that were written to do harm have to end without any.
 Before each release, a computer that has never seen Lightsuit installs it, updates to it and removes it again.
 
 They cannot tell whether an app that nobody has tried works. That is

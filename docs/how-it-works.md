@@ -195,25 +195,25 @@ name *current* lead to it. That is why an update cannot break what you have, and
 Not because of the model. In [the grid test](tests.md#the-test-from-the-skydive-page), a hit takes 553 ms with a model
 and 14 ms without one, so nearly all of the time goes to the model and to the way there and back. No language changes that.
 
-But Lightsuit should be there the moment you need it, and take next to nothing from your computer while it waits. Up to
-version 0.5 it was written in Python. This is the same work on the same machine at GitHub, which has no graphics card:
+But Lightsuit should be there the moment you need it, and take next to nothing from your computer while it waits. In Rust it
+is one program and a small connector, and nothing has to be fetched while it is installed. On a machine at GitHub, which has
+no graphics card:
 
-| | 0.5, in Python | 0.6, in Rust |
-|---|---:|---:|
-| The download | 26 MB | 3 MB |
-| On the disk | 528 MB | 7 MB |
-| Installing it | 28 s | under 1 s |
-| From opening it to a bar that you can use | 1.1 s | 0.1 s |
-| Memory while it waits | 123 MB in four programs | 28 MB in one |
-| The first answer to an AI app | 84 ms | 7 ms |
+| | |
+|---|---:|
+| The download | 3 MB |
+| On the disk | 7 MB |
+| Installing it | under 1 s |
+| From opening it to a bar that you can use | 0.1 s |
+| Memory while it waits | 28 MB |
+| The first answer to an AI app | 7 ms |
 
-There is also nothing left that has to be fetched while it is installed. [From Python to Rust](rust.md) tells how it was
-done, and how both versions were compared.
+[Working on Lightsuit](working-on-it.md) has the rules by which it stays like that.
 
 ## Where to find it in the source
 
 Everything is in [crates](../crates). Each file begins with what it is for. The tests are beside the code they are about,
-and [tests/real_desktop.py](../tests/real_desktop.py) is the one that works in real programs.
+and [crates/trial](../crates/trial) works in real programs.
 
 | Part | Where |
 |---|---|
