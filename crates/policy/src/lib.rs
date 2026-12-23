@@ -24,6 +24,30 @@ const SENSITIVE: &[&str] = &[
     "grant access", "enviar", "mandar", "publicar", "compartilhar", "convidar", "pagar", "comprar", "transferir",
     "finalizar pedido", "excluir", "apagar", "esvaziar", "deletar", "conceder acesso",
 ];
+/// What cannot be taken back or reaches others: how a button for it begins, and the words of a person who asks for just that.
+#[rustfmt::skip]
+const GRAVE: &[(&[&str], &[&str])] = &[
+    // Nobody shall pay because of a word that was heard wrong. So no word is enough for this.
+    (&["pay", "buy", "purchase", "order now", "place order", "place your order", "confirm order", "checkout", "transfer",
+       "pagar", "pague", "comprar", "transferir", "finalizar pedido", "finalizar compra", "confirmar pagamento"], &[]),
+    (&["send", "submit", "enviar", "mandar"],
+     &["send", "sends", "submit", "reply", "answer", "respond", "forward", "enviar", "envia", "envie", "mandar", "manda",
+       "mande", "responder", "responde", "responda", "encaminhar", "encaminha", "encaminhe", "avisar", "avisa", "avise"]),
+    (&["publish", "post", "share", "tweet", "publicar", "postar", "compartilhar"],
+     &["publish", "post", "share", "tweet", "upload", "publicar", "publica", "publique", "postar", "posta", "poste",
+       "compartilhar", "compartilha", "compartilhe"]),
+    (&["invite", "grant access", "convidar", "conceder acesso"],
+     &["invite", "grant", "access", "share", "convidar", "convida", "convide", "acesso", "compartilhar", "compartilhe"]),
+    (&["delete", "remove permanently", "empty bin", "empty trash", "empty the bin", "empty the trash", "erase",
+       "format drive", "discard", "don't save", "don’t save", "excluir", "apagar", "esvaziar", "deletar", "descartar",
+       "não salvar"],
+     &["delete", "remove", "erase", "empty", "discard", "clear", "don't save", "don’t save", "without saving", "excluir",
+       "exclui", "exclua", "apagar", "apaga", "apague", "deletar", "deleta", "remover", "remova", "esvaziar", "esvazia",
+       "esvazie", "descartar", "descarta", "descarte", "sem salvar", "não salva", "não salve"]),
+];
+/// Where Enter sends what was typed to somebody.
+const CHATS: &[&str] =
+    &["whatsapp", "telegram", "discord", "slack", "teams", "signal", "messenger", "skype", "instagram", "wechat"];
 /// What a file can end with that starts a program or a script.
 const RUNS: &[&str] = &[".ps1", ".cmd", ".bat", ".vbs", ".com", ".msi", ".exe", ".lnk", ".url"];
 pub const GUIDANCE: &[&str] = &["draw_on_screen", "clear_screen", "set_caption_style"];
@@ -97,6 +121,31 @@ pub fn sensitive(tool: &str, args: &Value) -> bool {
             .iter()
             .any(|name| one_of(args, name).is_some_and(|text| found(&text, SENSITIVE))),
     }
+}
+
+/// Whether the person has to say yes before their own assistant presses this. asked: what they want, in their words.
+pub fn needs_a_yes(button: &str, asked: &str) -> bool {
+    // A mail with the subject “Please send me the report” is no button for sending.
+    let mut words = button.split(is_space).filter(|word| word.contains(is_letter));
+    let begins: Vec<_> = words.by_ref().take(3).collect();
+    let is_a_button = words.count() <= 2;
+    is_a_button && GRAVE.iter().any(|(buttons, asks)| found(&begins.join(" "), buttons) && !found(asked, asks))
+}
+
+/// The button that these keys stand for in that window, if they do something that cannot be taken back.
+pub fn stands_for(keys: &[String], app: &str, title: &str) -> Option<&'static str> {
+    let has = |some: &[&str]| keys.iter().any(|key| some.contains(&key.as_str()));
+    if has(&["enter", "return"]) && (has(&["ctrl", "control"]) || is_a_chat(app, title)) {
+        Some("Send")
+    } else if has(&["delete", "del"]) && has(&["shift"]) {
+        Some("Delete")
+    } else {
+        None
+    }
+}
+
+pub fn is_a_chat(app: &str, title: &str) -> bool {
+    found(app, CHATS) || found(title, CHATS)
 }
 
 /// A review describes the effect. Raw payloads never become part of the bar.
@@ -177,6 +226,42 @@ mod tests {
         ] {
             assert!(blocked(tool, &args), "{tool} {args}");
         }
+    }
+
+    #[test]
+    fn the_words_of_a_person_are_their_yes() {
+        for (button, asked) in [
+            ("Send", "tell Andrew that lunch works"),
+            ("Enviar mensagem", "escreve um texto para a Marta"),
+            ("Send \u{202a}(Ctrl-Enter)\u{202c}", "write a mail to Andrew"),
+            ("Buy now", "buy it now"),
+            ("Place your order", "order the blue one and pay"),
+            ("Don’t save", "close the window"),
+            ("Delete", "open the folder"),
+            ("Post", "write something nice about it"),
+        ] {
+            assert!(needs_a_yes(button, asked), "{button} for {asked}");
+        }
+        for (button, asked) in [
+            ("Send", "write to Andrew that lunch works, and send it"),
+            ("Enviar", "responde a Marta que eu pago amanhã"),
+            ("Delete", "delete the mail from Marta"),
+            ("Não salvar", "fecha sem salvar"),
+            ("Search", "find a hotel"),
+            ("OK", "make it larger"),
+            ("Please send me the report by Friday, Andrew", "open the mail from Andrew"),
+            ("Invoice 2231 attached, pay until Friday please", "open the invoice"),
+            ("Postal code", "fill in my address"),
+        ] {
+            assert!(!needs_a_yes(button, asked), "{button} for {asked}");
+        }
+        let keys = |some: &[&str]| some.iter().map(|key| key.to_string()).collect::<Vec<_>>();
+        assert_eq!(stands_for(&keys(&["enter"]), "chrome", "Google"), None);
+        assert_eq!(stands_for(&keys(&["enter"]), "chrome", "(2) WhatsApp - Google Chrome"), Some("Send"));
+        assert_eq!(stands_for(&keys(&["enter"]), "ms-teams", "Marta"), Some("Send"));
+        assert_eq!(stands_for(&keys(&["ctrl", "enter"]), "chrome", "Inbox - Gmail"), Some("Send"));
+        assert_eq!(stands_for(&keys(&["shift", "delete"]), "explorer", "Documents"), Some("Delete"));
+        assert_eq!(stands_for(&keys(&["delete"]), "explorer", "Documents"), None);
     }
 
     #[test]
