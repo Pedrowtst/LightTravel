@@ -138,6 +138,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lightsuit-trial"
+version = "0.6.0"
+dependencies = [
+ "serde_json",
+ "windows",
+]
+
+[[package]]
 name = "lightsuit-voice"
 version = "0.6.0"
 dependencies = [

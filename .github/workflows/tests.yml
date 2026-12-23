@@ -38,12 +38,9 @@ jobs:
       - name: Build it as people get it
         shell: bash
         run: bash tools/told.sh "cargo build" cargo build --release --locked --workspace --bins
-      # The trial looks at Lightsuit only from the outside, so it is no part of it, and in Python.
-      - name: Get what the trial needs
-        run: |
-          python -m pip install --disable-pip-version-check --require-hashes --only-binary :all: -r tests/requirements.txt
       - name: Work in Notepad, Settings, Explorer, Chrome, Edge and Firefox
-        run: python -X utf8 tests/real_desktop.py pictures
+        shell: bash
+        run: bash tools/told.sh "the trial in real programs" target/release/lightsuit-trial real pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
