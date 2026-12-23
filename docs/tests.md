@@ -302,11 +302,11 @@ To repeat it, on a computer that nobody is working at: set `CI=1` and start `tes
 
 ## What the automatic tests check
 
-About 400 smaller tests run there as well. They check among other things that no AI can press its own
+About 660 smaller tests run there as well. They check among other things that no AI can press its own
 Allow button, reach a terminal or see another window, that the person's keys and clicks stay theirs, and that
-an update leaves the old version alone until the new one works. Hundreds of random programs run in the small
-language that AIs write their reflexes in and in Python itself, and both have to say the same. Before each
-release, a computer that has never seen Lightsuit installs it, updates to it and removes it again.
+an update leaves the old version alone until the new one works. The small language that AIs write their reflexes in has to
+do the same as real Python did in 2,357 programs, and 290 programs that were written to do harm have to end without any.
+Before each release, a computer that has never seen Lightsuit installs it, updates to it and removes it again.
 
 They cannot tell whether an app that nobody has tried works. That is
 [what is still open](../README.md#a-lot-is-still-to-be-tested).
