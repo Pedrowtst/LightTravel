@@ -218,7 +218,7 @@ impl Tools {
             let local =
                 ["press_hotkey", "type_text", "click_coordinates", "ui_action", "window_control"].contains(&name);
             let original = local.then(|| body.front_app());
-            self.around.status("APPROVAL", "");
+            leash.show(|| self.around.status("APPROVAL", ""))?;
             if !self.ask(name, args, leash)? {
                 *status = "denied";
                 return Ok(never("User declined. Stop here."));
@@ -239,7 +239,7 @@ impl Tools {
         if changes(name) {
             lock(&self.state).acted_at = Some(self.around.eyes.now());
         }
-        self.around.status("ACTING", "");
+        leash.show(|| self.around.status("ACTING", ""))?;
         let mut result = self.act(name, args, leash)?;
         let ok = truth(&result["ok"]);
         *status = if ok { "succeeded" } else { "failed" };
@@ -264,8 +264,8 @@ impl Tools {
             id
         };
         let summary = self.around.rules.review_text(name, args);
-        self.around.bar.send(Command::ApprovalRequest { id: id.clone(), summary });
-        let answer = leash.answer_within(ANSWER_S);
+        let asked = leash.show(|| self.around.bar.send(Command::ApprovalRequest { id: id.clone(), summary }));
+        let answer = asked.and_then(|()| leash.answer_within(ANSWER_S));
         lock(&self.state).waits = None;
         self.around.bar.send(Command::ApprovalClear { id });
         if answer == Ok(None) {
@@ -291,7 +291,7 @@ impl Tools {
         let Around { bar, body, .. } = &self.around;
         let (px, py) = (pixel(shot.left, x, shot.width()), pixel(shot.top, y, shot.height()));
         let window = body.window_at(px, py);
-        leash.rest(bar.act((px.into(), py.into()), size, true, Kind::Point))?;
+        leash.rest(leash.show(|| bar.act((px.into(), py.into()), size, true, Kind::Point))?)?;
         let ready = body.wait_turn(window);
         leash.check()?;
         if !same_target(shot, &self.grab()?, x, y) {
@@ -324,17 +324,18 @@ impl Tools {
                 let marks = validate(self.labels.snap(needed(args, "items")?, false)?)?;
                 let (count, seconds) = (marks.len(), number_or(args, "duration_seconds", 16.0)?);
                 let replace = args.get("replace").is_none_or(truth);
-                bar.send(Command::Draw { items: items(marks)?, seconds, replace });
+                let items = items(marks)?;
+                leash.show(|| bar.send(Command::Draw { items, seconds, replace }))?;
                 Ok(json!({"ok": true, "marks": count}))
             }
             "clear_screen" => {
-                bar.send(Command::ClearAnnotations);
+                leash.show(|| bar.send(Command::ClearAnnotations))?;
                 Ok(json!({"ok": true}))
             }
             "set_caption_style" => {
                 let color = |name| text_or(args, name, "").trim().to_owned();
                 let (bg, fg) = (color("bg_color"), color("text_color"));
-                bar.send(Command::Style { bg: bg.clone(), fg: fg.clone() });
+                leash.show(|| bar.send(Command::Style { bg: bg.clone(), fg: fg.clone() }))?;
                 Ok(json!({"ok": true, "bg_color": bg, "text_color": fg}))
             }
             "window_control" => {
@@ -386,7 +387,7 @@ impl Tools {
                     "down" => Kind::Down,
                     _ => Kind::Point,
                 };
-                bar.act((px.into(), py.into()), (0.0, 0.0), false, kind);
+                leash.show(|| bar.act((px.into(), py.into()), (0.0, 0.0), false, kind))?;
                 leash.rest(0.08)?;
                 Ok(done(body.scroll(body.window_at(px, py), px, py, &direction, amount)))
             }
@@ -416,14 +417,14 @@ impl Tools {
         if !way.iter().all(|(x, y, _)| frame.holds((*x).into(), (*y).into())) {
             return Ok(no("That way leaves the window. Stay inside it."));
         }
-        leash.rest(bar.act((x.into(), y.into()), (0.0, 0.0), true, Kind::Point))?;
+        leash.rest(leash.show(|| bar.act((x.into(), y.into()), (0.0, 0.0), true, Kind::Point))?)?;
         let ready = body.wait_turn(window);
         leash.check()?;
         Ok(done(ready.and_then(|()| body.draw(window, &way))))
     }
 
     fn click_visual_target(&self, args: &Value, button: &str, count: u32, leash: &Leash) -> Result<Value, Stop> {
-        let Around { bar, rules, eyes, .. } = &self.around;
+        let Around { bar, eyes, .. } = &self.around;
         let wanted = text(needed(args, "target_description")?);
         let shot = self.grab()?;
         let (theirs, again) = (shot.clone(), eyes.clone());
@@ -552,7 +553,8 @@ impl Tools {
         }
         let (area, writes) = (control.area, action == "set_text");
         let (x, y) = (area.left + area.width() / 2, area.top + area.height() / 2);
-        leash.rest(bar.act((x.into(), y.into()), (area.width().into(), area.height().into()), !writes, Kind::Point))?;
+        let size = (area.width().into(), area.height().into());
+        leash.rest(leash.show(|| bar.act((x.into(), y.into()), size, !writes, Kind::Point))?)?;
         let ready = body.wait_turn(window);
         leash.check()?;
         if !body.controls(window).contains(control) {
@@ -571,6 +573,6 @@ impl Tools {
 }
 
 /// As the bar takes them. It has no use for the words that a mark was found by.
-fn items(marks: Vec<Value>) -> Result<Vec<Item>, Stop> {
+pub fn items(marks: Vec<Value>) -> Result<Vec<Item>, Stop> {
     marks.into_iter().map(|mark| serde_json::from_value(mark).map_err(|_| Stop::Fault("ValueError"))).collect()
 }

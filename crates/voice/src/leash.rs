@@ -36,6 +36,12 @@ impl Leash {
         if lock(&self.state).0 { Err(Stop::Cut) } else { Ok(()) }
     }
 
+    /// Does something short that nobody may see any more once it is cut.
+    pub fn show<T>(&self, what: impl FnOnce() -> T) -> Result<T, Stop> {
+        let state = lock(&self.state); // cut() waits for it
+        if state.0 { Err(Stop::Cut) } else { Ok(what()) }
+    }
+
     /// Whether the person has said yes. Nothing when they say nothing for so long.
     pub fn answer_within(&self, seconds: f64) -> Result<Option<bool>, Stop> {
         let end = Instant::now() + Duration::from_secs_f64(seconds.max(0.0));

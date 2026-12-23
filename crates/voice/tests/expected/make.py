@@ -6,6 +6,7 @@
 The tests in crates/voice/src get the same input and have to come to the same answers.
 """
 
+import asyncio
 import ctypes
 import io
 import json
@@ -28,6 +29,9 @@ from lightsuit.dialogue import INSTRUCTIONS, WITH_CONTROLLERS, Turn
 from lightsuit.interaction import STOP_WORDS, local_request
 from lightsuit.objects import HUES, SHAPES, locate_objects, object_request
 from lightsuit.vision import named_marks
+
+from play import play
+from stories import SETTINGS, STORIES
 
 HERE = Path(__file__).parent
 
@@ -158,7 +162,21 @@ def colors() -> list:
     return [a + b for a, b in zip(some, turned)]
 
 
+# --- the talk with Gemini Live ----------------------------------------------------------------
+
+
+def stories(only: str) -> list:
+    done = []
+    for name, steps in STORIES.items():
+        if only in name:
+            settings = SETTINGS.get(name, {})
+            done.append({"name": name, "settings": settings, "steps": steps} | asyncio.run(play(steps, settings)))
+            print("   ", name)
+    return done
+
+
 # The browser tools need NVIDIA's controllers, so they are not in the Rust version, nor is what is said about them.
 said = INSTRUCTIONS + WITH_CONTROLLERS.replace(" The browser tools operate in a separate browser.", "")
 write("words.json", {"instructions": said, "norm": [[name, _norm(name)] for name in NAMES], "asked": asked(), "turns": turns()})
 write("objects.json", {"hsv": colors(), "scenes": things()})
+write("stories.json", stories(sys.argv[1] if len(sys.argv) > 1 else ""))

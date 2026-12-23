@@ -2,6 +2,7 @@
 //! The assistant that the person talks to: Gemini Live hears, sees the screen, and works on it. From live_agent.py,
 //! tools.py, dialogue.py, media.py, grounder.py and objects.py.
 
+mod agent;
 mod around;
 #[cfg(test)]
 mod as_in_python;
@@ -9,11 +10,20 @@ mod asked;
 mod dialogue;
 mod grounder;
 mod leash;
+mod line;
 mod live;
 mod marks;
 mod objects;
 mod offers;
 mod screen;
+#[cfg(test)]
+#[path = "../../web/tests/server/mod.rs"]
+mod server;
+mod sound;
+#[cfg(test)]
+mod stand_ins;
+#[cfg(test)]
+mod stories;
 mod tools;
 mod words;
 

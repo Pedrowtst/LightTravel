@@ -124,6 +124,11 @@ impl Peer {
         Peer { line: self.line.try_clone().unwrap() }
     }
 
+    /// Breaks off, without a goodbye.
+    pub fn hang_up(self) {
+        let _ = self.line.shutdown(std::net::Shutdown::Both);
+    }
+
     /// One frame. The last one of a message says so.
     pub fn send(&mut self, kind: u8, last: bool, what: &[u8]) -> Result<()> {
         let mut head = vec![kind | (last as u8) << 7];

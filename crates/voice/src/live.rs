@@ -171,6 +171,9 @@ pub struct Resumption {
     pub resumable: Option<bool>,
 }
 
+/// What Python makes of an error that comes as a message, because Google's library trips over it.
+pub const STRANGE: &str = "TypeError";
+
 /// An error is the words that Google's library would have for it, because what happens next depends on them.
 pub fn read(message: &[u8]) -> Result<Message, String> {
     const KNOWN: [&str; 9] = [
@@ -187,9 +190,8 @@ pub fn read(message: &[u8]) -> Result<Message, String> {
     let failed = |_| format!("Failed to parse response: {}", String::from_utf8_lossy(message));
     let said: Value = serde_json::from_slice(message).map_err(failed)?;
     if said != json!({}) && KNOWN.iter().all(|name| said[name].is_null()) {
-        let error = |name: &str| if said[name].is_null() { &said["error"][name] } else { &said[name] };
-        let status = error("status").as_str().unwrap_or("None");
-        return Err(format!("{} {status}. {said}", error("code")));
+        let status = said["status"].as_str().unwrap_or("None");
+        return Err(if said["code"].is_null() { STRANGE.into() } else { format!("{} {status}. {said}", said["code"]) });
     }
     serde_json::from_value(said).map_err(failed)
 }
@@ -253,8 +255,9 @@ mod tests {
     #[test]
     fn what_is_no_message_is_an_error_with_its_number() {
         let error = |text: &str| read(text.as_bytes()).map(|_| ()).unwrap_err();
-        let busy = r#"{"error": {"code": 429, "message": "Slow down", "status": "RESOURCE_EXHAUSTED"}}"#;
+        let busy = r#"{"code": 429, "message": "Slow down", "status": "RESOURCE_EXHAUSTED"}"#;
         assert!(error(busy).starts_with("429 RESOURCE_EXHAUSTED. {"), "{}", error(busy));
+        assert_eq!(error(&format!("{{\"error\": {busy}}}")), STRANGE);
         assert!(error("what?").starts_with("Failed to parse response: what?"));
         assert!(read(b"{}").is_ok() && read(br#"{"usageMetadata": {"totalTokenCount": 5}}"#).is_ok());
     }
