@@ -173,6 +173,8 @@ def story(name: str) -> dict:
 
 
 def main() -> None:
+    if sys.argv[1:]:  # only some of the stories, to look at them
+        return print(json.dumps([story(name) for name in STORIES if sys.argv[1] in name], ensure_ascii=False, indent=1))
     # The browser tools need NVIDIA's controllers, so they are not in the Rust version, nor is what is said about them.
     said = INSTRUCTIONS + WITH_CONTROLLERS.replace(" The browser tools operate in a separate browser.", "")
     write("words.json", {"instructions": said, "norm": [[name, _norm(name)] for name in NAMES], "asked": asked(), "turns": turns()})
