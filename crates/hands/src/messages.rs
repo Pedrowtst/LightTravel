@@ -66,8 +66,9 @@ fn is_editor(class: &str) -> bool {
 
 fn takes_messages(class: &str) -> bool {
     const KINDS: [&str; 4] = ["WindowsForms10.", "RichEdit", "RICHEDIT", "Scintilla"];
-    const CLASSIC: [&str; 8] =
-        ["#32770", "Button", "Edit", "Static", "ListBox", "ComboBox", "ComboLBox", "ToolbarWindow32"];
+    // The last one is the game of "lightsuit pairs", which is built like them. As a window of Qt, it took messages, too.
+    const CLASSIC: [&str; 9] =
+        ["#32770", "Button", "Edit", "Static", "ListBox", "ComboBox", "ComboLBox", "ToolbarWindow32", "LightsuitPairs"];
     let common = |begins: &str, ends: &str| {
         let name = class.strip_prefix(begins).and_then(|rest| rest.strip_suffix(ends));
         name.is_some_and(|name| !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_'))
@@ -397,5 +398,6 @@ mod tests {
                 "{class}"
             );
         }
+        assert!(takes_messages("LightsuitPairs") && !takes_messages("LightsuitDraws"));
     }
 }

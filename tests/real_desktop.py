@@ -506,6 +506,7 @@ class Model:
                 pass
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), Serve)
+        server.handle_error = lambda *_: None  # the host leaves without a goodbye
         threading.Thread(target=server.serve_forever, daemon=True).start()
         os.environ["LIGHTSUIT_QUICK_URL"] = f"http://127.0.0.1:{server.server_address[1]}/v1"
         os.environ["LIGHTSUIT_QUICK_MODEL"] = "stand-in"
@@ -527,7 +528,8 @@ class Model:
         rule, _, screen = asked.partition("\nScreen:\n")
         cards = re.split(r" \| |\n", screen)
         if "first line" in rule:
-            return self.partner(cards[0]) or "none"
+            other = self.partner(cards[0])
+            return other if other in cards else cards[-1]  # something was misread, and a guess brings new cards
         both = [f"{card} = {self.partner(card)}" for card in cards if self.partner(card) in set(cards) - {""}]
         return "\n".join(both) or "none"
 
@@ -538,14 +540,14 @@ class Model:
         return str({"times": a * b, "plus": a + b, "minus": a - b}[sum_[2]])
 
 
-def races(trial: Trial, commands: str, papers: Path) -> None:
+def races(trial: Trial, version: str, papers: Path) -> None:
     """The four races of bench_clicks.py, while a letter lies over them. No model may see anything of that letter."""
     paper, user32 = papers / "secret letter.txt", ctypes.windll.user32
     paper.write_text("A secret for nobody but me\n" * 80)
     subprocess.Popen(["notepad.exe", str(paper)])
     letter = wait_until(lambda: "secret letter" in title_of(front_window()) and front_window())
-    user32.SetWindowPos(letter, ctypes.c_void_p(-1), 60, 110, 760, 860, 0)  # always on top, but not over the bar
-    rounds, model, person = B.Rounds(trial.app, commands), trial.model, trial.person
+    user32.SetWindowPos(letter, ctypes.c_void_p(-1), 40, 110, 900, 860, 0)  # always on top, but not over the bar
+    rounds, model, person, mode = B.Rounds(trial.app, B.programs(version).commands), trial.model, trial.person, ""
     try:
         for mode, unseen in ("look", False), ("color", True), ("one", False), ("board", True):
             rounds.unseen, asked = unseen, person.answers
@@ -557,6 +559,10 @@ def races(trial: Trial, commands: str, papers: Path) -> None:
             if person.answers == asked:  # or their own click on the bar counts, too
                 trial.check(f"races: and leaves the person's mouse and keyboard alone in “{mode}”",
                             not rounds.meanwhile.used, str(rounds.meanwhile))  # fmt: skip
+        as_people_do = [sys.executable, "-X", "utf8", B.__file__, version, "look:5"]
+        said = subprocess.run(as_people_do, capture_output=True, encoding="utf-8", timeout=120, check=False).stdout
+        hits = re.search(r'"clicks": (\d+)', said)
+        trial.check("races: they can be started as docs/tests.md says", hits and int(hits[1]) > 5, said)
         before, rounds.unseen = len(model.bright), False
 
         def close_it() -> None:
@@ -569,12 +575,13 @@ def races(trial: Trial, commands: str, papers: Path) -> None:
             score = rounds.play("look", 30)
             trial.check("races: one ends when its window closes", False, str(score))
         time.sleep(2)
-        nothing_else = max(model.bright) < 0.1 and "secret" not in "".join(model.words)
+        pictures, words, brightest = len(model.bright), len(model.words), max(model.bright)
+        print(f"       It was shown {pictures} pictures, the brightest to {brightest:.1%}, and {words} texts.")
+        nothing_else = brightest < 0.1 and "secret" not in "".join(model.words)
         trial.check("races: the model has seen them, and nothing of the letter",
-                    len(model.bright) > before + 5 and len(model.words) > 5 and nothing_else,
-                    f"{len(model.bright)} pictures, of the brightest {max(model.bright):.0%}\n{model.words[-3:]}")  # fmt: skip
+                    pictures > before + 5 and words > 5 and nothing_else, str(model.words[-3:]))  # fmt: skip
     except (SystemExit, B.No) as trouble:
-        trial.check("races: they run", False, str(trouble))
+        trial.check(f"races: “{mode}” runs", False, str(trouble))
     finally:
         user32.PostMessageW(letter, 0x10, 0, 0)
 
@@ -657,7 +664,7 @@ def main(folder: Path, version: str, only: list[str]) -> int:
             ("Explorer", explorer, papers), ("Paint", paint),
             *((name, part, name) for name in filter(installed, BROWSERS)
               for part in (first_start, grid, form, playground, behind)),
-            ("The races", races, programs.commands, papers),
+            ("The races", races, version, papers),
         ):  # fmt: skip
             if only and name not in only:
                 continue
