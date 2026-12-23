@@ -28,6 +28,7 @@ const BUSY_S: f64 = 10.0; // this long after their last click or key, they still
 const TYPING_S: f64 = 3.0; // this long after a key, nothing may come between the person and what they type in
 const PATIENCE_S: f64 = 20.0; // how long to wait for the person before telling the AI
 const FORWARD_S: f64 = 3.0; // how long a window may take to come forward, as both apps have a part in it
+const SETTLES_S: f64 = 0.1; // until Windows gives the wheel to a window that has just come forward: 0.03 were enough
 const HELD_S: f64 = 0.5; // when a key that stays down begins to repeat,
 const AGAIN_S: f64 = 0.034; // and how often
 const APART_S: f64 = 0.025; // between two presses of one key, or they would look like a single long one
@@ -565,7 +566,10 @@ impl Hands {
             })?;
             return Ok(Way::Message);
         }
-        self.need(window, (x, y))?;
+        if !self.shows(window, (x, y)) {
+            self.need(window, (x, y))?;
+            self.on.desk().sleep(SETTLES_S); // before that, nobody gets it
+        }
         let hold_nothing = &mut || !self.on.holding(&BUTTONS) && !self.on.holding(&SHIFTS);
         self.wait(hold_nothing, "The person is holding down a mouse button or a key.")?;
         self.still_shows(window, (x, y))?;

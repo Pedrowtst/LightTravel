@@ -286,17 +286,24 @@ fn the_real_wheel_turns_what_is_under_it() {
     assert_eq!(app.says("wheel").split(' ').nth(1), Some("0xff100000"));
     assert_eq!(pointer(), (300, 200));
     assert!(!theirs.said().iter().any(|line| line.starts_with("wheel")));
-    // Under theirs it has to come forward first, and that may take a moment to get around in Windows.
+    // Under theirs it has to come forward first. In the first moment after that, Windows gives the wheel to nobody, but a
+    // click arrives. Each one has a place of its own, or Windows would make a double click of two.
     place_window(app.window, Some((100, 100)), Window::NONE);
-    for _ in 0..3 {
-        raise_window(theirs.window);
-        until("theirs is in front", || front_window() == theirs.window);
-        app.said();
-        let (x, y) = middle(app.window);
-        assert_eq!(work.hands.scroll(app.window, x, y, "down", 1), Ok(Way::Real));
-        app.says("wheel");
+    let (x, y) = middle(app.window);
+    for i in 0..3 {
+        for what in ["wheel", "down"] {
+            raise_window(theirs.window);
+            until("theirs is in front", || front_window() == theirs.window);
+            app.said();
+            let done = match what {
+                "wheel" => work.hands.scroll(app.window, x, y, "down", 1),
+                _ => work.hands.click(app.window, x + 20 * i, y, "left", 1),
+            };
+            assert_eq!(done, Ok(Way::Real));
+            app.says(what);
+        }
     }
-    assert!(!theirs.said().iter().any(|line| line.starts_with("wheel")));
+    assert!(!theirs.said().iter().any(|line| line.starts_with("wheel") || line.starts_with("down")));
 }
 
 #[test]

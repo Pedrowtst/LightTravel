@@ -375,6 +375,17 @@ fn a_window_that_they_have_moved_there_gets_nothing() {
     }
 }
 
+/// For a moment, Windows gives the wheel to nobody where a window has just come forward.
+#[test]
+fn the_wheel_waits_until_a_window_has_come_forward() {
+    let (fake, hands) = at_work([Pane { area: Area::new(0, 0, 640, 360), ..letter() }, old_app()]);
+    fake.with(|state| state.used.clear());
+    assert_eq!(hands.scroll(Window(3), 400, 50, "down", 1), Ok(Way::Real));
+    assert_eq!((fake.made.front(), fake.milliseconds()), (3, 110.0));
+    assert_eq!(hands.scroll(Window(3), 400, 50, "down", 1), Ok(Way::Real));
+    assert_eq!(fake.milliseconds(), 110.0, "and not when it was there before");
+}
+
 #[test]
 fn nothing_is_dropped_into_the_window_it_comes_from() {
     let folder = Pane { program: 4, kind: "CabinetWClass", ..Pane::new(4, "Folder", (200, 0, 500, 200)) };
