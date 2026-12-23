@@ -30,7 +30,6 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
-    QCursor,
     QFont,
     QFontMetrics,
     QIcon,
@@ -774,22 +773,24 @@ class Bar(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         if os.name == "nt" and not self.testAttribute(Qt.WA_DontShowOnScreen):
-            ctypes.windll.user32.SetWindowDisplayAffinity(
-                ctypes.c_void_p(int(self.winId())), 0x11
-            )
+            user32, window = ctypes.windll.user32, ctypes.c_void_p(int(self.winId()))
+            user32.SetWindowDisplayAffinity(window, 0x11)
+            # Otherwise Windows takes the keyboard from the window in front with every click on the bar, also when the
+            # bar does not want it, and then nobody has it.
+            styles, no_activate = -20, 0x08000000
+            user32.SetWindowLongW(window, styles, user32.GetWindowLongW(window, styles) | no_activate)
 
     def nativeEvent(self, event_type, message):
         if os.name == "nt" and bytes(event_type) == b"windows_generic_MSG":
             msg = ctypes.wintypes.MSG.from_address(int(message))
             if msg.message == 0x21:  # WM_MOUSEACTIVATE
                 self._remember_focus()
-                pos = self.mapFromGlobal(QCursor.pos())
-                typing = self.input.isVisible() and self.input.geometry().contains(pos)
-                if not typing:
-                    return True, 3  # MA_NOACTIVATE
+                return True, 3  # MA_NOACTIVATE
         return super().nativeEvent(event_type, message)
 
     def eventFilter(self, obj, event):
+        if obj is self.input and event.type() == QEvent.MouseButtonPress:
+            self.activateWindow()  # nothing else on the bar takes the keyboard
         if obj is self.input and event.type() in {QEvent.FocusIn, QEvent.FocusOut}:
             QTimer.singleShot(0, self._sync)
         return super().eventFilter(obj, event)
