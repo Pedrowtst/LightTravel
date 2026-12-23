@@ -219,10 +219,14 @@ impl Stream {
 mod tests {
     use super::*;
 
-    /// GitHub's machine has no sound device, and then there has to be an error that says so. With one, a tone from the
-    /// speaker is asked for, and something has to come from the microphone, even if it is silence.
+    /// GitHub's machine has no sound device, and then there has to be an error that says so. With one, a quiet tone comes
+    /// from the speaker, and something has to come from the microphone, even if it is silence. Nobody else wants a test to
+    /// open their microphone, so it runs only when CI is set.
     #[test]
     fn it_works_or_says_why_not() {
+        if std::env::var_os("CI").is_none_or(|ci| ci.is_empty()) {
+            return;
+        }
         let (tell, told) = channel();
         let hears = move |sound: Vec<u8>, _| {
             let _ = tell.send(sound.len());
