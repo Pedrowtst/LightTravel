@@ -81,9 +81,9 @@ user_pref("termsofuse.bypassNotification", true);
 class App:
     """Stands in for Claude, ChatGPT and so on. It only knows the MCP server."""
 
-    def __init__(self) -> None:
+    def __init__(self, *connector: str) -> None:
         self.server = subprocess.Popen(
-            [sys.executable, "-m", "lightsuit.mcp_server"],
+            connector or [sys.executable, "-m", "lightsuit.mcp_server"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         )  # fmt: skip
         self.count = 0

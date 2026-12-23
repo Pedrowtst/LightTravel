@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import ctypes as C
 import logging
-from collections.abc import Iterator
+import threading
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
 from contextlib import contextmanager
 from ctypes import wintypes as W
@@ -86,6 +87,8 @@ _CLICKS = {
     "item": (_SELECT,), "dropdown": (_EXPAND,),
 }  # fmt: skip
 
+_NO_ANSWER_YET = -2146233083  # UIA_E_TIMEOUT
+
 _free = C.WinDLL("oleaut32").SysFreeString
 _free.argtypes = [PTR]
 _text = C.WinDLL("oleaut32").SysAllocStringLen
@@ -100,6 +103,38 @@ def meant(title: str, names: list[str]) -> int | None:
             if wanted and fits(name.lower(), wanted):
                 return i
     return None
+
+
+class NoAnswer(Exception):
+    """An app was asked to do something and has not said that it did. It still may, so nobody may do it again."""
+
+
+class _Errand:
+    """Something an app shall do. Either it begins, or whoever waits for it gives it up, and never both."""
+
+    def __init__(self) -> None:
+        self._lock, self._fate, self._done = threading.Lock(), "", False
+
+    def _decide(self, fate: str) -> bool:
+        with self._lock:
+            self._fate = self._fate or fate
+            return self._fate == fate
+
+    def give_up(self) -> bool:
+        return self._decide("given up")
+
+    def do(self, act: Callable[[C.c_void_p], None], able: C.c_void_p) -> bool:
+        """False when nobody waits for it any more, and then nothing happens."""
+        if not self._decide("begun"):
+            return False
+        try:
+            act(able)
+        except OSError as exc:
+            if self._done or exc.winerror == _NO_ANSWER_YET:  # of a double click, the first half was done
+                raise NoAnswer from exc
+            raise
+        self._done = True
+        return True
 
 
 class Reader:
@@ -126,9 +161,10 @@ class Reader:
 
         Nothing is pressed for a field, because write() fills it without a click. An empty
         answer means that this place needs a real mouse. With heard, that includes the boxes that
-        change this way without telling an app that listens for the click.
+        change this way without telling an app that listens for the click. NoAnswer means that the
+        app may have done it.
         """
-        return self._ask(self._press, hwnd, x, y, double, heard) or ""
+        return self._have_done(self._press, hwnd, x, y, double, heard) or ""
 
     def tabs(self, hwnd: int) -> list[str]:
         """The names of the tabs in a browser or another app, without any that belong to a page."""
@@ -139,8 +175,22 @@ class Reader:
         return self._ask(self._choose, hwnd, title) or ""
 
     def write(self, hwnd: int, x: int, y: int, text: str) -> bool:
-        """Add text to the field there. False when it has to be typed."""
-        return bool(self._ask(self._write, hwnd, x, y, text))
+        """Add text to the field there. False when it has to be typed, and NoAnswer as in press()."""
+        return bool(self._have_done(self._write, hwnd, x, y, text))
+
+    def _have_done(self, what: Callable, *args, timeout_s: float = 4.0):
+        """None when the app has not done it and never will."""
+        errand = _Errand()
+        try:
+            return self._pool.submit(what, errand, *args).result(timeout_s)
+        except TimeoutError:
+            if errand.give_up():
+                log.info("A control was too slow, so it is left alone")
+                return None
+            raise NoAnswer from None
+        except OSError as exc:  # the control went away, or does not do that after all
+            log.info("Control did not answer: %s", exc)
+            return None
 
     def _ask(self, what, *args, timeout_s: float = 4.0):
         try:
@@ -268,7 +318,7 @@ class Reader:
             release(found)
         return best[1:]
 
-    def _press(self, hwnd: int, x: int, y: int, double: bool, heard: bool) -> str:
+    def _press(self, errand: _Errand, hwnd: int, x: int, y: int, double: bool, heard: bool) -> str:
         element, kind = self._at(hwnd, x, y)
         try:
             if kind == "field":
@@ -283,9 +333,10 @@ class Reader:
                             state = C.c_int()
                             _expand_state(able, C.byref(state))
                             act = _first if state.value == 0 else _second
-                        act(able)
+                        if not errand.do(act, able):
+                            return ""
                         if double and kind != "item":
-                            act(able)
+                            errand.do(act, able)
                         return kind
                     finally:
                         release(able)
@@ -294,7 +345,7 @@ class Reader:
             if element:
                 release(element)
 
-    def _write(self, hwnd: int, x: int, y: int, text: str) -> bool:
+    def _write(self, errand: _Errand, hwnd: int, x: int, y: int, text: str) -> bool:
         element, kind = self._at(hwnd, x, y)
         try:
             able = self._able(element, _VALUE) if kind == "field" else None
@@ -308,9 +359,10 @@ class Reader:
                 _get_value(able, C.byref(old))
                 whole = _take(old) + text
                 new = PTR(_text(whole, len(whole.encode("utf-16-le")) // 2))
-                _set_value(able, new)
-                _free(new)
-                return True
+                try:
+                    return errand.do(lambda able: _set_value(able, new), able)
+                finally:
+                    _free(new)
             finally:
                 release(able)
         finally:
