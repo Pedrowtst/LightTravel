@@ -18,7 +18,7 @@ FILE = ROOT / "crates" / "connector" / "src" / "texts.rs"
 
 sys.path.insert(0, str(ROOT / "src"))
 
-from lightsuit import __version__, credit, mcp_server  # noqa: E402
+from lightsuit import credit, mcp_server  # noqa: E402
 
 
 def raw(text: str) -> str:
@@ -39,7 +39,7 @@ def texts() -> str:
     return (
         f"// {credit.LINE}\n"
         "//! Written by tools/connector_texts.py from src/lightsuit/mcp_server.py. Change it there and run that again.\n\n"
-        f"pub const VERSION: &str = {raw(__version__)};\n"
+        'pub const VERSION: &str = env!("CARGO_PKG_VERSION");\n'
         f"/// Of the protocol, the newest first.\n"
         f"pub const VERSIONS: &[&str] = &[{versions}];\n"
         "/// How people know an app, by what it calls itself.\n"
