@@ -18,7 +18,7 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 use app::{App, a_desktop_for_us};
@@ -45,7 +45,7 @@ fn output(program: &mut Command) -> Output {
     let child = program.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let (id, (_ended, has_ended)) = (child.id().to_string(), channel::<()>());
     thread::spawn(move || {
-        if has_ended.recv_timeout(Duration::from_secs(120)) == Err(RecvTimeoutError::Timeout) {
+        if has_ended.recv_timeout(Duration::from_secs(240)) == Err(RecvTimeoutError::Timeout) {
             let _ = Command::new("taskkill").args(["/F", "/T", "/PID", &id]).output();
         }
     });
@@ -77,17 +77,17 @@ fn answer(next: &Value, google: bool) -> String {
 }
 
 /// Lets the example work with a model that has its answers ready. What it asked comes back, and what it wrote. An answer
-/// with "until" comes up to five times until the model has read that, because a page needs its time.
+/// with "until" comes again until the model has read that, because a page needs its time, and a browser that starts for the
+/// first time on a busy computer can need half a minute.
 fn play(google: bool, goals: &[&str], plan: &Value) -> (Vec<String>, Vec<String>) {
     let (asked, mut next) = (Arc::new(Mutex::new(vec![])), plan.as_array().unwrap().clone().into_iter());
-    let (its, mut now, mut times) = (asked.clone(), Value::Null, 0);
+    let (its, mut now, mut since) = (asked.clone(), Value::Null, Instant::now());
     let think = Mutex::new(move |question: &str| {
         let waits = now["until"].as_str().is_some_and(|words| !told(question).contains(words));
-        times += 1;
-        if waits && times < 5 {
-            thread::sleep(Duration::from_secs(2));
+        if waits && since.elapsed() < Duration::from_secs(60) {
+            thread::sleep(Duration::from_secs(1));
         } else {
-            (now, times) = (next.next().unwrap_or("That was all.".into()), 0);
+            (now, since) = (next.next().unwrap_or("That was all.".into()), Instant::now());
         }
         answer(now.get("calls").unwrap_or(&now), google)
     });
