@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
-use crate::letters::NO_LETTERS;
+use crate::letters::{LETTERS, SEEN};
 
 /// The names of command interpreters. Where a ~ is, there can be any number of spaces.
 #[rustfmt::skip]
@@ -49,8 +49,21 @@ fn small(c: char) -> char {
 
 /// \w in Python.
 pub fn is_letter(c: char) -> bool {
-    let at = NO_LETTERS.partition_point(|&(_, last)| last < c as u32);
-    c == '_' || c.is_alphanumeric() && NO_LETTERS.get(at).is_none_or(|&(first, _)| (c as u32) < first)
+    is_in(&LETTERS, c)
+}
+
+/// The places where the signs of a table begin and end, from how far it is from each to the next.
+pub const fn places<const N: usize>(mut steps: [u32; N]) -> [u32; N] {
+    let mut i = 1;
+    while i < N {
+        steps[i] += steps[i - 1];
+        i += 1;
+    }
+    steps
+}
+
+fn is_in(table: &[u32], c: char) -> bool {
+    table.partition_point(|&place| place <= c as u32) % 2 == 1
 }
 
 /// \s in Python, which counts four more signs than Rust does.
@@ -96,8 +109,6 @@ pub fn quoted(value: &Value) -> String {
     let quote = if text.contains('\'') && !text.contains('"') { '"' } else { '\'' };
     let mut out = String::from(quote);
     for c in text.chars() {
-        // Rust shows the same signs as they are. After another one, that also holds for an accent.
-        let unseen = || format!("a{c}").escape_debug().nth(1) == Some('\\');
         match c {
             '\n' => out += "\\n",
             '\r' => out += "\\r",
@@ -105,7 +116,7 @@ pub fn quoted(value: &Value) -> String {
             '\\' => out += "\\\\",
             _ if c == quote => out.extend(['\\', c]),
             '\'' | '"' => out.push(c),
-            _ if !unseen() => out.push(c),
+            _ if is_in(&SEEN, c) => out.push(c),
             ..='\u{ff}' => _ = write!(out, "\\x{:02x}", c as u32),
             ..='\u{ffff}' => _ = write!(out, "\\u{:04x}", c as u32),
             _ => _ = write!(out, "\\U{:08x}", c as u32),
@@ -113,4 +124,18 @@ pub fn quoted(value: &Value) -> String {
     }
     out.push(quote);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_sign_is_what_python_takes_it_for() {
+        let python: Value = serde_json::from_str(include_str!("../tests/expected/policy.json")).unwrap();
+        for (name, table) in [("letters", &LETTERS[..]), ("seen", &SEEN)] {
+            let all = ('\0'..=char::MAX).filter(|c| is_in(table, *c)).map(|c| u64::from(u32::from(c)));
+            assert_eq!(python[name], all.sum::<u64>(), "{name}");
+        }
+    }
 }

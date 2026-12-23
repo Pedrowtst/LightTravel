@@ -23,26 +23,6 @@ fn the_same_calls_are_refused_and_asked_about() {
 }
 
 #[test]
-fn the_same_letters_make_a_word() {
-    let mut all: Value = serde_json::from_str(include_str!("expected/policy.json")).unwrap();
-    let python = String::from(all["letters"].take().as_str().unwrap());
-    let number = |text: &str| u32::from_str_radix(text, 16).unwrap();
-    let mut next = 0;
-    let parts =
-        python.split(' ').map(|part| part.split_once('-').unwrap()).map(|(first, last)| (number(first), number(last)));
-    for (first, last) in parts.chain([(char::MAX as u32 + 1, 0)]) {
-        let is = |n: u32| char::from_u32(n).map(is_letter);
-        assert_eq!(
-            (next..first).find(|&n| is(n) == Some(true)),
-            None,
-            "Rust knows more letters now. Run expected/make.py"
-        );
-        assert_eq!((first..=last).find(|&n| is(n) == Some(false)), None);
-        next = last + 1;
-    }
-}
-
-#[test]
 fn the_same_requests_need_no_model() {
     for case in cases("requests") {
         let norm = |_: &str| case[1].as_str().unwrap().to_owned();

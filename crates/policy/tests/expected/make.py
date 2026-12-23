@@ -3,18 +3,15 @@
 
     python crates/policy/tests/expected/make.py [how many calls made by chance] [seed]
 
-It also writes the table in ../../src/letters.rs. Rust takes some signs for letters that Python does not. Beside such a sign,
-a word such as cmd stands by itself in Python, so it has to in Rust.
+It also writes the tables in ../../src/letters.rs. Beside a sign that is no letter, a word such as cmd stands by itself.
 """
 
 import json
 import random
-import re
-import subprocess
 import sys
-import tempfile
+import textwrap
 import types
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
 sys.modules.setdefault("winreg", types.ModuleType("winreg"))  # only Windows has it, and nothing here needs it
@@ -52,40 +49,28 @@ ASKS = "open", "launch", "start", "abra", "abre", "abrir", "inicie", "open the",
 COLORS = "blue", "azul", "red", "vermelho", "green", "verde", "yellow", "amarelo", "purple", "roxo", "white", "branco", "black", "preto", "pink"
 
 
-def ranges(numbers: Iterable[int]) -> list[tuple[int, int]]:
-    out: list[tuple[int, int]] = []
-    for n in numbers:
-        if out and out[-1][1] == n - 1:
-            out[-1] = out[-1][0], n
-        else:
-            out.append((n, n))
-    return out
+def letter(sign: str) -> bool:
+    return sign == "_" or sign.isalnum()  # \w
 
 
-def letters() -> set[int]:
-    letter = re.compile(r"\w")
-    return {n for n in range(sys.maxunicode + 1) if letter.match(chr(n))}
+def table(name: str, holds: Callable[[str], bool]) -> str:
+    """How many signs come one after the other, first those that are not in it, then those that are, and so on."""
+    steps, inside, begun = [], False, 0
+    for n in range(sys.maxunicode + 2):
+        if (n <= sys.maxunicode and holds(chr(n))) != inside:
+            steps.append(n - begun)
+            inside, begun = not inside, n
+    lines = "\n".join(textwrap.wrap(", ".join(map(str, steps)) + ",", 116, initial_indent="    ", subsequent_indent="    "))
+    return f"#[rustfmt::skip]\npub static {name}: [u32; {len(steps)}] = places([\n{lines}\n]);\n"
 
 
-def table(known: set[int]) -> str:
-    """What Rust takes for letters, and Python does not. Signs between them that neither knows make no difference."""
-    with tempfile.TemporaryDirectory() as folder:
-        code = Path(folder, "letters.rs")
-        code.write_text("fn main() { ('\\0'..=char::MAX).filter(|c| c.is_alphanumeric()).for_each(|c| println!(\"{}\", c as u32)) }")
-        subprocess.run(["rustc", "-o", Path(folder, "letters.exe"), code], check=True)
-        rust = {int(n) for n in subprocess.run([Path(folder, "letters.exe")], check=True, capture_output=True).stdout.split()}
-    found: list[tuple[int, int]] = []
-    for first, last in ranges(sorted(rust - known)):
-        if found and known.isdisjoint(range(found[-1][1], first)):
-            found[-1] = found[-1][0], last
-        else:
-            found.append((first, last))
-    pairs = [f"(0x{first:x}, 0x{last:x})," for first, last in found]
-    lines = "\n".join("    " + " ".join(pairs[i : i + 7]) for i in range(0, len(pairs), 7))
+def tables() -> str:
     return (
         f"// {credit.LINE}\n"
-        "//! Written by tests/expected/make.py: what Rust takes for letters, and Python does not.\n\n"
-        f"#[rustfmt::skip]\npub const NO_LETTERS: &[(u32, u32)] = &[\n{lines}\n];\n"
+        "//! Written by tests/expected/make.py. Rust and Python do not know the same signs, and each version of Rust knows others.\n"
+        "//! But what is refused must not depend on that. So this is what Python says of each.\n\n"
+        "use crate::words::places;\n\n"
+        f"/// \\w in Python.\n{table('LETTERS', letter)}\n/// What repr() shows as it is.\n{table('SEEN', str.isprintable)}"
     )
 
 
@@ -152,11 +137,11 @@ def lines(name: str, cases: Iterable) -> Iterator[str]:
 
 if __name__ == "__main__":
     count, seed = [int(n) for n in sys.argv[1:]] + [1200, 1][len(sys.argv) - 1 :]
-    some, known = random.Random(seed), letters()
-    (HERE.parents[1] / "src" / "letters.rs").write_text(table(known), encoding="utf-8", newline="\n")
+    some, signs = random.Random(seed), range(sys.maxunicode + 1)
+    (HERE.parents[1] / "src" / "letters.rs").write_text(tables(), encoding="utf-8", newline="\n")
     file = HERE / "policy.json"
     parts = [
-        json.dumps("letters") + ": " + json.dumps(" ".join(f"{first:x}-{last:x}" for first, last in ranges(sorted(known)))),
+        *(f'"{name}": {sum(n for n in signs if holds(chr(n)))}' for name, holds in (("letters", letter), ("seen", str.isprintable))),
         *lines("calls", (call(some) for _ in range(count))), *lines("requests", (asked(some) for _ in range(count // 20))),
         *lines("marks", (marks(some) for _ in range(count // 20))),
     ]  # fmt: skip
