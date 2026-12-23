@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The hands on a made-up computer: nothing here moves a real mouse or presses a real key.
-//! The Python version of commit 1690d00 wrote all that is in tests/expected.
+//! The Python version of commit c815b32 wrote all that is in tests/expected.
 
 use std::sync::Arc;
 

@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Programs, and what can be seen of each: what it notes, how it ends, and what is left of it. Most of them were made by
-//! chance. The Python version of commit 1690d00 said the same about all of them, but a few mistakes in other words.
+//! chance. The Python version of commit c815b32 said the same about all of them, but a few mistakes in other words.
 
 use std::collections::HashMap;
 

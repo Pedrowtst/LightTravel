@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A small service on this computer that answers like each of the three kinds. It gives the judges recorded replies,
-//! and what they ask has to be what was asked then, to the last byte. The Python version of commit 1690d00 wrote it down.
+//! and what they ask has to be what was asked then, to the last byte. The Python version of commit c815b32 wrote it down.
 
 use std::thread;
 

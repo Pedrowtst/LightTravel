@@ -511,7 +511,7 @@ mod tests {
     }
 
     /// Settings of AI apps, what they are after connecting, connecting again and disconnecting, and why nothing was
-    /// changed. The Python version of commit 1690d00 wrote it down.
+    /// changed. The Python version of commit c815b32 wrote it down.
     #[test]
     fn every_change_is_as_recorded() {
         type Found = (bool, String, Option<String>);
