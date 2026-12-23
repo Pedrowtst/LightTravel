@@ -728,6 +728,13 @@ fn problem(what: &str) -> String {
 }
 
 #[cfg(test)]
+impl Desk {
+    pub fn waiting(&self) -> usize {
+        self.state().waiting.len()
+    }
+}
+
+#[cfg(test)]
 impl Session {
     pub fn allow(&self) {
         self.allowed.store(true, SeqCst);

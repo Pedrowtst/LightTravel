@@ -7,6 +7,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
@@ -131,6 +132,7 @@ pub fn run_if_it_is_the_app() {
     let Ok(wanted) = std::env::var(IT_IS_THE_APP) else { return };
     let mut wanted = wanted.split('|');
     let (kind, title) = (wanted.next().unwrap(), wanted.next().unwrap());
+    FORGETS.store(kind.starts_with("Chrome_"), SeqCst);
     unsafe {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let window = open(kind, title, WS_OVERLAPPEDWINDOW | WS_VISIBLE, (120, 80, 400, 300), None);
@@ -179,7 +181,22 @@ unsafe fn open(
     }
 }
 
+/// Chrome takes no keys any more when another window comes to the front, until somebody clicks in it or tells it that it is
+/// active. So does an app here with a name like Chrome's.
+static FORGETS: AtomicBool = AtomicBool::new(false);
+static HAS_FORGOTTEN: AtomicBool = AtomicBool::new(false);
+
 unsafe extern "system" fn hears(window: HWND, message: u32, what: WPARAM, l: LPARAM) -> LRESULT {
+    match message {
+        WM_ACTIVATE if FORGETS.load(SeqCst) => {
+            let forgets = what.0 & 0xFFFF == 0;
+            HAS_FORGOTTEN.store(forgets, SeqCst);
+            println!("{}", if forgets { "forgets its keys" } else { "is active" });
+        }
+        WM_LBUTTONDOWN => HAS_FORGOTTEN.store(false, SeqCst),
+        WM_KEYDOWN | WM_KEYUP | WM_CHAR if HAS_FORGOTTEN.load(SeqCst) => return LRESULT(0),
+        _ => {}
+    }
     let held = || {
         let keys = [(VK_SHIFT, "shift"), (VK_CONTROL, "ctrl"), (VK_MENU, "alt"), (VK_LBUTTON, "left")];
         let held: Vec<&str> =

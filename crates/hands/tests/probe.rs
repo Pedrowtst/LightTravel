@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use app::{App, a_desktop_for_us, until};
 use lightsuit_windows::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
 
 #[test]
@@ -38,48 +37,48 @@ impl lightsuit_hands::Controls for NoControls {
     }
 }
 
+/// A window has just come forward and shows. How long until the real mouse reaches it?
 #[test]
-fn where_the_wheel_goes() {
+fn how_long_until_the_mouse_reaches_a_window() {
     let Some(_turn) = a_desktop_for_us() else { return };
     let app = App::start("LightsuitDraws", "Beside", &[]);
-    place_window(app.window, Some((620, 80)), Window::NONE);
     let theirs = App::start("LightsuitTheirs", "Their letter", &[]);
-    raise_window(theirs.window);
-    until("theirs is in front", || front_window() == theirs.window);
     let watch = lightsuit_hands::HumanWatch::new(Box::new(|| ()));
     let hands = lightsuit_hands::Hands::new(watch, std::sync::Arc::new(NoControls), Box::new(|| false));
-    let heard = |name: &str| {
-        ms(200);
-        say(&format!("wheel, {name}: under it {:?}, theirs {:?}", app.said(), theirs.said()));
-    };
-    let button = |down: bool| {
-        let flags = if down { MOUSEEVENTF_LEFTDOWN } else { MOUSEEVENTF_LEFTUP };
-        let mi = MOUSEINPUT { dwFlags: flags, ..Default::default() };
-        unsafe { SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32) };
-    };
-    for (name, clicks, wait, points) in [
-        ("they only pointed", false, 0, true),
-        ("right after they clicked", true, 0, false),
-        ("after they clicked and pointed", true, 0, true),
-        ("300 ms after they clicked and pointed", true, 300, true),
-        ("1200 ms after they clicked and pointed", true, 1200, true),
-    ] {
-        for turn in 0..2 {
-            unsafe { SetCursorPos(320, 230) }.unwrap();
-            if clicks {
-                button(true);
-                button(false);
-                theirs.says("up");
+    unsafe { SetCursorPos(180, 330) }.unwrap();
+    let began = std::time::Instant::now();
+    // Below 0: so many times DwmFlush instead of milliseconds.
+    for wait in [0, 5, 10, 15, 20, 30, 40, 60, 90, -1, -2, -3] {
+        for what in ["wheel", "down"] {
+            let (mut it, mut they, mut slow) = (0, 0, 0.0_f64);
+            for _ in 0..5 {
+                raise_window(theirs.window);
+                until("theirs is in front", || front_window() == theirs.window);
+                app.said();
+                theirs.said();
+                raise_window(app.window);
+                while window_at(320.0, 230.0) != app.window || front_window() != app.window {
+                    std::thread::yield_now();
+                }
+                let since = std::time::Instant::now();
+                match wait {
+                    0 => {}
+                    1.. => ms(wait as u64),
+                    _ => (0..-wait).for_each(|_| _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }),
+                }
+                slow = slow.max(since.elapsed().as_secs_f64() * 1e3);
+                match what {
+                    "wheel" => hands.scroll(app.window, 320, 230, "down", 1),
+                    _ => hands.click(app.window, 320, 230, "left", 1),
+                }
+                .unwrap();
+                it += app.said().iter().any(|line| line.starts_with(what)) as i32;
+                they += theirs.said().iter().any(|line| line.starts_with(what)) as i32;
             }
-            if points {
-                unsafe { SetCursorPos(300, 200) }.unwrap();
-            }
-            ms(wait);
-            heard(&format!("{name} ({turn}), before"));
-            let way = hands.scroll(app.window, 820, 230, "down", 2);
-            heard(&format!("{name} ({turn}), {way:?}"));
+            say(&format!("after {wait:>3} (at most {slow:.1} ms): {what} arrived {it} of 5, in theirs {they}"));
         }
     }
+    say(&format!("it took {:.0} s", began.elapsed().as_secs_f64()));
 }
 
 /// A menu of Qt, such as in VLC or OBS. Whether a click could find it.
@@ -112,6 +111,14 @@ app.exec()
         let place = outline_of(menu);
         let (x, y) = ((place.left + place.right) as f64 / 2.0, (place.top + place.bottom) as f64 / 2.0);
         say(&format!("Qt: {:?} {:?}, its menu {:?} {:?} at {place:?}", main, class_of(main), menu, class_of(menu)));
+        say(&format!(
+            "Qt: root {:?}, main {:?}, stands alone {}, open {}, of the same program {}",
+            root_window(menu),
+            main_window(menu),
+            stands_alone(menu),
+            is_open(menu),
+            program_of(menu) == program_of(main)
+        ));
         say(&format!(
             "Qt: part_at {:?}, menus_of {:?}, window_at {:?}",
             part_at(main, x, y),

@@ -92,6 +92,20 @@ pub fn float(value: &Value) -> Done<f64> {
     }
 }
 
+/// max(least, min(value, most)) in Python, where the least is left of a "nan".
+pub fn between(least: f64, value: f64, most: f64) -> f64 {
+    if value.is_nan() { least } else { value.min(most).max(least) }
+}
+
+/// round() in Python.
+pub fn rounded(value: f64) -> Done<i64> {
+    match value {
+        _ if value.is_nan() => Err(No::Broken("ValueError")),
+        _ if value.is_infinite() => Err(No::Broken("OverflowError")),
+        _ => Ok(value.round_ties_even() as i64),
+    }
+}
+
 /// int(args.get(name, default))
 pub fn whole(args: &Value, name: &str, default: i64) -> Done<i64> {
     match args.get(name) {

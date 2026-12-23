@@ -260,6 +260,10 @@ fn told(stage: &Stage, call: &Value) -> Value {
             json!([state, drive.at, drive.steps, drive.hidden, drive.programs])
         })
         .collect();
+    let order: Vec<_> = {
+        let desktop = stage.fake.windows();
+        [desktop.front].into_iter().chain(desktop.panes.iter().map(|pane| pane.id)).collect()
+    };
     let fake = stage.fake.said();
     let (mut drawn, mut stay, mut light) = (vec![], 0.0, vec![]);
     for command in &fake.commands {
@@ -277,7 +281,7 @@ fn told(stage: &Stage, call: &Value) -> Value {
     json!({
         "said": said, "kinds": kinds, "film": content.get(2).map_or(json!(""), |part| part["text"].clone()),
         "did": fake.did.iter().map(did).collect::<Vec<_>>(), "window": stage.session.window().0, "asked": fake.asked, "shown": shown,
-        "stay": stay, "light": light, "given": fake.given,
+        "stay": stay, "light": light, "given": fake.given, "order": order,
         "drawn": drawn.iter().map(|i| json!({"shape": i.shape, "text": i.text, "x": i.x, "y": i.y, "w": i.w, "h": i.h})).collect::<Vec<_>>(),
     })
 }
