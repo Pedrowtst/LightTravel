@@ -574,13 +574,12 @@ fn ask(desk: &Desk, app: &Session, call: &Call) -> (String, Vec<String>) {
 
 /// Instructions and tools, as the connector has them, and in their order. For some models that makes a difference.
 fn instructions() -> String {
-    let its = Json::read(texts::INSTRUCTIONS.as_bytes()).map(Json::text).unwrap_or_default();
-    quoted(&format!("You help a person at their Windows computer. {its}"))
+    quoted(&format!("You help a person at their Windows computer. {}", texts::INSTRUCTIONS))
 }
 
 fn tools(write: impl Fn(String, String, String) -> String) -> String {
-    let tools = texts::TOOLS.iter().filter_map(|tool| {
-        let tool = Json::read(tool.as_bytes())?;
+    let all = texts::TOOLS.replace("\"PROGRAM\"", &quoted(texts::PROGRAM));
+    let tools = Json::read(all.as_bytes()).into_iter().flat_map(Json::items).filter_map(|tool| {
         let part = |name| Some(tool.get(name)?.written());
         Some(write(part("name")?, part("description")?, part("inputSchema")?))
     });

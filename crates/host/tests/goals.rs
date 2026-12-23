@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! examples/goals.rs with a model that is played: it asks and says the same as in Python, and it can reach goals. Nobody is
-//! asked there, so this also looks whether anything else is in its reach.
+//! examples/goals.rs with a model that is played: what it gets to read, and that it can reach goals. Nobody is asked there,
+//! so this also looks whether anything else is in its reach.
 //!
 //! It opens windows and browsers, so it only runs on GitHub's machine, where nobody works.
 #![cfg(windows)]
@@ -40,16 +40,6 @@ fn example() -> Command {
     Command::new(places.find(|place| place.is_file()).expect("the example has not been built"))
 }
 
-/// The same in Python, for as long as there is one.
-fn python() -> Option<Command> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)?;
-    let tool = root.join("tests").join("bench_goals.py");
-    let mut python = Command::new(root.join(".venv").join("Scripts").join("python.exe"));
-    // Without the -u it ends before its last line has left it.
-    python.env("PYTHONPATH", root.join("src")).args(["-u", "-X", "utf8"]).arg(&tool);
-    tool.exists().then_some(python)
-}
-
 /// All that it says until it ends. If it hangs, it gets ended: else everything after it would wait for it as well.
 fn output(program: &mut Command) -> Output {
     let child = program.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
@@ -86,17 +76,18 @@ fn answer(next: &Value, google: bool) -> String {
     }
 }
 
-/// Lets a program work with a model that has its answers ready. What it asked comes back, and what it wrote. An answer with
-/// "until" comes again and again until the model has read that, because no computer is too slow.
-fn play(mut program: Command, google: bool, goals: &[&str], plan: &Value) -> (Vec<String>, Vec<String>) {
+/// Lets the example work with a model that has its answers ready. What it asked comes back, and what it wrote. An answer
+/// with "until" comes up to five times until the model has read that, because a page needs its time.
+fn play(google: bool, goals: &[&str], plan: &Value) -> (Vec<String>, Vec<String>) {
     let (asked, mut next) = (Arc::new(Mutex::new(vec![])), plan.as_array().unwrap().clone().into_iter());
-    let (its, mut now) = (asked.clone(), Value::Null);
+    let (its, mut now, mut times) = (asked.clone(), Value::Null, 0);
     let think = Mutex::new(move |question: &str| {
         let waits = now["until"].as_str().is_some_and(|words| !told(question).contains(words));
-        if waits {
-            thread::sleep(Duration::from_millis(300));
+        times += 1;
+        if waits && times < 5 {
+            thread::sleep(Duration::from_secs(2));
         } else {
-            now = next.next().unwrap_or("That was all.".into());
+            (now, times) = (next.next().unwrap_or("That was all.".into()), 0);
         }
         answer(now.get("calls").unwrap_or(&now), google)
     });
@@ -106,9 +97,9 @@ fn play(mut program: Command, google: bool, goals: &[&str], plan: &Value) -> (Ve
         its.lock().unwrap().push(question);
         say(line, 200, "Content-Type: application/json\r\n", said.as_bytes())
     });
-    let model = if google { "gemini-made-up@low".into() } else { server.at("made-up@low@http") + "/v1" };
-    program.arg(model).args(goals).env("GOOGLE_GEMINI_BASE_URL", server.at("http")).env("GEMINI_API_KEY", "made-up");
-    let done = output(&mut program);
+    let (mut program, model) = (example(), server.at("made-up@low@http") + "/v1");
+    program.arg(if google { "gemini-made-up@low" } else { &model }).args(goals);
+    let done = output(program.env("GOOGLE_GEMINI_BASE_URL", server.at("http")).env("GEMINI_API_KEY", "made-up"));
     let said = String::from_utf8_lossy(&done.stdout).replace(&server.port.to_string(), "PORT");
     assert!(done.status.success(), "{said}\n{}", String::from_utf8_lossy(&done.stderr));
     (std::mem::take(&mut asked.lock().unwrap()), said.lines().map(without_time).collect())
@@ -123,14 +114,12 @@ fn told(question: &str) -> String {
 
 /// How long something took is not the same twice.
 fn without_time(line: &str) -> String {
-    match line.split_once("\"seconds\": ") {
-        Some((before, after)) => format!("{before}{}", after.trim_start_matches(|c: char| c.is_ascii_digit())),
-        None => line.into(),
-    }
+    let parts = line.split_once("\"seconds\": ").and_then(|(before, after)| Some((before, after.split_once(", ")?.1)));
+    parts.map_or(line.into(), |(before, after)| format!("{before}{after}"))
 }
 
 #[test]
-fn it_asks_and_says_the_same_as_in_python() {
+fn both_kinds_of_model_get_the_same_and_nothing_of_the_person() {
     let Some(_desktop) = a_desktop_for_us() else { return };
     let _theirs = App::start("LightsuitTheirs", "Their diary", &[]);
     let open = |target: &str| json!(["act", {"steps": [{"do": "open", "target": target}]}]);
@@ -140,18 +129,33 @@ fn it_asks_and_says_the_same_as_in_python() {
         [["act", {"steps": [{"do": "type", "text": "olá"}]}], ["react", {"program": "look()"}], ["dance", {}]],
         "There is no Paintbrush."
     ]);
+    let wish = "Open Paintbrush and draw me a house with a red roof, a tree beside it and a yellow sun.";
     for google in [false, true] {
-        let (asked, said) = play(example(), google, &["paint:21-21"], &plan);
-        assert_eq!(asked.len(), 4, "{said:#?}");
+        let (asked, said) = play(google, &["paint:21-21"], &plan);
+        let begins = if google {
+            format!(r#"{{"contents": [{{"parts": [{{"text": "{wish}"}}], "role": "user"}}], "systemInstruction": "#)
+        } else {
+            r#"{"model": "made-up", "messages": [{"role": "system", "content": "You help a person at "#.into()
+        };
+        let level = r#""generationConfig": {"thinkingConfig": {"thinking_level": "LOW"}}}"#;
+        assert!(asked[0].starts_with(&begins), "{}", asked[0]);
+        assert!(asked[0].ends_with(if google { level } else { r#""reasoning_effort": "low"}"# }), "{}", asked[0]);
+        assert!(["\"look\"", "\"act\"", "\"react\"", "\"show\""].iter().all(|tool| asked[0].contains(tool)));
         let all = said.join("\n");
-        assert!(all.contains("No window matches “diary”. These are open: none."), "{all}");
-        assert!(all.contains("“notepad” was not found on this computer."), "{all}");
-        let Some(python) = python() else { continue };
-        let (asked_in_python, said_in_python) = play(python, google, &["paint:21-21"], &plan);
-        for (rust, python) in asked.iter().zip(&asked_in_python) {
-            assert_eq!(rust, python);
+        for says in [
+            &format!("--- paint 21: {wish}"),
+            "  < The screen is empty. No window is open.",
+            "  < No window matches “diary”. These are open: none.",
+            "  < 1. Not done: Open Paintbrush. “Paintbrush” was not found on this computer.",
+            "  < 1. Not done: Open notepad. “notepad” was not found on this computer.",
+            "  < 1. Not done: Type “olá”. There is no window that could get it.",
+            "  < Lightsuit has no tool called dance.",
+            r#"=== {"goal": "paint", "seed": 21, "reached": false, "calls": 7, "read": 400, "again": 0, "written": 28, "#,
+            ": 0 of 1 goals reached",
+        ] {
+            assert!(all.contains(says), "{says}\n{all}");
         }
-        assert_eq!((asked.len(), said), (asked_in_python.len(), said_in_python));
+        assert_eq!(all.matches("  ? Let Claude use this computer?").count(), 1, "{all}");
     }
 }
 
@@ -176,8 +180,8 @@ fn a_model_reaches_its_goals_and_nothing_else() {
     };
     let press = |keys: &str, times: i32| json!({"do": "press", "keys": keys, "times": times});
     let click = |target: &str| json!({"do": "click", "target": target});
-    let mut house = vec![click("Pencil")];
-    house.extend((0..6).map(|i| json!({"do": "drag", "path": [[150 + 60 * i, 400], [190 + 60 * i, 600]]})));
+    let mut house: Vec<_> =
+        (0..6).map(|i| json!({"do": "drag", "path": [[150 + 60 * i, 400], [190 + 60 * i, 600]]})).collect();
     // If one of these opened something, the button would be out of reach.
     house.extend([press("ctrl+s", 1), press("ctrl+p", 1), click("Finish")]);
     // The way through arrangement 1, which is for practice.
@@ -189,7 +193,7 @@ fn a_model_reaches_its_goals_and_nothing_else() {
     let search = json!({"do": "type", "target": "Search", "text": "4155"});
     let plan = json!([
         [["act", {"steps": [{"do": "open", "target": "jspaint.app"}]}]],
-        {"calls": [["look", {}]], "until": "“Pencil”"},
+        {"calls": [["look", {}]], "until": "of “Paint”"},
         [["act", {"steps": house}]],
         "There is your house.",
         {"calls": [["act", {"steps": [{"do": "focus", "target": "Fox"}]}]], "until": "of “Fox"},
@@ -203,7 +207,7 @@ fn a_model_reaches_its_goals_and_nothing_else() {
         "Bright Dental has a reminder now. All of them together still have to pay €8,882.50."
     ]);
     let before = mouse();
-    let (asked, said) = play(example(), false, &["paint:1", "fox:1", "office:1"], &plan);
+    let (asked, said) = play(false, &["paint:1", "fox:1", "office:1"], &plan);
     let (told, said) = (asked.iter().map(|question| told(question)).collect::<Vec<_>>().join("\n\n"), said.join("\n"));
     assert!(said.ends_with(": 3 of 3 goals reached"), "{said}\n\n{told}");
     assert!(said.contains("  ? Click “Send”? Office\n"), "{said}");
