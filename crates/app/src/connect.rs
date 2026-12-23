@@ -288,15 +288,26 @@ impl App {
     }
 }
 
-/// Without our entry and everything that the app has put under it, up to the next header.
+/// Without our entry and everything that the app has put under it, up to the next header. Comments right above that one
+/// belong to it, and those at the end of the file to nobody else but the person.
 fn without_ours(text: &str) -> String {
-    let mut ours = false;
-    let mut keeps = |line: &&str| {
-        let begins = line.trim_start_matches([' ', '\t']).strip_prefix('[');
-        ours = begins.is_some_and(is_ours) || ours && begins.is_none();
-        !ours
-    };
-    text.split_inclusive('\n').filter(|line| keeps(line)).collect()
+    let (mut kept, mut comments, mut ours) = (String::new(), String::new(), false);
+    for line in text.split_inclusive('\n') {
+        let begin = line.trim_start_matches([' ', '\t']);
+        if let Some(header) = begin.strip_prefix('[') {
+            ours = is_ours(header);
+            let above = std::mem::take(&mut comments);
+            kept += if ours { "" } else { &above };
+        }
+        if !ours {
+            kept += line;
+        } else if begin.starts_with('#') || begin.trim_end().is_empty() && !comments.is_empty() {
+            comments += line;
+        } else {
+            comments.clear(); // they were about something in our entry
+        }
+    }
+    kept + &comments
 }
 
 /// The rest of a header: mcp_servers.lightsuit] or mcp_servers."lightsuit".tools]
@@ -511,7 +522,8 @@ mod tests {
     }
 
     /// Settings of AI apps, what they are after connecting, connecting again and disconnecting, and why nothing was
-    /// changed. The Python version of commit c815b32 wrote it down.
+    /// changed. The Python version of commit c815b32 wrote it down,
+    /// and lost a note of the person in one of them, which is put right here.
     #[test]
     fn every_change_is_as_recorded() {
         type Found = (bool, String, Option<String>);
@@ -552,6 +564,20 @@ mod tests {
                 left.is_empty() || changed && left.len() == 1 && left[0].ends_with(".before-lightsuit"),
                 "{left:?}"
             );
+        }
+    }
+
+    #[test]
+    fn what_the_person_wrote_around_our_entry_stays() {
+        let ours = "[mcp_servers.lightsuit]\ncommand = 'a.exe'\n# started by hand\nargs = []\n";
+        let other = "# my notes\n\n# about the next one\n[mcp_servers.other]\ncommand = 'b'\n";
+        for (text, left) in [
+            (format!("model = 'x'\n{ours}\n{other}"), format!("model = 'x'\n{other}")),
+            (format!("{ours}[mcp_servers.lightsuit.env]\nA = '1'\n# until May\n"), "# until May\n".into()),
+            (format!("{ours}\n# about ours\n[mcp_servers.lightsuit.tools]\n{other}"), other.into()),
+            (format!("{other}\n{ours}"), format!("{other}\n")),
+        ] {
+            assert_eq!(without_ours(&text), left, "{text}");
         }
     }
 

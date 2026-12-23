@@ -28,6 +28,7 @@ checks. Your settings, your key and your connected apps stay as they are.
 - A program that hangs no longer holds up Lightsuit.
 - Menus of programs such as VLC and OBS are menus for Lightsuit now. Before, it clicked on what lies under them.
 - "Open VS Code" opens it. Before, only the full name did.
+- When you disconnect ChatGPT, the notes that you have written into its settings below Lightsuit's entry stay there.
 - When you talk to Lightsuit yourself, an error stays on the bar until you have read it. Before, "Ready" took its place at
   once. And no sentence gets lost any more while the line to Google is renewed.
 - Browsers tell the names of the fields in a page only after a moment. Before, an AI that had looked too early never got
