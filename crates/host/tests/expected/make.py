@@ -482,6 +482,7 @@ def by_hand() -> list[dict]:
     menu = menus[0] | dict(area=[120, 80, 160, 110])
     shell = form | dict(id=9, title="Shell", area=[420, 60, 620, 160], program=9, kind="ConsoleWindowClass", app="conhost")
     notes = form | dict(id=3, title="Notes", area=[200, 100, 500, 300], program=3, app="notepad")
+    bar = form | dict(id=4, title="", area=[0, 330, 640, 360], look="own frame", kind="Shell_TrayWnd", program=4, app="explorer")
     named = lambda letters, id=1: form | dict(id=id, title=f"{id:x}" * letters)  # noqa: E731
     from_to = lambda x, y, to_x, to_y: {"do": "drag", "x": x, "y": y, "to_x": to_x, "to_y": to_y}  # noqa: E731
     reacts = [
@@ -530,6 +531,8 @@ def by_hand() -> list[dict]:
         ))),
         story([form, notes], look, *(act({"do": "focus", "target": "Notes"}, busy_elsewhere=busy) for busy in (True, False))),
         story([form, notes | dict(minimized=True)], look, act({"do": "focus", "target": "Notes"}, busy_elsewhere=True)),
+        story([form, bar], screen, ("react", {"rule": "a", "area": [0, 330, 640, 360]}, yes), act({"do": "click", "x": 9, "y": 350}, {"do": "press", "keys": "a"})),
+        story([form], ("look", {}, yes), ("look", {}, dict(before=[["person", 0, "stop"]]))) | dict(allowed=False),
         story([form], act(send), act(send, notices=2)),
         story([form | dict(area=[0, 0, 640, 360])], act(send, notices=2)),
         story([form | dict(app="chrome")], act({"do": "focus", "target": "bank"})),
