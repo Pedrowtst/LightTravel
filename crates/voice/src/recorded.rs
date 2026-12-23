@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Sentences, tools, questions and sounds, and what came of each. The Python version of commit RECORDED wrote it
+//! Sentences, tools, questions and sounds, and what came of each. The Python version of commit 1690d00 wrote it
 //! down, and the stories in stories.rs and the scenes in objects.rs as well.
 
 use std::sync::{Arc, Mutex};

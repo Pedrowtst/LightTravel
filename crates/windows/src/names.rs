@@ -77,7 +77,7 @@ pub fn quoted(text: &str) -> String {
 mod tests {
     use super::*;
 
-    /// The Python version of commit RECORDED wrote what stands in names.json.
+    /// The Python version of commit 1690d00 wrote what stands in names.json.
     #[test]
     fn names_mean_the_same_as_ever() {
         let expected: serde_json::Value = serde_json::from_str(include_str!("../tests/expected/names.json")).unwrap();
