@@ -45,12 +45,14 @@ fn answer(line: &TcpStream, talks: &Mutex<Talk>) -> Option<()> {
     let body = without_pictures(&String::from_utf8(body).unwrap());
     let mut talk = talks.lock().unwrap();
     talk.asked.push(json!({"method": how, "path": path.split(' ').next(), "headers": headers, "body": body}));
+    let reply = talk.replies.pop_front(); // before it waits, or whoever asks next could get it
     while talk.asked.len() < talk.together {
         drop(talk);
         thread::yield_now();
         talk = talks.lock().unwrap();
     }
-    let (status, text) = talk.replies.pop_front().unwrap_or((599, "nobody expected this question".into()));
+    drop(talk);
+    let (status, text) = reply.unwrap_or((599, "nobody expected this question".into()));
     let whole = format!("HTTP/1.1 {status} So\r\nContent-Length: {}\r\n\r\n{text}", text.len());
     (&*line).write_all(whole.as_bytes()).ok() // at once, or the network waits between its parts
 }

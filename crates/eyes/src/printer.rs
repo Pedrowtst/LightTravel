@@ -33,7 +33,8 @@ fn enlarged(window: Window) -> f64 {
 /// What can be seen of a window, and where that is.
 fn printed(window: Window) -> Option<(Image, Area)> {
     count_in_pixels();
-    let whole = outline_of(window);
+    // Without the invisible border around it, and both at the same moment, because it may be moving.
+    let (whole, seen) = (outline_of(window), frame_of(window));
     let (width, height) = (whole.width(), whole.height());
     if width.min(height) <= 0 || unsafe { IsHungAppWindow(handle(window)) }.as_bool() {
         return None;
@@ -55,7 +56,6 @@ fn printed(window: Window) -> Option<(Image, Area)> {
         large = resized(page.part(0, 0, small(width), small(height)), width, height, Way::Soft);
         large.view()
     };
-    let seen = frame_of(window); // without the invisible border around it
     let [left, top] = [seen.left - whole.left, seen.top - whole.top].map(|side| side.max(0) as usize);
     let part = page.part(left, top, left + seen.width().max(0) as usize, top + seen.height().max(0) as usize);
     Some((copy_of(part), seen))

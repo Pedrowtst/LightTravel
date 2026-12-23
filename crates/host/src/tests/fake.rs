@@ -62,6 +62,8 @@ pub struct Pane {
     pub on_top: bool,
     /// By name, with their places inside of it.
     pub controls: Vec<(String, (i32, i32))>,
+    /// It shows them, but does not tell their names yet.
+    pub silent: bool,
     /// What the text recognition finds: a text with its place and its size.
     pub words: Vec<(String, [i32; 4])>,
 }
@@ -82,6 +84,7 @@ impl Pane {
             minimized: false,
             on_top: false,
             controls: vec![],
+            silent: false,
             words: vec![],
         }
     }
@@ -701,7 +704,7 @@ impl Eyes for Eyeing {
     fn controls(&self, window: Window) -> Vec<Control> {
         self.0.said().readings += 1;
         let desktop = self.0.windows();
-        let Some(p) = desktop.find(window.0) else { return vec![] };
+        let Some(p) = desktop.find(window.0).filter(|p| !p.silent) else { return vec![] };
         let control = |(name, (x, y)): &(String, (i32, i32))| Control {
             kind: "button",
             name: name.clone(),

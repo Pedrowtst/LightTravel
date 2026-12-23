@@ -79,6 +79,7 @@ fn pane(w: &Value) -> Pane {
         enabled: yes(&w["enabled"]),
         minimized: yes(&w["minimized"]),
         on_top: false,
+        silent: false,
         controls,
         words: list(&w["words"]).iter().map(word).collect(),
     }
