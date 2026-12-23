@@ -17,6 +17,8 @@ use crate::decide::Decider;
 
 #[derive(Default)]
 struct Talk {
+    /// So many questions have to be there before one gets an answer.
+    together: usize,
     replies: VecDeque<(u16, String)>,
     asked: Vec<Value>,
 }
@@ -34,7 +36,7 @@ fn service() -> (String, Arc<Mutex<Talk>>) {
     (address, talk)
 }
 
-fn answer(line: &TcpStream, talk: &Mutex<Talk>) -> Option<()> {
+fn answer(line: &TcpStream, talks: &Mutex<Talk>) -> Option<()> {
     let (mut from, mut first, mut headers) = (BufReader::new(line), String::new(), BTreeMap::new());
     from.read_line(&mut first).ok().filter(|size| *size > 0)?;
     for header in from.by_ref().lines() {
@@ -47,8 +49,13 @@ fn answer(line: &TcpStream, talk: &Mutex<Talk>) -> Option<()> {
     headers.retain(|name, _| ["x-goog-api-key", "authorization", "content-type"].contains(&name.as_str()));
     let (how, path) = first.split_once(' ')?;
     let body = without_pictures(&String::from_utf8(body).unwrap());
-    let mut talk = talk.lock().unwrap();
+    let mut talk = talks.lock().unwrap();
     talk.asked.push(json!({"method": how, "path": path.split(' ').next(), "headers": headers, "body": body}));
+    while talk.asked.len() < talk.together {
+        drop(talk);
+        thread::yield_now();
+        talk = talks.lock().unwrap();
+    }
     let (status, text) = talk.replies.pop_front().unwrap_or((599, "nobody expected this question".into()));
     let whole = format!("HTTP/1.1 {status} So\r\nContent-Length: {}\r\n\r\n{text}", text.len());
     (&*line).write_all(whole.as_bytes()).ok() // at once, or the network waits between its parts
@@ -128,7 +135,8 @@ fn every_judge_asks_and_decides_as_in_python() {
         let judge = judge(who, &address);
         for call in list(&who["calls"]) {
             let reply = |reply: &Value| (reply[0].as_u64().unwrap() as u16, text(&reply[1]).to_owned());
-            *talk.lock().unwrap() = Talk { replies: list(&call["replies"]).iter().map(reply).collect(), asked: vec![] };
+            let replies = list(&call["replies"]).iter().map(reply).collect();
+            *talk.lock().unwrap() = Talk { replies, ..Default::default() };
             let answer = asks(&*judge, call);
             let asked = std::mem::take(&mut talk.lock().unwrap().asked);
             let wanted = list(&call["sent"]).iter().map(|sent| {
@@ -247,4 +255,24 @@ fn this_computer_has_two_names() {
 fn nobody_there_is_no_answer() {
     let judge = Decider::local("http://127.0.0.1:9/v1/systemone", "", "");
     assert_eq!(judge.pick("r", "hot", &["hot".into()]), Err(Trouble::NoAnswer("ConnectError".into())));
+}
+
+/// In Python, two questions that are refused at the same moment give up two ways to ask, though only one was refused.
+#[test]
+fn two_questions_refused_at_once_give_up_only_one_way() {
+    let (address, talk) = service();
+    let good = || (200, r#"{"choices": [{"message": {"content": "hot"}}]}"#.to_owned());
+    let refused = || (400, String::new());
+    let replies = [refused(), refused(), good(), good()].into();
+    *talk.lock().unwrap() = Talk { together: 2, replies, ..Default::default() };
+    let judge = Chat::new(&format!("http://{address}/v1"), "m", "");
+    let ask = || judge.pick("r", "hot", &["hot".into()]);
+    thread::scope(|both| [both.spawn(ask), both.spawn(ask)].map(|one| assert!(one.join().unwrap().is_ok())));
+    let asked = std::mem::take(&mut talk.lock().unwrap().asked);
+    let second_way = asked.iter().filter(|asked| text(&asked["body"]).contains("max_completion_tokens"));
+    assert_eq!((asked.len(), second_way.count()), (4, 2), "{asked:?}");
+    talk.lock().unwrap().replies = [(200, r#"{"choices": []}"#.to_owned()), good()].into();
+    talk.lock().unwrap().together = 0;
+    assert!(matches!(ask(), Err(Trouble::NoAnswer(_))), "nothing to choose from is no answer");
+    assert!(ask().is_ok());
 }
