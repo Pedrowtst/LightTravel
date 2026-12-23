@@ -27,11 +27,10 @@ impl<'a> Picture<'a> {
         let (right, bottom) = (right.min(self.width), bottom.min(self.height));
         let (left, top) = (left.min(right), top.min(bottom));
         let (width, height) = (right - left, bottom - top);
-        let pixels = if width * height == 0 {
-            &[]
-        } else {
-            &self.pixels[top * self.row + left..(bottom - 1) * self.row + right]
-        };
+        if width * height == 0 {
+            return Picture { pixels: &[], width, height, row: 0 }; // it can still have rows, with nothing in them
+        }
+        let pixels = &self.pixels[top * self.row + left..(bottom - 1) * self.row + right];
         Picture { pixels, width, height, row: self.row }
     }
 

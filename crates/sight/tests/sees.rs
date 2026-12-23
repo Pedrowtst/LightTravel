@@ -383,6 +383,30 @@ fn a_thumbnail_and_the_edges_have_their_size() {
     assert!(edges[0] == 0 && edges.iter().any(|edge| *edge > 100));
 }
 
+/// Also a part without any pixels, such as the area of a reflex whose window has become smaller meanwhile.
+#[test]
+fn a_part_of_a_picture_comes_out_the_same() {
+    let pixel = |x: usize, y: usize| ((y * 30 + x) as u32).wrapping_mul(0x9E37_79B1).to_le_bytes(); // no two are the same
+    let pixels: Vec<Pixel> = (0..30 * 20).map(|n| pixel(n % 30, n / 30)).collect();
+    let picture = Picture::new(pixels.as_flattened(), 30, 20);
+    for ((left, top, right, bottom), (wide, high)) in [
+        ((0, 0, 30, 20), (30, 20)),
+        ((7, 3, 20, 14), (13, 11)),
+        ((25, 16, 99, 99), (5, 4)),
+        ((7, 3, 7, 14), (0, 11)),
+        ((40, 3, 50, 14), (0, 11)),
+        ((7, 3, 20, 3), (13, 0)),
+    ] {
+        let part = picture.part(left, top, right, bottom);
+        for (copy, step) in [(Image::of(part), 1), (Image::half_of(part), 2)] {
+            let [wide, high] = [wide, high].map(|side: usize| side.div_ceil(step));
+            assert_eq!((copy.width, copy.height), (wide, high));
+            let want = (0..wide * high).map(|n| pixel(left + step * (n % wide), top + step * (n / wide)));
+            assert!(copy.view().all().copied().eq(want), "from {left},{top} to {right},{bottom}, every {step}. pixel");
+        }
+    }
+}
+
 /// Pictures come from windows of every size, also from one that is just being closed.
 #[test]
 fn tiny_pictures_are_no_problem() {
