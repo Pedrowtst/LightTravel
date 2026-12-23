@@ -85,8 +85,13 @@ fn clicks(mut find: impl FnMut(Picture, &mut Vec<Thing>, f64) -> Option<Thing>, 
 
 fn change(change: &Change) -> String {
     let patch = |p: &Patch| shown(std::slice::from_ref(p));
-    let moved = change.moved.iter().map(|t| format!("{} {:?} {:?} {} -> {}", name(t.color), t.size, t.by, patch(&t.was), patch(&t.now)));
-    let others = [&change.gone, &change.new].map(|there| there.iter().map(|(color, p)| format!("{} {}", name(*color), patch(p))).collect::<Vec<_>>().join(", "));
+    let moved = change
+        .moved
+        .iter()
+        .map(|t| format!("{} {:?} {:?} {} -> {}", name(t.color), t.size, t.by, patch(&t.was), patch(&t.now)));
+    let others = [&change.gone, &change.new].map(|there| {
+        there.iter().map(|(color, p)| format!("{} {}", name(*color), patch(p))).collect::<Vec<_>>().join(", ")
+    });
     format!("moved {}; gone {}; new {}", moved.collect::<Vec<_>>().join(", "), others[0], others[1])
 }
 
@@ -107,17 +112,27 @@ fn answer(line: &str, all: &[Arc<Image>]) -> String {
     let mut q = Question { parts: line.split_whitespace(), all };
     match q.parts.next().expect("a question") {
         "mask" => {
-            let (picture, color, tolerance, step, mut mask) = (q.picture(), q.color(), q.whole(), q.whole(), Mask::default());
+            let (picture, color, tolerance, step, mut mask) =
+                (q.picture(), q.color(), q.whole(), q.whole(), Mask::default());
             ColorMask::new(color, tolerance as u8).look(picture, step, &mut mask);
             format!("{} {} {}", mask.width, mask.height, digest(mask.cells))
         }
         "patches" => {
-            let (picture, color, tolerance, step, mut mask) = (q.picture(), q.color(), q.whole(), q.whole(), Mask::default());
+            let (picture, color, tolerance, step, mut mask) =
+                (q.picture(), q.color(), q.whole(), q.whole(), Mask::default());
             ColorMask::new(color, tolerance as u8).look(picture, step, &mut mask);
             shown(&patches(&mask, q.number()))
         }
-        "main" => main_colors(q.picture(), q.whole()).iter().map(|(color, share)| format!("{} {share:?}", name(*color))).collect::<Vec<_>>().join(" "),
-        "made" => made_of(q.picture(), q.whole() as u8, q.number()).iter().map(|(color, all)| format!("{}: {}", name(*color), shown(all))).collect::<Vec<_>>().join(" | "),
+        "main" => main_colors(q.picture(), q.whole())
+            .iter()
+            .map(|(color, share)| format!("{} {share:?}", name(*color)))
+            .collect::<Vec<_>>()
+            .join(" "),
+        "made" => made_of(q.picture(), q.whole() as u8, q.number())
+            .iter()
+            .map(|(color, all)| format!("{}: {}", name(*color), shown(all)))
+            .collect::<Vec<_>>()
+            .join(" | "),
         "nearest" => nearest_color(q.picture(), q.color(), q.whole() as u32).map_or("none".into(), name),
         "changed" => {
             let (more, pictures) = (q.whole(), q.rest());
@@ -127,7 +142,9 @@ fn answer(line: &str, all: &[Arc<Image>]) -> String {
         "thumbnail" => digest(thumbnail(q.picture()).iter().flat_map(|light| light.to_le_bytes())),
         "density" => digest(edge_density(q.picture(), q.whole())),
         "color" => name(q.picture().color(q.whole(), q.whole())),
-        "spot" => format!("{}", same_spot(q.picture(), (q.number(), q.number()), q.picture(), (q.number(), q.number()))),
+        "spot" => {
+            format!("{}", same_spot(q.picture(), (q.number(), q.number()), q.picture(), (q.number(), q.number())))
+        }
         "like" => {
             let (sample, least, picture) = (q.part(), q.number(), q.picture());
             let Some(mut look) = Likeness::new(sample) else { return "flat".into() };
@@ -137,7 +154,8 @@ fn answer(line: &str, all: &[Arc<Image>]) -> String {
             look.places(picture, least).iter().map(one).collect::<Vec<_>>().join("; ")
         }
         "apart" => {
-            let (mut watch, [before, after]) = (Watcher::new(q.number()), [q.picture(), q.picture()].map(Image::half_of));
+            let (mut watch, [before, after]) =
+                (Watcher::new(q.number()), [q.picture(), q.picture()].map(Image::half_of));
             let found = watch.apart(before.view(), after.view());
             format!("{} = {}", change(&found), what_changed(&watch, &found, &there))
         }
@@ -149,7 +167,14 @@ fn answer(line: &str, all: &[Arc<Image>]) -> String {
             let both = in_both(&once.moved, &again.moved);
             let by_itself = watch.rest(c, d);
             let words = [what_moved(&both, 0.0, None, 2), what_moved(&by_itself, during, Some(&there), 3)];
-            format!("{} | {} | {} {} | {}", change(&once), change(&again), watch.doubtful(&once.moved), watch.doubtful(&both), words.join(" | "))
+            format!(
+                "{} | {} | {} {} | {}",
+                change(&once),
+                change(&again),
+                watch.doubtful(&once.moved),
+                watch.doubtful(&both),
+                words.join(" | ")
+            )
         }
         "steps" => {
             let (mut watch, area) = (Watcher::new(q.number()), (q.whole(), q.whole(), q.whole(), q.whole()));
@@ -168,7 +193,8 @@ fn answer(line: &str, all: &[Arc<Image>]) -> String {
             let mut settling = Settling::new(all[first].view(), first as u64, limit, 0.0);
             let mut said = Vec::new();
             while q.parts.clone().next().is_some() {
-                let (which, answers, asked, known, now) = (q.whole(), q.whole() == 1, q.number(), q.number(), q.number());
+                let (which, answers, asked, known, now) =
+                    (q.whole(), q.whole() == 1, q.number(), q.number(), q.number());
                 settling.answered(answers, asked, known);
                 said.push(format!("{}", settling.saw(all[which].view(), which as u64, now)));
             }
@@ -200,7 +226,8 @@ fn how_long(line: &str, all: &[Arc<Image>], times: usize) -> (f64, f64) {
             Box::new(move || drop(black_box(finder.find(picture, &mut Vec::new()))))
         }
         "like" => {
-            let (mut finder, least, picture) = (Likeness::new(q.part()).expect("no flat colour"), q.number(), q.picture());
+            let (mut finder, least, picture) =
+                (Likeness::new(q.part()).expect("no flat colour"), q.number(), q.picture());
             Box::new(move || drop(black_box(finder.places(picture, least))))
         }
         "apart" => {
@@ -231,7 +258,8 @@ fn main() {
     let times: Option<usize> = args.get(2).map(|times| times.parse().expect("how often"));
     let (mut all, mut rest) = (Vec::new(), &file[..]);
     while let [a, b, c, d, e, f, g, h, more @ ..] = rest {
-        let (width, height) = (u32::from_le_bytes([*a, *b, *c, *d]) as usize, u32::from_le_bytes([*e, *f, *g, *h]) as usize);
+        let (width, height) =
+            (u32::from_le_bytes([*a, *b, *c, *d]) as usize, u32::from_le_bytes([*e, *f, *g, *h]) as usize);
         let (pixels, others) = more.split_at(width * height * 4);
         all.push(Arc::new(Image::new(pixels.to_vec(), width, height)));
         rest = others;
