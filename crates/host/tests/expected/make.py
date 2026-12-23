@@ -22,7 +22,7 @@ import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[4]
 FILE = Path(__file__).with_name("desk.json")
@@ -106,8 +106,10 @@ class World:
 
     def play(self, script, _memory) -> Run:
         script.broke = self.left["broke"]
-        now = Picture(self.stage.session.window).grab().array()
-        self.film = [(at, now.copy()) for at, _ in enumerate(self.left["film"])]
+        self.film = []
+        with contextlib.suppress(D.Unseen):  # it may have closed in this very moment
+            now = Picture(self.stage.session.window).grab().array()
+            self.film = [(at, now.copy()) for at, _ in enumerate(self.left["film"])]
         for (_, picture), (left, top, right, bottom, shade) in zip(self.film, self.left["film"]):
             picture[top:bottom, left:right, :3] = shade
         self.stage.used |= dict(left=True, during=True)
@@ -163,7 +165,7 @@ class Stage(T.Shared):
             patch.multiple(
                 D, time=clock.time, asyncio=clock.asyncio, WindowScreen=Picture, SOON_S=1e9, PLAN_LIMIT_S=story["plan"], TAB_S=0.2,
                 ANSWER_LIMIT_S=0.01, World=World, open_app_or_url=self.opened, answers=lambda window, *_: not self.now["is_busy"],
-                phrases=lambda _, shot: read(shot.array()), powers=said, on_sight=self.on_sight,
+                phrases=lambda rows, shot: read(shot.array()) if rows else [], read_labels=AsyncMock(return_value=["rows"]), powers=said, on_sight=self.on_sight,
                 by_rule=lambda *args, **how: self.by_rule("words", *args, **how), by_look=lambda *args, **how: self.by_rule("pictures", *args, **how),
                 Eye=lambda _, area: SimpleNamespace(area=area), Words=lambda: contextlib.nullcontext(SimpleNamespace(read=read)), caret_of=lambda _: None,
             ),

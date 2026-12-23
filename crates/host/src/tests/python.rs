@@ -209,7 +209,7 @@ fn prepare(stage: &Stage, call: &Value, known: &Value) {
     }));
     let (call, weak) = (call.clone(), Arc::downgrade(&stage.fake));
     *locked(&fake.plays) = Some(Box::new(move |_, _, _| {
-        let now = weak.upgrade().unwrap().windows().window(session.window().0).unwrap();
+        let now = weak.upgrade().unwrap().windows().window(session.window().0);
         meddle(&desk, &session, list(&call["during"]));
         let left = &call["left"];
         let nothing = || Arc::new(Image::new(vec![0; 300 * 200 * 4], 300, 200));
@@ -223,7 +223,7 @@ fn prepare(stage: &Stage, call: &Value, known: &Value) {
             steps: text(&left["steps"]),
             afterwards: text(&left["afterwards"]),
             moments: list(&left["moments"]).iter().map(|at| (number(at), nothing())).collect(),
-            film: list(&left["film"]).iter().map(|part| painted(&now.image, part)).collect(),
+            film: now.map_or(vec![], |now| list(&left["film"]).iter().map(|part| painted(&now.image, part)).collect()),
             thousandths: yes(&left["thousandths"]),
             broke: whole(&left["broke"]) as u32,
         }
