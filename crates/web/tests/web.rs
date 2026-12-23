@@ -3,9 +3,11 @@
 
 mod server;
 
+use std::collections::HashSet;
 use std::io::Write;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex};
 use std::thread::{scope, sleep};
 use std::time::{Duration, Instant};
 
@@ -62,6 +64,34 @@ fn a_line_that_the_server_has_closed_meanwhile_is_opened_again() {
         sleep(Duration::from_millis(wait));
         assert_eq!(client.get("/").unwrap().status, 200);
     }
+}
+
+/// A server may close a resting line in the very moment when the next question goes out. This one always does.
+#[test]
+fn a_question_that_meets_a_closing_line_goes_over_another_one() {
+    let used = Mutex::new(HashSet::new());
+    let server = Server::new(move |request, to| {
+        let is_new = used.lock().unwrap().insert(to.peer_addr()?);
+        if is_new { say(to, 200, "", &request.body) } else { Ok(false) }
+    });
+    let client = client(&server);
+    for i in 0..10 {
+        assert_eq!(client.post("/", &i.to_string()).unwrap().body, i.to_string().as_bytes());
+        assert_eq!(client.get("/").unwrap().status, 200);
+    }
+}
+
+/// When a new line breaks off, the server has read the question, so it is not asked a second time.
+#[test]
+fn a_question_that_ends_a_server_is_asked_once() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let asked = count.clone();
+    let server = Server::new(move |_, _| {
+        asked.fetch_add(1, Ordering::SeqCst);
+        Ok(false)
+    });
+    assert!(client(&server).post("/", "{}").is_err());
+    assert_eq!(count.load(Ordering::SeqCst), 1);
 }
 
 #[test]
