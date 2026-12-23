@@ -2,7 +2,8 @@
 //! What a script does in its window, with the hands of the AI. The person comes first, and what needs their OK is left
 //! to them.
 
-use lightsuit_hands::{No, Way};
+use lightsuit_hands::{No, Way, way_along};
+use lightsuit_policy::{blocked, sensitive};
 use lightsuit_script::{Fault, Value, in_words};
 use lightsuit_windows::Window;
 use serde_json::json;
@@ -10,7 +11,6 @@ use serde_json::json;
 use super::value::{briefly, pair, place, row};
 use super::{World, refused};
 use crate::Fingers;
-use crate::needs::{blocked, sensitive, way_along};
 
 const LONGEST: usize = 500; // letters to type at once
 
