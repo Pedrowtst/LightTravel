@@ -2,7 +2,6 @@
 //! Seeing windows and the screen, and reading what is in them. From window_screen.py, screen.py, printer.py, uia.py and
 //! vision.py.
 
-mod marks;
 mod scale;
 mod shot;
 mod words;
@@ -46,7 +45,6 @@ use std::time::Instant;
 
 use lightsuit_windows::Area;
 
-pub use marks::{FrameLabels, named_marks};
 pub use scale::{Way, reduced, resized};
 pub use shot::{Looks, Shot, settled, side_by_side, small};
 pub use words::{Item, Label, labels_of, meant, norm, phrases};

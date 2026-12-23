@@ -11,7 +11,8 @@ repository.workspace = true
 [dependencies]
 lightsuit-sight = { path = "../sight" }
 lightsuit-windows = { path = "../windows" }
-serde.workspace = true
+
+[dev-dependencies]
 serde_json.workspace = true
 
 [dependencies.windows]

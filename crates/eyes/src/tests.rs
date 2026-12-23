@@ -264,6 +264,9 @@ fn a_dialog_is_printed_where_windows_does_not_record_it() {
         let words =
             |shot: &Shot| shot.view().part(12, 40, 230, 120).all().filter(|p| p[..3].iter().all(|c| *c < 90)).count();
         assert!(words(&shot) > 0, "its words are in the picture");
+        let fourth =
+            |least: bool| shot.view().all().map(|p| p[3]).reduce(|a, b| if least { a.min(b) } else { a.max(b) });
+        println!("{TELL}the fourth byte of a printed dialog is {:?} to {:?}", fourth(true), fourth(false));
         assert_eq!(eye.grab().unwrap().number, shot.number);
         assert!(eye.watch((0, 0, 9, 9), 1).unwrap().is_none());
         unsafe {
@@ -439,14 +442,11 @@ fn scene() -> Image {
 #[test]
 fn words_are_read_where_they_are() {
     alone("words_are_read_where_they_are", || {
-        let labels = FrameLabels::default();
-        labels.update(Some(Shot::new(scene(), 0, 0)));
-        let rows = within(10.0, || Some(labels.rows()).filter(|rows| !rows.is_empty())); // the first time takes longer
-        let marks = labels.snap(&named_marks("Circle Save and Export in red"), true);
-        assert_eq!(marks.len(), 2, "{rows:?}");
-        for (mark, x) in marks.iter().zip([200.0, 1080.0]) {
-            let (dx, dy) = (mark["x"].as_f64().unwrap() * 1.28 - x, mark["y"].as_f64().unwrap() * 0.72 - 340.0);
-            assert!(dx.abs() < 8.0 && dy.abs() < 8.0, "{mark}");
+        let rows = read_labels(scene().view()).unwrap();
+        for (name, x) in [("Save", 200.0), ("export", 1080.0)] {
+            let [label] = &labels_of(&rows, name)[..] else { panic!("no {name} in {rows:?}") };
+            let (dx, dy) = (label.x * 1.28 - x, label.y * 0.72 - 340.0);
+            assert!(dx.abs() < 8.0 && dy.abs() < 8.0, "{label:?}");
         }
         let empty = Image::new(vec![255; 50 * 40 * 4], 50, 40);
         assert_eq!(read_labels(empty.view()), Ok(vec![]));

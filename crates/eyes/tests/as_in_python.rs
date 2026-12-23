@@ -103,13 +103,6 @@ fn the_same_words_belong_together() {
     }
 }
 
-#[test]
-fn short_requests_mean_the_same() {
-    for case in list(&read(include_str!("expected/words.json"))["asked"]) {
-        assert_eq!(Value::Array(named_marks(text(&case["text"]))), case["marks"], "{}", case["text"]);
-    }
-}
-
 /// The same picture as noise() in make.py.
 fn noise(width: usize, height: usize) -> Image {
     let every = 0..(width * height * 4) as u64;

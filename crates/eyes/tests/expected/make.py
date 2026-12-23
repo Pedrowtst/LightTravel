@@ -6,7 +6,6 @@
 It also makes src/letters.txt, with which norm() takes the accents off letters.
 """
 
-import asyncio
 import ctypes
 import itertools
 import json
@@ -30,7 +29,7 @@ from lightsuit.credit import LINE  # noqa: E402
 from lightsuit.judge import Map  # noqa: E402
 from lightsuit.screen import Shot  # noqa: E402
 from lightsuit.uia import meant  # noqa: E402
-from lightsuit.vision import FrameLabels, Label, find, named_marks, phrases  # noqa: E402
+from lightsuit.vision import Label, find, phrases  # noqa: E402
 
 HERE = Path(__file__).parent
 
@@ -125,54 +124,11 @@ def meanings(pick: random.Random) -> list[dict]:
     return out
 
 
-ASKED = """Circle both Save and Export in red.|Circule Save e Export em vermelho.|Where are Save and Export?|Onde estão Save e Export?
-Sublinhe Salvar|do not click anything|circle|circle in red|circle the button|please UNDERLINE the Save button|por favor circule os dois botão Salvar, e o botão Fechar!
-write "Hello" on the screen|put 'a' on screen!|escreva “Olá, mundo” na tela.|coloque "x" na  tela|write "a" on screen "b" on screen|write "" on screen
-Write “it’s” on the screen?|where is the Start menu ?|onde esta a pasta|ONDE ESTÁ o botão OK|onde fica "Abrir"?|circle a, b,c , and d and  e e f|circle a and and b
-circle a,,b|circle ,a|circle one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve|circle 1,2,3,4,5,6,7,8,9,10,11,12,13
-circle a name that is so long that nobody would ever write it on a button at all|circle Save as in blue|circle Save em vermelho?|circle Save in redder|circle Save\nin red
-circle Sa\nve|where is a|circle and and e|circle  Save  and  Export  in  red|underline 'Save' and "Export"|circle the the button|circle button button|circle the red button in red""".replace("\n", "|").split("|")
-
-
-class Frame:
-    """What snap() wants to know of a picture."""
-
-    def __init__(self, width: int, height: int) -> None:
-        self.width, self.height = width, height
-
-
-class Read(FrameLabels):
-    """Labels that somebody has read already."""
-
-    def __init__(self, rows: list[list[Label]], width: int, height: int) -> None:
-        super().__init__()
-        self.frame, self._rows = Frame(width, height), rows
-
-    async def rows(self) -> list[list[Label]]:
-        return self._rows
-
-
-def snaps() -> list[dict]:
-    rows = [[Label("Save", 80, 50, 40, 20), Label("Export", 500.5, 50, 4, 3)], [Label("Save", 80, 90, 40, 20), Label("Help", 900, 90, 990, 700)]]
-    marks = [
-        dict(shape="circle", target="Export"), dict(shape="underline", target="help"), dict(shape="circle", target="Save", x=1, y=2),
-        dict(shape="circle", target="Print", x=250, y=500.5, text="here"), dict(shape="circle", target="Print"), dict(shape="arrow", target="Print"),
-        dict(shape="line", target="Save"), dict(shape="text", x=5, y=5, text="no target"), dict(shape="box", y=5),
-    ]  # fmt: skip
-    asked = [[m] for m in marks] + [marks[:2], marks[5:8], [marks[0], marks[4]], []]
-    return [
-        dict(rows=[[astuple(k) for k in row] for row in rows], size=[1280, 720], items=items, all=every,
-             marks=asyncio.run(Read(rows, 1280, 720).snap(items, every)))
-        for items in asked for every in (False, True)
-    ]  # fmt: skip
-
-
 def texts() -> dict:
     pick = random.Random(7)
     names = [*NAMES, *(words_by_chance(pick) for _ in range(200))]
     return dict(
         names=[dict(name=name, norm=_norm(name)) for name in names], meanings=meanings(pick), reading=reading(pick),
-        asked=[dict(text=text, marks=named_marks(text)) for text in ASKED], snaps=snaps(),
     )  # fmt: skip
 
 

@@ -47,7 +47,6 @@ version = "0.6.0"
 dependencies = [
  "lightsuit-sight",
  "lightsuit-windows",
- "serde",
  "serde_json",
  "windows",
 ]
