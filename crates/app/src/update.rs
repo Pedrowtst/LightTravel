@@ -143,11 +143,11 @@ fn fetch(release: &Release, into: &Path, tell: Tell) -> Result<PathBuf, Trouble>
 fn alone(home: &Path) -> Result<File, Trouble> {
     let open = || {
         fs::create_dir_all(home)?;
-        let lock = OpenOptions::new().read(true).append(true).create(true).open(home.join("update.lock"))?;
-        lock.try_lock().map_err(io::Error::from)?;
-        Ok::<_, io::Error>(lock)
+        OpenOptions::new().read(true).append(true).create(true).open(home.join("update.lock"))
     };
-    open().map_err(|_| Trouble::new("Another update of Lightsuit is already running."))
+    let lock = open().map_err(|why| Trouble(format!("Lightsuit cannot be set up in {}: {why}", home.display())))?;
+    lock.try_lock().map_err(|_| Trouble::new("Another update of Lightsuit is already running."))?;
+    Ok(lock)
 }
 
 /// Runs one of our own programs until it ends. What it says goes into a file.
