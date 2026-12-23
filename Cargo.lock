@@ -169,7 +169,6 @@ dependencies = [
 name = "lightsuit-windows"
 version = "0.6.0"
 dependencies = [
- "serde",
  "serde_json",
  "windows",
 ]

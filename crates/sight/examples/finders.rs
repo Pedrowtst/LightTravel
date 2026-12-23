@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! How long it takes to find something in a picture of 1920 x 1080.
 //!
-//!     cargo run --release -p lightsuit-sight --example speed [how often]
+//!     cargo run --release -p lightsuit-sight --example finders [how often]
 
 use std::hint::black_box;
 use std::time::Instant;
