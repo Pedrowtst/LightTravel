@@ -507,9 +507,10 @@ def by_hand() -> list[dict]:
         story([form], look, act({"do": "press", "keys": "a", "times": 41}), act({"do": "press", "keys": "a", "times": 0}, {"do": "press", "keys": "a", "seconds": 11}),
               act({"do": "scroll", "amount": 31}, {"do": "scroll", "amount": 0}, {"do": "click", "x": 9, "y": 9, "seconds": 11})),
         # numbers that are none
+        *(story([form], act({"do": "drag", "path": [[odd, 9], [9, 9]]})) for odd in ("nan", "-inf")),
         *(story([form], look, act({"do": "click", "x": 9, "y": 9, "seconds": odd}), act({"do": "press", "keys": "a", "seconds": odd}),
                 act({"do": "wait", "seconds": odd}), act({"do": "scroll", "amount": odd}), act({"do": "press", "keys": "a", "times": odd}),
-                act({"do": "click", "x": odd, "y": 9}), act({"do": "drag", "path": [[9, 9], [odd, 9]]}), ("look", {"area": [0, 0, odd, 9]}),
+                act({"do": "click", "x": odd, "y": 9}), *(act({"do": "drag", "path": path}) for path in ([[9, 9], [odd, 9]], [[odd, 9], [9, 9]])), ("look", {"area": [0, 0, odd, 9]}),
                 ("show", {"notes": [{"x": 9, "y": odd, "say": "a"}]}), ("show", {"notes": [{"x": 9, "y": 9, "say": "a"}], "seconds": odd}),
                 *(("react", {"program": "look()", name: odd}, yes) for name in ("seconds", "times")), ("react", {"rule": "a", "seconds": odd}, yes))
           for odd in ("nan", "inf", "-inf", "1e999", " 1_0 ", "", None, True, [1])),

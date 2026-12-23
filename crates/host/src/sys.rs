@@ -283,3 +283,37 @@ pub fn count_in_pixels() {
     // SAFETY: it takes a constant. An error means that somebody has said so already.
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rules about who may do what, as Windows writes them.
+    fn rules(of: PSECURITY_DESCRIPTOR) -> String {
+        let mut text = PWSTR::null();
+        // SAFETY: the descriptor is there, and the text is freed.
+        unsafe {
+            let which = DACL_SECURITY_INFORMATION;
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(of, SDDL_REVISION_1, which, &mut text, None).unwrap();
+            let rules = text.to_string().unwrap();
+            LocalFree(Some(HLOCAL(text.0.cast())));
+            rules
+        }
+    }
+
+    #[test]
+    fn only_this_user_may_use_the_pipe() {
+        let door = Door::open(&format!(r"\\.\pipe\lightsuit-rust-who-{}", std::process::id())).unwrap();
+        let (pipe, mut about) = (locked(&door.next).clone().unwrap(), PSECURITY_DESCRIPTOR::default());
+        let (which, what) = (DACL_SECURITY_INFORMATION, SE_KERNEL_OBJECT);
+        // SAFETY: the handle is open. What Windows makes stays until the end of the test.
+        let asked =
+            unsafe { GetSecurityInfo(raw(&pipe.handle), what, which, None, None, None, None, Some(&mut about)) };
+        asked.ok().unwrap();
+        let (is, wanted) = (rules(about), rules(door.only_us.0));
+        // One rule, for one person, and none from anywhere else. FA is what GA means for a pipe.
+        let is = is.replace(";GA;", ";FA;");
+        assert_eq!(is, wanted.replace(";GA;", ";FA;"), "{}", this_user().unwrap());
+        assert!(is.starts_with("D:P(A;;FA;;;") && is.matches('(').count() == 1, "{is}");
+    }
+}
