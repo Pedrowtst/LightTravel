@@ -1,38 +1,49 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 """Works in real programs the way an AI app would: Notepad, Settings, Explorer and browsers.
 
-    python tests/real_desktop.py folder-for-the-pictures
+    python tests/real_desktop.py folder-for-the-pictures [python | rust] [only these, such as Paint chrome.exe]
 
-This opens windows, clicks and types, so it only runs on a test machine, where CI is set. There
+It starts the connector of that version, which starts everything else, and it asks both the same. This opens windows, clicks and types, so it only runs on a test machine, where CI is set. There
 it runs with every change. It needs no model and no key: the steps are written down here, and
 the grid test is played by its colour.
 """
 
-import asyncio
 import base64
 import contextlib
 import ctypes
+import json
 import math
 import os
+import queue
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import winreg
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import bench_clicks as B  # it also chooses a pipe of its own
 import numpy as np
 
-from lightsuit import about  # noqa: E402
-from lightsuit import desk as D  # noqa: E402
-from lightsuit import host as H  # noqa: E402
-from lightsuit.audit import AuditLog  # noqa: E402
+from lightsuit import about, host  # noqa: E402
 from lightsuit.config import Settings  # noqa: E402
-from lightsuit.fast_input import ensure_dpi_aware  # noqa: E402
+from lightsuit.fast_input import ensure_dpi_aware, pointer  # noqa: E402
 from lightsuit.overlay import ScreenOverlay  # noqa: E402
 from lightsuit.place import DATA  # noqa: E402
-from lightsuit.screen import shared_screen  # noqa: E402
-from lightsuit.win_control import open_windows, title_of  # noqa: E402
+from lightsuit.uia import Reader  # noqa: E402
+from lightsuit.win_control import (  # noqa: E402
+    class_of,
+    frame_of,
+    front_window,
+    is_ours,
+    open_windows,
+    raise_window,
+    title_of,
+    top_windows,
+)
 
 BROWSERS = "chrome.exe", "msedge.exe", "firefox.exe"
 FORM = b"""<!doctype html><meta charset="utf-8"><title>Grid test</title>
@@ -67,11 +78,16 @@ PLAYGROUND = b"""<!doctype html><meta charset="utf-8"><title>Grid test playgroun
 <div id="road"><i id="ball"></i><i id="goal"></i></div>
 <p><span id="card" draggable="true">Yellow card</span><span id="box">Put it here</span></p>
 <p><button id="done" style="font: inherit">I am done</button> <span id="end"></span></p>
+<p><input id="words" aria-label="Some words" style="font: inherit"></p>
 <script>
 if (location.search === "?mail") document.title = "Mail";
-const log = { lines: [], keys: [], carried: 0, dropped: 0 }, pen = paper.getContext("2d"), down = {};
+const log = { lines: [], keys: [], carried: 0, dropped: 0, noticed: [] }, pen = paper.getContext("2d"), down = {};
 let line = null, x = 20;
 const at = e => [Math.round(e.offsetX), Math.round(e.offsetY)];
+const note = what => log.noticed.push([Date.now() / 1000, `the page: ${what}`]);
+onfocus = () => note("has the keyboard");
+onblur = () => { note("has lost the keyboard"); for (const key in down) delete down[key] };  // as in most games
+document.onvisibilitychange = () => note(document.visibilityState);
 paper.onpointerdown = e => { log.lines.push(line = [at(e)]); pen.beginPath(); pen.moveTo(...at(e)) };
 paper.onpointermove = e => {
   if (!(e.buttons & 1)) return line = null;
@@ -79,10 +95,16 @@ paper.onpointermove = e => {
 };
 paper.onpointerup = () => line = null;
 onkeydown = e => {
-  if (e.repeat) return down[e.key].again++;
+  if (e.repeat) return down[e.key] && down[e.key].again++;
   log.keys.push(down[e.key] = { key: e.key, again: 0, from: performance.now(), seconds: 0 });
+  note(`${e.key} goes down, the ball is at ${x}`);
 };
-onkeyup = e => { down[e.key].seconds = (performance.now() - down[e.key].from) / 1000; delete down[e.key] };
+onkeyup = e => {
+  note(`${e.key} comes up, the ball is at ${x}`);
+  if (!down[e.key]) return;
+  down[e.key].seconds = (performance.now() - down[e.key].from) / 1000;
+  delete down[e.key];
+};
 requestAnimationFrame(function roll() {
   x = Math.max(0, Math.min(576, x + 2 * (!!down.ArrowRight - !!down.ArrowLeft)));
   ball.style.left = x + "px";
@@ -93,7 +115,7 @@ box.ondragover = e => e.preventDefault();
 box.ondrop = e => { e.preventDefault(); log.dropped++; box.textContent = "It is here" };
 done.onclick = () => {
   end.textContent = "Thank you!";
-  fetch("/", { method: "POST", body: JSON.stringify({ ...log, ball: x }) });
+  fetch("/", { method: "POST", body: JSON.stringify({ ...log, ball: x, words: words.value }) });
 };
 </script>"""
 ROLL = """
@@ -113,9 +135,36 @@ while look():
 """
 
 
+class Witness(threading.Thread):
+    """Writes down which window is in front from when on, and what else happens. It explains what went wrong."""
+
+    def __init__(self) -> None:
+        super().__init__(name="the witness", daemon=True)
+        self.noticed: list[tuple[float, str]] = []
+
+    def run(self) -> None:
+        before = -1
+        while True:
+            if (front := front_window()) != before:
+                before = front
+                name = title_of(front) or class_of(front) or "nothing"
+                self.note(f"in front: {name}{' (Lightsuit itself)' * is_ours(front)}")
+            time.sleep(0.005)
+
+    def note(self, what: str) -> None:
+        self.noticed.append((time.time(), what))
+
+    def tell(self, since: float) -> None:
+        print("       What happened, with the seconds since this part began:")
+        for at, what in sorted(self.noticed):
+            if at >= since:
+                print(f"       {at - since:7.2f}  {what}")
+
+
 class Trial:
-    def __init__(self, folder: Path) -> None:
-        self.folder, self.app, self.failed = folder, B.App(), []
+    def __init__(self, folder: Path, connector: list[str]) -> None:
+        self.folder, self.app, self.failed, self.witness = folder, B.App(*connector), [], Witness()
+        self.witness.start()
         folder.mkdir(parents=True, exist_ok=True)
 
     def do(self, name: str, *steps: dict) -> str:
@@ -134,6 +183,70 @@ class Trial:
         if not true:
             self.failed.append(what)
             print("       It said: " + said[:1500].replace("\n", "\n       "), flush=True)
+
+
+def the_bar(trial: Trial, program: str = "") -> None:
+    """A click on the bar leaves the keyboard where it is. Only its field takes it, and gives it back."""
+    os.environ["LIGHTSUIT_BAR"] = program
+    said: queue.Queue = queue.Queue()
+    bar = ScreenOverlay(True, on_event=said.put, assistant=True, calm=True)
+    ask = lambda id: bar.drive("Claude", "review", ["A plan"], 0, "Let Claude act on its own?", "Only in Notepad.", id)  # noqa: E731
+
+    def heard(kind: str) -> dict:
+        """What the bar says next about that. Then everything has a moment to come to rest."""
+        while (event := said.get(timeout=20))["event"] != kind:
+            pass
+        time.sleep(0.4)
+        return event
+
+    in_front = lambda: f"in front: {title_of(front_window()) or 'nothing'}"  # noqa: E731
+    subprocess.Popen(["notepad.exe"])
+    letter = wait_until(lambda: "Notepad" in title_of(front_window()) and front_window())
+    bar.start()
+    try:
+        ask("1")
+        answer = heard("drive_answer")["answer"]
+        trial.check("the bar: a click on Allow leaves the keyboard where it is",
+                    answer == "always" and front_window() == letter, f"{answer}, {in_front()}")  # fmt: skip
+        bar.drive()
+        time.sleep(1)
+        reader = Reader()
+        field = wait_until(lambda: next(
+            (c for w in top_windows() if is_ours(w) for c in reader.controls(w) if c.kind == "field"), None
+        ))  # fmt: skip
+        trial.person.click((field.left + field.right) // 2, (field.top + field.bottom) // 2)
+        time.sleep(0.5)
+        trial.check("the bar: a click into its field takes the keyboard", is_ours(front_window()), in_front())
+        trial.person.press(0x48, 0x49, 0x0D)  # h, i, Enter
+        text = heard("user_text")["text"]
+        trial.check("the bar: what the person writes there arrives, and the keyboard goes back",
+                    text == "hi" and front_window() == letter, f"{text}, {in_front()}")  # fmt: skip
+        trial.person.away = True
+        ask("2")
+        time.sleep(1)
+        bar.focus()
+        time.sleep(0.5)
+        there = is_ours(front_window())
+        trial.person.press(0x1B)
+        answer = heard("drive_answer")["answer"]
+        trial.check("the bar: it can be used with the keyboard alone, which goes back as well",
+                    there and answer == "deny" and front_window() == letter, f"{there}, {answer}, {in_front()}")  # fmt: skip
+    except (queue.Empty, TimeoutError) as trouble:
+        trial.check("the bar: it answers", False, f"{trouble!r}, {in_front()}")
+    finally:
+        trial.person.away = False
+        bar.stop()
+        ctypes.windll.user32.PostMessageW(letter, 0x10, 0, 0)
+        time.sleep(1)
+
+
+def wait_until(there: Callable, seconds: float = 20) -> Any:
+    end = time.monotonic() + seconds
+    while not (found := there()):
+        if time.monotonic() > end:
+            raise TimeoutError
+        time.sleep(0.1)
+    return found
 
 
 def notepad(trial: Trial, folder: Path) -> None:
@@ -282,6 +395,7 @@ def form(trial: Trial, name: str) -> None:
 def playground(trial: Trial, name: str) -> None:
     """Finds a page in a hidden tab, draws in it, holds keys, lets a program play, and carries a card."""
     page = B.Page(1, False, installed(name), PLAYGROUND, "play", tabs=("mail",))
+    log = {}
     try:
         said = opened(trial, "Mail")
         said = trial.do(f"tab {name}", {"do": "focus", "target": "Grid test playground"}, {"do": "wait_for", "text": "I am done"})
@@ -298,7 +412,9 @@ def playground(trial: Trial, name: str) -> None:
             {"do": "drag", "path": [place(*p) for p in circle], "curve": True},
             {"do": "press", "keys": "left", "seconds": 1},
         )  # fmt: skip
-        said += trial.app.call("react", program=ROLL, seconds=12)
+        trial.witness.note("a program shall roll the ball")
+        said += trial.app.call("react", program=ROLL, seconds=45)  # it stops by itself, and the page may be slow
+        trial.witness.note("it has ended")
         trial.keep(f"ball {name}")
         away = trial.do(f"card held {name}", {"do": "drag", "path": [place(60, 440), place(400, 440)]})
         kept = trial.do(f"card carried {name}", {"do": "drag", "target": "Yellow card", "to": "Put it here"})
@@ -324,54 +440,154 @@ def playground(trial: Trial, name: str) -> None:
         trial.check(f"{name}: the playground works", False, f"{type(trouble).__name__}: {trouble}\n{said}")
     finally:
         page.close()
+        trial.witness.noticed += map(tuple, log.get("noticed", []))
 
 
-async def main(folder: Path) -> int:
-    settings, loop = Settings.load(), asyncio.get_running_loop()
-    print(about.setup(settings))
-    overlay = ScreenOverlay(True, loop=loop, assistant=False)
-    await asyncio.to_thread(overlay.start)
-    print(f"The bar is there. The desktop is {overlay.screen_w} x {overlay.screen_h}.")
-    desk = D.Desk(overlay, AuditLog(Path(tempfile.mkdtemp()) / "trial.sqlite3"), shared_screen(), None)
-    overlay.set_event_handler(desk.on_event, loop)
-
-    async def agreed(*_args, **_more):
-        """Nobody is at this computer, and nothing on it is anybody's."""
-
-    desk._ask = agreed
-    H.Host(desk, loop, stay=True).open()
-
-    def everything() -> list[str]:
-        trial, papers = Trial(folder), Path(tempfile.mkdtemp())
-        try:
-            for name, part, *more in (
-                ("Notepad", notepad, papers), ("Settings", settings_app), ("Explorer", explorer, papers),
-                ("Paint", paint),
-                *((name, part, name) for name in filter(installed, BROWSERS)
-                  for part in (first_start, grid, form, playground)),
-            ):  # fmt: skip
-                print(name, flush=True)
-                try:
-                    part(trial, *more)
-                except Exception as trouble:
-                    trial.check(f"{name}: the trial gets to its end", False, repr(trouble))
-        finally:
-            trial.app.close()
-        return trial.failed
-
+def behind(trial: Trial, name: str) -> None:
+    """The person turns to their letter while the AI is at work in a page. Nothing that it types or holds down gets lost."""
+    page = B.Page(1, False, installed(name), PLAYGROUND, "play", tabs=("front",))
+    log, letter, user32 = {}, 0, ctypes.windll.user32
     try:
-        failed = await asyncio.to_thread(everything)
+        said = opened(trial, "Grid test playground")
+        window = next(w for w in open_windows() if title_of(w).startswith("Grid test playground"))
+        subprocess.Popen(["notepad.exe"])
+        letter = wait_until(lambda: "Notepad" in title_of(front_window()) and front_window())
+        user32.MoveWindow(letter, 900, 60, 700, 700, True)  # beside the page
+
+        def turn_away() -> None:
+            left, top, right, bottom = frame_of(letter)
+            trial.witness.note("the person clicks into their letter")
+            trial.person.click((left + right) // 2, (top + bottom) // 2)
+
+        raise_window(window)
+        said = trial.do(f"field {name}", {"do": "click", "target": "Some words"})
+        turn_away()
+        said += trial.do(f"behind {name}", {"do": "type", "text": "Bread"}, {"do": "press", "keys": "right", "seconds": 1})
+        stays = front_window() == letter
+        raise_window(window)
+        turning = threading.Timer(1.5, turn_away)
+        turning.start()
+        trial.witness.note("a key shall stay down for four seconds")
+        said += trial.do(f"turned away {name}", {"do": "press", "keys": "right", "seconds": 4})
+        turning.join()
+        stays = stays and front_window() == letter
+        trial.do(f"behind done {name}", {"do": "click", "target": "I am done"})
+        log = page.reports.get(timeout=10)
+        trial.check(f"{name}: it types on after the person has turned away", log["words"] == "Bread", f"{log['words']}\n{said}")
+        keys = [key["seconds"] for key in log["keys"] if key["key"] == "ArrowRight"]
+        trial.check(f"{name}: and holds down a key", bool(keys) and 0.8 < keys[0] < 1.6, f"{log['keys']}\n{said}")
+        trial.check(f"{name}: also when they turn away in the middle of it", len(keys) > 1 and 1.8 < keys[-1] < 4.6,
+                    f"{log['keys']}\n{said}")  # fmt: skip
+        trial.check(f"{name}: and their window stays in front", stays, title_of(front_window()))
+    except (SystemExit, Exception) as trouble:
+        trial.check(f"{name}: it works behind another window", False, f"{type(trouble).__name__}: {trouble}\n{said}")
     finally:
-        desk.watch.stop()
-        overlay.stop()
-    errors = DATA / "logs" / "overlay.stderr.log"
-    print(errors.read_text(encoding="utf-8", errors="replace")[-2000:] if errors.exists() else "")
-    print("Everything worked." if not failed else f"{len(failed)} did not work: {'; '.join(failed)}")
-    return bool(failed)
+        page.close()
+        trial.witness.noticed += map(tuple, log.get("noticed", []))
+        user32.PostMessageW(letter, 0x10, 0, 0)
+        time.sleep(1)
+
+
+class Person(threading.Thread):
+    """Sits at this computer and answers the bar with the real mouse. Lightsuit has no other way to be allowed anything,
+    and nothing in it knows that this is a trial."""
+
+    YES = "Allow for this task", "Allow"  # the first of them that is there
+
+    def __init__(self, witness: Witness) -> None:
+        super().__init__(name="the person", daemon=True)
+        self.answers, self.seen, self.reader, self.witness = 0, 0.0, Reader(), witness
+        self.away = False
+
+    def run(self) -> None:
+        while True:
+            time.sleep(0.2)
+            if not self.away:
+                with contextlib.suppress(Exception):  # a bar that is just going away
+                    self.look()
+
+    @staticmethod
+    def click(x: int, y: int) -> None:
+        user32, before = ctypes.windll.user32, pointer()
+        user32.SetCursorPos(x, y)
+        for what in (0x2, 0x4):  # down and up, without Lightsuit's mark
+            user32.mouse_event(what, 0, 0, 0, 0)
+        time.sleep(0.5)  # nobody's hand is gone sooner, and Lightsuit looks at where it was
+        user32.SetCursorPos(*before)
+
+    @staticmethod
+    def press(*keys: int) -> None:
+        for key in keys:
+            for up in (0, 2):
+                ctypes.windll.user32.keybd_event(key, 0, up, 0)
+                time.sleep(0.03)
+
+    def look(self) -> None:
+        there = {c.name: c for bar in top_windows() if is_ours(bar) for c in self.reader.controls(bar) if c.kind == "button"}
+        button = next((there[name] for name in self.YES if name in there), None)
+        if button is None:
+            self.seen = 0.0
+            return
+        self.seen = self.seen or time.monotonic()
+        if time.monotonic() - self.seen < 0.6:  # nobody reads faster, and the bar would not believe it
+            return
+        self.witness.note(f"the person clicks “{button.name}”")
+        self.click((button.left + button.right) // 2, (button.top + button.bottom) // 2)
+        self.answers, self.seen = self.answers + 1, 0.0
+
+
+def connector(version: str) -> list[str]:
+    """What an AI app starts. It starts the host by itself, as on any computer."""
+    if version == "python":
+        return [sys.executable, "-m", "lightsuit.mcp_server"]
+    about = json.loads(subprocess.run(
+        ["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"], capture_output=True, check=True,
+        cwd=Path(__file__).parents[1],
+    ).stdout)  # fmt: skip
+    built = Path(about["target_directory"]) / "release"
+    os.environ["LIGHTSUIT_HOST"] = f'"{built / "lightsuit.exe"}" host'
+    return [str(built / "lightsuit-mcp.exe")]
+
+
+def main(folder: Path, version: str, only: list[str]) -> int:
+    print(about.setup(Settings.load()))
+    print(f"The version in {version.capitalize()}.")
+    trial, papers = Trial(folder, connector(version)), Path(tempfile.mkdtemp())
+    person = trial.person = Person(trial.witness)
+    person.start()
+    began = time.monotonic()
+    said = trial.app.call("look")
+    trial.check("the bar comes, the person allows it, and the screen is there", "Notepad" in said or "window" in said.lower(), said[:300])
+    print(f"From the first question of the AI to its first picture: {time.monotonic() - began:.1f} s, with {person.answers} answers")
+    try:
+        for name, part, *more in (
+            ("The bar", the_bar), ("Notepad", notepad, papers), ("Settings", settings_app),
+            ("Explorer", explorer, papers), ("Paint", paint),
+            *((name, part, name) for name in filter(installed, BROWSERS)
+              for part in (first_start, grid, form, playground, behind)),
+        ):  # fmt: skip
+            if only and name not in only:
+                continue
+            print(name, flush=True)
+            began, failed = time.time(), len(trial.failed)
+            try:
+                part(trial, *more)
+            except Exception as trouble:
+                trial.check(f"{name}: the trial gets to its end", False, repr(trouble))
+            if len(trial.failed) > failed:
+                trial.witness.tell(began)
+    finally:
+        trial.app.close()
+        host._ask_to_leave()
+    for log in ("overlay.stderr.log", "host.log"):
+        if (file := DATA / "logs" / log).exists():
+            print(f"--- {log}\n" + file.read_text(encoding="utf-8", errors="replace")[-2500:])
+    print("Everything worked." if not trial.failed else f"{len(trial.failed)} did not work: {'; '.join(trial.failed)}")
+    return bool(trial.failed)
 
 
 if __name__ == "__main__":
     if not os.environ.get("CI"):
         raise SystemExit("This opens windows, clicks and types, so it only runs on a test machine.")
     ensure_dpi_aware()
-    sys.exit(asyncio.run(main(Path(sys.argv[1]))))
+    sys.exit(main(Path(sys.argv[1]), *(sys.argv[2:3] or ["python"]), sys.argv[3:]))
