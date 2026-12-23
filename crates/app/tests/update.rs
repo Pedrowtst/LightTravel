@@ -129,7 +129,9 @@ impl Drop for Computer {
 
 impl Computer {
     fn new() -> Computer {
-        let root = env::temp_dir().join(format!("lightsuit update {} é", std::process::id()));
+        let temp = fs::canonicalize(env::temp_dir()).unwrap(); // which may have a short name such as RUNNER~1
+        let temp = PathBuf::from(temp.to_str().unwrap().trim_start_matches(r"\\?\"));
+        let root = temp.join(format!("lightsuit update {} é", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("temp")).unwrap();
         let (server, site) = (TcpListener::bind("127.0.0.1:0").unwrap(), Files::default());

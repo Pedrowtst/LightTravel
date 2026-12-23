@@ -1,8 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Installs, updates and removes Lightsuit.
-//!
-//!     lightsuit update [--check | --back]
-//!     lightsuit remove
+//! Installs, updates and removes Lightsuit: `lightsuit update [--check | --back]` and `lightsuit remove`.
 //!
 //! Every version has a folder of its own under "versions". A new one is laid out and tries itself out beside the one in use.
 //! Only then does "current", which every shortcut and every AI app goes through, lead to it. So an update never touches
