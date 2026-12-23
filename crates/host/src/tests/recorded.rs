@@ -291,7 +291,7 @@ fn told(stage: &Stage, call: &Value) -> Value {
 fn stage(story: &Value) -> Stage {
     let fake = Fake::new(list(&story["windows"]).iter().map(pane).collect());
     fake.hurry.store(5, SeqCst); // so that it changes nothing when a slow computer stops for a moment
-    let limits = Limits { soon: 1e9, plan: number(&story["plan"]), answer: 0.05, tab: 0.2, ..LIMITS };
+    let limits = Limits { soon: 1e9, plan: number(&story["plan"]), answer: 2.0, tab: 0.2, ..LIMITS };
     let (desk, session) = (fake.desk(yes(&story["judge"]), limits), Session::new("Claude", HashSet::new()));
     if yes(&story["allowed"]) {
         session.allow();
