@@ -15,7 +15,8 @@ mod json;
 mod server;
 
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{env, fs, thread};
@@ -47,6 +48,18 @@ fn python() -> Option<Command> {
     // Without the -u it ends before its last line has left it.
     python.env("PYTHONPATH", root.join("src")).args(["-u", "-X", "utf8"]).arg(&tool);
     tool.exists().then_some(python)
+}
+
+/// All that it says until it ends. If it hangs, it gets ended: else everything after it would wait for it as well.
+fn output(program: &mut Command) -> Output {
+    let child = program.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let (id, (_ended, has_ended)) = (child.id().to_string(), channel::<()>());
+    thread::spawn(move || {
+        if has_ended.recv_timeout(Duration::from_secs(120)) == Err(RecvTimeoutError::Timeout) {
+            let _ = Command::new("taskkill").args(["/F", "/T", "/PID", &id]).output();
+        }
+    });
+    child.wait_with_output().unwrap()
 }
 
 /// What a model says: a text, or the calls that it wants. As Google writes it, or as OpenAI does.
@@ -95,7 +108,7 @@ fn play(mut program: Command, google: bool, goals: &[&str], plan: &Value) -> (Ve
     });
     let model = if google { "gemini-made-up@low".into() } else { server.at("made-up@low@http") + "/v1" };
     program.arg(model).args(goals).env("GOOGLE_GEMINI_BASE_URL", server.at("http")).env("GEMINI_API_KEY", "made-up");
-    let done = program.output().unwrap();
+    let done = output(&mut program);
     let said = String::from_utf8_lossy(&done.stdout).replace(&server.port.to_string(), "PORT");
     assert!(done.status.success(), "{said}\n{}", String::from_utf8_lossy(&done.stderr));
     (std::mem::take(&mut asked.lock().unwrap()), said.lines().map(without_time).collect())
@@ -146,7 +159,7 @@ fn it_asks_and_says_the_same_as_in_python() {
 fn what_the_service_refuses_is_said_and_ends_it() {
     let Some(_desktop) = a_desktop_for_us() else { return };
     let server = Server::new(|_, line| say(line, 404, "", b"no such model"));
-    let done = example().args([server.at("made-up@http") + "/v1", "paint".into()]).output().unwrap();
+    let done = output(example().args([server.at("made-up@http") + "/v1", "paint".into()]));
     let why = String::from_utf8_lossy(&done.stderr);
     assert_eq!((done.status.code(), why.trim_end()), (Some(1), "The service says 404: no such model"));
 }
