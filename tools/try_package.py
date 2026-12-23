@@ -206,7 +206,7 @@ def about(program: Path) -> str:
 class Person(threading.Thread):
     """Sits at this computer and answers Lightsuit's bar with the real mouse. Nothing in Lightsuit knows that this is a trial."""
 
-    YES = "Allow for this task", "Allow"  # the first of them that is there
+    YES = "Allow for this task", "Allow", "Update"  # the first of them that is there
     EYES = """
         $ErrorActionPreference = 'SilentlyContinue'
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -345,21 +345,26 @@ def update(dist: Path, place: Path) -> str:
     here = f"http://127.0.0.1:{server.server_port}"
     (place / "l.zip").write_bytes((dist / "Lightsuit-Windows.zip").read_bytes())
     (place / "latest.json").write_text(json.dumps(new | {"url": f"{here}/l.zip"}), encoding="utf-8")
-    app = App()  # it stays open through all of this
-    if not PORTABLE:
+    app, there = App(), {"LIGHTSUIT_NEWEST": f"{here}/latest.json"}  # the app stays open through all of this
+    if PORTABLE:
+        said = run(PROGRAMS / "lightsuit.exe", "update", **there)
+        print("  " + "\n  ".join(said.splitlines()), flush=True)
+    else:
         print(f"  the AI app looks: {app.look()}", flush=True)
-    said = run(PROGRAMS / "lightsuit.exe", "update", LIGHTSUIT_NEWEST=f"{here}/latest.json")
-    print("  " + "\n  ".join(said.splitlines()), flush=True)
-    server.shutdown()
-    assert version_in(HOME / "current") == new["version"], version_in(HOME / "current")
-    if not PORTABLE:
-        # What the old one does itself when the person has pressed "Update" on its bar.
-        subprocess.Popen([PROGRAMS / "lightsuit-gui.exe", "--updated"], cwd=HOME, close_fds=True)
-        until(f"{old} has made room for it", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old))
-        until("the new one is open", lambda: is_open() and "lightsuit-gui.exe" in running(HOME / "versions" / new["version"]))
+        is_open(b"WAKE 999\n")
+        wait("it closes", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old))
+        for name in ("update-looked", "update-seen"):
+            (HOME / "data" / name).unlink(missing_ok=True)
+        # As on every computer: some time after it was opened it offers the new one, and the person presses "Update".
+        subprocess.Popen([PROGRAMS / "lightsuit-gui.exe"], cwd=HOME, close_fds=True, env=os.environ | there)
+        until("the person has pressed Update, and the new one is laid out", lambda: version_in(HOME / "current") != old, 300)
+        until("the new one has opened itself", lambda: "lightsuit-gui.exe" in running(HOME / "versions" / new["version"]))
+        until(f"{old} has made room for it", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old) and is_open())
         time.sleep(2)
         photo(f"{new['version']} right after the update")
         print(f"  the AI app still has the connector of {old}, and looks: {app.look()}")
+    server.shutdown()
+    assert version_in(HOME / "current") == new["version"], version_in(HOME / "current")
     assert app.connector.poll() is None
     assert (HOME / "versions" / old).is_dir(), "one can still go back"
     app.quit()
