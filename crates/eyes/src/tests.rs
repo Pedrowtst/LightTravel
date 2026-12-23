@@ -739,3 +739,27 @@ fn how_long_a_look_takes() {
         }
     });
 }
+
+// TEMPORARY: lets GitHub measure once in the release build.
+#[test]
+fn measure_once() {
+    if env::var_os("CI").is_none() || !cfg!(debug_assertions) {
+        return;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cargo = |more: &[&str]| {
+        let mut command = Command::new(env!("CARGO"));
+        command.args(["test", "--release", "--locked", "-p", "lightsuit-eyes", "--lib"]).args(more).current_dir(&root);
+        command.env("CARGO_PROFILE_RELEASE_LTO", "off").env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16");
+        let done = command.env("CARGO_TARGET_DIR", root.join("target/measure")).output().unwrap();
+        let said = String::from_utf8_lossy(&[done.stdout, done.stderr].concat()).into_owned();
+        assert!(done.status.success(), "{said}");
+        said
+    };
+    cargo(&["--no-run"]);
+    sleep(Duration::from_secs(5));
+    for _ in 0..2 {
+        let said = cargo(&["--", "--exact", "tests::how_long_a_look_takes", "--nocapture"]);
+        said.lines().filter_map(|l| l.split_once(TELL)).for_each(|(_, line)| _ = writeln!(stderr(), "{TELL}{line}"));
+    }
+}
