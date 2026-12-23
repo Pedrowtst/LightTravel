@@ -3,7 +3,7 @@
 
 mod server;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
@@ -54,34 +54,71 @@ fn the_line_stays_open() {
     assert_eq!(server.lines.load(Ordering::SeqCst), 1);
 }
 
+/// The server promises to keep the line open, and closes it right after the answer. What comes of that depends on the
+/// moment, so this happens a thousand times.
 #[test]
 fn a_line_that_the_server_has_closed_meanwhile_is_opened_again() {
-    // It promises to keep the line open, and does not.
-    let server = Server::new(|request, to| say(to, 200, "", &request.body).map(|_| false));
-    let client = client(&server);
-    for wait in [0, 0, 50, 0, 200] {
-        assert_eq!(client.post("/", "hello").unwrap().body, b"hello");
-        sleep(Duration::from_millis(wait));
-        assert_eq!(client.get("/").unwrap().status, 200);
-    }
-}
-
-/// A server may close a resting line in the very moment when the next question goes out. This one always does.
-#[test]
-fn a_question_that_meets_a_closing_line_goes_over_another_one() {
-    let used = Mutex::new(HashSet::new());
+    let arrived = Arc::new(Mutex::new(HashMap::<Vec<u8>, usize>::new()));
+    let theirs = arrived.clone();
     let server = Server::new(move |request, to| {
-        let is_new = used.lock().unwrap().insert(to.peer_addr()?);
-        if is_new { say(to, 200, "", &request.body) } else { Ok(false) }
+        *theirs.lock().unwrap().entry(request.body.clone()).or_default() += 1;
+        say(to, 200, "", &request.body).map(|_| false)
     });
     let client = client(&server);
-    for i in 0..10 {
-        assert_eq!(client.post("/", &i.to_string()).unwrap().body, i.to_string().as_bytes());
-        assert_eq!(client.get("/").unwrap().status, 200);
+    for i in 0..1000 {
+        assert_eq!(client.get("/").map(|reply| reply.status), Ok(200), "{i}");
+        // This could change something, so it may fail in that moment. But it never arrives twice.
+        let answer = client.post("/", &i.to_string());
+        let times = arrived.lock().unwrap().get(i.to_string().as_bytes()).copied().unwrap_or(0);
+        match answer {
+            Ok(reply) => assert_eq!((String::from_utf8(reply.body).unwrap(), times), (i.to_string(), 1)),
+            Err(why) => assert!(matches!(why, Trouble::Broken(_)) && times <= 1, "{i}: {why:?}, {times}"),
+        }
     }
+    sleep(Duration::from_secs(1)); // by then Windows has noticed that nobody is there any more
+    assert_eq!(client.post("/", "hello").unwrap().body, b"hello");
 }
 
-/// When a new line breaks off, the server has read the question, so it is not asked a second time.
+/// The same moment, but certain: a server that takes a question over a line that it has used before, and hangs up.
+#[test]
+fn only_what_changes_nothing_is_asked_again() {
+    let (used, posts) = (Mutex::new(HashSet::new()), Arc::new(AtomicUsize::new(0)));
+    let count = posts.clone();
+    let server = Server::new(move |request, to| {
+        count.fetch_add(usize::from(request.verb == "POST"), Ordering::SeqCst);
+        let is_new = used.lock().unwrap().insert(to.peer_addr()?);
+        if is_new { say(to, 200, "", b"here") } else { Ok(false) }
+    });
+    let client = client(&server);
+    for _ in 0..10 {
+        assert_eq!(client.get("/").unwrap().body, b"here");
+    }
+    broken(client.post("/", "{}"));
+    assert_eq!(posts.load(Ordering::SeqCst), 1, "it has arrived, so it is not sent again");
+    assert_eq!(client.post("/", "{}").unwrap().body, b"here", "and the next one goes over a new line");
+}
+
+/// A server that hangs up as soon as something more comes over a line. A large question has not gone out whole then, so
+/// nobody can have acted on it.
+#[test]
+fn what_did_not_get_through_is_sent_again() {
+    let sizes = Arc::new(Mutex::new(vec![]));
+    let theirs = sizes.clone();
+    let server = Server::new(move |request, to| {
+        theirs.lock().unwrap().push(request.body.len());
+        say(to, 200, "", b"here")?;
+        to.peek(&mut [0])?;
+        Ok(false)
+    });
+    let (client, large) = (client(&server), "x".repeat(20_000_000));
+    for _ in 0..5 {
+        assert_eq!(client.get("/").unwrap().body, b"here");
+        assert_eq!(client.post("/", &large).unwrap().body, b"here");
+    }
+    assert_eq!(*sizes.lock().unwrap(), [0, large.len()].repeat(5));
+}
+
+/// When a new line breaks off, the server has seen the question.
 #[test]
 fn a_question_that_ends_a_server_is_asked_once() {
     let count = Arc::new(AtomicUsize::new(0));
