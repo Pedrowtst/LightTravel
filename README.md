@@ -30,7 +30,7 @@ are made up, and it is slowed down so that you can follow. <a href="https://pedr
 1. **[Download Lightsuit-Windows.zip](https://github.com/Pedrowtst/lightsuit/releases/latest/download/Lightsuit-Windows.zip)**.
    This link always gives you the newest version.
 2. Right-click the file, choose **Extract All**, and open **Install Lightsuit** in the new folder.
-   It gets what it needs by itself, needs no administrator and keeps everything in one folder.
+   It needs no administrator, keeps everything in one folder and is done in a second.
 3. Lightsuit lists the AI apps it finds on your computer. Press **Connect** beside yours, then close
    that app completely and open it again.
 4. Ask your AI: *"Use Lightsuit to open Notepad and write a shopping list."*
@@ -39,8 +39,8 @@ Windows will warn you in step 2, because the download is not signed yet. Choose 
 and then **Run anyway**. If Smart App Control is switched on in Windows 11, it will probably refuse.
 [How to check that a download really comes from here](SECURITY.md#is-this-download-real)
 
-You need Windows 11, or Windows 10 from May 2020 or later, on a computer with an Intel or AMD processor, and
-about 550 MB of space. On GitHub's test machine the installation took half a minute.
+You need Windows 11, or Windows 10 from May 2020 or later, on a computer with an Intel or AMD processor. The download
+has 3 MB, and Lightsuit takes 7 MB on your disk.
 
 ### Always the newest version
 
@@ -200,8 +200,8 @@ To measure another model, get the source ([see below](#for-developers)) and run 
 ones, the second for those that plan:
 
 ```
-uv run python tests/bench_models.py model-name@http://127.0.0.1:11434/v1
-uv run python tests/bench_goals.py model-name@http://127.0.0.1:11434/v1
+cargo run --release -p lightsuit-judge --example models -- model-name@http://127.0.0.1:11434/v1
+cargo run --release -p lightsuit-host --example goals -- model-name@http://127.0.0.1:11434/v1
 ```
 
 ## A lot is still to be tested
@@ -289,17 +289,17 @@ Found a hole? [Please report it in private](SECURITY.md).
 
 ## For developers
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/). It gets Python and the libraries.
+You need [Rust](https://rustup.rs), with the C++ build tools that its installer offers you.
 
 ```
 git clone https://github.com/Pedrowtst/lightsuit
 cd lightsuit
-uv sync
-uv run lightsuit-gui
+cargo build --release
+target\release\lightsuit
 ```
 
-`uv run lightsuit connect` shows the AI apps, `uv run lightsuit pairs` starts the matching game, and
-`uv run python -m unittest discover -s tests` runs the tests, without a screen, a model or a key.
+`target\release\lightsuit connect` shows the AI apps, `target\release\lightsuit pairs` starts the matching game, and
+`cargo test --workspace` runs the tests, without a model or a key.
 
 Any other app that speaks [MCP](https://modelcontextprotocol.io) can use Lightsuit, too. Give it this program:
 
@@ -325,7 +325,7 @@ Lightsuit was developed by [Pedro](https://github.com/Pedrowtst). Copyright © 2
 [Apache 2.0](LICENSE): use it, change it and share it, also in products that you sell. In return, **the credit
 to Pedro stays.** It is in the first line of every file and in [NOTICE](NOTICE), and section 4 of the licence says
 that both have to stay, also in a changed version. Say which files you have changed, too. A copy that has lost
-the credit breaks the licence, and it does not start.
+the credit breaks the licence, and it can neither be built nor started.
 
 The name Lightsuit does not come with the licence, so a version of your own needs its own name. What
 Lightsuit is built on is in [THIRD-PARTY.md](THIRD-PARTY.md).
