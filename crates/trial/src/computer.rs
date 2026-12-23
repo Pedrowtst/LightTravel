@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 use std::{env, fs};
 
-use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, HANDLE};
+use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Console::*;
 use windows::Win32::System::ProcessStatus::EnumProcesses;
@@ -165,7 +165,7 @@ fn read_the_console_of(process: u32) -> Option<String> {
     let (mut text, mut many) = ([0; 4000], 0);
     // SAFETY: these calls get numbers, handles that nobody closes meanwhile, and a text with its length.
     unsafe {
-        let before = own_ones.map(|which| GetStdHandle(which).unwrap_or(HANDLE::default()));
+        let before = own_ones.map(|which| GetStdHandle(which).unwrap_or_default());
         let _ = FreeConsole();
         let read = AttachConsole(process).and_then(|()| {
             let (how, shared) = (GENERIC_READ.0 | GENERIC_WRITE.0, FILE_SHARE_READ | FILE_SHARE_WRITE);
