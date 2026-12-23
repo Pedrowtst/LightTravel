@@ -40,6 +40,8 @@ struct Ears {
     is_new: AtomicBool, // no line to that server was open already
     done: Mutex<[Option<Done>; 3]>,
     rang: Condvar,
+    #[cfg(test)]
+    history: Mutex<Vec<(Instant, String)>>,
     going: UnsafeCell<Vec<u8>>,  // only touched while nothing is being sent
     coming: UnsafeCell<Vec<u8>>, // only touched while nothing is being received
 }
@@ -62,6 +64,8 @@ unsafe extern "system" fn hear(_: *mut c_void, ears: usize, what: u32, about: *m
     if what == WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING {
         // SAFETY: attend() gave them away for this handle, and nothing is said about it after this.
         let ears = unsafe { Arc::from_raw(ears) };
+        #[cfg(test)]
+        spy::note(&ears, "HANDLE_CLOSING".into());
         for done in lock(&ears.done).iter_mut() {
             done.get_or_insert(Err(ERROR_WINHTTP_OPERATION_CANCELLED)); // so nobody waits for ever
         }
@@ -69,6 +73,8 @@ unsafe extern "system" fn hear(_: *mut c_void, ears: usize, what: u32, about: *m
     }
     // SAFETY: they live until the handle is closed, see above.
     let ears = unsafe { &*ears };
+    #[cfg(test)]
+    spy::heard(ears, what, about, size);
     let (work, done) = match what {
         WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE | WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE => {
             (Work::Send, Ok(nothing))
@@ -219,7 +225,12 @@ impl Line {
     fn new(handle: Handle, server: Handle, socket: bool, body: &str) -> Result<(Line, usize), u32> {
         let (going, coming) = (body.as_bytes().to_vec().into(), vec![0; ROOM].into());
         let (is_new, done, rang) = Default::default();
+        #[cfg(not(test))]
         let ears = Arc::new(Ears { socket, is_new, done, rang, going, coming });
+        #[cfg(test)]
+        let ears = Arc::new(Ears { socket, is_new, done, rang, history: Mutex::default(), going, coming });
+        #[cfg(test)]
+        spy::watch(&ears);
         let theirs = handle.attend(&ears)?;
         let (sends, receives) = Default::default();
         Ok((Line { handle: Mutex::new(Some(handle)), ears, sends, receives, server }, theirs))
@@ -283,6 +294,8 @@ impl Line {
 
     /// Begins something, and waits until Windows is done with it.
     fn run(&self, work: Work, end: Option<Instant>, begin: impl FnOnce(*mut c_void) -> Result<(), u32>) -> Done {
+        #[cfg(test)]
+        spy::note(&self.ears, format!("we begin {}", ["to send", "to wait", "to close"][work as usize]));
         lock(&self.ears.done)[work as usize] = None;
         match &*lock(&self.handle) {
             Some(handle) => begin(handle.0)?,
@@ -301,6 +314,8 @@ impl Line {
             };
         }
         drop(all);
+        #[cfg(test)]
+        spy::stuck(self);
         self.let_go(); // Windows still works on it, so nobody may begin anything else here
         Err(ERROR_WINHTTP_TIMEOUT)
     }
@@ -401,6 +416,88 @@ impl Line {
     }
 }
 
+/// Only for now: writes down what Windows says about each request, for one that gets stuck.
+#[cfg(test)]
+mod spy {
+    use std::cell::{Cell, RefCell};
+
+    use super::*;
+
+    thread_local! {
+        pub static WATCHED: RefCell<Option<Vec<Arc<Ears>>>> = const { RefCell::new(None) };
+        pub static PORT: Cell<u16> = const { Cell::new(0) };
+        pub static SEEN: RefCell<String> = const { RefCell::new(String::new()) };
+    }
+
+    pub fn note(ears: &Ears, what: String) {
+        lock(&ears.history).push((Instant::now(), what));
+    }
+
+    pub fn heard(ears: &Ears, what: u32, about: *mut c_void, size: u32) {
+        const NAMES: [(u32, &str); 16] = [
+            (WINHTTP_CALLBACK_STATUS_RESOLVING_NAME, "RESOLVING_NAME"),
+            (WINHTTP_CALLBACK_STATUS_NAME_RESOLVED, "NAME_RESOLVED"),
+            (WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER, "CONNECTING"),
+            (WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER, "CONNECTED"),
+            (WINHTTP_CALLBACK_STATUS_SENDING_REQUEST, "SENDING_REQUEST"),
+            (WINHTTP_CALLBACK_STATUS_REQUEST_SENT, "REQUEST_SENT"),
+            (WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE, "SENDREQUEST_COMPLETE"),
+            (WINHTTP_CALLBACK_STATUS_RECEIVING_RESPONSE, "RECEIVING_RESPONSE"),
+            (WINHTTP_CALLBACK_STATUS_RESPONSE_RECEIVED, "RESPONSE_RECEIVED"),
+            (WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE, "HEADERS_AVAILABLE"),
+            (WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE, "DATA_AVAILABLE"),
+            (WINHTTP_CALLBACK_STATUS_READ_COMPLETE, "READ_COMPLETE"),
+            (WINHTTP_CALLBACK_STATUS_CLOSING_CONNECTION, "CLOSING_CONNECTION"),
+            (WINHTTP_CALLBACK_STATUS_CONNECTION_CLOSED, "CONNECTION_CLOSED"),
+            (WINHTTP_CALLBACK_STATUS_REQUEST_ERROR, "REQUEST_ERROR"),
+            (WINHTTP_CALLBACK_STATUS_HANDLE_CREATED, "HANDLE_CREATED"),
+        ];
+        let mut said =
+            NAMES.iter().find(|(known, _)| *known == what).map_or(format!("{what:#x}"), |(_, name)| (*name).into());
+        if what == WINHTTP_CALLBACK_STATUS_REQUEST_ERROR && !ears.socket {
+            // SAFETY: as in hear().
+            let no = unsafe { &*about.cast::<WINHTTP_ASYNC_RESULT>() };
+            said += &format!(" of call {} number {}", no.dwResult, no.dwError);
+        } else if [WINHTTP_CALLBACK_STATUS_REQUEST_SENT, WINHTTP_CALLBACK_STATUS_RESPONSE_RECEIVED].contains(&what)
+            && size == 4
+        {
+            // SAFETY: a number of bytes.
+            said += &format!(" {}", unsafe { *about.cast::<u32>() });
+        }
+        note(ears, said);
+    }
+
+    pub fn watch(ears: &Arc<Ears>) {
+        WATCHED.with_borrow_mut(|all| all.iter_mut().for_each(|all| all.push(ears.clone())));
+    }
+
+    /// While the request still waits: which line it has, and which lines there are.
+    pub fn stuck(line: &Line) {
+        if WATCHED.with_borrow(|all| all.is_none()) {
+            return;
+        }
+        let mut info = [0u8; 264];
+        info[..4].copy_from_slice(&264u32.to_ne_bytes());
+        let (mut size, port) = (264, |at: usize| u16::from_be_bytes([info[at], info[at + 1]]));
+        let _ = port;
+        let asked = lock(&line.handle).as_ref().map(|handle| {
+            // SAFETY: the handle is open, and there is room for so many bytes.
+            unsafe {
+                WinHttpQueryOption(handle.0, WINHTTP_OPTION_CONNECTION_INFO, Some(info.as_mut_ptr().cast()), &mut size)
+            }
+        });
+        let port = |at: usize| u16::from_be_bytes([info[at], info[at + 1]]);
+        let mut said = format!("its line: {asked:?} from port {} to {}\n", port(10), port(138));
+        let all = std::process::Command::new("netstat").args(["-ano", "-p", "TCP"]).output();
+        let all = all.map_or_else(|no| no.to_string(), |all| String::from_utf8_lossy(&all.stdout).into_owned());
+        let place = format!("127.0.0.1:{} ", PORT.get());
+        let (resting, others): (Vec<&str>, Vec<&str>) =
+            all.lines().filter(|line| line.contains(&place)).partition(|line| line.contains("TIME_WAIT"));
+        said += &format!("lines of this server, without {} in TIME_WAIT:\n{}", resting.len(), others.join("\n"));
+        SEEN.set(said);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Weak;
@@ -408,6 +505,76 @@ mod tests {
 
     use super::*;
     use crate::server::{Peer, Server, say};
+
+    /// Only for now: where does a question get stuck when the server closes the line in that very moment?
+    #[test]
+    fn only_for_now_where_it_gets_stuck() {
+        use std::sync::atomic::AtomicUsize;
+        if std::env::var_os("CI").is_none_or(|ci| ci.is_empty()) {
+            return;
+        }
+        type Log = Arc<Mutex<Vec<(Instant, u16, String)>>>;
+        let seconds = std::env::var("LOOK_FOR_S").ok().and_then(|s| s.parse().ok()).unwrap_or(170);
+        let (reports, count) = (Mutex::new(vec![]), AtomicUsize::new(0));
+        let over = Instant::now() + Duration::from_secs(seconds);
+        std::thread::scope(|scope| {
+            for worker in 0..3 {
+                let (reports, count) = (&reports, &count);
+                scope.spawn(move || {
+                    while Instant::now() < over && lock(reports).len() < 8 {
+                        let log = Log::default();
+                        let theirs = log.clone();
+                        let server = Server::new(move |request, to| {
+                            let port = to.peer_addr().map_or(0, |at| at.port());
+                            lock(&theirs).push((Instant::now(), port, format!("reads a {}", request.verb)));
+                            let _ = say(to, 200, "", &request.body);
+                            lock(&theirs).push((Instant::now(), port, "has answered, and closes".into()));
+                            Ok(false)
+                        });
+                        spy::PORT.set(server.port);
+                        let client = crate::Client::new(&server.at("http"), &[], Duration::from_secs(4));
+                        for i in 0..4000 {
+                            if Instant::now() > over {
+                                break;
+                            }
+                            spy::WATCHED.set(Some(vec![]));
+                            let (is_get, start) = (i % 2 == 0, Instant::now());
+                            let answer = if is_get { client.get("/") } else { client.post("/", "hello") };
+                            count.fetch_add(1, Ordering::Relaxed);
+                            if answer != Err(Trouble::TookTooLong) {
+                                continue;
+                            }
+                            let since = |at: &Instant| {
+                                let far = at.saturating_duration_since(start).as_secs_f64()
+                                    - start.saturating_duration_since(*at).as_secs_f64();
+                                format!("{:+10.3} ms", far * 1000.0)
+                            };
+                            let verb = if is_get { "GET" } else { "POST" };
+                            let mut said = format!("=== worker {worker}, question {i}, a {verb}\n");
+                            for (n, ears) in spy::WATCHED.take().unwrap().iter().enumerate() {
+                                said += &format!("try {}:\n", n + 1);
+                                for (at, what) in lock(&ears.history).iter() {
+                                    said += &format!("  {} {what}\n", since(at));
+                                }
+                            }
+                            said += &spy::SEEN.take();
+                            said += &format!(
+                                "\nthe server has taken {} lines, and says\n",
+                                server.lines.load(Ordering::SeqCst)
+                            );
+                            let log = lock(&log);
+                            for (at, port, what) in &log[log.len().saturating_sub(8)..] {
+                                said += &format!("  {} port {port} {what}\n", since(at));
+                            }
+                            lock(reports).push(said);
+                        }
+                    }
+                });
+            }
+        });
+        let reports = lock(&reports);
+        panic!("{} questions, {} got stuck\n{}", count.load(Ordering::Relaxed), reports.len(), reports.join("\n"));
+    }
 
     /// Whatever happens to a line, Windows gives back the memory that it got for it.
     #[test]
