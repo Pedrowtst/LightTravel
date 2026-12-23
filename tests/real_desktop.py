@@ -351,8 +351,10 @@ def grid(trial: Trial, name: str, seconds: float = 10) -> None:
         said = app.call("react", when={"color": "#00d5f5"}, area=area, seconds=seconds + 2, times=2000)
         report = page.reports.get(timeout=15)
         trial.keep(f"grid {name} afterwards")
-        log = report.pop("log")
+        log, beside = report.pop("log"), report.pop("beside")
         print("      ", report)
+        for miss in beside:
+            print("       a click beside:", miss)
         waits = sorted(((wait, at) for at, _, wait in log if wait), reverse=True)[:4]
         print("       longest waits:", ", ".join(f"{wait:.0f} ms at {at / 1000:.1f} s" for wait, at in waits))
         for n, (at, square, wait) in enumerate(log):

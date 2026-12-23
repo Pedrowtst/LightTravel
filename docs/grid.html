@@ -51,7 +51,7 @@
 const SIDE = 16, options = new URLSearchParams(location.search), SECONDS = +options.get("seconds") || 60;
 const $ = id => document.getElementById(id), grid = $("grid"), card = $("card");
 const cells = Array.from({ length: SIDE * SIDE }, () => grid.insertBefore(document.createElement("i"), card));
-let lit = -1, since = 0, began = 0, times = [], misses = 0, log = [], running = false;
+let lit = -1, since = 0, began = 0, times = [], misses = 0, log = [], beside = [], running = false;
 
 function light() {
   if (lit >= 0) cells[lit].className = "";
@@ -74,7 +74,7 @@ function tick() {
   requestAnimationFrame(tick);
 }
 function begin() {
-  times = []; misses = 0; log = []; card.hidden = true; running = true;
+  times = []; misses = 0; log = []; beside = []; card.hidden = true; running = true;
   $("rate").textContent = $("mean").textContent = "–";
   began = performance.now(); light(); tick();
 }
@@ -96,13 +96,16 @@ function finish() {
   $("words").textContent = r.clicks ? `${Math.round(r.average_ms)} ms average reaction, ${misses} missed` : "No square was hit.";
   $("start").textContent = "Again"; $("start").className = "again"; $("copy").hidden = false; card.hidden = false;
   const to = options.get("report") || "";  // only to a program on this computer, for automatic runs
-  if (/^http:\/\/127\.0\.0\.1:\d+\//.test(to)) fetch(to, { method: "POST", body: JSON.stringify({ ...r, log }) });
+  if (/^http:\/\/127\.0\.0\.1:\d+\//.test(to)) fetch(to, { method: "POST", body: JSON.stringify({ ...r, log, beside }) });
 }
 grid.addEventListener("mouseup", e => {
   if (!running || card.contains(e.target)) return;
   const now = performance.now(), hit = e.target === cells[lit];
   log.push([Math.round(now - began), cells.indexOf(e.target), hit ? +(now - since).toFixed(1) : null]);
-  if (hit) { times.push(now - since); light(); } else misses++;
+  if (hit) { times.push(now - since); light(); return; }
+  misses++;
+  const all = grid.getBoundingClientRect(), one = cells[lit].getBoundingClientRect();  // where it was, and where it should have been
+  beside.push({ x: e.clientX - all.left, y: e.clientY - all.top, lit, left: one.left - all.left, top: one.top - all.top, side: one.width, target: e.target.id });
 });
 $("start").addEventListener("click", begin);
 $("copy").addEventListener("click", async () => { await navigator.clipboard.writeText(JSON.stringify(result())); $("copy").textContent = "Copied"; });
