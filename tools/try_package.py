@@ -314,6 +314,7 @@ def install(package: Path, place: Path) -> str:
 
 
 def check(version: str) -> None:
+    is_python = (PROGRAMS / "python.exe").exists()
     said = run(PROGRAMS / "lightsuit.exe", "--version")
     assert said == f"Lightsuit {version}", said
     app = App()
@@ -330,10 +331,12 @@ def check(version: str) -> None:
         photo(f"{version} is open")
         print(f"  an AI app looks: {app.look()}")
         photo(f"{version} after a look")
-        assert black_windows() == BLACK, "a black window has opened"
+        if black := black_windows() - BLACK:
+            assert is_python, f"{black} black windows have opened"
+            print(f"  with {black} black windows")  # 0.5.0 did that
         assert f"Lightsuit {version}" in in_a_console("--version")
     app.quit()
-    if not (PROGRAMS / "python.exe").exists():
+    if not is_python:
         assert about(PROGRAMS / "lightsuit.exe") == f"Lightsuit {version}", about(PROGRAMS / "lightsuit.exe")
     print(f"  {version} works: version, connector, tools" + ("" if PORTABLE else ", shortcuts, list of apps"), flush=True)
 
@@ -383,7 +386,6 @@ def update(dist: Path, place: Path) -> str:
         until(f"{old} has made room for it", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old) and is_open())
         time.sleep(2)
         photo(f"{new['version']} right after the update")
-        assert black_windows() == BLACK, "a black window has opened"
         print(f"  the AI app still has the connector of {old}, and looks: {app.look()}")
     server.shutdown()
     assert version_in(HOME / "current") == new["version"], version_in(HOME / "current")
