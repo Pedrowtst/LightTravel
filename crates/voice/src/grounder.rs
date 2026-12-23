@@ -4,13 +4,12 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use lightsuit_eyes::Shot;
+use lightsuit_eyes::{Shot, base64, jpeg};
+use lightsuit_policy::quoted;
 use lightsuit_web::{Client, Reply, Trouble};
 use serde_json::{Value, json};
 
-use crate::around::Eyes;
 use crate::leash::{Leash, Stop};
-use crate::live::base64;
 
 pub const GOOGLE: &str = "https://generativelanguage.googleapis.com";
 const TIMEOUT: Duration = Duration::from_millis(4500);
@@ -43,11 +42,11 @@ impl Grounder {
         Grounder { web: Arc::new(Client::new(base, &[("x-goog-api-key", key)], TIMEOUT)), model: model.to_owned() }
     }
 
-    pub fn locate(&self, eyes: &dyn Eyes, shot: &Shot, wanted: &str, leash: &Leash) -> Result<Found, Stop> {
+    pub fn locate(&self, shot: &Shot, wanted: &str, leash: &Leash) -> Result<Found, Stop> {
         let end = Instant::now() + TIMEOUT;
         // 1024 pixels are enough: a thousandth of them is less than two pixels of the screen.
-        let picture = base64(&eyes.jpeg(eyes.small(shot, 1024).view(), 74));
-        let body = self.question(&picture.replace('-', "+").replace('_', "/"), (shot.width(), shot.height()), wanted);
+        let picture = base64(&jpeg(shot.small(1024).view(), 74));
+        let body = self.question(&picture, (shot.width(), shot.height()), wanted);
         // A server that says it is busy is asked again after half a second, one, two and so on, as Google's library does it.
         for again in 0.. {
             let (web, body, left) = (self.web.clone(), body.clone(), end.saturating_duration_since(Instant::now()));
@@ -94,7 +93,7 @@ impl Grounder {
                     "Locate the exact clickable UI element described as: {}.\nOriginal screen size: {wide}x{high}.\nReturn \
                      normalized integer coordinates in 0..1000 where (0,0) is top-left and (1000,1000) is bottom-right. \
                      Place (x_norm, y_norm) dead-center on the clickable target. If not visible, set found=false.",
-                    quoted(wanted)
+                    quoted(&json!(wanted))
                 )},
             ]}],
             "response_format": {"type": "text", "mime_type": "application/json", "schema": {
@@ -157,23 +156,4 @@ impl Grounder {
         };
         found().ok_or(wrong)
     }
-}
-
-/// A text as Python writes it with quotes around it, in which the model gets to see it.
-pub fn quoted(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') { '"' } else { '\'' };
-    let mut quoted = String::from(quote);
-    for c in text.chars() {
-        match c {
-            '\n' => quoted.push_str("\\n"),
-            '\r' => quoted.push_str("\\r"),
-            '\t' => quoted.push_str("\\t"),
-            '\\' => quoted.push_str("\\\\"),
-            c if c == quote => quoted.extend(['\\', c]),
-            c if c.is_control() => quoted.push_str(&format!("\\x{:02x}", c as u32)),
-            c => quoted.push(c),
-        }
-    }
-    quoted.push(quote);
-    quoted
 }

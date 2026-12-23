@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The real bar, desktop and rules, for what around.rs asks of them. It only passes on.
+//! The real bar and desktop, for what around.rs asks of them. It only passes on.
 
 use std::any::Any;
 use std::sync::Arc;
@@ -10,11 +10,10 @@ use lightsuit_eyes::{Control, Reader, Screen, Shot};
 use lightsuit_hands::{No, Opened, Step};
 use lightsuit_host::{Audit, Desk, Overlay};
 use lightsuit_settings::Settings;
-use lightsuit_sight::{Image, Picture};
 use lightsuit_windows::{self as windows, Area, Listed, Window};
 use serde_json::Value;
 
-use crate::around::{Around, Bar, Body, Diary, Eyes, Rows, Rules};
+use crate::around::{Around, Bar, Body, Diary, Eyes, Rows};
 
 const READING: Duration = Duration::from_millis(500); // the controls of a window that answers slowly are left out
 
@@ -29,7 +28,7 @@ struct Real {
 pub fn around(settings: &Settings, overlay: Arc<Overlay>, desk: Arc<Desk>) -> Around {
     let (audit, screen, reader) = (Audit::open(settings), Screen::new(), Reader::new());
     let real = Arc::new(Real { overlay, desk, audit, screen, reader });
-    Around { bar: real.clone(), diary: real.clone(), rules: real.clone(), eyes: real.clone(), body: real }
+    Around { bar: real.clone(), diary: real.clone(), eyes: real.clone(), body: real }
 }
 
 impl Bar for Real {
@@ -56,30 +55,9 @@ impl Diary for Real {
     }
 }
 
-impl Rules for Real {
-    fn blocked(&self, tool: &str, args: &Value) -> bool {
-        lightsuit_policy::blocked(tool, args)
-    }
-    fn sensitive(&self, tool: &str, args: &Value) -> bool {
-        lightsuit_policy::sensitive(tool, args)
-    }
-    fn review_text(&self, tool: &str, args: &Value) -> String {
-        lightsuit_policy::review_text(tool, args)
-    }
-}
-
 impl Eyes for Real {
-    fn now(&self) -> f64 {
-        lightsuit_eyes::now()
-    }
     fn grab(&self) -> Result<Shot, String> {
         self.screen.grab().map_err(|unseen| unseen.text)
-    }
-    fn small(&self, shot: &Shot, most_wide: usize) -> Image {
-        shot.small(most_wide)
-    }
-    fn jpeg(&self, picture: Picture, quality: u8) -> Vec<u8> {
-        lightsuit_eyes::jpeg(picture, quality)
     }
     fn read(&self, shot: &Shot) -> Rows {
         lightsuit_eyes::read_labels(shot.view()).unwrap_or_default()
@@ -137,9 +115,6 @@ impl Body for Real {
     }
     fn press(&self, window: Window, keys: &[String]) -> Result<(), No> {
         self.desk.hands().press(window, keys).map(|_| ())
-    }
-    fn way_along(&self, points: &[(f64, f64)], curve: bool) -> Vec<Step> {
-        lightsuit_hands::way_along(points, curve)
     }
     fn draw(&self, window: Window, way: &[Step]) -> Result<(), No> {
         self.desk.hands().draw(window, way, &mut |_, _| {}).map(|_| ())

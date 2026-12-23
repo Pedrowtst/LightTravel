@@ -9,22 +9,24 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use lightsuit_bar::talk::{Command, Event};
+use lightsuit_eyes::{base64, norm, now};
+use lightsuit_policy::{STOP_WORDS, is_something, local_request};
 use lightsuit_settings::Settings;
+use lightsuit_settings::log::note;
 use serde_json::{Value, json};
 
 use crate::around::Around;
-use crate::asked::{STOP_WORDS, local_request, named_marks, object_request};
-use crate::dialogue::{Turn, truth};
+use crate::asked::{named_marks, object_request};
+use crate::dialogue::Turn;
 use crate::grounder::Grounder;
 use crate::leash::{Leash, Stop};
 use crate::line::{In, Line, Out};
-use crate::live::{self, Call, Content, base64, from_base64};
+use crate::live::{self, Call, Content, from_base64};
 use crate::marks::{Frame, Labels};
 use crate::objects::{self, locate};
 use crate::screen::Streamer;
 use crate::sound::{OpensSound, Sound};
 use crate::tools::{Tools, items};
-use crate::words::norm;
 
 const JUST_NOW_S: f64 = 10.0; // holding Escape pauses it this long after it did something
 const CONNECT_S: f64 = 20.0;
@@ -127,11 +129,6 @@ pub struct Agent {
     ended: &'static str,
 }
 
-/// For the log. Never what somebody said or what is on the screen.
-macro_rules! log {
-    ($($what:tt)*) => { eprintln!($($what)*) };
-}
-
 /// What the person is told when trying again is of no use. _is_fatal_api_error() in Python.
 fn fatal(words: &str) -> Option<&'static str> {
     let low = words.to_lowercase();
@@ -166,7 +163,7 @@ impl Agent {
         let session = around.diary.begin(&settings.live_model, &settings.grounding_model);
         let changed = screen.clone();
         let tools = Tools::new(around.clone(), grounder, &session, &settings.approval_mode, move || changed.look_now());
-        let now = around.eyes.now();
+        let now = now();
         Agent {
             around,
             settings: settings.clone(),
@@ -229,7 +226,7 @@ impl Agent {
             self.go_on();
             let news = match self.next_look() {
                 None => self.news.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                Some(at) => self.news.recv_timeout(Duration::from_secs_f64((at - self.now()).max(0.0))),
+                Some(at) => self.news.recv_timeout(Duration::from_secs_f64((at - now()).max(0.0))),
             };
             if let Ok(news) = news {
                 self.on(news);
@@ -242,11 +239,7 @@ impl Agent {
             line.close();
         }
         self.around.diary.end(&self.session, self.ended);
-        log!("Session ended.");
-    }
-
-    fn now(&self) -> f64 {
-        self.around.eyes.now()
+        note("Session ended.");
     }
 
     fn send(&self, words: String) {
@@ -326,7 +319,7 @@ impl Agent {
         }
         let restyles = |request: &Option<(&str, Value)>| matches!(request, Some(("set_caption_style", _)));
         let request =
-            local_request(text).filter(|(tool, _)| *tool != "set_caption_style" || self.ink_until >= self.now());
+            local_request(text, norm).filter(|(tool, _)| *tool != "set_caption_style" || self.ink_until >= now());
         if !restyles(&request) {
             self.around.bar.send(Command::ClearAnswer);
         }
@@ -345,7 +338,7 @@ impl Agent {
     }
 
     fn mark_activity(&mut self) {
-        self.active_at = self.now();
+        self.active_at = now();
         if self.screen.is_asleep() {
             self.screen.sleep(false);
             self.screen.look_now();
@@ -358,7 +351,7 @@ impl Agent {
         let heard = Box::new(move |sound, level| drop(tell.send(News::Heard(sound, level))));
         match (self.opens_sound)(self.settings.echo_suppression, heard) {
             Ok(sound) => self.sound = Some(sound),
-            Err(why) => log!("Mic/speaker unavailable ({why})."),
+            Err(why) => note(&format!("Mic/speaker unavailable ({why}).")),
         }
         self.sound.is_some()
     }
@@ -443,7 +436,7 @@ impl Agent {
             let Ok(frame) = screen.single() else { return Ok(Drawing::Nothing(text)) };
             let frame = Arc::new(frame);
             let found = match objects {
-                Some(objects) => things_in(&around, &frame, objects),
+                Some(objects) => things_in(&frame, objects),
                 None => {
                     let labels = Labels::new(around.eyes.clone());
                     labels.update(Some(frame.clone()));
@@ -464,7 +457,7 @@ impl Agent {
                 let Ok(items) = items(marks) else { return self.around.status("LISTENING", "") };
                 self.show_density(&density);
                 self.around.bar.send(Command::Draw { items, seconds: 14.0, replace: true });
-                self.ink_until = self.now() + 14.0;
+                self.ink_until = now() + 14.0;
                 self.around.status("LISTENING", "");
             }
             Drawing::Nothing(text) => {
@@ -472,13 +465,13 @@ impl Agent {
                 self.texts.push_back(text);
             }
             Drawing::Action(tool, result) => {
-                let ok = truth(&result["ok"]);
+                let ok = is_something(&result["ok"]);
                 match tool {
                     "clear_screen" if ok => self.ink_until = 0.0,
-                    "set_caption_style" if ok => self.ink_until = self.now() + 16.0,
+                    "set_caption_style" if ok => self.ink_until = now() + 16.0,
                     _ => {}
                 }
-                if !ok && !truth(&result["denied"]) {
+                if !ok && !is_something(&result["denied"]) {
                     self.notice("I couldn’t find that app or window.");
                 }
                 if self.texts.is_empty() {
@@ -490,8 +483,7 @@ impl Agent {
 
     fn show_density(&self, density: &[u8]) {
         if !density.is_empty() {
-            let map = base64(density).replace('-', "+").replace('_', "/");
-            self.around.bar.send(Command::Density { map });
+            self.around.bar.send(Command::Density { map: base64(density) });
         }
     }
 
@@ -524,10 +516,10 @@ impl Agent {
         self.lines += 1;
         let (number, tell) = (self.lines, self.tell.clone());
         let setup = live::setup(&self.settings, self.handle.as_deref());
-        let line = Line::open(&self.address, &self.settings.gemini_key, setup, self.around.eyes.clone(), move |what| {
+        let line = Line::open(&self.address, &self.settings.gemini_key, setup, move |what| {
             let _ = tell.send(News::Line(number, what));
         });
-        self.phase = Phase::Opening(self.now(), line);
+        self.phase = Phase::Opening(now(), line);
     }
 
     /// When something happens that nobody tells: a time that is over.
@@ -541,7 +533,7 @@ impl Agent {
     }
 
     fn look(&mut self) {
-        let now = self.now();
+        let now = now();
         match &self.phase {
             Phase::Opening(since, _) if now - since >= CONNECT_S => self.on_lost(""),
             Phase::Pause(until) if now >= *until => self.phase = Phase::Nothing,
@@ -573,12 +565,12 @@ impl Agent {
                 let phase = std::mem::replace(&mut self.phase, Phase::Nothing);
                 let Phase::Opening(since, line) = phase else { return self.phase = phase };
                 self.phase = Phase::Open(since, line);
-                let now = self.now();
+                let now = now();
                 (self.active_at, self.look_at, self.go_away_at) = (now, now + LOOK_S, None);
                 (self.model_speaking, self.model_busy, self.picture_sent) = (false, false, false);
                 self.screen.look_now();
                 self.around.status(if self.texts.is_empty() { "LISTENING" } else { "ACTING" }, "");
-                log!("Connected.");
+                note("Connected.");
                 self.send_sound();
                 self.send_text();
             }
@@ -606,7 +598,7 @@ impl Agent {
 
     fn uptime(&self) -> f64 {
         match &self.phase {
-            Phase::Opening(since, _) | Phase::Open(since, _) => self.now() - since,
+            Phase::Opening(since, _) | Phase::Open(since, _) => now() - since,
             _ => 0.0,
         }
     }
@@ -621,9 +613,9 @@ impl Agent {
         if why == "standby" {
             self.in_standby = true;
             self.screen.sleep(true);
-            log!("Idle standby (session paused cleanly — will wake on input).");
+            note("Idle standby (session paused cleanly — will wake on input).");
         } else {
-            log!("Seamlessly refreshing Gemini 4 Live connection...");
+            note("Seamlessly refreshing Gemini 4 Live connection...");
         }
     }
 
@@ -637,7 +629,7 @@ impl Agent {
         self.new_turn(Turn::default());
         self.around.bar.send(Command::AssistantDone);
         if let Some(why) = fatal(words) {
-            log!("Fatal error: {why}");
+            note(&format!("Fatal error: {why}"));
             self.around.status("ERROR", why);
             self.ended = "error";
             if self.voice_active {
@@ -656,20 +648,20 @@ impl Agent {
         self.backoff_s = (self.backoff_s * 1.8).min(15.0);
         // Only the number of what the other side has said, because its words can be about the person.
         let kind = words.split('.').next().filter(|kind| !kind.is_empty()).unwrap_or("it took too long");
-        log!(
+        note(&format!(
             "Live connection dropped ({}). Reconnecting in {delay:.1}s (attempt {})...",
             kind.trim_end_matches(" None"),
             self.failures
-        );
+        ));
         self.around.status("CONNECTING", &format!("Reconnecting ({delay:.0}s)..."));
-        self.phase = Phase::Pause(self.now() + delay);
+        self.phase = Phase::Pause(now() + delay);
     }
 
     // --- what goes to the model -------------------------------------------------------------
 
     fn on_picture(&mut self, frame: Frame) {
         let Phase::Open(_, line) = &self.phase else { return };
-        if self.screen.is_asleep() || self.now() - frame.at > 1.0 {
+        if self.screen.is_asleep() || now() - frame.at > 1.0 {
             return;
         }
         let frame = Arc::new(frame);
@@ -689,8 +681,8 @@ impl Agent {
             self.heard.pop_front();
         }
         self.heard.push_back(sound);
-        if matches!(self.phase, Phase::Open(..)) && self.now() - self.level_at >= LEVEL_S {
-            self.level_at = self.now();
+        if matches!(self.phase, Phase::Open(..)) && now() - self.level_at >= LEVEL_S {
+            self.level_at = now();
             self.around.bar.send(Command::AudioLevel { level });
         }
         self.send_sound();
@@ -700,7 +692,7 @@ impl Agent {
         if let Phase::Open(_, line) = &self.phase
             && !self.heard.is_empty()
         {
-            self.active_at = self.around.eyes.now();
+            self.active_at = now();
             self.heard.drain(..).for_each(|sound| line.send(Out::Sound(sound)));
         }
     }
@@ -710,7 +702,7 @@ impl Agent {
         if !matches!(self.phase, Phase::Open(..)) {
             return;
         }
-        let now = self.now();
+        let now = now();
         if self.waits.is_none()
             && let Some(text) = self.texts.pop_front()
         {
@@ -740,12 +732,12 @@ impl Agent {
             }
         }
         if let Some(go_away) = message.go_away {
-            log!("Server GoAway — finishing active turn before seamless resume...");
+            note("Server GoAway — finishing active turn before seamless resume...");
             // What the person has asked for already still gets its answer.
             if !self.model_busy && self.jobs.is_empty() && self.turn.request.is_empty() {
                 return self.on_end("go_away");
             }
-            self.go_away_at = Some(self.now() + (go_away.seconds() - 5.0).clamp(1.0, 8.0));
+            self.go_away_at = Some(now() + (go_away.seconds() - 5.0).clamp(1.0, 8.0));
         }
         for id in message.tool_call_cancellation.and_then(|cancelled| cancelled.ids).unwrap_or_default() {
             if let Some(at) = self.jobs.iter().position(|job| job.key == id)
@@ -773,7 +765,7 @@ impl Agent {
                 self.around.bar.send(Command::ClearAnswer);
             }
             self.turn.request += text;
-            self.active_at = self.now();
+            self.active_at = now();
             if heard.finished == Some(true) && STOP_WORDS.contains(&norm(&self.turn.request).as_str()) {
                 return self.stop_work();
             }
@@ -781,7 +773,7 @@ impl Agent {
         let calls = message.tool_call.and_then(|calls| calls.function_calls).unwrap_or_default();
         if !calls.is_empty() {
             self.model_busy = true;
-            self.active_at = self.now();
+            self.active_at = now();
             self.around.status("ACTING", "");
             self.turn.text.clear();
             self.turn.audio.clear();
@@ -797,7 +789,7 @@ impl Agent {
         let status = content.interaction_status.unwrap_or_default().to_uppercase();
         let goes_on = status.contains("IN_PROGRESS");
         if content.model_turn.is_some() || content.output_transcription.is_some() || goes_on {
-            self.active_at = self.now();
+            self.active_at = now();
             self.model_busy = true;
         }
         let written = content.output_transcription.is_some();
@@ -863,7 +855,7 @@ impl Agent {
             self.notice("I couldn't complete that step. Which item should I use?");
         }
         if turn.published && !turn.voice {
-            self.ink_until = self.now() + (turn.text.chars().count() as f64 * 0.07).max(12.0);
+            self.ink_until = now() + (turn.text.chars().count() as f64 * 0.07).max(12.0);
         }
         self.around.bar.send(Command::AssistantDone);
         self.new_turn(Turn::default());
@@ -909,7 +901,7 @@ impl Agent {
                 let request = self.turn.request.clone();
                 thread::spawn(move || {
                     if name == "draw_on_screen"
-                        && let Some(found) = found_for(&tools, &around, &request)
+                        && let Some(found) = found_for(&tools, &request)
                     {
                         args["items"] = json!(found);
                     }
@@ -924,13 +916,13 @@ impl Agent {
 
     fn on_done(&mut self, number: u64, result: Value) {
         let Some(job) = self.jobs.front().filter(|job| job.number == number) else { return };
-        if truth(&result["ok"]) && job.turn == self.turns {
+        if is_something(&result["ok"]) && job.turn == self.turns {
             self.turn.seen.insert(job.signature());
             match job.name.as_str() {
                 "clear_screen" => self.ink_until = 0.0,
                 "draw_on_screen" | "set_caption_style" => {
                     let seconds = job.args["duration_seconds"].as_f64().unwrap_or(16.0);
-                    self.ink_until = self.now() + seconds.min(90.0);
+                    self.ink_until = now() + seconds.min(90.0);
                 }
                 _ => {}
             }
@@ -947,7 +939,7 @@ impl Agent {
         }
         self.turn.result(&job.name, &result);
         self.send(live::result(&job.key, &job.name, &result));
-        self.active_at = self.now();
+        self.active_at = now();
         self.after(&job);
     }
 
@@ -973,9 +965,9 @@ fn use_tool(tools: &Tools, around: &Around, name: &str, args: &Value, leash: &Ar
 }
 
 /// The marks for a request that names them. Windows finds them better than the model does.
-fn found_for(tools: &Tools, around: &Around, request: &str) -> Option<Vec<Value>> {
+fn found_for(tools: &Tools, request: &str) -> Option<Vec<Value>> {
     let found = match (object_request(request), tools.labels.frame().filter(|_| tools.labels.is_fresh())) {
-        (Some(objects), Some(frame)) => things_in(around, &frame, objects),
+        (Some(objects), Some(frame)) => things_in(&frame, objects),
         _ => match named_marks(request) {
             marks if marks.is_empty() => marks,
             marks => tools.labels.snap(&json!(marks), true).unwrap_or_default(),
@@ -984,9 +976,9 @@ fn found_for(tools: &Tools, around: &Around, request: &str) -> Option<Vec<Value>
     Some(found).filter(|found| !found.is_empty())
 }
 
-fn things_in(around: &Around, frame: &Frame, objects: (&str, &str)) -> Vec<Value> {
+fn things_in(frame: &Frame, objects: (&str, &str)) -> Vec<Value> {
     let (most_wide, most_high) = objects::SIZE;
     let (wide, high) = (frame.shot.width(), frame.shot.height());
     let fits = (most_high as f64 * wide as f64 / high as f64).round() as usize;
-    locate(around.eyes.small(&frame.shot, most_wide.min(fits)).view(), objects)
+    locate(frame.shot.small(most_wide.min(fits)).view(), objects)
 }

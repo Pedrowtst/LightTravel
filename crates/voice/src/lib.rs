@@ -40,8 +40,6 @@ use lightsuit_settings::Settings;
 use agent::{Agent, News};
 
 /// Until the person closes it. early: what the person did while Lightsuit was still starting.
-///
-/// What it has to say about itself goes to the standard error output, which the app leads into its log.
 pub fn talk(settings: &Settings, overlay: Arc<Overlay>, desk: Arc<Desk>, early: Vec<Event>) -> Result<(), String> {
     if settings.gemini_key.is_empty() {
         let page = "https://aistudio.google.com/apikey";

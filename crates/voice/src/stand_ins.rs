@@ -1,23 +1,21 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! For tests: a desktop, a bar and rules that only write down what they are asked for.
+//! For tests: a desktop and a bar that only write down what they are asked for.
 
 use std::any::Any;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Instant;
 
 use lightsuit_bar::talk::{Command, Kind};
-use lightsuit_eyes::{Control, Label, Shot};
+use lightsuit_eyes::{Control, Label, Shot, now};
 use lightsuit_hands::{No, Opened, Step};
-use lightsuit_sight::{Image, Picture};
+use lightsuit_sight::Image;
 use lightsuit_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 
-use crate::around::{Around, Bar, Body, Diary, Eyes, Rows, Rules};
+use crate::around::{Around, Bar, Body, Diary, Eyes, Rows};
 use crate::leash::lock;
 
 /// A window that a test can change while something works in it.
 pub struct Desk {
-    pub started: Instant,
     pub shots: Mutex<Vec<Shot>>, // the last one stays
     pub blind: bool,             // there never is a picture
     pub rows: Mutex<Rows>,
@@ -42,7 +40,6 @@ pub struct Desk {
 impl Default for Desk {
     fn default() -> Desk {
         Desk {
-            started: Instant::now(),
             shots: Mutex::new(vec![shot(64, 36, 1, 40)]),
             blind: false,
             rows: Mutex::default(),
@@ -91,7 +88,7 @@ fn first<T: Clone>(all: &Mutex<Vec<T>>) -> T {
 
 impl Desk {
     pub fn around(self: &Arc<Desk>) -> Around {
-        Around { bar: self.clone(), diary: self.clone(), rules: self.clone(), eyes: self.clone(), body: self.clone() }
+        Around { bar: self.clone(), diary: self.clone(), eyes: self.clone(), body: self.clone() }
     }
 
     fn does(&self, what: String) -> Result<(), No> {
@@ -142,42 +139,12 @@ impl Diary for Desk {
     }
 }
 
-/// Only a few words of the real rules, which are in a crate of their own.
-impl Rules for Desk {
-    fn blocked(&self, _: &str, args: &Value) -> bool {
-        args.to_string().contains("PowerShell")
-    }
-    fn sensitive(&self, tool: &str, args: &Value) -> bool {
-        let words = ["label", "target_description", "element_query"].map(|name| args[name].to_string());
-        args.get("review").is_some()
-            || (tool == "window_control" && args["action"] == "close")
-            || (tool == "type_text" && (args["press_enter"] == true || args["text"].to_string().contains("\\n")))
-            || words.iter().any(|words| words.contains("Send") || words.contains("Delete"))
-    }
-    fn review_text(&self, _: &str, args: &Value) -> String {
-        match (args["review"].as_str(), args["target"].as_str()) {
-            (Some(effect), _) => effect.to_owned(),
-            (_, Some(target)) => format!("Continue with “{target}”?"),
-            _ => "Continue?".to_owned(),
-        }
-    }
-}
-
 impl Eyes for Desk {
-    fn now(&self) -> f64 {
-        self.started.elapsed().as_secs_f64()
-    }
     fn grab(&self) -> Result<Shot, String> {
         if self.blind {
             return Err("it is dark".to_owned());
         }
-        Ok(Shot { at: self.now(), ..first(&self.shots) })
-    }
-    fn small(&self, shot: &Shot, _: usize) -> Image {
-        Image::of(shot.view())
-    }
-    fn jpeg(&self, _: Picture, _: u8) -> Vec<u8> {
-        b"picture".to_vec()
+        Ok(Shot { at: now(), ..first(&self.shots) })
     }
     fn read(&self, _: &Shot) -> Rows {
         lock(&self.rows).clone()
@@ -245,9 +212,6 @@ impl Body for Desk {
     }
     fn press(&self, window: Window, keys: &[String]) -> Result<(), No> {
         self.does(format!("press {} {}", window.0, keys.join("+")))
-    }
-    fn way_along(&self, points: &[(f64, f64)], _: bool) -> Vec<Step> {
-        points.iter().map(|(x, y)| (x.round_ties_even() as i32, y.round_ties_even() as i32, 0.0)).collect()
     }
     fn draw(&self, window: Window, way: &[Step]) -> Result<(), No> {
         self.does(format!("draw {} {:?}", window.0, way.iter().map(|(x, y, _)| (*x, *y)).collect::<Vec<_>>()))
