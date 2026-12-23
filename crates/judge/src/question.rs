@@ -4,11 +4,11 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+use lightsuit_web::{Client, Reply, Trouble as Lost};
 use serde::de::{DeserializeOwned, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Trouble;
-use crate::web::{Client, Lost, Reply};
 
 /// Names with something to each of them, in their own order. The same name counts once.
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -12,7 +12,7 @@ use std::time::Duration;
 use std::{mem, slice};
 
 use lightsuit_sight::Image;
-use lightsuit_windows::{Area, Window};
+use lightsuit_windows::{Area, Window, app_inside, frame_of, menus_of, title_of, why_unseen};
 use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::Graphics::Capture::{
     Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
@@ -26,7 +26,6 @@ use windows::Win32::System::WinRT::Direct3D11::IDirect3DDxgiInterfaceAccess;
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::core::{Error, IInspectable, Interface, Result as Done, factory};
 
-use crate::desk::{app_inside, frame_of, menus_of, title_of, why_unseen};
 use crate::gpu::{Gpu, gpu};
 use crate::printer::{print_parts, print_window};
 use crate::scale::{copy_of, pixels_of};

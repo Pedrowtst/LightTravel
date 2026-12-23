@@ -13,7 +13,7 @@ use std::thread::{self, sleep};
 use std::time::Duration;
 
 use lightsuit_sight::{Image, Rgb};
-use lightsuit_windows::{Area, Window};
+use lightsuit_windows::{Area, Window, frame_of, outline_of, title_of};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::CoGetApartmentType;
@@ -21,7 +21,6 @@ use windows::Win32::UI::Controls::BST_CHECKED;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
-use crate::desk::{frame_of, outline_of, title_of};
 use crate::gpu::gpu;
 use crate::paper::Paper;
 use crate::win::{count_in_pixels, handle};

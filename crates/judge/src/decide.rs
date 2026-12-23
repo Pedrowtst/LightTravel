@@ -9,11 +9,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use lightsuit_eyes::{base64, jpeg};
+use lightsuit_web::{Client, Reply};
 use serde::Serialize;
 
 use crate::map::{Map, PLAIN_PIXELS};
 use crate::question::*;
-use crate::web::{Client, Reply};
 use crate::{Apart, Choice, Judge, TIMEOUT, Trouble};
 
 const GOOGLE: &str = "https://generativelanguage.googleapis.com/v1beta";

@@ -12,18 +12,7 @@ mod map;
 mod question;
 
 #[cfg(test)]
-mod stand_in;
-#[cfg(test)]
 mod tests;
-
-/// The way to the services.
-mod web {
-    #[cfg(test)]
-    pub use crate::stand_in::Client;
-    #[cfg(not(test))]
-    pub use lightsuit_web::Client;
-    pub use lightsuit_web::{Reply, Trouble as Lost};
-}
 
 use std::collections::BTreeSet;
 use std::sync::Arc;

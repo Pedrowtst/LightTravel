@@ -11,14 +11,13 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use lightsuit_windows::{Area, Window};
+use lightsuit_windows::{Area, Window, is_ours};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Accessibility::*;
 use windows::core::{BSTR, Error, Interface, Result as Done};
 
 use crate::Control;
-use crate::desk::is_ours;
 use crate::win::{count_in_pixels, handle, keep_com};
 use crate::words::{meant, split};
 

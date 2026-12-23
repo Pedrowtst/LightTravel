@@ -5,11 +5,11 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use lightsuit_eyes::norm;
+use lightsuit_web::Client;
 use serde::{Deserialize, Serialize};
 
 use crate::map::Map;
 use crate::question::{checked, needed, post, reachable, were_apart};
-use crate::web::Client;
 use crate::{Apart, Choice, Judge, TIMEOUT, Trouble};
 
 const TASK: &str = "You control a mouse. You get a rule and the words now on the screen, row by row. ";

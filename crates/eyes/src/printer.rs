@@ -7,13 +7,12 @@
 //! but this window can get into the picture.
 
 use lightsuit_sight::{Image, Picture, Pixel};
-use lightsuit_windows::{Area, Window};
+use lightsuit_windows::{Area, Window, frame_of, menus_of, outline_of};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{IsHungAppWindow, PW_RENDERFULLCONTENT};
 
-use crate::desk::{frame_of, menus_of, outline_of};
 use crate::paper::Paper;
 use crate::scale::{Way, copy_of, pixels_of, resized};
 use crate::win::{count_in_pixels, handle};

@@ -50,8 +50,8 @@ fn answer(line: &TcpStream, talk: &Mutex<Talk>) -> Option<()> {
     let mut talk = talk.lock().unwrap();
     talk.asked.push(json!({"method": how, "path": path.split(' ').next(), "headers": headers, "body": body}));
     let (status, text) = talk.replies.pop_front().unwrap_or((599, "nobody expected this question".into()));
-    let mut line = line;
-    write!(line, "HTTP/1.1 {status} So\r\nContent-Length: {}\r\n\r\n{text}", text.len()).ok()
+    let whole = format!("HTTP/1.1 {status} So\r\nContent-Length: {}\r\n\r\n{text}", text.len());
+    (&*line).write_all(whole.as_bytes()).ok() // at once, or the network waits between its parts
 }
 
 /// Python makes its files of pictures with another encoder, and for Google in another format.
@@ -183,7 +183,6 @@ fn a_picture_with_a_ruler() {
 }
 
 /// Windows has another font than Python, but the letters are as large and stand at the same places.
-#[cfg(windows)]
 #[test]
 fn the_ruler_is_the_same() {
     let expected: Value = serde_json::from_str(include_str!("../tests/expected/judges.json")).unwrap();

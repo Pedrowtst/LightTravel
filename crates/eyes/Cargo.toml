@@ -54,4 +54,4 @@ features = [
 
 [target.'cfg(windows)'.dev-dependencies.windows] # what only the tests need
 workspace = true
-features = ["Win32_Graphics_Dwm", "Win32_System_LibraryLoader", "Win32_UI_Controls"]
+features = ["Win32_UI_Controls"]

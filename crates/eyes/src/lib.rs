@@ -25,15 +25,6 @@ mod win;
 #[cfg(windows)]
 mod window_screen;
 
-/// What is where on the desktop.
-#[cfg(all(windows, not(test)))]
-mod desk {
-    pub use lightsuit_windows::{app_inside, frame_of, is_ours, menus_of, outline_of, title_of, why_unseen};
-}
-#[cfg(all(windows, test))]
-#[path = "stand_in.rs"]
-mod desk;
-
 #[cfg(all(windows, test))]
 mod tests;
 
