@@ -53,18 +53,26 @@ fn where_the_wheel_goes() {
         let mi = MOUSEINPUT { dwFlags: flags, ..Default::default() };
         unsafe { SendInput(&[INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }], size_of::<INPUT>() as i32) };
     };
-    let wheels = |of: &App| of.said().into_iter().filter(|line| line.starts_with("wheel")).collect::<Vec<_>>();
+    let only = |of: &App, what: &str| {
+        let lines = of.said().into_iter().filter(|line| line.starts_with(what));
+        lines.map(|line| line.split(' ').take(3).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()
+    };
     let middle = |window: Window| {
         let area = outline_of(window);
         ((area.left + area.right) / 2, (area.top + area.bottom) / 2)
     };
-    // How it comes out: moved away on top of all, moved away only, moved away and theirs raised, or raised by the hands.
-    for how in ["on top", "moved", "raised theirs", "by the hands", "by the hands in a corner"] {
-        for (clicked, wait) in [(false, 0), (false, 300), (true, 0), (true, 300)] {
-            for turn in 0..3 {
-                place_window(app.window, Some((100, 100)), NOT_ON_TOP);
-                raise_window(theirs.window);
-                until("theirs is in front", || front_window() == theirs.window);
+    // How it comes out from under theirs.
+    for how in ["moved", "moved and theirs raised", "on top", "on top there", "raised", "by the hands"] {
+        for (clicked, wait) in [(false, 0), (false, 50), (false, 500), (true, 0)] {
+            if clicked && how == "by the hands" {
+                continue; // the person would be busy then, and it stays where it is
+            }
+            for turn in 0..2 {
+                place_window(app.window, Some((100, 100)), Window::NONE);
+                for window in [app.window, theirs.window] {
+                    raise_window(window);
+                    until("it is in front", || front_window() == window);
+                }
                 until("it is covered", || !is_visible_at(app.window, 300.0, 230.0));
                 unsafe { SetCursorPos(320, 230) }.unwrap();
                 if clicked {
@@ -72,42 +80,45 @@ fn where_the_wheel_goes() {
                     button(false);
                     theirs.says("up");
                     until("it is known", || watch.last_used().0 == theirs.window);
-                } else if how.starts_with("by the hands") {
-                    until("nobody is busy", || watch.last_used().1 > 11.0 || !watch.last_used().0.is_some());
+                } else if how == "by the hands" {
+                    until("nobody is busy", || watch.last_used().1 > 10.5);
                 }
                 ms(100);
-                app.said();
-                theirs.said();
                 match how {
+                    "moved" => place_window(app.window, Some((620, 80)), Window::NONE),
+                    "moved and theirs raised" => {
+                        place_window(app.window, Some((620, 80)), Window::NONE);
+                        raise_window(theirs.window);
+                    }
                     "on top" => {
                         place_window(app.window, Some((620, 80)), ON_TOP);
                         place_window(app.window, None, NOT_ON_TOP);
                     }
-                    "moved" => place_window(app.window, Some((620, 80)), Window::NONE),
-                    "raised theirs" => {
-                        place_window(app.window, Some((620, 80)), Window::NONE);
-                        raise_window(theirs.window);
+                    "on top there" => {
+                        place_window(app.window, None, ON_TOP);
+                        place_window(app.window, None, NOT_ON_TOP);
                     }
+                    "raised" => raise_window(app.window),
                     _ => {}
                 }
                 let (x, y) = middle(app.window);
-                let (x, y) = if how.ends_with("corner") { (x - 150, y - 60) } else { (x, y) };
-                unsafe { SetCursorPos(300, 200) }.unwrap();
+                unsafe { SetCursorPos(180, 330) }.unwrap();
                 ms(wait);
-                let before = window_at(x as f64, y as f64) == app.window;
-                let way = hands.scroll(app.window, x, y, "down", 2);
-                let after = window_at(x as f64, y as f64) == app.window;
-                ms(150);
-                say(&format!(
-                    "wheel, {how}, clicked {clicked}, {wait} ms, turn {turn}: {} at {x},{y}, showed {before} {after}, \
-                     it {:?}, theirs {:?}",
-                    way.map_or_else(|no| no.to_string().chars().take(30).collect(), |way| format!("{way:?}")),
-                    wheels(&app),
-                    wheels(&theirs)
-                ));
-                if clicked && how.starts_with("by the hands") {
-                    break; // the person counts as busy now, for ten seconds
+                app.said();
+                theirs.said();
+                let mut line = format!("wheel, {how}, clicked {clicked}, {wait} ms, turn {turn}:");
+                for one in ["first", "second", "click"] {
+                    let there = window_at(x as f64, y as f64) == app.window;
+                    let (way, what) = match one {
+                        "click" => (hands.click(app.window, x, y, "left", 1), "down"),
+                        _ => (hands.scroll(app.window, x, y, "down", 2), "wheel"),
+                    };
+                    ms(120);
+                    let way = way.map_or_else(|no| no.to_string().chars().take(25).collect(), |way| format!("{way:?}"));
+                    line +=
+                        &format!(" {one} {way} {there} it {:?} theirs {:?};", only(&app, what), only(&theirs, what));
                 }
+                say(&line);
             }
         }
     }
