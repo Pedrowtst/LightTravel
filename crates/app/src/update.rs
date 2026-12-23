@@ -343,6 +343,9 @@ fn clear(folder: &Path) -> bool {
 /// Only the version in use and the one before it are worth their space.
 fn tidy(home: &Path) {
     let (now, before) = (in_use(home), before(home));
+    if now.is_empty() {
+        return; // nobody knows what is needed
+    }
     let versions = fs::read_dir(home.join("versions")).into_iter().flatten().flatten();
     let mut versions: Vec<PathBuf> = versions.map(|version| version.path()).collect();
     let is_kept =
@@ -350,7 +353,7 @@ fn tidy(home: &Path) {
     versions.retain(|folder| is_kept(folder) || !clear(folder));
     // All versions in Python shared one Python, which was brought by uv. The connectors that AI apps have open still use it.
     let is_python = |folder: &PathBuf| folder.join(".venv").join("pyvenv.cfg").is_file();
-    if !now.is_empty() && !is_python(&home.join("current")) {
+    if !is_python(&home.join("current")) {
         let _ = fs::remove_file(home.join("uv.exe"));
         let _ = fs::remove_dir_all(home.join("cache"));
         if !versions.iter().any(is_python) {
@@ -885,6 +888,25 @@ mod tests {
         assert!(!updates.is_busy());
         assert_eq!(test.shown(), [news(News::Busy, "", "Downloading"), news(News::Wait, "1.1", "")].concat());
         assert_eq!(test.way.started.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn it_deletes_nothing_when_it_does_not_know_what_is_in_use() {
+        let home = Folder::new();
+        home.put("versions/1.0/x", "");
+        home.put("versions/1.1/x", "");
+        home.put("uv.exe", "");
+        tidy(&home);
+        assert_eq!(
+            (home.names("versions"), home.names("")),
+            (vec!["1.0".into(), "1.1".into()], vec!["uv.exe".into(), "versions".to_string()])
+        );
+        home.put("current/src/lightsuit/__init__.py", "__version__ = \"1.1\"");
+        tidy(&home);
+        assert_eq!(
+            (home.names("versions"), home.names("")),
+            (vec!["1.1".into()], vec!["current".into(), "versions".to_string()])
+        );
     }
 
     #[test]

@@ -5,7 +5,7 @@
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::fs::OpenOptionsExt;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, IntoRawHandle, OwnedHandle};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -288,17 +288,6 @@ pub fn use_the_console() -> bool {
             let _ = handle.map(|handle| SetStdHandle(which, handle));
         }
         there_is_one
-    }
-}
-
-/// From now on, everything that this program says goes into a file, unless somebody already listens to it.
-pub fn speak_into(file: fs::File) {
-    let handle = HANDLE(file.into_raw_handle()); // for as long as the program lives
-    for which in [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-        if leads_to(which).is_none() {
-            // SAFETY: nobody closes the handle any more.
-            let _ = unsafe { SetStdHandle(which, handle) };
-        }
     }
 }
 

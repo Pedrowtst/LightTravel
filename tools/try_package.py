@@ -15,6 +15,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -38,9 +39,12 @@ kernel.OpenProcess.restype = W.HANDLE
 BLACK = 0  # windows that were there before
 
 
+ASKED = []  # what the server was asked for
+
+
 class Quiet(SimpleHTTPRequestHandler):
-    def log_message(self, *_) -> None:
-        pass
+    def log_message(self, form: str, *what) -> None:
+        ASKED.append(f"{time.strftime('%X')} {form % what}")
 
 
 def complain(what: str) -> None:
@@ -220,7 +224,7 @@ def about(program: Path) -> str:
 class Person(threading.Thread):
     """Sits at this computer and answers Lightsuit's bar with the real mouse. Nothing in Lightsuit knows that this is a trial."""
 
-    YES = "Allow for this task", "Allow", "Update"  # the first of them that is there
+    YES = "Allow for this task", "Allow"  # the first of them that is there
     EYES = """
         $ErrorActionPreference = 'SilentlyContinue'
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -241,10 +245,11 @@ class Person(threading.Thread):
 
     def __init__(self) -> None:
         super().__init__(name="the person", daemon=True)
-        self.answers = 0
+        self.answers, self.diary = 0, [""]  # what there was to press, and since when
         self.eyes = subprocess.Popen(
             ["powershell", "-NoProfile", "-Command", self.EYES], env=os.environ | {"LS_HOME": str(HOME)},
-            stdout=subprocess.PIPE, encoding="utf-8", errors="replace", creationflags=QUIETLY,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace",
+            creationflags=QUIETLY,
         )  # fmt: skip
         self.start()
 
@@ -256,6 +261,8 @@ class Person(threading.Thread):
                 there[name] = int(x), int(y)
                 continue
             place = next((there[name] for name in self.YES if name in there), None)
+            if self.diary[-1][9:] != (names := " | ".join(sorted(there))):
+                self.diary.append(f"{time.strftime('%X')} {names}")
             there.clear()
             since = place and (since or time.monotonic())
             if since and time.monotonic() - since > 0.6:  # nobody reads faster, and the bar would not believe it
@@ -312,6 +319,7 @@ def install(package: Path, place: Path) -> str:
 
 
 def check(version: str) -> None:
+    is_python = (PROGRAMS / "python.exe").exists()
     said = run(PROGRAMS / "lightsuit.exe", "--version")
     assert said == f"Lightsuit {version}", said
     app = App()
@@ -328,12 +336,38 @@ def check(version: str) -> None:
         photo(f"{version} is open")
         print(f"  an AI app looks: {app.look()}")
         photo(f"{version} after a look")
-        assert black_windows() == BLACK, "a black window has opened"
+        if black := black_windows() - BLACK:
+            assert is_python, f"{black} black windows have opened"
+            print(f"  with {black} black windows")  # 0.5.0 did that
         assert f"Lightsuit {version}" in in_a_console("--version")
     app.quit()
-    if not (PROGRAMS / "python.exe").exists():
+    if not is_python:
         assert about(PROGRAMS / "lightsuit.exe") == f"Lightsuit {version}", about(PROGRAMS / "lightsuit.exe")
     print(f"  {version} works: version, connector, tools" + ("" if PORTABLE else ", shortcuts, list of apps"), flush=True)
+
+
+def without_it() -> None:
+    """An AI app needs the desktop, and Lightsuit is not open. A small host comes by itself, and leaves when it is opened."""
+    is_open(b"WAKE 999\n")
+    wait("it closes", lambda: "lightsuit-gui.exe" not in running(HOME))
+    app = App()
+    print(f"  while it is not open, an AI app looks: {app.look()}")
+    assert not is_open() and "lightsuit.exe" in running(HOME), running(HOME)
+    os.startfile(next(shortcuts()))  # as with a double click on the desktop
+    until("opened by its shortcut, it takes over", lambda: is_open() and "lightsuit.exe" not in running(HOME))
+    print(f"  and the AI app looks again: {app.look()}", flush=True)
+    app.quit()
+
+
+def back_and_forth(old: str, new: str) -> None:
+    """To the version from before the update, and from there to this one again, each with what that version has for it."""
+    for version in (old, new):
+        run(PROGRAMS / "lightsuit.exe", "update", "--back")
+        app, said = App(), run(PROGRAMS / "lightsuit.exe", "--version")
+        assert said == f"Lightsuit {version}", said
+        assert len(app.ask("tools/list")["tools"]) == 4
+        app.quit()
+    print(f"  back to {old} and to {new} again works", flush=True)
 
 
 def measure() -> None:
@@ -344,11 +378,15 @@ def measure() -> None:
         wait("it closes", lambda: not running(HOME))
         time.sleep(1)
         began = time.perf_counter()
-        subprocess.Popen([PROGRAMS / "lightsuit-gui.exe"], cwd=HOME, close_fds=True)
+        subprocess.Popen([PROGRAMS / "lightsuit-gui.exe"], cwd=HOME, close_fds=True, env=os.environ | {"LIGHTSUIT_TIMES": "1"})
         wait("its bar can be seen", can_be_seen, step=0.002)
         times.append(round((time.perf_counter() - began) * 1000))
         wait("it is open", is_open)
-    print(f"  from opening it to its bar: {sorted(times)[2]} ms, the middle one of {times}", flush=True)
+    print(f"  from opening it to the window of its bar: {sorted(times)[2]} ms, the middle one of {times}")
+    # The bar in Rust also says itself when it has drawn its first picture.
+    log = (HOME / "data" / "logs" / "lightsuit-gui.log").read_text(encoding="utf-8", errors="replace")
+    if drawn := sorted(float(ms) for ms in re.findall(r"([\d.]+) ms .* first picture", log)):
+        print(f"  from opening it to its first picture: {drawn[len(drawn) // 2]:.0f} ms, the middle one of {drawn}", flush=True)
 
 
 def update(dist: Path, place: Path) -> str:
@@ -370,14 +408,15 @@ def update(dist: Path, place: Path) -> str:
         wait("it closes", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old))
         for name in ("update-looked", "update-seen"):
             (HOME / "data" / name).unlink(missing_ok=True)
-        # As on every computer: some time after it was opened it offers the new one, and the person presses "Update".
+        # As on every computer: some time after it was opened it offers the new one, and the person presses "Update". For a
+        # screen reader, 0.5.0 calls that button "Allow", and the one with "What is new" on it "Allow for this task".
+        Person.YES = "Update", "Allow"
         subprocess.Popen([PROGRAMS / "lightsuit-gui.exe"], cwd=HOME, close_fds=True, env=os.environ | there)
-        until("the person has pressed Update, and the new one is laid out", lambda: version_in(HOME / "current") != old, 300)
+        until("the person has pressed Update, and the new one is laid out", lambda: version_in(HOME / "current") != old, 120)
         until("the new one has opened itself", lambda: "lightsuit-gui.exe" in running(HOME / "versions" / new["version"]))
         until(f"{old} has made room for it", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old) and is_open())
         time.sleep(2)
         photo(f"{new['version']} right after the update")
-        assert black_windows() == BLACK, "a black window has opened"
         print(f"  the AI app still has the connector of {old}, and looks: {app.look()}")
     server.shutdown()
     assert version_in(HOME / "current") == new["version"], version_in(HOME / "current")
@@ -404,28 +443,47 @@ def main() -> None:
     ask.add_argument("dist", type=Path, help="the folder with Lightsuit-Windows.zip and latest.json")
     ask.add_argument("--before", type=Path, help="the package of an older version, to update from")
     args = ask.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
     if not (PORTABLE or os.environ.get("CI")):
         raise SystemExit("This installs and removes Lightsuit for real, so it only runs on a test machine.")
     if HOME.exists():
         raise SystemExit(f"{HOME} is already there.")
     global BLACK
     BLACK, person = black_windows(), None if PORTABLE else Person()
-    with tempfile.TemporaryDirectory(prefix="try lightsuit ", ignore_cleanup_errors=True) as place:
-        for name in ("new", "old", "site"):
-            (Path(place) / name).mkdir()
-        check(install(args.dist / "Lightsuit-Windows.zip", Path(place) / "new"))
-        if not PORTABLE:
-            measure()
-        remove()
-        if args.before:
-            check(install(args.before, Path(place) / "old"))
+    # Whatever hangs, the end of this is not to wait for: a quarter of an hour is several times what all of it takes.
+    limit = threading.Timer(900, lambda: (print("IT TAKES FAR TOO LONG", flush=True), person and person.eyes.kill(), os._exit(1)))
+    limit.daemon = True
+    limit.start()
+    try:
+        with tempfile.TemporaryDirectory(prefix="try lightsuit ", ignore_cleanup_errors=True) as place:
+            for name in ("new", "old", "site"):
+                (Path(place) / name).mkdir()
+            check(install(args.dist / "Lightsuit-Windows.zip", Path(place) / "new"))
             if not PORTABLE:
+                without_it()
                 measure()
-            check(update(args.dist, Path(place) / "site"))
             remove()
-    if person:
-        print(f"The person has allowed something {person.answers} times.")
-        person.eyes.kill()
+            if args.before:
+                old = install(args.before, Path(place) / "old")
+                check(old)
+                if not PORTABLE:
+                    measure()
+                new = update(args.dist, Path(place) / "site")
+                back_and_forth(old, new)
+                check(new)
+                remove()
+        if person:
+            print(f"The person has allowed something {person.answers} times.")
+    except BaseException:
+        photo("where it stopped")
+        print("\nWhat the person could press:", *(person.diary[-20:] if person else []), sep="\n  ")
+        print("What the server was asked for:", *ASKED[-10:], sep="\n  ")
+        for log in (HOME / "data" / "logs").glob("*.log"):
+            print(f"{log.name}:", *log.read_text(encoding="utf-8", errors="replace").splitlines()[-25:], sep="\n  ")
+        raise
+    finally:
+        if person:
+            person.eyes.kill()  # or whoever reads our output would wait for it
     print("Everything worked.")
 
 
