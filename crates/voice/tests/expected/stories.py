@@ -81,7 +81,8 @@ STORIES = {
         *BEGIN, calls(call("open_app", target="slow"), CLOSE | {"id": "c2"}), ["busy"], button("stop_action"), ["closed"],
     ],
     "a question": [
-        text("What is eight times seven?"), ["connect"], ["hear", "text"], said("Fifty"), said("-six."), DONE, END,
+        text("What is eight times seven?"), ["connect"], ["hear", "text"], said("Fifty"), said("-six."), content(generationComplete=True),
+        ["say", {"usageMetadata": {"totalTokenCount": 812, "responseTokensDetails": [{"modality": "AUDIO", "tokenCount": 9}]}}], DONE, END,
         ["wait", 0.3], text("Quanto é dois mais dois?"), ["hear", "text"], content(modelTurn={"parts": [{"text": "hm", "thought": True}, {"text": "Quatro."}]}), DONE, END,
     ],
     "a step that fails": [*BEGIN, calls(call("open_app", target="missing")), ["hear", "result"], said("Sorry.", turnComplete=True), END],
@@ -99,6 +100,9 @@ STORIES = {
     "it has to go, and the turn does not end": [
         *BEGIN, HANDLE, said("Well"), ["say", {"goAway": {"timeLeft": "3s"}}], ["closed"], ["connect"],
     ],
+    "it has to go, and a tool still works": [
+        *BEGIN, HANDLE, calls(call("open_app", target="slow")), ["busy"], ["say", {"goAway": {"timeLeft": "3s"}}], ["closed"], ["connect"],
+    ],
     "a session that cannot be resumed": [
         *BEGIN, HANDLE, ["say", {"sessionResumptionUpdate": {"resumable": False}}], DONE, END, ["say", {"goAway": {}}], ["closed"],
         ["connect"],
@@ -106,6 +110,10 @@ STORIES = {
     "closed for a rule": [*BEGIN, HANDLE, DONE, END, ["close", 1008, "policy: too long"], ["see", "status", "CONNECTING"], ["connect"]],
     "it breaks off": [
         *BEGIN, ["drop"], ["see", "status", "CONNECTING"], text("Open the other one"), ["connect"], ["hear", "text"], DONE, END,
+    ],
+    "it says goodbye": [*BEGIN, HANDLE, ["close", 1000, ""], ["see", "status", "CONNECTING"], ["connect"]],
+    "it breaks off while it asks": [
+        *BEGIN, calls(CLOSE), ["see", "approval_request", None], ["drop"], ["see", "status", "CONNECTING"], ["connect"],
     ],
     "nonsense": [*BEGIN, ["raw", "what?"], ["see", "status", "CONNECTING"], ["connect"]],
     "a wrong key": [
@@ -147,6 +155,23 @@ STORIES = {
         button("toggle_mic"), ["connect"], ["look"], spoken("Tell me everything"), said("Once upon", modelTurn=sound(7)), content(interrupted=True),
         ["see", "status", "LISTENING"], spoken("What time is it?"), said("Noon.", modelTurn=sound(9)), DONE, END,
     ],
+    "voice goes off while it speaks": [
+        button("toggle_mic"), ["connect"], ["look"], spoken("What is this?"), said("A clock", modelTurn=sound(7)), ["see", "status", "SPEAKING"],
+        button("toggle_mic"), ["hear", "end"], said(" on the wall.", modelTurn=sound(8)), DONE, END,
+    ],
+    "typed while it speaks": [
+        button("toggle_mic"), ["connect"], ["look"], spoken("Tell me everything"), said("Once upon", modelTurn=sound(7)),
+        ["see", "status", "SPEAKING"], text("Open calculator"), ["closed"], ["connect"], ["hear", "text"], calls(OPEN), ["hear", "result"],
+        DONE, END,
+    ],
+    "spoken while a tool works": [
+        button("toggle_mic"), ["connect"], ["look"], text("Open the calculator now."), ["hear", "text"], calls(call("open_app", target="short")),
+        ["busy"], spoken("What time is it?"), said("Noon.", modelTurn=sound(9)), DONE, ["wait", 1], spoken(" And where?"),
+        said("Here.", modelTurn=sound(8)), DONE, END,
+    ],
+    "it hears from the start": [["connect"], ["look"], ["mic", [5]], ["hear", "sound"], spoken("What is this?"), said("A clock.", modelTurn=sound(7)), DONE, END],
+    "no microphone": [button("toggle_mic"), END, *BEGIN, DONE, END],
+    "no microphone from the start": [["connect"], text("Open the calculator now."), ["hear", "text"], DONE, END],
     "spoken words before the line is open": [button("toggle_mic"), ["knock"], ["mic", [1, 2]], ["wait", 0.1], ["answer"], ["look"], ["hear", "sound"], ["hear", "sound"]],
     "the word stop": [
         button("toggle_mic"), ["connect"], ["look"], HANDLE, spoken("Open the"), calls(call("open_app", target="slow")), ["busy"],
@@ -156,6 +181,13 @@ STORIES = {
         *BEGIN, calls(call("open_app", target="slow"), call("open_app", "c2", target="Paint")), ["busy"],
         ["say", {"toolCallCancellation": {"ids": ["c1"]}}], ["hear", "result"], DONE, END,
     ],
+    "a call taken back when all is said": [
+        *BEGIN, calls(call("open_app", target="slow")), ["busy"], DONE, ["wait", 0.2], ["say", {"toolCallCancellation": {"ids": ["c1"]}}], END,
+    ],
+    "two sentences before the line is open": [
+        text("Open the calculator now."), ["knock"], text("Open the other one"), ["closed"], ["connect"], ["hear", "text"], DONE, END,
+    ],
+    "closed in the middle of the work": [*BEGIN, calls(call("open_app", target="slow")), ["busy"]],
     "it rests and wakes up": [
         *BEGIN, HANDLE, DONE, END, ["closed"], ["wait", 0.3], text("Open it again"), ["connect"], ["hear", "text"], DONE, END,
     ],
@@ -166,6 +198,24 @@ STORIES = {
     "without the model": [
         ["see", "status", "LISTENING"], text("Open calculator"), ["see", "status", "LISTENING"], text("open settings"),
         ["see", "status", "LISTENING"], text("clear drawings"), ["see", "status", "LISTENING"], ["wait", 0.2],
+    ],
+    "without the model, and yes": [
+        text("Open calculator"), ["see", "approval_request", None], button("approval_response", approved=True), ["see", "status", "LISTENING"],
+        ["wait", 0.2],
+    ],
+    "without the model, and no": [
+        text("Open calculator"), ["see", "approval_request", None], button("approval_response", approved=False), ["see", "status", "LISTENING"],
+        ["wait", 0.2],
+    ],
+    "without the model, and stopped while it asks": [
+        text("Open calculator"), ["see", "approval_request", None], button("stop_action"), ["see", "status", "LISTENING"], ["wait", 0.2],
+    ],
+    "without the model, while it is paused": [
+        button("toggle_pause"), text("Open calculator"), END, ["see", "status", "LISTENING"], button("toggle_pause"), ["wait", 0.2],
+    ],
+    "without the model, and something else meanwhile": [
+        ["see", "status", "LISTENING"], text("Open documents"), ["busy"], text("Open calculator"), ["see", "status", "LISTENING"],
+        ["see", "status", "LISTENING"], ["wait", 0.2],
     ],
     "written on the screen": [
         text('Write "Try this" on screen'), ["see", "draw", None], ["see", "status", "LISTENING"], text("make it blue"), ["see", "style", None],
@@ -189,4 +239,10 @@ SETTINGS = {
     "it rests and wakes up": {"standby": 0.7},
     "a model that thinks in the background": {"thinking": "low"},
     "voice is off": {"text_only": True},
+    "it hears from the start": {"voice": True},
+    "no microphone": {"deaf": True},
+    "no microphone from the start": {"voice": True, "deaf": True},
+    "without the model, and yes": {"approval": "all"},
+    "without the model, and no": {"approval": "all"},
+    "without the model, and stopped while it asks": {"approval": "all"},
 }

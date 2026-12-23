@@ -747,6 +747,7 @@ impl Agent {
                 && let Some(job) = self.jobs.remove(at)
             {
                 job.leash.cut();
+                self.after(&job);
             }
         }
         let content = message.server_content;
@@ -942,7 +943,12 @@ impl Agent {
         self.turn.result(&job.name, &result);
         self.send(live::result(&job.key, &job.name, &result));
         self.active_at = self.now();
-        if self.turn.finished && self.jobs.is_empty() {
+        self.after(&job);
+    }
+
+    /// The model may have said all before its last tool was through.
+    fn after(&mut self, job: &Job) {
+        if job.turn == self.turns && self.turn.finished && self.jobs.is_empty() {
             self.finish_turn();
         }
     }

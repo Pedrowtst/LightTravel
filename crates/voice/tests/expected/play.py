@@ -101,9 +101,12 @@ class Desk:
 
 async def open_app(target: str, begun: asyncio.Event) -> dict:
     match target.lower():
-        case "slow":
+        case "slow" | "documents":
             begun.set()
             await asyncio.sleep(60)
+        case "short":
+            begun.set()
+            await asyncio.sleep(0.5)
         case "blocked":
             return {"ok": False, "denied": True}
         case "missing" | "settings":
@@ -160,7 +163,10 @@ async def play(steps: list, settings: dict) -> dict:
             self.mic_queue = asyncio.Queue(64)
             sounds.append(self)
 
-        def start(self) -> None: ...
+        def start(self) -> None:
+            if settings.get("deaf"):
+                raise OSError("There is no microphone.")
+
         def stop(self) -> None: ...
         def clear_playback(self) -> None: ...
 
@@ -199,6 +205,7 @@ async def play(steps: list, settings: dict) -> dict:
             known = Settings(
                 gemini_api_key="a-key", audit_db_path=Path(folder) / "audit.db", text_only=settings.get("text_only", False),
                 standby_idle_seconds=settings.get("standby", 30), thinking_level=settings.get("thinking", "minimal"),
+                voice_start_active=settings.get("voice", False), approval_mode=settings.get("approval", "smart"),
             )  # fmt: skip
             agent = live_agent.LiveAgent(known, None, Console(file=io.StringIO()), bar)
             agent.screen, agent.desk = Screen(), Desk()
