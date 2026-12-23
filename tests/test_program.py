@@ -353,7 +353,8 @@ class Exploring(Programs):
 
     def test_a_bowl_that_the_arrow_keys_move(self):
         usual, right, left, way, nothing = self.explore()
-        self.assertRegex(usual, r"^By itself: #1e5adc 14x14 (and \d more )?(go|goes) down 1[0-3]\d a second\.$")
+        drop = r"#1e5adc 14x\d+"  # one of them may be halfway out of the picture
+        self.assertRegex(usual, rf"^By itself: {drop}(, {drop})*( and (\d more|{drop}))? (go|goes) down 1[0-3]\d a second\.$")
         self.assertRegex(right, r"^right: #16202e 60x12 went right by [4-6]\d to \d+,186\.$")
         self.assertRegex(left, r"^left: #16202e 60x12 went left by [4-6]\d to \d+,186\.$", "the wall was in the way before")
         self.assertRegex(way, r"^It moves as long as the key is down, about (1[89]|2[01])\d a second, and a short press ")
