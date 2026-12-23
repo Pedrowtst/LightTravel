@@ -78,13 +78,14 @@ a film in full screen under the new bar.
 - **A slow computer is no fault.** Nothing gives up because of time while the other side is still alive.
 - **Nothing lets an AI act without the person.** There is no switch for it, not even for tests. The trials have a made-up
   person with a real mouse instead.
-- **Windows holds the outermost limit.** Lightsuit gets no more than 4 GB, and it is ended when nothing in it has moved for 20
-  seconds. A program of an AI that fails ends alone.
+- **Windows holds the outermost limit.** Lightsuit gets no more than 4 GB. A program of an AI runs on a thread of its own, and
+  one that fails ends alone. If it does not even hear Stop for 40 seconds, Lightsuit lets go of all keys and ends with it.
 - **What was made by chance runs in a box.** Every test that runs generated programs gives each process at most 1 GB. On
   22 December 2026 a single generated line, `deque([1]) * 10 ** 18`, filled the memory of the computer that Lightsuit is made
   on, and most likely made it crash.
 - **Whatever opens a graphics card names it.** A second card that sleeps takes up to 1,800 ms to wake, so it has to be the one
-  that shows the screen. And Windows gives each program only one recording of a screen, so the bar and the host share it.
+  that shows the screen. And Windows gives each program only one recording of a screen. The bar needs it for its glass, so
+  the host takes its rare pictures of the whole screen in another way.
 - **Tests that open windows, click or type run only where `CI` is set**, because on somebody's own computer they would disturb.
 
 ## On Linux
