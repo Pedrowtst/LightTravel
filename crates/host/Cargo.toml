@@ -19,7 +19,6 @@ lightsuit-script = { path = "../script" }
 lightsuit-settings = { path = "../settings" }
 lightsuit-sight = { path = "../sight" }
 lightsuit-windows = { path = "../windows" }
-serde.workspace = true
 serde_json.workspace = true
 
 [dependencies.windows]
@@ -27,11 +26,11 @@ workspace = true
 features = [
     "Win32_Foundation",
     "Win32_Security",
-    "Win32_System_Threading",
     "Win32_Security_Authorization",
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
     "Win32_System_Pipes",
-    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
 ]
