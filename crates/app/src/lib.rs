@@ -7,6 +7,7 @@ mod connect;
 mod door;
 #[path = "../../connector/src/json.rs"]
 #[allow(dead_code)] // the connector needs more of it
+#[rustfmt::skip] // it belongs to the connector
 mod json;
 mod place;
 mod sys;
