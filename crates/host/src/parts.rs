@@ -172,6 +172,8 @@ pub trait Body: Send + Sync {
     fn draw(&self, window: Window, way: &[Step], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No>;
     fn way_along(&self, points: &[(f64, f64)], curve: bool) -> Vec<Step>;
     fn open_app(&self, target: &str) -> Opened;
+    /// For the person, who has asked for it on the bar.
+    fn open_page(&self, address: &str);
 
     fn is_their_turn(&self, window: Window) -> bool;
     fn must_wait(&self) -> bool;
@@ -338,6 +340,9 @@ impl Body for Computer {
     }
     fn open_app(&self, target: &str) -> Opened {
         hands::open_app_or_url(target, true)
+    }
+    fn open_page(&self, address: &str) {
+        hands::open_page(address, false);
     }
     fn is_their_turn(&self, window: Window) -> bool {
         self.hands.is_their_turn(window)

@@ -364,6 +364,7 @@ pub struct Said {
     /// What the person answers, one after the other. Without an answer they do not even look.
     pub answers: VecDeque<Does>,
     pub asked: Vec<(String, String)>,
+    pub pages: Vec<String>,
     /// What each reflex and each program began with.
     pub given: Vec<Value>,
     pub last_used: (isize, f64),
@@ -820,6 +821,9 @@ impl Body for Fake {
             Some(opens) => opens(&mut self.windows(), target),
             None => Opened::default(),
         }
+    }
+    fn open_page(&self, address: &str) {
+        self.said().pages.push(address.into());
     }
     fn is_their_turn(&self, _: Window) -> bool {
         false
