@@ -49,7 +49,7 @@ unsafe impl Send for Ears {}
 unsafe impl Sync for Ears {}
 
 /// Also after a panic of somebody else.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -310,19 +310,6 @@ impl Line {
         drop(handle);
     }
 
-    pub fn status(&self) -> Result<u16, Trouble> {
-        let (mut status, mut size) = (0u32, 4);
-        let handle = lock(&self.handle);
-        let raw = handle.as_ref().ok_or(ERROR_WINHTTP_OPERATION_CANCELLED).map_err(trouble)?.0;
-        // SAFETY: the handle is open, and the number has room for four bytes.
-        unsafe {
-            let which = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
-            WinHttpQueryHeaders(raw, which, None, Some((&raw mut status).cast()), &mut size, null_mut())
-        }
-        .map_err(|no| trouble(number(no)))?;
-        Ok(status as u16)
-    }
-
     fn header(&self, which: u32) -> Option<String> {
         let (mut text, handle) = (vec![0u16; 4096], lock(&self.handle));
         let mut size = 2 * text.len() as u32;
@@ -332,6 +319,11 @@ impl Line {
             WinHttpQueryHeaders(handle.as_ref()?.0, which, None, room, &mut size, null_mut()).ok()?;
         }
         Some(String::from_utf16_lossy(&text[..size as usize / 2]))
+    }
+
+    pub fn status(&self) -> Result<u16, Trouble> {
+        let status = self.header(WINHTTP_QUERY_STATUS_CODE).and_then(|status| status.parse().ok());
+        status.ok_or(ERROR_WINHTTP_INVALID_SERVER_RESPONSE).map_err(trouble)
     }
 
     /// Where the answer sends us on to.
