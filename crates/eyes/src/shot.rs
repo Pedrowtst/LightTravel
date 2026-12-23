@@ -22,16 +22,15 @@ pub struct Shot {
     pub at: f64,
 }
 
-/// One count for all windows and screens, so that equal numbers always mean equal pixels.
-pub(crate) fn next_number() -> u64 {
-    static LAST: AtomicU64 = AtomicU64::new(0);
-    LAST.fetch_add(1, Ordering::Relaxed) + 1
-}
-
 impl Shot {
     /// A new picture that is right now.
     pub fn new(image: Image, left: i32, top: i32) -> Shot {
-        Shot { image: Arc::new(image), left, top, number: next_number(), at: now() }
+        Shot::of(Arc::new(image), left, top)
+    }
+
+    pub(crate) fn of(image: Arc<Image>, left: i32, top: i32) -> Shot {
+        static LAST: AtomicU64 = AtomicU64::new(0); // one count for all windows and screens
+        Shot { image, left, top, number: LAST.fetch_add(1, Ordering::Relaxed) + 1, at: now() }
     }
 
     pub fn width(&self) -> usize {
@@ -44,6 +43,11 @@ impl Shot {
 
     pub fn view(&self) -> Picture<'_> {
         self.image.view()
+    }
+
+    /// Whether another picture is of the same size and has the same pixels.
+    pub fn same_pixels(&self, other: &Image) -> bool {
+        self.width() == other.width && self.view().rows().eq(other.view().rows())
     }
 
     /// image() in Python: made smaller, never larger.
