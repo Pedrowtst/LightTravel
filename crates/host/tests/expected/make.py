@@ -510,6 +510,11 @@ def by_hand() -> list[dict]:
             from_to(130, 78, 450, 78), from_to(450, 78, 130, 78), {"do": "click", "x": 450, "y": 78}, {"do": "type", "x": 450, "y": 78, "text": "a"},
             {"do": "scroll", "x": 450, "y": 78}, {"do": "focus", "target": "Shell"}, {"do": "drag", "path": [[450, 78], [460, 78]]},
         )),
+        *(story([shell, form], ("look", {"window": "Shell"}), *does) for does in (
+            [act(step) for step in ({"do": "click", "x": 9, "y": 9}, {"do": "press", "keys": "a"}, {"do": "type", "text": "a"}, {"do": "scroll"})],
+            [act(step) for step in (from_to(9, 9, 60, 9), {"do": "drag", "path": [[9, 9], [60, 9]]}, {"do": "focus", "target": "Shell"})],
+            [("react", how, yes) for how in ({"rule": "a"}, {"when": {"color": "#969696"}}, {"program": "look()"})],
+        )),
         story([form], look, ("react", {"rule": "a"}, dict(before=[["kind", 1, "ConsoleWindowClass"]])), act({"do": "press", "keys": "a"})),
         story([form], act(send), act(send, notices=2)),
         story([form | dict(area=[0, 0, 640, 360])], act(send, notices=2)),
