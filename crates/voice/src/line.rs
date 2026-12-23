@@ -6,16 +6,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 
+use lightsuit_eyes::now;
 use lightsuit_web::{Socket, Trouble};
 
-use crate::around::Eyes;
 use crate::leash::lock;
 use crate::live;
 use crate::marks::Frame;
 
-const TOO_OLD_S: f64 = 1.0; // a picture that has waited for longer shows what is no longer there
+pub const TOO_OLD_S: f64 = 1.0; // a picture that has waited for longer shows what is no longer there
 const PICTURES: usize = 2; // so many wait on a slow line, and then the oldest one is left out
-const SOUNDS: usize = 64; // each of them is 40 ms
+pub const SOUNDS: usize = 64; // each of them is 40 ms
 
 pub enum Out {
     Picture(Arc<Frame>),
@@ -42,17 +42,11 @@ pub struct Line {
 
 impl Line {
     /// The function hears what comes of it, on another thread.
-    pub fn open(
-        address: &str,
-        key: &str,
-        setup: String,
-        eyes: Arc<dyn Eyes>,
-        tell: impl Fn(In) + Send + 'static,
-    ) -> Arc<Line> {
+    pub fn open(address: &str, key: &str, setup: String, tell: impl Fn(In) + Send + 'static) -> Arc<Line> {
         let (line, address, key) = (Arc::new(Line::default()), format!("{address}{}", live::PATH), key.to_owned());
         let ours = line.clone();
         thread::spawn(move || {
-            let gone = ours.talk(&address, &key, &setup, eyes, &tell).unwrap_or_else(|trouble| match trouble {
+            let gone = ours.talk(&address, &key, &setup, &tell).unwrap_or_else(|trouble| match trouble {
                 Trouble::TookTooLong => String::new(),
                 Trouble::Broken(words) => words,
             });
@@ -64,14 +58,7 @@ impl Line {
         line
     }
 
-    fn talk(
-        self: &Arc<Line>,
-        address: &str,
-        key: &str,
-        setup: &str,
-        eyes: Arc<dyn Eyes>,
-        tell: &impl Fn(In),
-    ) -> Result<String, Trouble> {
+    fn talk(self: &Arc<Line>, address: &str, key: &str, setup: &str, tell: &impl Fn(In)) -> Result<String, Trouble> {
         let socket = Arc::new(Socket::open(address, &[("x-goog-api-key", key)])?);
         *lock(&self.socket) = Some(socket.clone());
         if self.over.load(Ordering::Acquire) {
@@ -81,8 +68,8 @@ impl Line {
         let mut first = true;
         while let Some(message) = socket.receive()? {
             if std::mem::take(&mut first) {
-                let (line, socket, eyes) = (self.clone(), socket.clone(), eyes.clone());
-                thread::spawn(move || line.write(&socket, eyes.as_ref()));
+                let (line, socket) = (self.clone(), socket.clone());
+                thread::spawn(move || line.write(&socket));
                 tell(In::Ready);
             } else {
                 tell(In::Message(message));
@@ -92,7 +79,7 @@ impl Line {
         Ok(format!("{code} None. {reason}"))
     }
 
-    fn write(&self, socket: &Socket, eyes: &dyn Eyes) {
+    fn write(&self, socket: &Socket) {
         loop {
             let mut out = lock(&self.out);
             let next = loop {
@@ -106,7 +93,7 @@ impl Line {
             };
             drop(out);
             let message = match next {
-                Out::Picture(frame) if eyes.now() - frame.at > TOO_OLD_S => continue,
+                Out::Picture(frame) if now() - frame.shot.at > TOO_OLD_S => continue,
                 Out::Picture(frame) => live::video(&frame.jpeg),
                 Out::Sound(sound) => live::audio(&sound),
                 Out::Words(words) => words,

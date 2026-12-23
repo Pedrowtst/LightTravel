@@ -63,6 +63,7 @@ CLOSE = call("window_control", action="close", window_title="Notes", review="Clo
 BEGIN = [text("Open the calculator now."), ["connect"], ["hear", "text"]]
 HANDLE = ["say", {"sessionResumptionUpdate": {"newHandle": "h1", "resumable": True}}]
 END = ["see", "assistant_done", None]
+QUIET = ["see", "status", "LISTENING"]  # which it says a moment after the last sound
 TAKEN = [["see", "status", "ACTING"]] * 2  # once by the bar, and once when the sentence waits for a picture
 
 STORIES = {
@@ -169,12 +170,12 @@ STORIES = {
     ],
     "spoken": [
         button("toggle_mic"), ["connect"], ["look"], ["mic", [1, 2, 3]], ["hear", "sound"], ["hear", "sound"], ["hear", "sound"], spoken("What is "),
-        spoken("this?", finished=True), content(modelTurn=sound(7)), said("A clock."), content(modelTurn=sound(8)), DONE, END,
-        ["wait", 0.4], button("toggle_mic"), ["hear", "end"],
+        spoken("this?", finished=True), content(modelTurn=sound(7)), said("A clock."), content(modelTurn=sound(8)), DONE, END, QUIET,
+        button("toggle_mic"), ["hear", "end"],
     ],
     "spoken, and then interrupted": [
         button("toggle_mic"), ["connect"], ["look"], spoken("Tell me everything"), said("Once upon", modelTurn=sound(7)), content(interrupted=True),
-        ["see", "status", "LISTENING"], spoken("What time is it?"), said("Noon.", modelTurn=sound(9)), DONE, END,
+        ["see", "status", "LISTENING"], spoken("What time is it?"), said("Noon.", modelTurn=sound(9)), DONE, END, QUIET,
     ],
     "voice goes off while it speaks": [
         button("toggle_mic"), ["connect"], ["look"], spoken("What is this?"), said("A clock", modelTurn=sound(7)), ["see", "status", "SPEAKING"],
@@ -187,10 +188,10 @@ STORIES = {
     ],
     "spoken while a tool works": [
         button("toggle_mic"), ["connect"], ["look"], text("Open the calculator now."), ["hear", "text"], calls(call("open_app", target="short")),
-        ["busy"], spoken("What time is it?"), said("Noon.", modelTurn=sound(9)), DONE, END, ["wait", 0.7], spoken("And where?"),
-        said("Here.", modelTurn=sound(8)), DONE, END,
+        ["busy"], spoken("What time is it?"), said("Noon.", modelTurn=sound(9)), DONE, END, QUIET, ["wait", 0.5], spoken("And where?"),
+        said("Here.", modelTurn=sound(8)), DONE, END, QUIET,
     ],
-    "it hears from the start": [["connect"], ["look"], ["mic", [5]], ["hear", "sound"], spoken("What is this?"), said("A clock.", modelTurn=sound(7)), DONE, END],
+    "it hears from the start": [["connect"], ["look"], ["mic", [5]], ["hear", "sound"], spoken("What is this?"), said("A clock.", modelTurn=sound(7)), DONE, END, QUIET],
     "no microphone": [button("toggle_mic"), END, *BEGIN, DONE, END],
     "no microphone from the start": [["connect"], text("Open the calculator now."), ["hear", "text"], DONE, END],
     "spoken words before the line is open": [button("toggle_mic"), ["knock"], ["mic", [1, 2]], ["wait", 0.1], ["answer"], ["look"], ["hear", "sound"], ["hear", "sound"]],

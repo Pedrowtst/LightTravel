@@ -304,9 +304,17 @@ fn a_mask_looks_at_every_pixel_or_at_every_third_one() {
 #[test]
 fn what_a_picture_is_made_of() {
     let mut picture = Canvas::new(200, 100);
-    picture.fill(10, 10, 30, 30, BLUE).fill(50, 10, 30, 20, (53, 150, 250)).fill(100, 50, 40, 10, RED).dot(0, 99, (255, 255, 0));
+    picture.fill(10, 10, 30, 30, BLUE).fill(50, 10, 30, 20, (53, 150, 250)).fill(100, 50, 40, 10, RED).dot(
+        0,
+        99,
+        (255, 255, 0),
+    );
     let main = main_colors(picture.view(), 12);
-    assert_eq!(main.iter().map(|(color, _)| *color).collect::<Vec<_>>(), [GROUND, BLUE, RED], "nearly the same blue is no colour of its own");
+    assert_eq!(
+        main.iter().map(|(color, _)| *color).collect::<Vec<_>>(),
+        [GROUND, BLUE, RED],
+        "nearly the same blue is no colour of its own"
+    );
     assert_eq!(main[1].1, 1500.0 / 20000.0);
     let made = made_of(picture.view(), 16, 20.0);
     assert_eq!(made[1].1.iter().map(|p| (p.left, p.size)).collect::<Vec<_>>(), [(10, 900), (50, 600)]);
@@ -318,10 +326,17 @@ fn what_a_picture_is_made_of() {
 fn what_changed_from_one_picture_to_the_next() {
     let (mut before, mut after) = (Canvas::new(101, 60), Canvas::new(101, 60));
     before.fill(10, 10, 10, 10, (30, 30, 30));
-    after.fill(10, 10, 10, 10, (30, 30, 30)).fill(100, 0, 1, 1, RED).fill(20, 40, 4, 4, (44, 20, 20)).fill(40, 40, 4, 4, (45, 20, 20));
+    after.fill(10, 10, 10, 10, (30, 30, 30)).fill(100, 0, 1, 1, RED).fill(20, 40, 4, 4, (44, 20, 20)).fill(
+        40,
+        40,
+        4,
+        4,
+        (45, 20, 20),
+    );
     let there = changed(&[before.view(), after.view(), Canvas::new(5, 5).view()][..2], 24);
     assert_eq!((there.width, there.height), (51, 30));
-    let where_: Vec<_> = there.cells.iter().enumerate().filter(|(_, cell)| **cell == 1).map(|(at, _)| (at % 51, at / 51)).collect();
+    let where_: Vec<_> =
+        there.cells.iter().enumerate().filter(|(_, cell)| **cell == 1).map(|(at, _)| (at % 51, at / 51)).collect();
     assert_eq!(where_, [(50, 0), (20, 20), (21, 20), (20, 21), (21, 21)]);
 }
 
@@ -330,7 +345,13 @@ fn what_changed_from_one_picture_to_the_next() {
 #[test]
 fn a_small_picture_is_found_wherever_it_is() {
     let mut picture = Canvas::new(500, 300);
-    picture.disc(40, 50, 40, BLUE).fill(55, 60, 10, 20, RED).disc(350, 200, 40, BLUE).fill(365, 210, 10, 20, RED).disc(200, 100, 40, BLUE).grain();
+    picture
+        .disc(40, 50, 40, BLUE)
+        .fill(55, 60, 10, 20, RED)
+        .disc(350, 200, 40, BLUE)
+        .fill(365, 210, 10, 20, RED)
+        .disc(200, 100, 40, BLUE)
+        .grain();
     let mut look = Likeness::new(picture.view().part(36, 46, 84, 94)).expect("no flat colour");
     let places = look.places(picture.view(), 0.95);
     assert_eq!((places[0].x, places[0].y), (36, 46));
@@ -348,7 +369,12 @@ fn nothing_is_left_out_that_should_be_there() {
         picture.disc(8, 3, 30, BLUE).fill(20, 10, 3, 20, RED).disc(35, 5, 20, (200, 200, 90)).grain();
         let top = 8.min(high - side.1);
         let sample = picture.view().part(18, top, 18 + side.0, top + side.1);
-        let light = |picture: Picture| picture.all().map(|p| 0.114 * f64::from(p[0]) + 0.587 * f64::from(p[1]) + 0.299 * f64::from(p[2])).collect::<Vec<_>>();
+        let light = |picture: Picture| {
+            picture
+                .all()
+                .map(|p| 0.114 * f64::from(p[0]) + 0.587 * f64::from(p[1]) + 0.299 * f64::from(p[2]))
+                .collect::<Vec<_>>()
+        };
         let from_average = |all: Vec<f64>| {
             let average = all.iter().sum::<f64>() / all.len() as f64;
             all.into_iter().map(|light| light - average).collect::<Vec<_>>()
@@ -368,7 +394,10 @@ fn nothing_is_left_out_that_should_be_there() {
         let mut quick = Likeness::new(sample).expect("no flat colour").places(picture.view(), 0.4);
         assert!(quick.windows(2).all(|both| both[0].score >= both[1].score), "the most alike first");
         quick.sort_by_key(|place| (place.y, place.x));
-        assert_eq!(quick.iter().map(|place| (place.x, place.y)).collect::<Vec<_>>(), slow.iter().map(|(x, y, _)| (*x, *y)).collect::<Vec<_>>());
+        assert_eq!(
+            quick.iter().map(|place| (place.x, place.y)).collect::<Vec<_>>(),
+            slow.iter().map(|(x, y, _)| (*x, *y)).collect::<Vec<_>>()
+        );
         assert!(quick.iter().zip(&slow).all(|(place, (.., score))| (place.score - score).abs() < 1e-6));
     }
 }
@@ -446,7 +475,10 @@ fn what_a_key_did_is_told_apart_from_what_moves_by_itself() {
     let half = pictures.map(|picture| Image::half_of(picture.view()));
     let mut watch = Watcher::new(1.0);
     let change = watch.effect([half[0].view(), half[1].view(), half[2].view()], 0.25, 0.25);
-    assert_eq!(change.moved.iter().map(|thing| (thing.color, thing.size, thing.by)).collect::<Vec<_>>(), [(BLUE, (60, 40), (40, 0))]);
+    assert_eq!(
+        change.moved.iter().map(|thing| (thing.color, thing.size, thing.by)).collect::<Vec<_>>(),
+        [(BLUE, (60, 40), (40, 0))]
+    );
     assert_eq!(what_changed(&watch, &change, &there), "#3399ff 60x40 went right by 40 to 170,220");
     let by_itself = watch.rest(half[0].view(), half[1].view());
     assert_eq!(what_moved(&by_itself, 0.25, None, 3), "#dc2828 30x30 goes right 80 a second");
@@ -474,7 +506,14 @@ fn each_of_a_few_keys_is_told() {
         steps.rest(&pictures[n + 1]);
     }
     let lines = steps.tell(&mut Watcher::new(1.0), |watch, change| what_changed(watch, change, &there), |_| Vec::new());
-    assert_eq!(lines, ["right: #3399ff 60x40 went right by 40 to 170,220.", "right: #3399ff 60x40 went right by 40 to 210,220.", "up: no change."]);
+    assert_eq!(
+        lines,
+        [
+            "right: #3399ff 60x40 went right by 40 to 170,220.",
+            "right: #3399ff 60x40 went right by 40 to 210,220.",
+            "up: no change."
+        ]
+    );
 }
 
 #[test]
@@ -548,6 +587,30 @@ fn a_thumbnail_and_the_edges_have_their_size() {
     let edges = edge_density(picture.view(), 1280);
     assert_eq!(edges.len(), 96 * 54);
     assert!(edges[0] == 0 && edges.iter().any(|edge| *edge > 100));
+}
+
+/// Also a part without any pixels, such as the area of a reflex whose window has become smaller meanwhile.
+#[test]
+fn a_part_of_a_picture_comes_out_the_same() {
+    let pixel = |x: usize, y: usize| ((y * 30 + x) as u32).wrapping_mul(0x9E37_79B1).to_le_bytes(); // no two are the same
+    let pixels: Vec<Pixel> = (0..30 * 20).map(|n| pixel(n % 30, n / 30)).collect();
+    let picture = Picture::new(pixels.as_flattened(), 30, 20);
+    for ((left, top, right, bottom), (wide, high)) in [
+        ((0, 0, 30, 20), (30, 20)),
+        ((7, 3, 20, 14), (13, 11)),
+        ((25, 16, 99, 99), (5, 4)),
+        ((7, 3, 7, 14), (0, 11)),
+        ((40, 3, 50, 14), (0, 11)),
+        ((7, 3, 20, 3), (13, 0)),
+    ] {
+        let part = picture.part(left, top, right, bottom);
+        for (copy, step) in [(Image::of(part), 1), (Image::half_of(part), 2)] {
+            let [wide, high] = [wide, high].map(|side: usize| side.div_ceil(step));
+            assert_eq!((copy.width, copy.height), (wide, high));
+            let want = (0..wide * high).map(|n| pixel(left + step * (n % wide), top + step * (n / wide)));
+            assert!(copy.view().all().copied().eq(want), "from {left},{top} to {right},{bottom}, every {step}. pixel");
+        }
+    }
 }
 
 /// Pictures come from windows of every size, also from one that is just being closed.

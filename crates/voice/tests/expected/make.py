@@ -25,9 +25,8 @@ if sys.platform != "win32":  # nothing here needs what these do, only that they 
     ctypes.windll, ctypes.HRESULT = MagicMock(), ctypes.c_long
     sys.modules |= {name: MagicMock() for name in ("winreg", "sounddevice")}
 
-from lightsuit.app_launcher import TERMINAL, _norm
 from lightsuit.dialogue import INSTRUCTIONS, WITH_CONTROLLERS, Turn
-from lightsuit.interaction import STOP_WORDS, local_request
+from lightsuit.interaction import local_request
 from lightsuit.objects import HUES, SHAPES, locate_objects, object_request
 from lightsuit.vision import named_marks
 
@@ -47,10 +46,6 @@ def write(name: str, data) -> None:
 
 # --- words ------------------------------------------------------------------------------------
 
-NAMES = [
-    "Configurações", "ÀÉÎÕÜ ñ", "straße", "ﬁle", "ｆｕｌｌ", "Ⅳ ① 10²", "\u212a", "İstanbul", "日本語 text", "naïve  café", "Ω≈ç√", "1ª 2º", "…",
-    "don't", "C++", "a_b", "e\u0301", "đ ł œ æ", "ǆ", "\u0344x", "a\u20d7b", "Ångström", "½", "ﷺ", "", " \t\n", "Counter-Strike 2", "한국어 ok",
-]  # fmt: skip
 SENTENCES = [
     "Open CS2.", "Abra a calculadora por favor", "Minimize todas as janelas", "Open what?", "abre a calculadora e envie o resultado",
     "I opened CS2", "launch a", "open powershell", "please open the notepad", "Open notepad please", "por favor abra o Discord", "start x",
@@ -86,10 +81,7 @@ def sentences() -> list[str]:
 
 
 def asked() -> list:
-    return [
-        [text, local_request(text), named_marks(text), object_request(text), _norm(text) in STOP_WORDS, bool(TERMINAL.search(text))]
-        for text in sentences()
-    ]
+    return [[text, local_request(text), named_marks(text), object_request(text)] for text in sentences()]
 
 
 REQUESTS = [
@@ -177,7 +169,7 @@ def main() -> None:
         return print(json.dumps([story(name) for name in STORIES if sys.argv[1] in name], ensure_ascii=False, indent=1))
     # The browser tools need NVIDIA's controllers, so they are not in the Rust version, nor is what is said about them.
     said = INSTRUCTIONS + WITH_CONTROLLERS.replace(" The browser tools operate in a separate browser.", "")
-    write("words.json", {"instructions": said, "norm": [[name, _norm(name)] for name in NAMES], "asked": asked(), "turns": turns()})
+    write("words.json", {"instructions": said, "asked": asked(), "turns": turns()})
     write("objects.json", {"hsv": colors(), "scenes": things()})
     tools = {"cases": all_cases(), "setups": setups(), "grounder": grounded(), "sounds": heard()}
     write("tools.json", {name: asyncio.run(work) for name, work in tools.items()})

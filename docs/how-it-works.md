@@ -190,36 +190,42 @@ Every version lives in a folder of its own. A new one is downloaded, checked aga
 release, made ready and started once for a trial, all beside the version you are using. Only then does the
 name *current* lead to it. That is why an update cannot break what you have, and why going back takes a second.
 
-## Why Python?
+## Why Rust?
 
-Because the language is not what decides the speed. In [the grid test](tests.md#the-test-from-the-skydive-page),
-a hit takes 553 ms with a model and 14 ms without one, so nearly all of the time goes to the model and to the way
-there and back. The heavy work does not happen in Python either: the graphics card draws the glass, and
-Windows and compiled libraries do the rest.
+Not because of the model. In [the grid test](tests.md#the-test-from-the-skydive-page), a hit takes 553 ms with a model
+and 14 ms without one, so nearly all of the time goes to the model and to the way there and back. No language changes that.
 
-A language such as Rust would start faster (now 0.7 seconds for Lightsuit and 0.2 for a connector), need less
-room on the disk, and give one single program file. That is worth having one day, and the connector would be the
-place to begin.
+But Lightsuit should be there the moment you need it, and take next to nothing from your computer while it waits. Up to
+version 0.5 it was written in Python. This is the same work on the same machine at GitHub, which has no graphics card:
+
+| | 0.5, in Python | 0.6, in Rust |
+|---|---:|---:|
+| The download | 26 MB | 3 MB |
+| On the disk | 528 MB | 7 MB |
+| Installing it | 28 s | under 1 s |
+| From opening it to a bar that you can use | 1.1 s | 0.1 s |
+| Memory while it waits | 123 MB in four programs | 28 MB in one |
+| The first answer to an AI app | 84 ms | 7 ms |
+
+There is also nothing left that has to be fetched while it is installed. [From Python to Rust](rust.md) tells how it was
+done, and how both versions were compared.
 
 ## Where to find it in the source
 
-Everything is in [src/lightsuit](../src/lightsuit). Each file begins with what it is for. The tests are in
-[tests](../tests), and `real_desktop.py` there is the one that works in real programs.
+Everything is in [crates](../crates). Each file begins with what it is for. The tests are beside the code they are about,
+and [tests/real_desktop.py](../tests/real_desktop.py) is the one that works in real programs.
 
-| Part | Files |
+| Part | Where |
 |---|---|
-| The connector for AI apps | `mcp_server.py`, `link.py`, `connect.py` |
-| The one Lightsuit, with all rules | `host.py`, `desk.py`, `interaction.py` |
-| Seeing | `window_screen.py`, `printer.py`, `screen.py`, `uia.py`, `vision.py` |
-| Clicking and typing | `hands.py`, `fast_input.py`, `win_control.py`, `awake.py` |
-| Noticing you | `takeover.py` |
-| Reflexes and the quick model | `reflex.py`, `finders.py`, `judge.py` |
-| Programs that the AI writes | `script.py` is the language, `program.py` is what it can see and do, `explore.py` finds out what moves when, `guard.py` ends what stands still or takes too much memory |
-| The bar, the glass and the notes | `overlay.py`, `hud.py`, `glass.py`, `glass_window.py`, `motion.py`, `ink.py` |
-| Installing and updating | `update.py`, `place.py`, `about.py` |
-| Talking to Lightsuit yourself | `live_agent.py`, `tools.py`, `dialogue.py`, `media.py`, `grounder.py` |
-| The matching game | `pairs.py` |
-| Who developed it | `credit.py`: each copy of Lightsuit looks whether its files still say so |
-
-`controllers.py` and `creds.py` are for people who also have NVIDIA's NOCA controllers for Windows. Those
-programs are not part of Lightsuit, and nothing here needs them.
+| The one program: opening, installing, updating, connecting AI apps, the command line | `app` |
+| The connector for AI apps | `connector` |
+| The host with all rules | `host`, `policy`, `settings` |
+| Seeing | `eyes` |
+| Clicking and typing, and noticing you | `hands`, `windows` |
+| Reflexes and the quick model | `reflex`, `sight`, `judge` |
+| Programs that the AI writes | `script` is the language, `reflex/src/program` is what they can see and do, `sight/src/explore.rs` finds out what moves when |
+| The bar, the glass and the notes | `bar` |
+| Talking to Lightsuit yourself | `voice` |
+| The way to the internet | `web` |
+| The matching game | `app/src/pairs.rs` |
+| Who developed it | `app/src/credit.rs`: a copy whose files no longer say so can neither be built nor started |

@@ -70,7 +70,8 @@ impl Watcher {
     /// What moves although nobody does anything.
     pub fn rest(&mut self, before: Picture, after: Picture) -> Vec<Moved> {
         let Change { mut moved, gone, new } = self.between(before, after);
-        self.restless.extend(moved.iter().map(|thing| thing.color).chain(gone.iter().chain(&new).map(|(color, _)| *color)));
+        self.restless
+            .extend(moved.iter().map(|thing| thing.color).chain(gone.iter().chain(&new).map(|(color, _)| *color)));
         let mut slowest: HashMap<Rgb, i64> = HashMap::new();
         for thing in &moved {
             slowest.entry(thing.color).and_modify(|far| *far = thing.far().min(*far)).or_insert(thing.far());
@@ -118,7 +119,9 @@ impl Watcher {
         }
         for there in [&mut change.gone, &mut change.new] {
             // And no frame around something.
-            there.retain(|(_, p)| p.size as f64 * self.size.powi(2) >= THING && 4 * p.size > (p.right - p.left) * (p.bottom - p.top));
+            there.retain(|(_, p)| {
+                p.size as f64 * self.size.powi(2) >= THING && 4 * p.size > (p.right - p.left) * (p.bottom - p.top)
+            });
         }
         change
     }
@@ -134,7 +137,9 @@ impl Watcher {
         let mut colors: Vec<Rgb> = was.iter().map(|(color, _)| *color).collect();
         colors.extend(now.iter().map(|(color, _)| *color).filter(|color| !was.iter().any(|(known, _)| known == color)));
         for color in colors {
-            let of = |there: &[(Rgb, Vec<Patch>)]| there.iter().find(|(known, _)| *known == color).map_or(Vec::new(), |(_, all)| all.clone());
+            let of = |there: &[(Rgb, Vec<Patch>)]| {
+                there.iter().find(|(known, _)| *known == color).map_or(Vec::new(), |(_, all)| all.clone())
+            };
             let (mut old, mut there) = (of(&was), of(&now));
             for near in [0, STILL] {
                 (old, there) = (without(&old, &there, near), without(&there, &old, near));
@@ -153,7 +158,13 @@ impl Watcher {
                 (taken[i], found[j]) = (true, true);
                 let (p, q) = (old[i], there[j]);
                 let far = |from: usize, to: usize| whole((to as f64 - from as f64) * self.size);
-                change.moved.push(Moved { color, size: self.size(&p), by: (far(p.left, q.left), far(p.top, q.top)), was: p, now: q });
+                change.moved.push(Moved {
+                    color,
+                    size: self.size(&p),
+                    by: (far(p.left, q.left), far(p.top, q.top)),
+                    was: p,
+                    now: q,
+                });
             }
             change.gone.extend(old.iter().zip(&taken).filter(|(_, taken)| !**taken).map(|(p, _)| (color, *p)));
             change.new.extend(there.iter().zip(&found).filter(|(_, found)| !**found).map(|(q, _)| (color, *q)));
@@ -177,7 +188,9 @@ impl Watcher {
             });
             there.retain(|p| {
                 let (wide, high) = (p.right - p.left, p.bottom - p.top);
-                2 * wide < picture.width && 8 * p.size < picture.width * picture.height && wide.min(high) as f64 * self.size >= THIN
+                2 * wide < picture.width
+                    && 8 * p.size < picture.width * picture.height
+                    && wide.min(high) as f64 * self.size >= THIN
             });
             there.truncate(MANY);
             match found.iter_mut().find(|(known, _)| *known == color) {
@@ -225,7 +238,8 @@ pub type There<'a> = &'a dyn Fn(f64, f64) -> (f64, f64);
 pub fn what_moved(moved: &[Moved], seconds: f64, place: Option<There>, most: usize) -> String {
     let mut groups: Vec<Vec<&Moved>> = Vec::new();
     for thing in moved {
-        let same = |group: &&mut Vec<&Moved>| (thing.by.0 - group[0].by.0).abs().max((thing.by.1 - group[0].by.1).abs()) <= 4;
+        let same =
+            |group: &&mut Vec<&Moved>| (thing.by.0 - group[0].by.0).abs().max((thing.by.1 - group[0].by.1).abs()) <= 4;
         match groups.iter_mut().find(same) {
             Some(group) => group.push(thing),
             None => groups.push(vec![thing]),
@@ -242,7 +256,8 @@ pub fn what_moved(moved: &[Moved], seconds: f64, place: Option<There>, most: usi
             }
         }
         names.truncate(3);
-        let more = if group.len() > names.len() { format!(" and {} more", group.len() - names.len()) } else { String::new() };
+        let more =
+            if group.len() > names.len() { format!(" and {} more", group.len() - names.len()) } else { String::new() };
         let per = if seconds == 0.0 { 1.0 } else { seconds };
         let (x, y) = (group[0].by.0 as f64 / per, group[0].by.1 as f64 / per);
         let mut ways = Vec::new();
@@ -251,7 +266,13 @@ pub fn what_moved(moved: &[Moved], seconds: f64, place: Option<There>, most: usi
                 ways.push(format!("{way} {}{:.0}", if seconds == 0.0 { "by " } else { "" }, side.abs()));
             }
         }
-        let verb = if seconds == 0.0 { "went" } else if group.len() == 1 { "goes" } else { "go" };
+        let verb = if seconds == 0.0 {
+            "went"
+        } else if group.len() == 1 {
+            "goes"
+        } else {
+            "go"
+        };
         let end = match place {
             _ if seconds != 0.0 => " a second".into(),
             Some(place) if group.len() == 1 => {
@@ -299,9 +320,9 @@ struct Step {
     before: Arc<Image>,
     image: Option<Arc<Image>>, // the same with all pixels, until it is known what has changed
     after: Option<Arc<Image>>,
-    names: Vec<(String, usize)>, // each with how often it was done in a row
+    names: Vec<(String, usize)>,     // each with how often it was done in a row
     changed: Option<(Image, Image)>, // that part, before and after, with all pixels
-    corner: (usize, usize), // where it begins in the area
+    corner: (usize, usize),          // where it begins in the area
 }
 
 /// What each of a few actions did.
@@ -337,7 +358,14 @@ impl Steps {
         }
         if !self.is_waiting() {
             let small = self.keep(before);
-            self.all.push(Step { before: small, image: Some(before.clone()), after: None, names: Vec::new(), changed: None, corner: (0, 0) });
+            self.all.push(Step {
+                before: small,
+                image: Some(before.clone()),
+                after: None,
+                names: Vec::new(),
+                changed: None,
+                corner: (0, 0),
+            });
         }
         if let Some(Step { names, .. }) = self.all.last_mut() {
             match names.last_mut() {
@@ -348,7 +376,10 @@ impl Steps {
     }
 
     pub fn rest(&mut self, after: &Arc<Image>) {
-        let Some(image) = self.all.last_mut().filter(|step| step.after.is_none()).and_then(|step| step.image.take()) else { return };
+        let Some(image) = self.all.last_mut().filter(|step| step.after.is_none()).and_then(|step| step.image.take())
+        else {
+            return;
+        };
         if (image.width, image.height) != (after.width, after.height) {
             return self.give_up(); // another window, or one that has another size now
         }
@@ -384,7 +415,10 @@ impl Steps {
 
     /// A line for each of them. words says what has moved, what is gone, and what is new. read reads a picture.
     pub fn tell(
-        &self, watch: &mut Watcher, mut words: impl FnMut(&Watcher, &Change) -> String, mut read: impl FnMut(Picture) -> Vec<Item>,
+        &self,
+        watch: &mut Watcher,
+        mut words: impl FnMut(&Watcher, &Change) -> String,
+        mut read: impl FnMut(Picture) -> Vec<Item>,
     ) -> Vec<String> {
         if self.all.iter().any(|step| step.names.len() > TOGETHER) {
             return Vec::new();
@@ -392,9 +426,13 @@ impl Steps {
         let (mut done, start) = (Vec::new(), Instant::now());
         for step in &self.all {
             let Some(after) = &step.after else { continue };
-            let names = step.names.iter().map(|(name, times)| if *times == 1 { name.clone() } else { format!("{name} {times} times") });
+            let names = step
+                .names
+                .iter()
+                .map(|(name, times)| if *times == 1 { name.clone() } else { format!("{name} {times} times") });
             let names = names.collect::<Vec<_>>().join(", ");
-            let change = if step.changed.is_some() { watch.apart(step.before.view(), after.view()) } else { Change::default() };
+            let change =
+                if step.changed.is_some() { watch.apart(step.before.view(), after.view()) } else { Change::default() };
             let late = start.elapsed().as_secs_f64() > READ_S;
             let news = if late { String::new() } else { news(step, &change, &mut read) };
             done.push((step, names, change, news));
@@ -419,7 +457,8 @@ impl Steps {
                 by.insert(names);
             }
         }
-        let usual = |what: What| often.get(&what).is_some_and(|(times, by)| by.len() > 1 && 4 * times >= 3 * done.len());
+        let usual =
+            |what: What| often.get(&what).is_some_and(|(times, by)| by.len() > 1 && 4 * times >= 3 * done.len());
         let mut lines: Vec<(&str, String, usize)> = Vec::new();
         for (step, names, change, news) in &done {
             let mut change = change.clone();
@@ -448,7 +487,9 @@ fn where_not_alike(old: Picture, new: Picture) -> Option<(usize, usize, usize, u
     let mut found: Option<(usize, usize, usize, usize)> = None;
     for (y, (a, b)) in old.rows().zip(new.rows()).enumerate().filter(|(_, (a, b))| a != b) {
         let both = || a.iter().zip(b);
-        let (Some(first), Some(last)) = (both().position(|(a, b)| a != b), both().rposition(|(a, b)| a != b)) else { continue };
+        let (Some(first), Some(last)) = (both().position(|(a, b)| a != b), both().rposition(|(a, b)| a != b)) else {
+            continue;
+        };
         let (left, top, right, _) = found.unwrap_or((first, y, last + 1, y));
         found = Some((left.min(first), top, right.max(last + 1), y + 1));
     }
@@ -460,13 +501,22 @@ fn where_not_alike(old: Picture, new: Picture) -> Option<(usize, usize, usize, u
 /// What the things did that have moved is known already, so it does not count here.
 fn news(step: &Step, change: &Change, read: &mut impl FnMut(Picture) -> Vec<Item>) -> String {
     let Some((before, after)) = &step.changed else { return String::new() };
-    let differs = before.view().all().zip(after.view().all()).map(|(a, b)| u8::from(a != b)).collect();
-    let mut differs = Mask { cells: differs, width: before.width, height: before.height };
-    let things = change.moved.iter().flat_map(|thing| [thing.was, thing.now]).chain(change.gone.iter().chain(&change.new).map(|(_, p)| *p));
+    let mut cells = Vec::with_capacity(before.width * before.height);
+    for (a, b) in before.view().rows().zip(after.view().rows()) {
+        cells.extend(a.iter().zip(b).map(|(a, b)| u8::from(a != b)));
+    }
+    let mut differs = Mask { cells, width: before.width, height: before.height };
+    let things = change
+        .moved
+        .iter()
+        .flat_map(|thing| [thing.was, thing.now])
+        .chain(change.gone.iter().chain(&change.new).map(|(_, p)| *p));
     for p in things {
         let start = |place: usize, corner: usize| (2 * place as i64 - corner as i64 - 3).max(0) as usize;
         // A thing that lies above or left of that part is nowhere in it.
-        let end = |place: usize, corner: usize, most: usize| (2 * place as i64 - corner as i64 + 3).clamp(0, most as i64) as usize;
+        let end = |place: usize, corner: usize, most: usize| {
+            (2 * place as i64 - corner as i64 + 3).clamp(0, most as i64) as usize
+        };
         let (left, right) = (start(p.left, step.corner.0), end(p.right, step.corner.0, differs.width));
         for y in start(p.top, step.corner.1)..end(p.bottom, step.corner.1, differs.height) {
             differs.cells[y * differs.width..][left.min(right)..right].fill(0);
@@ -483,7 +533,10 @@ fn news(step: &Step, change: &Change, read: &mut impl FnMut(Picture) -> Vec<Item
         let beside = items.iter().filter(|item| top < item.top + item.height && bottom > item.top);
         // A name stands before what it names, so it can be twice as far away as one behind it.
         let gap = |item: &Item| (2.0 * (item.left - right)).max(left - item.left - item.width).max(0.0);
-        let Some(item) = beside.min_by(|a, b| gap(a).total_cmp(&gap(b))).filter(|item| gap(item) <= 6.0 * item.height) else { continue };
+        let Some(item) = beside.min_by(|a, b| gap(a).total_cmp(&gap(b))).filter(|item| gap(item) <= 6.0 * item.height)
+        else {
+            continue;
+        };
         let there = if known.contains(&item.text) { &mut same } else { &mut new };
         let text = format!("“{}”", item.text.chars().take(60).collect::<String>());
         if !there.contains(&text) {
