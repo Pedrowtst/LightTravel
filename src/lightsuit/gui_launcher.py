@@ -115,7 +115,7 @@ async def _run_gui_session(
         calm=updated,
     )  # fmt: skip
     # The bar can be used before the model SDK and the media stack are imported.
-    overlay.start(wait_ready_s=5.0)
+    overlay.start()
     overlay.set_status("READY")
     from .host import desktop
 

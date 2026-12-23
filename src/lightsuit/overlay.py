@@ -30,6 +30,7 @@ WM_MOUSEACTIVATE = 0x0021
 MA_NOACTIVATE = 3
 APP_USER_MODEL_ID = "Lightsuit.Desktop"
 LOGS_DIR = DATA / "logs"
+HANGS_S = 90.0  # after this long, a bar that is still not there never comes
 
 
 def _set_windows_app_id() -> None:
@@ -79,7 +80,8 @@ class ScreenOverlay:
         self._pending_audio_level: float | None = None
         self._audio_flush_queued = False
         self._send_queue: queue.Queue[dict[str, Any] | None] = queue.Queue(maxsize=256)
-        self._ready_event = threading.Event()
+        self._ready_event = threading.Event()  # it is there, or it has ended
+        self._opened = False
         self._stopping = False
         self.screen_w = 1920
         self.screen_h = 1080
@@ -126,10 +128,26 @@ class ScreenOverlay:
             except Exception:
                 pass
 
-    def start(self, wait_ready_s: float = 5.0) -> None:
+    def start(self) -> None:
+        """Open the bar, however long this computer takes. Once more if it ends before it is there."""
         if not self.enabled or self._proc is not None:
             return
-        self._stopping = False
+        for again in (True, False):
+            self._launch()
+            self._ready_event.wait(HANGS_S)
+            if self._opened:
+                return
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                self._proc.wait(0.5)
+            code = self._proc.returncode
+            why = f"was not there after {HANGS_S:g} s" if code is None else f"ended with {code}"
+            self._log_stderr_note(f"The bar {why}")
+            self.stop()
+            if code is None or not again:
+                raise RuntimeError(f"The bar {why}. Its own words are in {LOGS_DIR / 'overlay.stderr.log'}")
+
+    def _launch(self) -> None:
+        self._stopping = self._opened = False
         self._ready_event.clear()
 
         # Drain any stale commands from a previous run
@@ -189,15 +207,6 @@ class ScreenOverlay:
         )
         self._reader_thread.start()
 
-        if not self._ready_event.wait(timeout=wait_ready_s):
-            proc = self._proc
-            rc = proc.poll() if proc is not None else None
-            self._log_stderr_note(f"Overlay startup failed (returncode={rc})")
-            self.stop()
-            raise RuntimeError(
-                "The Lightsuit control did not open. Check logs/overlay.stderr.log."
-            )
-
     def _writer_loop(self) -> None:
         while True:
             item = self._send_queue.get()
@@ -243,11 +252,13 @@ class ScreenOverlay:
                     self.screen_w = int(event.get("screen_w", 1920))
                     self.screen_h = int(event.get("screen_h", 1080))
                     self.dpr = max(0.5, float(event.get("dpr", 1.0)))
+                    self._opened = True
                     self._ready_event.set()
                     continue
                 self._dispatch_event(event)
         finally:
-            if not self._stopping:
+            self._ready_event.set()
+            if self._opened and not self._stopping:
                 with contextlib.suppress(Exception):
                     proc.wait(timeout=0.5)
                 rc = proc.returncode
