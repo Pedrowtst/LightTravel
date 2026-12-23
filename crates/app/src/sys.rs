@@ -271,28 +271,34 @@ pub fn write_shortcuts(files: &[PathBuf], what: &Shortcut) -> bool {
 
 // --- the person ------------------------------------------------------------------------------
 
+/// Where something that this program says or reads leads to, if that is anywhere.
+fn leads_to(which: STD_HANDLE) -> Option<HANDLE> {
+    // SAFETY: it only gets numbers, and asks about a handle that nobody closes.
+    unsafe { GetStdHandle(which).ok().filter(|handle| GetFileType(*handle) != FILE_TYPE_UNKNOWN) }
+}
+
 /// This is a program with windows, so Windows gives it no console. When it was started from one, its words go there. What
 /// leads somewhere else already stays as it is.
 pub fn use_the_console() -> bool {
-    let all = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
-    // SAFETY: it only gets numbers, and handles that were there before.
+    let before = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE].map(|which| (which, leads_to(which)));
+    // SAFETY: it only gets a number, and handles that were there before.
     unsafe {
-        let before =
-            all.map(|which| GetStdHandle(which).ok().filter(|handle| GetFileType(*handle) != FILE_TYPE_UNKNOWN));
         let there_is_one = AttachConsole(ATTACH_PARENT_PROCESS).is_ok();
-        for (which, handle) in all.into_iter().zip(before) {
+        for (which, handle) in before {
             let _ = handle.map(|handle| SetStdHandle(which, handle));
         }
         there_is_one
     }
 }
 
-/// From now on, everything that this program says goes into a file.
+/// From now on, everything that this program says goes into a file, unless somebody already listens to it.
 pub fn speak_into(file: fs::File) {
     let handle = HANDLE(file.into_raw_handle()); // for as long as the program lives
     for which in [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-        // SAFETY: nobody closes the handle any more.
-        let _ = unsafe { SetStdHandle(which, handle) };
+        if leads_to(which).is_none() {
+            // SAFETY: nobody closes the handle any more.
+            let _ = unsafe { SetStdHandle(which, handle) };
+        }
     }
 }
 
@@ -305,10 +311,9 @@ pub fn remember(name: &str, value: &str) {
 /// Whether somebody has given us a file or another program to read from. A person at a console types to the console's own
 /// program, which does not wait for one with windows.
 pub fn has_input() -> bool {
-    // SAFETY: it only gets a number, and the handle is not kept.
-    unsafe {
-        GetStdHandle(STD_INPUT_HANDLE).is_ok_and(|input| matches!(GetFileType(input), FILE_TYPE_DISK | FILE_TYPE_PIPE))
-    }
+    // SAFETY: it only gets a handle that nobody closes.
+    leads_to(STD_INPUT_HANDLE)
+        .is_some_and(|input| matches!(unsafe { GetFileType(input) }, FILE_TYPE_DISK | FILE_TYPE_PIPE))
 }
 
 /// Asks the person in a window. True for yes.
