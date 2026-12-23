@@ -11,6 +11,7 @@ use crate::input::EXTENDED;
 
 const STUCK_S: f64 = 15.0; // how long an app may be too busy to answer, as many are while they start
 
+pub const ACTIVATE: u32 = 0x6;
 pub const MOVE: u32 = 0x200;
 pub const WHEEL: u32 = 0x20A;
 pub const WHEEL_SIDEWAYS: u32 = 0x20E;
@@ -247,13 +248,24 @@ impl dyn Computer + '_ {
         }
         let came_up = Cell::new(false);
         let _ = self.as_if_held(focus, &[], false, stopped, || {
-            self.key(focus, key, Does::Up)?;
+            self.key_up(focus, key);
             came_up.set(true);
             Ok(())
         });
         if !came_up.get() {
             self.key_up(focus, key);
         }
+    }
+
+    /// Lets a browser go on taking keys when the person has turned to another window.
+    ///
+    /// Chrome, and all that is built on it, drops every key from then on, without a word. A click in its page ends that,
+    /// and so does being told that it is active. The windows of one browser share the keyboard, so while the person writes
+    /// in another one of them, nothing is said.
+    pub fn remind(&self, window: Window) -> Result<(), No> {
+        let (main, front) = (self.desk().main_window(window), self.desk().front_window());
+        let forgets = main != front && self.desk().class_of(main).starts_with("Chrome_");
+        if forgets && self.thread(main) != self.thread(front) { self.tell(main, ACTIVATE, 1, 0) } else { Ok(()) }
     }
 
     // --- what is held down -------------------------------------------------------------------

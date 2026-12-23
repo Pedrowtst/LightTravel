@@ -118,7 +118,7 @@ fn the_part_that_is_open_at_a_place() {
     assert!(on(&made).is_visible_at(Window(3), 200.0, 200.0));
 }
 
-/// A click in one of them went to whatever lies under it, because of the shadow in its name.
+/// They have a shadow in their name and no owner, so a click went to whatever lies under them.
 #[test]
 fn the_menus_of_qt() {
     let place = (20, 20, 90, 90);
@@ -126,7 +126,7 @@ fn the_menus_of_qt() {
     let made = desk([
         of_qt(5, "Qt6121QWindowToolTipDropShadowSaveBits"),
         Pane { kind: "SysShadow", ..menu(6, place) },
-        Pane { owner: 1, ..of_qt(4, "Qt6121QWindowPopupDropShadowSaveBits") },
+        of_qt(4, "Qt6121QWindowPopupDropShadowSaveBits"),
         Pane { kind: "Qt6121QWindowIcon", ..Pane::new(1, "Page", WIDE) },
     ]);
     assert_eq!(on(&made).part_at(Window(1), 40.0, 40.0), Window(4));
