@@ -219,7 +219,9 @@ impl WindowScreen {
             return Ok(None);
         }
         if part.2 > now.size.0 || part.3 > now.size.1 {
-            return Err(Unseen::new(format!("“{}” has become smaller.", now.title)));
+            let smaller = Unseen::new(format!("“{}” has become smaller.", now.title));
+            drop(now);
+            return self.check().and(Err(smaller)); // the last picture of a window that closes can be smaller, too
         }
         Ok(Some((now.part(part)?, now.when, now.frames)))
     }

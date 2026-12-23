@@ -37,7 +37,7 @@ async def first(window: int, reader: Reader) -> WindowScreen:
 
 
 def change(eye: WindowScreen, window: int, message: int, shade: int) -> None:
-    part, seen = (20, 20, 40, 40), 0
+    part, seen = (400, 300, 420, 320), 0
     before = eye.watch(part, seen)
     ctypes.windll.user32.PostMessageW(ctypes.c_void_p(window), message, shade, 0)
     while (news := eye.watch(part, seen)) is None or news[0] == before[0]:

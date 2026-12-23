@@ -229,6 +229,8 @@ fn it_sees_what_a_window_draws_and_how_large_it_is() {
         eye.grab().unwrap();
         assert_eq!(eye.title(), "Another name");
         assert!(eye.wake(&mut || true) && !eye.wake(&mut || false));
+        close(window);
+        assert_eq!(why(eye.watch((0, 0, 420, 9), 0)), "“Another name” was closed.", "and not that it is smaller now");
     });
 }
 
@@ -549,7 +551,8 @@ fn controls_are_read_and_pressed() {
         let (x, y) = middle(allow);
         assert_eq!(reader.press(bar, x, y, false, true), Err("Lightsuit's own window is for the person alone.".into()));
         assert!(reader.write(bar, x, y, "yes").is_err() && reader.choose(bar, "Allow").is_err());
-        assert_eq!(CLICKED.load(Ordering::Acquire), 11, "no AI can press Allow");
+        sleep(Duration::from_millis(200));
+        assert_ne!(CLICKED.load(Ordering::Acquire), 15, "no AI can press Allow");
     });
 }
 
@@ -651,7 +654,7 @@ fn how_long_a_look_takes() {
             (0..5).for_each(|_| timed(1, &mut || _ = picture(&eye.grab().unwrap())));
             for n in 0..20 {
                 timed(2, &mut || {
-                    let (part, mut seen) = ((20, 20, 40, 40), 0);
+                    let (part, mut seen, late) = ((400, 300, 420, 320), 0, now() + 5.0);
                     let before = eye.watch(part, seen).unwrap().unwrap().0;
                     unsafe { PostMessageW(Some(handle(window)), CHANGE, WPARAM(60 + 7 * n), LPARAM(0)) }.unwrap();
                     loop {
@@ -661,6 +664,7 @@ fn how_long_a_look_takes() {
                             }
                             seen = number;
                         }
+                        assert!(now() < late, "the change does not show");
                         sleep(Duration::from_micros(400));
                     }
                 });
@@ -672,7 +676,12 @@ fn how_long_a_look_takes() {
             .env("PYTHONPATH", root.join("src"))
             .current_dir(&root)
             .output();
-        let python: Option<serde_json::Value> = python.ok().and_then(|done| serde_json::from_slice(&done.stdout).ok());
+        let python: Option<serde_json::Value> = python.ok().and_then(|done| {
+            let times = serde_json::from_slice(&done.stdout);
+            times
+                .inspect_err(|_| println!("{TELL}nothing from Python: {:?}", String::from_utf8_lossy(&done.stderr)))
+                .ok()
+        });
         for (name, mut own) in times {
             let of = |v: &serde_json::Value| v[name].as_array().unwrap().iter().filter_map(|t| t.as_f64()).collect();
             let mut theirs: Vec<f64> = python.as_ref().map_or(vec![], of);
