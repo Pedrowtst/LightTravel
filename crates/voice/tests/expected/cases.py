@@ -233,6 +233,8 @@ ANSWERS = [
     [200, model_says('{"found": true, "x_norm": 1200}')], [200, model_says("It is on the left.")], [200, model_says("")], [200, model_says('{"x_norm": 5}')], [200, {}],
     [400, {"error": {"code": 400}}], [401, {}], [403, {}], [404, {}],
 ]  # fmt: skip
+HANGS_UP = [0, {}]  # after it has read the question
+ONE_AFTER_THE_OTHER = [[HANGS_UP, ANSWERS[0]], [[503, {}], [429, {}], ANSWERS[0]]]
 
 
 async def grounded() -> dict:
@@ -244,6 +246,8 @@ async def grounded() -> dict:
             body["input"][0]["content"][0]["data"] = ""
             asked.append({"path": self.path, "key": self.headers["x-goog-api-key"], "body": body})
             status, reply = answers.pop(0)
+            if [status, reply] == HANGS_UP:
+                return
             text = json.dumps(reply).encode()
             self.send_response(status)
             self.send_header("content-type", "application/json")
@@ -259,13 +263,13 @@ async def grounded() -> dict:
     with patch.dict("os.environ", {"GOOGLE_GEMINI_BASE_URL": f"http://127.0.0.1:{server.server_port}"}):
         for model, wanted in (("gemini-3.5-flash-lite", "the 'gear' icon"), ("gemini-4-hydrogen", 'a "x"\n\\')):
             grounder = VisualGrounder("a-key", model)
-            for answer in ANSWERS if not said else ANSWERS[:1]:
-                answers[:] = [answer]
+            for given in [[a] for a in ANSWERS] + ONE_AFTER_THE_OTHER if not said else [ANSWERS[:1]]:
+                answers[:] = given
                 try:
                     found = (await grounder.locate(window(100, 1), wanted)).model_dump()
                 except Exception as no:
                     found = type(no).__name__
-                said.append({"model": model, "wanted": wanted, "answer": answer, "found": found})
+                said.append({"model": model, "wanted": wanted, "answers": given, "found": found, "left": len(answers)})
             await grounder.close()
     server.shutdown()
     return {"asked": [asked[0], asked[-1]], "said": said}

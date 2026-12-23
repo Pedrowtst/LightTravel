@@ -37,7 +37,7 @@ type Done = Result<(usize, Kind), u32>;
 /// handle, however early we lose interest.
 struct Ears {
     socket: bool,
-    is_new: AtomicBool, // a line had to be opened for this request, none was open already
+    is_new: AtomicBool, // no line to that server was open already
     done: Mutex<[Option<Done>; 3]>,
     rang: Condvar,
     going: UnsafeCell<Vec<u8>>,  // only touched while nothing is being sent
@@ -73,7 +73,9 @@ unsafe extern "system" fn hear(_: *mut c_void, ears: usize, what: u32, about: *m
         WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE | WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE => {
             (Work::Send, Ok(nothing))
         }
-        WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER => return ears.is_new.store(true, Ordering::Release),
+        WINHTTP_CALLBACK_STATUS_RESOLVING_NAME | WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER => {
+            return ears.is_new.store(true, Ordering::Release);
+        }
         WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE => (Work::Receive, Ok(nothing)),
         WINHTTP_CALLBACK_STATUS_CLOSE_COMPLETE => (Work::Close, Ok(nothing)),
         // SAFETY: that is what Windows sends along with this.
@@ -225,35 +227,34 @@ impl Line {
 
     /// Asks, and waits until the answer begins.
     pub fn ask(session: &Session, to: &Address, ask: &Ask, end: Option<Instant>) -> Result<Line, Trouble> {
-        const BROKE_OFF: [u32; 2] = [ERROR_WINHTTP_CONNECTION_ERROR, ERROR_WINHTTP_INVALID_SERVER_RESPONSE];
+        let headers: Vec<u16> = ask.headers.encode_utf16().collect();
+        let headers = Some(&headers[..]).filter(|headers| !headers.is_empty());
         let mut again = 0..10; // several lines may rest, and all of them may close
         loop {
             let (line, ears) = Line::request(session, to, ask).map_err(trouble)?;
-            match line.begin(ask, ears, end) {
-                // A server may close a resting line in the very moment when it is used again. Then the question goes over
-                // another line, as in every browser.
-                Err(no) if BROKE_OFF.contains(&no) && !line.is_new() && again.next().is_some() => {}
-                other => return other.map(|()| line).map_err(trouble),
+            // SAFETY: the body lies in the ears, so it stays as long as the handle, and nothing changes it any more.
+            let sent = line.run(Work::Send, end, |handle| unsafe {
+                let body = &*line.ears.going.get();
+                let (start, size) = ((!body.is_empty()).then_some(body.as_ptr().cast()), body.len() as u32);
+                WinHttpSendRequest(handle, headers, start, size, size, ears).map_err(number)
+            });
+            // Nobody has read what did not go out whole, and a GET changes nothing. Whatever else may have arrived is never
+            // sent twice.
+            let is_harmless = sent.is_err() || ask.verb == "GET";
+            // SAFETY: the handle is open.
+            let wait = |handle| unsafe { WinHttpReceiveResponse(handle, null_mut()).map_err(number) };
+            match sent.and_then(|_| line.run(Work::Receive, end, wait)) {
+                Ok(_) => return Ok(line),
+                // A server may close a resting line in the very moment when it is used again. Then it goes over a new one.
+                Err(no) if is_harmless && !line.is_new() && no != ERROR_WINHTTP_TIMEOUT && again.next().is_some() => {}
+                Err(no) => return Err(trouble(no)),
             }
         }
     }
 
+    /// Whether a line had to be opened for this request.
     fn is_new(&self) -> bool {
         self.ears.is_new.load(Ordering::Acquire)
-    }
-
-    fn begin(&self, ask: &Ask, ears: usize, end: Option<Instant>) -> Result<(), u32> {
-        let headers: Vec<u16> = ask.headers.encode_utf16().collect();
-        let headers = Some(&headers[..]).filter(|headers| !headers.is_empty());
-        // SAFETY: the body lies in the ears, so it stays as long as the handle, and nothing changes it any more.
-        self.run(Work::Send, end, |handle| unsafe {
-            let body = &*self.ears.going.get();
-            let (start, size) = ((!body.is_empty()).then_some(body.as_ptr().cast()), body.len() as u32);
-            WinHttpSendRequest(handle, headers, start, size, size, ears).map_err(number)
-        })?;
-        // SAFETY: the handle is open.
-        self.run(Work::Receive, end, |handle| unsafe { WinHttpReceiveResponse(handle, null_mut()).map_err(number) })?;
-        Ok(())
     }
 
     fn request(session: &Session, to: &Address, ask: &Ask) -> Result<(Line, usize), u32> {
