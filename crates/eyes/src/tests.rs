@@ -13,8 +13,8 @@ use std::sync::{Mutex, RwLock};
 use std::thread::{self, sleep};
 use std::time::Duration;
 
-use lightsuit_sight::{Image, Rgb};
-use lightsuit_windows::{Area, Window, frame_of, outline_of, title_of};
+use lightsuit_sight::{Image, Picture, Rgb};
+use lightsuit_windows::{Area, Window, frame_of, menus_of, outline_of, title_of};
 use windows::Media::Ocr::OcrEngine;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -95,7 +95,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
                 }
                 LRESULT(0)
             }
-            _ if message == WM_APP + 7 => {
+            OPEN_MENU => {
                 let menu = CreatePopupMenu().unwrap();
                 for (n, name) in [w!("Cut"), w!("Copy"), w!("Paste as plain text")].into_iter().enumerate() {
                     AppendMenuW(menu, MF_STRING, n + 1, name).unwrap();
@@ -178,6 +178,7 @@ fn close(window: Window) {
     unsafe { SendMessageW(handle(window), WM_CLOSE, None, None) };
 }
 
+#[track_caller]
 fn within<T>(seconds: f64, mut done: impl FnMut() -> Option<T>) -> T {
     let end = now() + seconds;
     loop {
@@ -190,12 +191,14 @@ fn within<T>(seconds: f64, mut done: impl FnMut() -> Option<T>) -> T {
 }
 
 /// Looks at a window that Windows records. A printed one would pass most tests, too, and nobody would notice.
+#[track_caller]
 fn recorded(window: Window) -> WindowScreen {
     let eye = WindowScreen::new(window).unwrap();
     assert!(eye.is_recorded(), "Windows does not record this one");
     eye
 }
 
+#[track_caller]
 fn why<T>(no: Result<T, Unseen>) -> String {
     no.err().expect("no picture").text
 }
@@ -224,6 +227,7 @@ fn told(shot: &Shot) -> String {
 }
 
 /// Waits until a window has this colour.
+#[track_caller]
 fn turns(eye: &WindowScreen, color: Rgb) {
     let end = now() + 3.0;
     while !shows(eye, color) {
@@ -448,15 +452,18 @@ fn an_open_menu_is_in_the_picture() {
         });
         paint(page, (10, 90, 10));
         paint(menu, (200, 200, 20));
-        for prints in [false, true] {
-            crate::window_screen::REFUSES.set(prints);
-            let eye = if prints { WindowScreen::new(page).unwrap() } else { recorded(page) };
-            within(3.0, || {
-                let shot = eye.grab().unwrap();
-                let there = [shot.view().color(50, 30), shot.view().color(150, 90)];
-                (there == [(10, 90, 10), (200, 200, 20)]).then_some(())
-            });
-        }
+        let in_both_ways = |right: &dyn Fn(Picture) -> bool| {
+            for prints in [false, true] {
+                crate::window_screen::REFUSES.set(prints);
+                let eye = if prints { WindowScreen::new(page).unwrap() } else { recorded(page) };
+                within(3.0, || right(eye.grab().unwrap().view()).then_some(()));
+            }
+        };
+        in_both_ways(&|seen| seen.color(50, 30) == (10, 90, 10) && seen.color(150, 90) == (200, 200, 20));
+        close(menu);
+        unsafe { PostMessageW(Some(handle(page)), OPEN_MENU, WPARAM(0), LPARAM(0)) }.unwrap();
+        within(3.0, || menus_of(page).first().copied());
+        in_both_ways(&|seen| seen.color(30, 30) == (10, 90, 10) && seen.color(60, 60) != (10, 90, 10));
     });
 }
 
@@ -653,6 +660,7 @@ fn controls_are_read_and_pressed() {
 }
 
 const CHANGE: u32 = WM_APP + 2; // makes a window of ours as light as w says
+const OPEN_MENU: u32 = CHANGE + 1; // at 40, 40 in a window like PLAIN
 
 /// In a program of its own: opens a window, says which one it is, and answers for it, or does nothing any more.
 #[test]
@@ -847,79 +855,15 @@ fn in_python(window: Window) -> BTreeMap<String, Vec<f64>> {
     })
 }
 
-// TEMPORARY: which pictures get lost, and when is a menu in one? It always fails, so that nobody joins this commit.
+// TEMPORARY: does Python see all of a window that gets larger, and how long do the steps of a look take? It always fails,
+// so that nobody joins this commit.
 #[test]
-fn what_gets_lost() {
-    alone("what_gets_lost", || {
-        use crate::window_screen::SLOW;
-        let raw = |eye: &WindowScreen| told(&eye.as_recorded());
-        // Painted at once after the recording has begun, again and again, first in peace and then with a busy processor.
-        for busy in [0, 12] {
-            let end = std::sync::Arc::new(AtomicUsize::new(0));
-            let load: Vec<_> = (0..busy)
-                .map(|_| {
-                    let end = end.clone();
-                    thread::spawn(move || {
-                        while end.load(Ordering::Relaxed) == 0 {
-                            std::hint::spin_loop()
-                        }
-                    })
-                })
-                .collect();
-            let (mut lost, mut longest) = (vec![], 0.0f64);
-            for n in 0..40u8 {
-                let window = stage(|| open(PLAIN, Window::NONE, 0));
-                let (eye, color, began) = (recorded(window), (5 * n, 200, 40), now());
-                paint(window, color);
-                while !shows(&eye, color) && now() < began + 1.5 {
-                    sleep(Duration::from_millis(1));
-                }
-                if shows(&eye, color) {
-                    longest = longest.max(now() - began);
-                } else {
-                    let was = raw(&eye);
-                    paint(window, color);
-                    sleep(Duration::from_millis(300));
-                    lost.push(format!("{n}: {was}, painted once more: {}", shows(&eye, color)));
-                }
-                drop(eye);
-                close(window);
-            }
-            end.store(1, Ordering::Relaxed);
-            load.into_iter().for_each(|one| one.join().unwrap());
-            println!(
-                "{TELL}{busy} busy threads: {} of 40 lost, the slowest other one took {:.0} ms",
-                lost.len(),
-                longest * 1000.0
-            );
-            lost.iter().take(4).for_each(|one| println!("{TELL}  {one}"));
-        }
-        // More changes than the pool has room for, while nobody fetches them.
-        for slow in [0, 100, 400] {
-            let window = stage(|| open(PLAIN, Window::NONE, 0));
-            let eye = recorded(window);
-            eye.grab().unwrap();
-            sleep(Duration::from_millis(300));
-            SLOW.store(slow, Ordering::Relaxed);
-            for n in 1..=8 {
-                paint(window, (20 * n, 60, 60));
-                sleep(Duration::from_millis(50));
-            }
-            sleep(Duration::from_millis(3000));
-            SLOW.store(0, Ordering::Relaxed);
-            println!("{TELL}fetched {slow} ms late, the last of 8 colours is (160, 60, 60): {}", raw(&eye));
-            drop(eye);
-            close(window);
-        }
-        // A menu that opens after the recording has begun.
-        let page = stage(|| open(PLAIN, Window::NONE, 0));
-        paint(page, (10, 90, 10));
-        let eye = recorded(page);
-        eye.grab().unwrap();
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+fn measure_once() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    alone("measure_once", || {
+        let window = stage(|| open(PLAIN, Window::NONE, 0));
         let script = r#"
 import sys
-import numpy as np
 from lightsuit.fast_input import ensure_dpi_aware
 from lightsuit.window_screen import WindowScreen, prepare
 ensure_dpi_aware(); prepare()
@@ -928,37 +872,41 @@ eye.grab()
 print("ready", flush=True)
 for line in sys.stdin:
     shot = eye.grab()
-    pixels = np.frombuffer(bytes(shot.pixels), np.uint8).reshape(shot.height, shot.width, 4)[..., 2::-1]
-    colors, count = np.unique(pixels.reshape(-1, 3), axis=0, return_counts=True)
-    print([(tuple(map(int, colors[i])), int(count[i])) for i in np.argsort(-count)[:3]], flush=True)
+    print(shot.width, "x", shot.height, "printed" if eye._prints else "recorded", flush=True)
 "#;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut python = Command::new(root.join(".venv/Scripts/python.exe"));
-        python.args(["-X", "utf8", "-c", script, &page.0.to_string()]).env("PYTHONPATH", root.join("src"));
-        let python = python.current_dir(&root).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
-        let mut python = python.ok().map(|mut python| {
-            let said = BufReader::new(python.stdout.take().unwrap()).lines();
-            (python.stdin.take().unwrap(), said, python)
-        });
-        let ready = python.as_mut().map(|(_, said, _)| said.next());
-        println!("{TELL}Python: {ready:?}");
-        let mut tell = |what: &str| {
-            let theirs = python.as_mut().map(|(ask, said, _)| {
-                writeln!(ask, "look").unwrap();
-                said.next()
-            });
-            println!(
-                "{TELL}{what}: recorded {}, with what is printed over it {}",
-                raw(&eye),
-                told(&eye.grab().unwrap())
-            );
-            println!("{TELL}{what}: in Python {theirs:?}");
+        python.args(["-X", "utf8", "-c", script, &window.0.to_string()]).env("PYTHONPATH", root.join("src"));
+        let mut python = python.current_dir(&root).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let (mut ask, mut said) = (python.stdin.take().unwrap(), BufReader::new(python.stdout.take().unwrap()).lines());
+        said.next().unwrap().unwrap();
+        let mut look = |what: &str| {
+            writeln!(ask, "look").unwrap();
+            println!("{TELL}in Python, {what}: {}", said.next().unwrap().unwrap());
         };
-        unsafe { PostMessageW(Some(handle(page)), WM_APP + 7, WPARAM(0), LPARAM(0)) }.unwrap();
-        sleep(Duration::from_millis(700));
-        tell("a menu that opened later");
-        paint(page, (10, 120, 10));
-        sleep(Duration::from_millis(400));
-        tell("and after the page has drawn");
-        panic!("this is known now, and red on purpose");
+        look("a window of 200 x 120");
+        place(window, (60, 60, 420, 260));
+        sleep(Duration::from_millis(1500));
+        look("1.5 s after it has grown to 420 x 260");
+        paint(window, (1, 2, 3));
+        sleep(Duration::from_millis(500));
+        look("and after it has drawn once more");
     });
+    if env::var_os("CI").is_none() || env::var_os("LIGHTSUIT_TEST").is_some() || !cfg!(debug_assertions) {
+        return;
+    }
+    let cargo = |more: &[&str]| {
+        let mut command = Command::new(env!("CARGO"));
+        command.args(["test", "--release", "--locked", "-p", "lightsuit-eyes", "--lib"]).args(more).current_dir(&root);
+        command.env("CARGO_PROFILE_RELEASE_LTO", "off").env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16");
+        let done = command.env("CARGO_TARGET_DIR", root.join("target/measure")).output().unwrap();
+        let said = String::from_utf8_lossy(&[done.stdout, done.stderr].concat()).into_owned();
+        assert!(done.status.success(), "{said}");
+        said
+    };
+    cargo(&["--no-run"]);
+    sleep(Duration::from_secs(5));
+    let said = cargo(&["--", "--exact", "tests::how_long_a_look_takes", "--nocapture"]);
+    said.lines().filter_map(|l| l.split_once(TELL)).for_each(|(_, line)| _ = writeln!(stderr(), "{TELL}{line}"));
+    panic!("this is measured now, and red on purpose");
 }

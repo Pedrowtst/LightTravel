@@ -18,7 +18,6 @@ use windows::Graphics::Capture::{
     Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
 };
 use windows::Graphics::DirectX::DirectXPixelFormat;
-use windows::Graphics::SizeInt32;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromWindow};
@@ -101,13 +100,6 @@ impl WindowScreen {
 
     pub fn title(&self) -> String {
         self.eye.now().title.clone()
-    }
-
-    /// Without the menus that grab() prints over it.
-    #[cfg(test)]
-    pub fn as_recorded(&self) -> Shot {
-        let now = self.eye.now();
-        Shot::new(now.part((0, 0, now.size.0, now.size.1)).unwrap(), 0, 0)
     }
 
     #[cfg(test)]
@@ -254,8 +246,10 @@ impl WindowScreen {
         if !title.is_empty() {
             now.title = title;
         }
-        let lost = now.recording.as_ref().is_some_and(|recording| recording.gpu.is_lost());
-        if (inside, beside) == (now.inside, now.beside) && !lost {
+        // More room for the next pictures would not do, because nobody knows whether the window draws once more. A new
+        // recording begins with a picture in any case.
+        let over = now.recording.as_ref().is_some_and(|recording| recording.outgrown || recording.gpu.is_lost());
+        if (inside, beside) == (now.inside, now.beside) && !over {
             return Ok(());
         }
         (now.inside, now.beside) = (inside, beside); // what was recorded until now stays a frame with a start picture
@@ -313,8 +307,6 @@ impl Eye {
 
     /// Keeps a copy of the newest picture on the graphics card. Runs on a thread of Windows.
     fn arrived(&self, turn: u64) {
-        #[cfg(test)]
-        sleep(Duration::from_millis(SLOW.load(std::sync::atomic::Ordering::Relaxed)));
         let now = &mut *self.now();
         let Some(recording) = now.recording.as_mut().filter(|_| now.turn == turn) else { return };
         while let Some(kept) = recording.next() {
@@ -346,13 +338,10 @@ struct Recording {
     gpu: Arc<Gpu>,
     pool: Direct3D11CaptureFramePool,
     session: GraphicsCaptureSession,
-    asked: SizeInt32, // of the pictures that Windows makes for us
     copy: Option<ID3D11Texture2D>,
-    room: (u32, u32), // in the copy
+    room: (u32, u32), // in the copy, and in the pictures that Windows makes for us
+    outgrown: bool,   // because the window is larger than that now
 }
-
-#[cfg(test)]
-pub static SLOW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[cfg(test)]
 thread_local! {
@@ -370,8 +359,7 @@ impl Recording {
         let gpu = gpu()?;
         let items = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
         let item: GraphicsCaptureItem = unsafe { items.CreateForWindow(handle(window))? };
-        let asked = item.Size()?;
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&gpu.winrt, PIXELS, 2, asked)?;
+        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&gpu.winrt, PIXELS, 2, item.Size()?)?;
         let eye = Arc::downgrade(eye);
         let arrived = move || eye.upgrade().iter().for_each(|eye| eye.arrived(turn));
         pool.FrameArrived(&TypedEventHandler::<_, IInspectable>::new(move |_, _| {
@@ -384,7 +372,7 @@ impl Recording {
         _ = session.SetIsBorderRequired(false); // a yellow border on the screen
         _ = session.SetIncludeSecondaryWindows(true); // its open menus
         _ = session.SetMinUpdateInterval(TimeSpan { duration: 10_000 }); // up to 1,000 pictures a second
-        Ok(Recording { gpu, pool, session, asked, copy: None, room: (0, 0) })
+        Ok(Recording { gpu, pool, session, copy: None, room: (0, 0), outgrown: false })
     }
 
     /// Copies the next picture that Windows has for us. Says how large it is, and when it was drawn.
@@ -412,11 +400,8 @@ impl Recording {
             }
             context.CopyResource(self.copy.as_ref().ok_or_else(Error::empty)?, &picture);
         }
-        if whole != self.asked {
-            self.asked = whole; // the window was resized, so the next pictures need more room
-            _ = self.pool.Recreate(&self.gpu.winrt, PIXELS, 2, whole);
-        }
         let size = (whole.Width.clamp(0, self.room.0 as i32), whole.Height.clamp(0, self.room.1 as i32));
+        self.outgrown = size != (whole.Width, whole.Height);
         // Windows can name the moment at which the screen is going to show it.
         Ok(((size.0 as usize, size.1 as usize), since_began(when).min(now())))
     }
