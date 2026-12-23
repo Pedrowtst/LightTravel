@@ -9,11 +9,17 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
   up when its bar was not there after five seconds. An AI app now waits up to 50 seconds for it, and not only 12.
 - No black window opens beside it any more, neither when you open Lightsuit nor when an AI app starts it.
 - If something does go wrong, the log says what it was.
+- A click on the bar, such as on "Allow", leaves the keyboard where it is. Before, the window you were in lost it, and in
+  Chrome and Edge the keys that the AI pressed after that never arrived.
+- Keys also arrive in Chrome, Edge and all apps built like them when you turn to another window while an AI is at work
+  there. A key that it holds down stays down.
 - An AI that learns a game is also told about a new score when something has moved just above it or left of it.
 - **Safer:** when news about an update arrived while an AI was asking for permission, its card got the buttons of the
   news. Whoever pressed "Update" there allowed the AI what it had asked for. Now each card keeps its own buttons.
 - **Safer:** with NVIDIA's NOCA controllers installed, the voice assistant could press the buttons of Lightsuit itself by
   their names, also "Allow". Now they are out of its reach.
+- **Safer:** when an app takes long to say that it was pressed, Lightsuit never presses there a second time. Before, that
+  could have sent something twice.
 - **Safer:** a small program that an AI writes could take all the memory of the computer in a single step, or begin a step
   that never ends, and then not even Stop helped. Such steps are refused now, and behind that Windows itself watches over
   two limits: Lightsuit gets no more than 4 GB, and it is ended when nothing in it has moved for 20 seconds.

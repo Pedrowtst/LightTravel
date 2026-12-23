@@ -21,6 +21,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from ctypes import wintypes as W
+from typing import Any
 
 from .fast_input import (
     EXTENDED_VKS,
@@ -37,7 +38,7 @@ from .fast_input import (
     pointer,
 )
 from .takeover import HumanWatch
-from .uia import Reader
+from .uia import NoAnswer, Reader
 from .win_control import (
     class_of,
     frame_of,
@@ -65,6 +66,7 @@ STUCK_S = 15.0  # how long an app may be too busy to answer, as many are while t
 FORWARD_S = 3.0  # how long a window may take to come forward, as both apps have a part in it
 HELD_S, AGAIN_S = 0.5, 0.034  # when a key that stays down begins to repeat, and how often
 APART_S = 0.025  # between two presses of one key, or they would look like a single long one
+TURNED_S = 0.1  # until an app has surely heard that its window is no longer in front
 PICTURE_S = 0.017  # most apps take in one place of the mouse for each picture they draw
 LINE_PX, CURVE_PX = 30, 9  # between two places on the way of a drawing
 
@@ -73,11 +75,13 @@ _TAKES_MESSAGES = re.compile(
     r"|(Button|Edit|Static|ListBox|ComboBox|ComboLBox|Sys\w+32|msctls_\w+|ToolbarWindow32)$"
 )
 _ONE_PIECE = re.compile(r"Chrome_|Mozilla|Qt\d")  # one window for all its controls, keyboard included
+_FORGETS_KEYS = re.compile(r"Chrome_")  # as soon as its window is no longer in front
 _EDITOR = re.compile(r"^Edit$|RichEdit|Scintilla", re.I)
 _IGNORES_MESSAGES = re.compile(r"Tk")  # its controls only borrow the names of the classic ones
 _MOUSE = {"left": (0x201, 0x202, 0x203, 1), "right": (0x204, 0x205, 0x206, 2),
           "middle": (0x207, 0x208, 0x209, 0x10)}  # down, up, second down, and what is held  # fmt: skip
 _MOVE, _WHEEL, _WHEEL_SIDEWAYS, _KEY_DOWN, _KEY_UP, _CHAR = 0x200, 0x20A, 0x20E, 0x100, 0x101, 0x102
+_ACTIVATE = 0x6
 _BUTTONS, _SHIFTS = (0x01, 0x02, 0x04, 0x05, 0x06), (0x10, 0x11, 0x12, 0x5B, 0x5C)
 _SIDES = {0x10: 0xA0, 0x11: 0xA2}  # shift and ctrl, and their left keys
 _MODIFIERS = {0x10, 0x11, 0x12, 0x5B, 0x5C, *range(0xA0, 0xA6)}
@@ -132,6 +136,14 @@ class Late(Unreachable):
 
 
 # --- what is where ---------------------------------------------------------------------------
+
+
+def _once(what: Callable, *args: Any, **more: Any) -> Any:
+    """Let a control do something. When it may be doing it already, nothing else may do it a second time."""
+    try:
+        return what(*args, **more)
+    except NoAnswer:
+        raise Unreachable("That app has not answered yet and may still do it, so look before you repeat that.") from None
 
 
 def keyboard_of(window: int) -> GuiInfo:
@@ -310,6 +322,18 @@ def _believe(held: set[int], button: bool = False) -> None:
     _user32.SetKeyboardState(table)
 
 
+def _remind(window: int) -> None:
+    """Let a browser go on taking keys when the person has turned to another window.
+
+    Chrome, and all that is built on it, drops every key from then on, without a word. A click in its page ends that,
+    and so does being told that it is active. The windows of one browser share the keyboard, so while the person writes
+    in another one of them, nothing is said.
+    """
+    main, front = main_window(window), front_window()
+    if main != front and _FORGETS_KEYS.match(class_of(main)) and _thread_of(main) != _thread_of(front):
+        _post(main, _ACTIVATE, 1, 0)
+
+
 def _carries(window: int) -> int:
     """The window that Windows uses while an app lets something be carried or moved by the mouse.
 
@@ -354,6 +378,8 @@ class Hands:
         self._down: dict[int, tuple[int, int, float]] = {}  # what hold() keeps down, and where
         self._up: threading.Timer | None = None  # brings up what tap() has pressed
         self._tapped, self._again = 0, 0.0  # which key that was, and when it may be pressed again
+        self._in_front = False  # whether the window with the held keys was, a moment ago
+        self._lost: set[int] = set()  # held keys that its app may have forgotten since
 
     def click(self, window: int, x: int, y: int, button: str = "left", count: int = 1) -> str:
         """Click a place on the screen that belongs to this window, even when it is covered."""
@@ -374,7 +400,7 @@ class Hands:
                     _post(inner, up, 0, place)
             return "message"
         if button == "left":
-            done = self.controls.press(window, x, y, double=count > 1)
+            done = _once(self.controls.press, window, x, y, double=count > 1)
             if done == "field":
                 self._field = (window, x, y)
             if done:
@@ -385,7 +411,7 @@ class Hands:
         except Unreachable as no:  # most apps notice a box that is ticked without a click, too
             if isinstance(no, Late) or self.stopped() or button != "left" or count > 1:
                 raise
-            if not self.controls.press(window, x, y, heard=False):
+            if not _once(self.controls.press, window, x, y, heard=False):
                 raise
             return "changed"
         return "real"
@@ -395,7 +421,7 @@ class Hands:
         self._permit(window)
         text = text.replace("\r\n", "\n").replace("\r", "\n")
         field = self._field if self._field and self._field[0] == window else None
-        if field and self.controls.write(*field, text):
+        if field and _once(self.controls.write, *field, text):
             return "control"
         focus = 0 if field else _typing_in(window)
         # These two put a character together from two halves, such as an emoji, only while in front.
@@ -403,6 +429,7 @@ class Hands:
         if focus and takes_messages(focus) and not halves:
             for part in re.split(r"([\n\t])", text):
                 self._own_keys(focus, self._wait)
+                _remind(focus)
                 if part in {"\n", "\t"}:
                     _tap(focus, 0x0D if part == "\n" else 0x09)
                     continue
@@ -435,6 +462,7 @@ class Hands:
         quiet = key not in _MODIFIERS and all(code in _SIDES for code in held)
         if quiet and focus and takes_messages(focus):
             self._own_keys(focus, self._wait)
+            _remind(focus)
             if held:
                 _tap(focus, key, tuple(held))
             else:
@@ -483,6 +511,7 @@ class Hands:
         wanted = key_codes(list(keys)) if keys else []
         for key in [k for k in self._down if k not in wanted]:
             focus, _, _ = self._down.pop(key)
+            self._lost.discard(key)
             with contextlib.suppress(Unreachable, OSError):  # a window that has gone holds nothing
                 _change(focus, key, up=True)
         new = [k for k in wanted if k not in self._down]
@@ -493,8 +522,10 @@ class Hands:
             self._until_up(self._tapped)
         focus = _typing_in(window)
         by_message = focus if focus and takes_messages(focus) else 0
+        self._in_front = front_window() == window
         if by_message:
             self._own_keys(by_message, self._wait)
+            _remind(by_message)
         elif front_window() != window:
             raise Unreachable(
                 f"“{title_of(window)}” only takes real keys, so its window has to be in front. "
@@ -506,14 +537,27 @@ class Hands:
 
     def keep(self) -> None:
         """Repeat what is held down, as a keyboard does. Real keys only while their window is in front."""
-        now = time.monotonic()
+        if not self._down:
+            return
+        now, front, was_in_front = time.monotonic(), front_window(), self._in_front
+        self._in_front = any(window == front for _, window, _ in self._down.values())
+        turned = was_in_front and not self._in_front
         for key, (focus, window, due) in list(self._down.items()):
-            if not focus and front_window() != window:
+            if not focus and front != window:
                 self.hold(window)
                 raise Unreachable(f"“{title_of(window)}” only takes real keys, and it is no longer in front.")
-            if now >= due:
+            if turned and focus:  # many games let go of all keys then, and take no notice of a repeated one
+                self._lost.add(key)
+                self._down[key] = focus, window, now + TURNED_S
+            elif now >= due:
                 self._down[key] = focus, window, now + AGAIN_S
-                _change(focus, key, again=True)
+                if key in self._lost:
+                    self._lost.discard(key)
+                    _change(focus, key, up=True)  # or Chrome takes the next one for a repeated one
+                    _remind(focus)
+                    _change(focus, key)
+                else:
+                    _change(focus, key, again=True)
 
     def hold_for(self, window: int, keys: list[str], seconds: float) -> None:
         end = time.monotonic() + seconds
