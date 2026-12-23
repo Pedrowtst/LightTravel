@@ -180,6 +180,7 @@ fn a_model_reaches_its_goals_and_nothing_else() {
     };
     let press = |keys: &str, times: i32| json!({"do": "press", "keys": keys, "times": times});
     let click = |target: &str| json!({"do": "click", "target": target});
+    let focus = |title: &str| json!({"do": "focus", "target": title});
     let mut house: Vec<_> =
         (0..6).map(|i| json!({"do": "drag", "path": [[150 + 60 * i, 400], [190 + 60 * i, 600]]})).collect();
     // If one of these opened something, the button would be out of reach.
@@ -193,10 +194,11 @@ fn a_model_reaches_its_goals_and_nothing_else() {
     let search = json!({"do": "type", "target": "Search", "text": "4155"});
     let plan = json!([
         [["act", {"steps": [{"do": "open", "target": "jspaint.app"}]}]],
-        {"calls": [["look", {}]], "until": "of “Paint”"},
+        // A browser that is slow to start is not there yet when that ends.
+        {"calls": [["act", {"steps": [{"do": "wait", "seconds": 1}, focus("Paint")]}]], "until": "of “Paint”"},
         [["act", {"steps": house}]],
         "There is your house.",
-        {"calls": [["act", {"steps": [{"do": "focus", "target": "Fox"}]}]], "until": "of “Fox"},
+        {"calls": [["act", {"steps": [focus("Fox")]}]], "until": "of “Fox"},
         [["act", {"steps": fox}]],
         [["act", {"steps": [press("ctrl+l", 1), files, press("enter", 1), {"do": "wait", "seconds": 2}]}]],
         "I have won.",
