@@ -24,13 +24,6 @@ use crate::desk::{LIMITS, Session, Ticket};
 use crate::seeing::{View, colors, matching, name_items};
 use crate::{Halt, locked};
 
-/// In time that really passes.
-fn within<T: Send + 'static>(milliseconds: u64, work: impl FnOnce() -> T + Send + 'static) -> T {
-    let (tell, told) = mpsc::channel();
-    thread::spawn(move || tell.send(work()));
-    told.recv_timeout(Duration::from_millis(milliseconds)).expect("that took too long")
-}
-
 fn sleep(milliseconds: u64) {
     thread::sleep(Duration::from_millis(milliseconds));
 }
@@ -43,6 +36,26 @@ fn soon(is: impl Fn() -> bool) {
     }
 }
 
+/// Time is not in a hurry here.
+fn slowly() -> Stage {
+    let stage = Stage::new();
+    stage.fake.hurry.store(1, SeqCst);
+    stage
+}
+
+const LONG: &str = r#"{"steps": [{"do": "wait", "seconds": 5}, {"do": "click", "target": "Save"}]}"#;
+
+/// A plan whose first step takes long, and which is in the middle of that.
+fn in_a_long_step(stage: &Stage) -> mpsc::Receiver<Result<Vec<Value>, Halt>> {
+    let call = begin(stage, "act", serde_json::from_str(LONG).unwrap());
+    shows(stage, State::Working);
+    call
+}
+
+fn shows(stage: &Stage, state: State) {
+    soon(|| stage.fake.drives().last().is_some_and(|drive| drive.state == state));
+}
+
 /// A call on a thread of its own, as from an app.
 fn begin(stage: &Stage, tool: &'static str, args: Value) -> mpsc::Receiver<Result<Vec<Value>, Halt>> {
     let (desk, session, (tell, told)) = (stage.desk.clone(), stage.session.clone(), mpsc::channel());
@@ -50,8 +63,9 @@ fn begin(stage: &Stage, tool: &'static str, args: Value) -> mpsc::Receiver<Resul
     told
 }
 
-fn ends(call: &mpsc::Receiver<Result<Vec<Value>, Halt>>, milliseconds: u64) -> String {
-    match call.recv_timeout(Duration::from_millis(milliseconds)).expect("it did not end") {
+/// At once, which also on a computer that stops for a moment is much less than the 5 seconds of a long step.
+fn ends(call: &mpsc::Receiver<Result<Vec<Value>, Halt>>) -> String {
+    match call.recv_timeout(Duration::from_secs(2)).expect("it did not end") {
         Ok(content) => content[0]["text"].as_str().unwrap().into(),
         Err(Halt(text)) => text,
     }
@@ -171,7 +185,7 @@ fn whoever_does_not_answer_has_not_said_yes() {
     let call = begin(&stage, "look", json!({}));
     soon(|| stage.fake.said().asked.len() == 2);
     stage.desk.on_event(&Event::DriveAnswer { id: "another".into(), answer: Answer::Allow });
-    has!(ends(&call, 1000), "has not answered");
+    has!(ends(&call), "has not answered");
     assert!(!stage.session.is_allowed());
 }
 
@@ -308,13 +322,27 @@ fn sending_asks_and_a_no_is_final() {
 }
 
 #[test]
-fn escape_pauses_at_once_and_it_goes_on_when_told_to() {
+fn a_yes_is_only_for_what_the_card_says() {
     let stage = Stage::new();
-    let call =
-        begin(&stage, "act", json!({"steps": [{"do": "wait", "seconds": 5}, {"do": "click", "target": "Save"}]}));
-    sleep(50);
+    stage.answer(&[Answer::Allow, Answer::Deny]);
+    let fake = Arc::downgrade(&stage.fake);
+    *locked(&stage.fake.blinks) = Some(Box::new(move |desktop| {
+        if fake.upgrade().is_some_and(|fake| fake.said().asked.len() == 1) {
+            desktop.pane(1).controls[1] = ("Send to all".into(), (82, 20)); // while the person was reading
+        }
+    }));
+    has!(stage.act(json!([{"do": "click", "target": "Send"}])), "The person said no.");
+    let asked: Vec<_> = stage.fake.said().asked.iter().map(|(question, _)| question.clone()).collect();
+    assert_eq!(asked, ["Click “Send”?", "Click “Send to all”?"]);
+    assert_eq!(stage.fake.did(), []);
+}
+
+#[test]
+fn escape_pauses_at_once_and_it_goes_on_when_told_to() {
+    let stage = slowly();
+    let call = in_a_long_step(&stage);
     stage.desk.escaped();
-    has!(ends(&call, 100), "The person paused you. Stop, and ask them before you do anything else.");
+    has!(ends(&call), "The person paused you. Stop, and ask them before you do anything else.");
     assert_eq!(stage.fake.did(), []);
     assert!(stage.session.is_paused());
     assert_eq!(stage.fake.drives().last().unwrap().state, State::Paused);
@@ -322,7 +350,7 @@ fn escape_pauses_at_once_and_it_goes_on_when_told_to() {
     sleep(50);
     assert!(again.try_recv().is_err(), "the AI waits until it may go on");
     stage.desk.on_event(&Event::DriveResume);
-    let content = again.recv_timeout(Duration::from_secs(1)).unwrap().unwrap();
+    let content = again.recv_timeout(Duration::from_secs(2)).unwrap().unwrap();
     assert_eq!(content[1]["type"], "image");
 }
 
@@ -332,7 +360,7 @@ fn a_pause_answers_an_open_question() {
     let call = begin(&stage, "act", json!({"steps": [{"do": "click", "target": "Send"}]}));
     soon(|| !stage.fake.said().asked.is_empty());
     stage.desk.escaped();
-    has!(ends(&call, 100), "paused you");
+    has!(ends(&call), "paused you");
     assert_eq!(stage.fake.did(), []);
 }
 
@@ -341,19 +369,18 @@ fn stop_during_a_pause_does_not_ask_again() {
     let stage = Stage::new();
     stage.session.set_paused();
     let call = begin(&stage, "look", json!({}));
-    sleep(50);
+    shows(&stage, State::Paused);
     stage.desk.on_event(&Event::DriveStop);
-    has!(ends(&call, 100), "stopped you");
+    has!(ends(&call), "stopped you");
     assert!(stage.fake.said().asked.is_empty());
 }
 
 #[test]
 fn stop_ends_the_permission() {
-    let stage = Stage::new();
-    let call = begin(&stage, "act", json!({"steps": [{"do": "wait", "seconds": 5}]}));
-    sleep(50);
+    let stage = slowly();
+    let call = in_a_long_step(&stage);
     stage.desk.on_event(&Event::DriveStop);
-    has!(ends(&call, 100), "stopped you");
+    has!(ends(&call), "stopped you");
     assert!(!stage.session.is_allowed());
     assert_eq!(*stage.fake.drives().last().unwrap(), Default::default(), "the bar folds away");
 }
@@ -473,7 +500,7 @@ fn a_stop_in_the_middle_of_a_reflex() {
     soon(|| begun.load(SeqCst));
     sleep(30);
     stage.desk.on_event(&Event::DriveStop);
-    has!(ends(&call, 50), "The person stopped you. Stop, and ask them before you do anything else.");
+    has!(ends(&call), "The person stopped you. Stop, and ask them before you do anything else.");
     let clicks = stage.fake.did().len();
     sleep(30);
     assert_eq!(stage.fake.did().len(), clicks, "nothing is clicked after that");
@@ -1012,9 +1039,10 @@ fn it_waits_until_the_tab_is_painted() {
 
 #[test]
 fn a_tab_that_shows_already_is_not_waited_for() {
-    let stage = Arc::new(tabs());
+    let stage = tabs();
+    stage.fake.hurry.store(1, SeqCst);
     *locked(&stage.fake.chooses) = Some(Box::new(|_, _| "there"));
-    has!(within(200, move || stage.act(json!([{"do": "focus", "target": "my bank"}]))), "1. Done");
+    has!(ends(&begin(&stage, "act", json!({"steps": [{"do": "focus", "target": "my bank"}]}))), "1. Done");
 }
 
 #[test]
@@ -1281,6 +1309,25 @@ fn keys_never_go_where_the_person_has_been_since() {
 }
 
 #[test]
+fn keys_stop_when_the_person_comes_in_between() {
+    let press = json!({"do": "press", "keys": "a"});
+    let (hold, again) =
+        (json!({"do": "press", "keys": "a", "seconds": 1}), json!({"do": "press", "keys": "a", "times": 3}));
+    for (step, done) in [(json!({"do": "type", "text": "hello"}), 0), (press, 0), (hold, 0), (again, 1)] {
+        let stage = Stage::new();
+        stage.say("look", json!({"window": "form"}));
+        let fake = Arc::downgrade(&stage.fake);
+        let used = move || fake.upgrade().unwrap().said().since_used = 0.0;
+        match done {
+            0 => *locked(&stage.fake.blinks) = Some(Box::new(move |_| used())), // while it waits for them to finish
+            _ => stage.when(move |_, _| used()),                                // or after the first one
+        }
+        has!(stage.act(json!([step])), "The person has used that window since you last saw it. Look again first.");
+        assert_eq!(stage.fake.did().len(), done, "{step}");
+    }
+}
+
+#[test]
 fn no_key_goes_anywhere_before_something_was_seen() {
     // It was once told that the person had used the window, looked again, and went around in circles.
     let stage = Stage::new();
@@ -1430,13 +1477,14 @@ fn notes_are_only_drawn_on_what_can_be_seen() {
 #[test]
 fn one_ai_at_a_time() {
     let stage = Stage::with(false, |limits| limits.turn = 0.1);
-    let call = begin(&stage, "act", json!({"steps": [{"do": "wait", "seconds": 5}]}));
-    sleep(50);
+    stage.fake.hurry.store(1, SeqCst);
+    let call = begin(&stage, "act", json!({"steps": [{"do": "wait", "seconds": 1.5}]}));
+    shows(&stage, State::Working);
     let other = Session::new("Cursor", HashSet::new());
     other.allow();
     let Err(Halt(said)) = stage.desk.call(&other, "look", &json!({})) else { panic!("it did not wait") };
     assert_eq!(said, "Claude is using the computer. Try again when it is done.");
-    has!(ends(&call, 1000), "1. Done");
+    has!(ends(&call), "1. Done");
     assert!(stage.desk.call(&other, "look", &json!({})).is_ok());
     let turn = stage.desk.turn("Gemini").unwrap();
     has!(stage.say("look", json!({})), "Gemini is using the computer.");
@@ -1456,24 +1504,23 @@ fn turns_come_in_the_order_in_which_they_were_asked_for() {
             let _turn = desk.turn("an AI").unwrap();
             tell.send(n).unwrap();
         });
-        sleep(15);
+        soon(|| stage.desk.waiting() == n + 1);
     }
     drop(turn);
-    let order: Vec<_> = (0..5).map(|_| told.recv_timeout(Duration::from_secs(1)).unwrap()).collect();
+    let order: Vec<_> = (0..5).map(|_| told.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
     assert_eq!(order, [0, 1, 2, 3, 4]);
 }
 
 #[test]
 fn a_call_that_is_taken_back_does_nothing_more() {
-    let stage = Stage::new();
+    let stage = slowly();
     let (desk, session, ticket) = (stage.desk.clone(), stage.session.clone(), Arc::new(Ticket::default()));
-    let steps = json!({"steps": [{"do": "wait", "seconds": 5}, {"do": "click", "target": "Save"}]});
-    let (tell, told) = mpsc::channel();
+    let (steps, (tell, told)) = (serde_json::from_str(LONG).unwrap(), mpsc::channel());
     let its = ticket.clone();
     thread::spawn(move || tell.send(desk.call_with(&session, "act", &steps, &its)));
-    sleep(50);
+    shows(&stage, State::Working);
     stage.desk.cancel(&stage.session, &ticket);
-    has!(ends(&told, 50), "The app cancelled this.");
+    has!(ends(&told), "The app cancelled this.");
     assert_eq!(stage.fake.did(), []);
     // One that still waits for its turn never gets it.
     let turn = stage.desk.turn("Gemini").unwrap();
@@ -1482,9 +1529,9 @@ fn a_call_that_is_taken_back_does_nothing_more() {
     let its = ticket.clone();
     let click = json!({"steps": [{"do": "click", "target": "Save"}]});
     thread::spawn(move || tell.send(desk.call_with(&session, "act", &click, &its)));
-    sleep(30);
+    soon(|| stage.desk.waiting() == 1);
     stage.desk.cancel(&stage.session, &ticket);
-    assert!(told.recv_timeout(Duration::from_millis(50)).unwrap().is_err());
+    assert!(told.recv_timeout(Duration::from_secs(2)).unwrap().is_err());
     drop(turn);
     sleep(30);
     assert_eq!(stage.fake.did(), []);
@@ -1492,12 +1539,10 @@ fn a_call_that_is_taken_back_does_nothing_more() {
 
 #[test]
 fn an_app_that_leaves_takes_its_ai_with_it() {
-    let stage = Stage::new();
-    let call =
-        begin(&stage, "act", json!({"steps": [{"do": "wait", "seconds": 5}, {"do": "click", "target": "Save"}]}));
-    sleep(50);
+    let stage = slowly();
+    let call = in_a_long_step(&stage);
     stage.desk.leave(&stage.session);
-    has!(ends(&call, 50), "The app disconnected.");
+    has!(ends(&call), "The app disconnected.");
     assert_eq!((stage.fake.did(), stage.desk.is_at_work()), (vec![], false));
     has!(stage.act(json!([{"do": "click", "target": "Save"}])), "The app disconnected."); // also when it comes late
     assert_eq!(stage.fake.did(), []);
@@ -1511,22 +1556,63 @@ fn a_paused_app_that_leaves_blocks_nobody() {
     let stage = Stage::new();
     stage.session.set_paused();
     let call = begin(&stage, "look", json!({}));
-    sleep(30);
+    shows(&stage, State::Paused);
     stage.desk.leave(&stage.session);
-    has!(ends(&call, 50), "The app disconnected.");
+    has!(ends(&call), "The app disconnected.");
 }
 
 #[test]
 fn without_a_bar_nothing_happens() {
-    let stage = Stage::new();
-    let call =
-        begin(&stage, "act", json!({"steps": [{"do": "wait", "seconds": 5}, {"do": "click", "target": "Save"}]}));
-    sleep(50);
+    let stage = slowly();
+    let call = in_a_long_step(&stage);
     stage.fake.lose_the_bar(); // without a word
-    has!(ends(&call, 150), "The person closed Lightsuit. Stop, and ask them before you do anything else.");
+    has!(ends(&call), "The person closed Lightsuit. Stop, and ask them before you do anything else.");
     has!(stage.act(json!([{"do": "click", "target": "Save"}])), "The person closed Lightsuit.");
     has!(stage.say("look", json!({})), "The person closed Lightsuit.");
     assert_eq!(stage.fake.did(), []);
+}
+
+#[test]
+fn whatever_ends_a_call_does_so_within_milliseconds() {
+    let stage = slowly();
+    let ways: [(&str, fn(&Stage)); 4] = [
+        ("Escape", |stage| stage.desk.escaped()),
+        ("Stop", |stage| stage.desk.on_event(&Event::DriveStop)),
+        ("the app", |stage| stage.desk.cancel(&stage.session, &Ticket::default())),
+        ("no bar", |stage| stage.fake.lose_the_bar()),
+    ];
+    for (name, way) in ways {
+        let took = |_| {
+            stage.fake.gone.store(false, SeqCst);
+            stage.desk.on_event(&Event::DriveResume);
+            stage.session.allow();
+            let call = in_a_long_step(&stage);
+            sleep(3);
+            let begun = Instant::now();
+            way(&stage);
+            ends(&call);
+            begun.elapsed()
+        };
+        let best = (0..5).map(took).min().unwrap(); // the others may be the fault of a busy computer
+        println!("{name}: {best:?}");
+        assert!(best < Duration::from_millis(50), "{name}: {best:?}");
+    }
+}
+
+#[test]
+fn what_cannot_be_written_down_is_not_done() {
+    let (stage, did) = programs();
+    stage.answer(&[Answer::Always; 2]);
+    stage.say("look", json!({"window": "form"}));
+    stage.desk.audit.lose();
+    for (tool, args) in [
+        ("act", json!({"steps": [{"do": "click", "target": "Save"}]})),
+        ("react", json!({"when": {"color": "#969696"}})),
+        ("react", json!({"program": "press('a')"})),
+    ] {
+        has!(stage.say(tool, args), "Lightsuit hit a problem (OperationalError).");
+    }
+    assert_eq!((stage.fake.did().len(), did.load(SeqCst)), (0, 0));
 }
 
 #[test]

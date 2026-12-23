@@ -56,6 +56,11 @@ impl Audit {
         Audit(Mutex::new(opened.inspect_err(|why| trouble(why)).ok()))
     }
 
+    #[cfg(test)]
+    pub fn lose(&self) {
+        *locked(&self.0) = None;
+    }
+
     fn run(&self, sentence: &str, values: &[Of]) -> Option<i64> {
         locked(&self.0).as_ref()?.run(sentence, values).inspect_err(|why| trouble(why)).ok()
     }

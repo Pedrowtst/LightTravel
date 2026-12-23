@@ -21,6 +21,7 @@ const GOODBYE: Duration = Duration::from_secs(10); // for everything else to end
 const LAST: Duration = Duration::from_millis(2500); // for the bar to end when it is told to
 
 pub type Hears = Box<dyn Fn(&Event) + Send + Sync>;
+type Ear = Arc<dyn Fn(&Event) + Send + Sync>;
 /// lightsuit_bar::run(), or what stands in for it in a test.
 type Runs = fn(Options, Receiver<Command>, Sender<Event>) -> Result<(), String>;
 
@@ -57,7 +58,7 @@ fn end_soon() {
 
 #[derive(Default)]
 struct Ears {
-    hear: Vec<Arc<dyn Fn(&Event) + Send + Sync>>,
+    hear: Vec<Ear>,
     /// What the person did before anybody listened. Nobody shall have to press Quit twice.
     early: Vec<Event>,
 }
@@ -216,7 +217,7 @@ impl Overlay {
     /// Another part of Lightsuit that wants to know what the person pressed. It comes on a thread of its own, one after
     /// the other, so whoever listens must not keep it for long: the next one may be Stop.
     pub fn listen(&self, hears: Hears) {
-        let hears: Arc<dyn Fn(&Event) + Send + Sync> = hears.into();
+        let hears: Ear = hears.into();
         let early = {
             let mut ears = locked(&self.line.ears);
             ears.hear.push(hears.clone());
