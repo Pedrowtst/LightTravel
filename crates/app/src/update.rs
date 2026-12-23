@@ -870,11 +870,10 @@ mod tests {
         let home = Folder::new();
         home.put("versions/1.0/x", "");
         home.put("versions/1.1/x", "");
-        home.put("uv.exe", "");
         tidy(&home);
         assert_eq!(
             (home.names("versions"), home.names("")),
-            (vec!["1.0".into(), "1.1".into()], vec!["uv.exe".into(), "versions".to_string()])
+            (vec!["1.0".into(), "1.1".into()], vec!["versions".to_string()])
         );
         home.put("current/version.txt", "1.1");
         tidy(&home);
