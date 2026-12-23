@@ -1,5 +1,5 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Files with settings, and what comes of each. The Python version of commit c815b32 wrote it down.
+//! Files with settings, and what comes of each. Version 0.5 (commit c815b32) wrote it down.
 
 use lightsuit_settings::{Settings, dotenv};
 use serde_json::{Value, json};

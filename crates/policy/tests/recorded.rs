@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Calls, requests and marks, and what the rules say about them.
-//! The Python version of commit c815b32 wrote it down.
+//! Version 0.5 (commit c815b32) wrote it down.
 
 use lightsuit_policy::*;
 use serde_json::{Value, json};

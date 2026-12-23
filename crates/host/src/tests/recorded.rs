@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Stories with a made-up desktop, and what the desk said and did in each.
-//! The Python version of commit c815b32 wrote it down.
+//! Version 0.5 (commit c815b32) wrote it down.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};

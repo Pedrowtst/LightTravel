@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Small stories, and what came of them: how the glass moves, how large each view is, where notes find room.
-//! The Python version of commit 139ec54 wrote it down.
+//! Version 0.5 (commit 139ec54) wrote it down.
 
 use std::rc::Rc;
 

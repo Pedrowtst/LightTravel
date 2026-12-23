@@ -522,7 +522,7 @@ mod tests {
     }
 
     /// Settings of AI apps, what they are after connecting, connecting again and disconnecting, and why nothing was
-    /// changed. The Python version of commit c815b32 wrote it down,
+    /// changed. Version 0.5 (commit c815b32) wrote it down,
     /// and lost a note of the person in one of them, which is put right here.
     #[test]
     fn every_change_is_as_recorded() {
