@@ -29,7 +29,7 @@ use crate::patience::{Done, PATIENCE, Trouble, lost, until};
 use crate::person::Person;
 use crate::picture::{Picture, from_base64, is_like, span};
 use crate::programs::{BAR, COMMANDS, CONNECTOR, Programs, host_is_there, installed, quietly};
-use crate::race::{Rounds, called, first, number_between};
+use crate::race::{Rounds, called, first, grid_in, number_between};
 use crate::witness::{Witness, now};
 
 const BROWSERS: [&str; 3] = ["chrome.exe", "msedge.exe", "firefox.exe"];
@@ -366,7 +366,7 @@ fn grid(trial: &mut Trial, name: &str) -> Done {
     trial.attempt(format!("{name}: the test runs"), |trial| {
         opened(trial, "Grid test")?;
         trial.first(&format!("grid {name}"), "Grid test", json!([step("wait_for", "Start")]))?;
-        let area = crate::race::grid_in(&trial.app.picture)?;
+        let area = grid_in(&trial.app.picture)?;
         let what = json!({"when": {"color": "#00d5f5"}, "area": area, "seconds": time + 2.0, "times": 2000});
         let said = trial.app.call("react", what)?;
         let mut report = page.report()?;

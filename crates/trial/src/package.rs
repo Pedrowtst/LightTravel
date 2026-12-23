@@ -245,26 +245,16 @@ fn measure() -> Done {
         times.push(began.elapsed().as_millis());
         until("it is open", PATIENCE, || is_open().then_some(()))?;
     }
-    let middle = |times: &mut Vec<u128>| {
-        times.sort_unstable();
-        times.get(times.len() / 2).copied()
-    };
-    println!(
-        "  from opening it to the window of its bar, in ms: {times:?}, so typically {:?}",
-        middle(&mut times.clone())
-    );
+    times.sort_unstable();
+    println!("  from opening it to the window of its bar: {} ms, the middle one of {times:?}", times[times.len() / 2]);
     // The bar also says itself when it has drawn its first picture.
-    let mut drawn: Vec<u128> = vec![];
-    for (_, text) in logs() {
-        let lines = text.lines().filter(|line| line.contains("first picture"));
-        drawn.extend(
-            lines.filter_map(|line| {
-                Some(line.split(" ms").next()?.split(' ').next_back()?.parse::<f64>().ok()? as u128)
-            }),
-        );
-    }
-    if let Some(middle) = middle(&mut drawn.clone()) {
-        println!("  from opening it to its first picture, in ms: {drawn:?}, so typically {middle}");
+    let logs = logs();
+    let lines = logs.iter().flat_map(|(_, text)| text.lines()).filter(|line| line.contains("first picture"));
+    let mut drawn: Vec<f64> =
+        lines.filter_map(|line| line.split(" ms").next()?.split(' ').next_back()?.parse().ok()).collect();
+    drawn.sort_by(f64::total_cmp);
+    if let Some(middle) = drawn.get(drawn.len() / 2) {
+        println!("  from opening it to its first picture: {middle:.0} ms, the middle one of {drawn:?}");
     }
     Ok(())
 }

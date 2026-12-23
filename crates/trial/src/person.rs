@@ -59,7 +59,8 @@ impl Person {
             let there: Vec<_> = bars.flat_map(controls_of).filter(|control| control.kind == Kind::Button).collect();
             let names = there.iter().map(|button| &*button.name).collect::<Vec<_>>().join(" | ");
             if known != names {
-                self.witness.note(format!("in the bar: {names}"));
+                self.witness
+                    .note(format!("to press in the bar: {}", if names.is_empty() { "nothing" } else { &names }));
                 known = names;
             }
             let yes = *locked(&self.yes);

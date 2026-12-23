@@ -49,7 +49,7 @@ impl Witness {
 
     /// Everything since then, and which window was in front already.
     pub fn tell(&self, since: f64) {
-        println!("       What happened, with the seconds since this part began:");
+        println!("       What happened, second by second:");
         let mut noticed = locked(&self.0).clone();
         noticed.sort_by(|a, b| a.0.total_cmp(&b.0));
         let begins = noticed.partition_point(|(at, _)| *at < since);
