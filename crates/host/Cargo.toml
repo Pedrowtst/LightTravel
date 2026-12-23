@@ -35,6 +35,13 @@ features = [
     "Win32_UI_HiDpi",
 ]
 
-[dev-dependencies.windows] # for the test with the real bar
+[dev-dependencies.windows] # for the test with real windows
 workspace = true
-features = ["Win32_System_Com", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging"]
+features = [
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+]
