@@ -58,18 +58,21 @@ pub fn is_space(c: char) -> bool {
     c.is_whitespace() || ('\x1c'..='\x1f').contains(&c)
 }
 
-/// The text of a field, unless it is empty, zero or false.
+/// bool() in Python: neither empty, nor zero, nor false.
+pub fn is_something(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(yes) => *yes,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(list) => !list.is_empty(),
+        Value::Object(fields) => !fields.is_empty(),
+    }
+}
+
+/// The text of a field, if there is something in it.
 pub fn one_of(args: &Value, name: &str) -> Option<String> {
-    let value = args.get(name)?;
-    let nothing = match value {
-        Value::Null => true,
-        Value::Bool(yes) => !yes,
-        Value::Number(n) => n.as_f64() == Some(0.0),
-        Value::String(text) => text.is_empty(),
-        Value::Array(list) => list.is_empty(),
-        Value::Object(fields) => fields.is_empty(),
-    };
-    (!nothing).then(|| said(value))
+    args.get(name).filter(|value| is_something(value)).map(said)
 }
 
 /// str() in Python. An AI can send anything, and a name inside of a list is a name as well.
@@ -87,20 +90,25 @@ pub fn said(value: &Value) -> String {
     }
 }
 
-/// repr() in Python.
-fn quoted(value: &Value) -> String {
+/// repr() in Python: with quotes around it, and nothing in it that could not be seen.
+pub fn quoted(value: &Value) -> String {
     let Value::String(text) = value else { return said(value) };
     let quote = if text.contains('\'') && !text.contains('"') { '"' } else { '\'' };
     let mut out = String::from(quote);
     for c in text.chars() {
+        // Rust shows the same signs as they are. After another one, that also holds for an accent.
+        let unseen = || format!("a{c}").escape_debug().nth(1) == Some('\\');
         match c {
             '\n' => out += "\\n",
             '\r' => out += "\\r",
             '\t' => out += "\\t",
             '\\' => out += "\\\\",
-            '\0'..='\x1f' | '\x7f'..='\u{a0}' | '\u{ad}' => _ = write!(out, "\\x{:02x}", c as u32),
             _ if c == quote => out.extend(['\\', c]),
-            _ => out.push(c),
+            '\'' | '"' => out.push(c),
+            _ if !unseen() => out.push(c),
+            ..='\u{ff}' => _ = write!(out, "\\x{:02x}", c as u32),
+            ..='\u{ffff}' => _ = write!(out, "\\u{:04x}", c as u32),
+            _ => _ = write!(out, "\\U{:08x}", c as u32),
         }
     }
     out.push(quote);

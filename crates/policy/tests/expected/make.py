@@ -44,7 +44,10 @@ TOOLS = (
     "type_text", "press_hotkey", "press_hotkey", "run_powershell", "scroll_screen",
 )  # fmt: skip
 FIELDS = "target", "window_title", "element_query", "label", "target_description", "text", "url", "action", "review", "press_enter"
-STRANGE = None, True, False, 0, 1, 2.5, [], {}, ["cmd"], ["a", "x.exe"], [None, "it's a wt"], {"send": 'a "b"'}, ["\n"], [["pay"]]
+STRANGE = (
+    None, True, False, 0, 1, 2.5, [], {}, ["cmd"], ["a", "x.exe"], [None, "it's a wt"], {"send": 'a "b"'}, ["\n"], [["pay"]],
+    ["\\ \t \x7f \xa0 \u200b \u3000 \U000e0001 e\u0301 \u0301 を ' \""], ["'"], ["\""],
+)  # fmt: skip
 ASKS = "open", "launch", "start", "abra", "abre", "abrir", "inicie", "open the", "abra o", "abra a", "close", "make", "change", "mude para"
 COLORS = "blue", "azul", "red", "vermelho", "green", "verde", "yellow", "amarelo", "purple", "roxo", "white", "branco", "black", "preto", "pink"
 

@@ -13,8 +13,8 @@ use serde_json::Value;
 
 pub use marks::validate_marks;
 pub use request::local_request;
-use words::{found, one_of, said, starts};
-pub use words::{is_letter, is_space, names_a_terminal};
+use words::{found, starts};
+pub use words::{is_letter, is_something, is_space, names_a_terminal, one_of, quoted, said};
 
 /// What sends, buys, gives away or deletes something, in English and Portuguese.
 #[rustfmt::skip]
