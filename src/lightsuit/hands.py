@@ -609,8 +609,9 @@ class Hands:
         theirs, crossed, carried = pointer(), False, 0
         with _as_if_held(inner, draws=True):
             # Joining an app makes Windows tell it once more where the person's mouse is. That has to
-            # be over before the button is down, or the line would begin with a jump to there and back.
-            for _ in range(2 if is_there(theirs) else 1):
+            # be over before the button is down, or the line would begin with a jump to there and back. With
+            # one round less, 4 of 600 lines in Chrome and Edge did, although the mouse rested elsewhere.
+            for _ in range(3 if is_there(theirs) else 2):
                 _post(inner, _MOVE, 0, place(x, y))
                 _taken(inner, 5)
             _believe(set(), True)

@@ -14,6 +14,7 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
 - Keys also arrive in Chrome, Edge and all apps built like them when you turn to another window while an AI is at work
   there. A key that it holds down stays down.
 - An AI that learns a game is also told about a new score when something has moved just above it or left of it.
+- A line that an AI draws in a browser no longer begins with a jump to where your mouse is. That happened to 7 lines of 1,000.
 
 ## 0.5.0
 
