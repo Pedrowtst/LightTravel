@@ -203,6 +203,54 @@ def about(program: Path) -> str:
 # --- what people and AI apps do ----------------------------------------------------------------
 
 
+class Person(threading.Thread):
+    """Sits at this computer and answers Lightsuit's bar with the real mouse. Nothing in Lightsuit knows that this is a trial."""
+
+    YES = "Allow for this task", "Allow"  # the first of them that is there
+    EYES = """
+        $ErrorActionPreference = 'SilentlyContinue'
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        $kind = [Windows.Automation.AutomationElement]::ControlTypeProperty
+        $button = New-Object Windows.Automation.PropertyCondition $kind, ([Windows.Automation.ControlType]::Button)
+        while ($true) {
+            $all = [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition)
+            foreach ($window in $all) {
+                if ((Get-Process -Id $window.Current.ProcessId).Path -notlike "$env:LS_HOME\\*") { continue }
+                foreach ($found in $window.FindAll('Descendants', $button)) {
+                    $place = $found.Current.BoundingRectangle
+                    "$($found.Current.Name)|$([int]($place.X + $place.Width / 2))|$([int]($place.Y + $place.Height / 2))"
+                }
+            }
+            "."
+            Start-Sleep -Milliseconds 300
+        }"""
+
+    def __init__(self) -> None:
+        super().__init__(name="the person", daemon=True)
+        self.answers = 0
+        self.eyes = subprocess.Popen(
+            ["powershell", "-NoProfile", "-Command", self.EYES], env=os.environ | {"LS_HOME": str(HOME)},
+            stdout=subprocess.PIPE, encoding="utf-8", errors="replace",
+        )  # fmt: skip
+        self.start()
+
+    def run(self) -> None:
+        since, there = 0.0, {}
+        for line in self.eyes.stdout:
+            if line.strip() != ".":  # which ends a look
+                name, x, y = line.strip().rsplit("|", 2)
+                there[name] = int(x), int(y)
+                continue
+            place = next((there[name] for name in self.YES if name in there), None)
+            there.clear()
+            since = place and (since or time.monotonic())
+            if since and time.monotonic() - since > 0.6:  # nobody reads faster, and the bar would not believe it
+                user.SetCursorPos(*place)
+                for what in (0x2, 0x4):  # down and up
+                    user.mouse_event(what, 0, 0, 0, 0)
+                self.answers, since = self.answers + 1, 0.0
+
+
 class App:
     """An AI app with its connector, which it keeps open all day."""
 
@@ -339,6 +387,7 @@ def main() -> None:
         raise SystemExit("This installs and removes Lightsuit for real, so it only runs on a test machine.")
     if HOME.exists():
         raise SystemExit(f"{HOME} is already there.")
+    person = None if PORTABLE else Person()
     with tempfile.TemporaryDirectory(prefix="try lightsuit ", ignore_cleanup_errors=True) as place:
         for name in ("new", "old", "site"):
             (Path(place) / name).mkdir()
@@ -352,6 +401,9 @@ def main() -> None:
                 measure()
             check(update(args.dist, Path(place) / "site"))
             remove()
+    if person:
+        print(f"The person has allowed something {person.answers} times.")
+        person.eyes.kill()
     print("Everything worked.")
 
 
