@@ -396,7 +396,7 @@ fn reply_to(key: Value, reply: Result<Vec<Value>, Halt>) -> Vec<u8> {
 /// add: what the app brings to it, such as updates.
 pub fn serve(add: impl FnOnce(&Host, &Arc<Overlay>, &Settings) -> Arc<dyn More>) -> Result<(), String> {
     let settings = Settings::load();
-    log::begin(&settings, "host.log");
+    log::begin(&settings.data, "host.log");
     limit_memory();
     let served = Overlay::open(false, false).and_then(|overlay| {
         let host = Host::open(overlay.clone(), &settings, false)?;
