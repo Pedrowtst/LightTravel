@@ -3,6 +3,38 @@
 The newest version is always at the same address:
 https://github.com/Pedrowtst/lightsuit/releases/latest
 
+## 0.6.0
+
+**Lightsuit is written anew, in Rust.** It looks the same and does the same. But it opens ten times as fast, and instead
+of 528 MB it takes 7 MB on your disk. On the same machine at GitHub, before and after:
+
+| | 0.5 | 0.6 |
+|---|---:|---:|
+| The download | 26 MB | 3 MB |
+| On the disk | 528 MB | 7 MB |
+| Installing it | 28 s | under 1 s |
+| From opening it to a bar that you can use | 1.1 s | 0.1 s |
+| Memory while it waits | 123 MB | 28 MB |
+| The first answer to an AI app | 84 ms | 7 ms |
+
+Both versions did the same work in Notepad, Settings, Explorer, Paint, Chrome, Edge and Firefox, and both passed all 55
+checks. Your settings, your key and your connected apps stay as they are.
+
+**Repaired on the way**
+- While you held Ctrl or Shift for another program, the first click of the AI could get it, too.
+- With swapped mouse buttons, a left click of the AI was a right one.
+- The mouse wheel did nothing in a window that had to come forward for it first.
+- A long text went on after you had stopped the AI.
+- A program that hangs no longer holds up Lightsuit.
+- Menus of programs such as VLC and OBS are menus for Lightsuit now. Before, it clicked on what lies under them.
+- When you talk to Lightsuit yourself, an error stays on the bar until you have read it. Before, "Ready" took its place at
+  once. And no sentence gets lost any more while the line to Google is renewed.
+- In a program that an AI writes, `else` after a loop and several `except` do what they say.
+
+**No longer there**
+- NVIDIA's NOCA controllers. The assistant that you talk to uses your windows without them now, and has no tools of its own
+  for web pages any more. AI apps are not affected.
+
 ## 0.5.1
 
 - Lightsuit also opens on a computer that is slow or busy, for example right after Windows has started. Before, it gave

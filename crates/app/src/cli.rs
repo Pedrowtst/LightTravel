@@ -13,7 +13,7 @@ use lightsuit_web::Client;
 use serde_json::Value;
 
 use crate::connect::{self, Places};
-use crate::{Tell, demo, open, pairs, sys, update};
+use crate::{Tell, credit, demo, open, pairs, sys, update};
 
 const HELP: &str = "usage: lightsuit [--version] [command]
 
@@ -36,6 +36,10 @@ A body for any AI on your Windows desktop: it sees, points, clicks and types whi
 
 /// Started by whatever has just been said, with the version of this program.
 pub fn main(version: &'static str) -> ExitCode {
+    if !credit::is_there() {
+        sys::warn(credit::GONE);
+        return ExitCode::FAILURE;
+    }
     let words: Vec<String> = env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
     let (word, rest) = words.split_first().map_or(("", &[][..]), |(word, rest)| (word.as_str(), rest));
     // Only these three open windows or serve AI apps. For all others, somebody waits for words.
