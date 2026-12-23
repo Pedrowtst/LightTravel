@@ -11,7 +11,7 @@ use std::thread::sleep;
 use std::time::Duration;
 use std::{mem, slice};
 
-use lightsuit_sight::{Image, Pixel};
+use lightsuit_sight::Image;
 use lightsuit_windows::{Area, Window};
 use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::Graphics::Capture::{
@@ -29,6 +29,7 @@ use windows::core::{Error, IInspectable, Interface, Result as Done, factory};
 use crate::desk::{app_inside, frame_of, menus_of, title_of, why_unseen};
 use crate::gpu::{Gpu, gpu};
 use crate::printer::{print_parts, print_window};
+use crate::scale::{copy_of, pixels_of};
 use crate::shot::{Looks, Shot};
 use crate::win::{count_in_pixels, handle};
 use crate::{Part, Unseen, now};
@@ -192,7 +193,7 @@ impl WindowScreen {
         if menus_too || menus_of(self.window).is_empty() {
             return Ok(shot);
         }
-        let mut pixels: Vec<Pixel> = shot.view().all().copied().collect();
+        let mut pixels = pixels_of(shot.view());
         let place = Area { left, top, right: left + shot.width() as i32, bottom: top + shot.height() as i32 };
         print_parts(self.window, &mut pixels, place);
         let image = Image::new(pixels.into_flattened(), shot.width(), shot.height());
@@ -309,7 +310,7 @@ impl Now {
     fn part(&self, part: Part) -> Result<Image, Unseen> {
         let (left, top, right, bottom) = part;
         if let Some(printed) = &self.printed {
-            return Ok(Image::of(printed.view().part(left, top, right, bottom)));
+            return Ok(copy_of(printed.view().part(left, top, right, bottom)));
         }
         let copied = self.recording.as_ref().and_then(|recording| recording.part(part).ok());
         copied.ok_or_else(|| self.stopped())

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use lightsuit_sight::{Image, Picture, Settling};
 
-use crate::scale::{Way, resized};
+use crate::scale::{Way, copy_of, resized};
 use crate::{Unseen, now};
 
 /// One full picture of a screen or a window. Equal numbers mean equal pixels.
@@ -66,7 +66,7 @@ impl Shot {
 /// At most that wide.
 pub fn small(picture: Picture, most_wide: usize) -> Image {
     if picture.width <= most_wide {
-        return Image::of(picture);
+        return copy_of(picture);
     }
     let high = (picture.height as f64 * (most_wide as f64 / picture.width as f64)) as usize;
     resized(picture, most_wide, high.max(1), Way::Soft)

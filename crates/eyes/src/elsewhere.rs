@@ -22,7 +22,7 @@ pub fn png(_: Picture) -> Vec<u8> {
 }
 
 pub fn with_texts(picture: Picture, _: &[(f64, f64, &str)]) -> Image {
-    Image::of(picture)
+    crate::copy_of(picture)
 }
 
 pub fn read_labels(_: Picture) -> Result<Vec<Vec<Label>>, String> {

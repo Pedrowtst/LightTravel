@@ -45,7 +45,7 @@ use std::time::Instant;
 
 use lightsuit_windows::Area;
 
-pub use scale::{Way, reduced, resized};
+pub use scale::{Way, copy_of, reduced, resized};
 pub use shot::{Looks, Shot, settled, side_by_side, small};
 pub use words::{Item, Label, labels_of, meant, norm, phrases};
 

@@ -21,7 +21,10 @@ pub fn png(image: Picture) -> Vec<u8> {
 
 fn packed(image: Picture, kind: &GUID, quality: Option<u8>) -> Result<Vec<u8>> {
     keep_com();
-    let colors: Vec<u8> = image.all().flat_map(|[b, g, r, _]| [*b, *g, *r]).collect();
+    let mut colors = vec![[0; 3]; image.width * image.height];
+    for (to, from) in colors.chunks_exact_mut(image.width.max(1)).zip(image.rows()) {
+        to.iter_mut().zip(from).for_each(|(to, [b, g, r, _])| *to = [*b, *g, *r]);
+    }
     // Safe: every pointer lives until its call is over.
     unsafe {
         let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
@@ -40,7 +43,7 @@ fn packed(image: Picture, kind: &GUID, quality: Option<u8>) -> Result<Vec<u8>> {
         frame.Initialize(&options)?;
         frame.SetSize(image.width as u32, image.height as u32)?;
         frame.SetPixelFormat(&mut GUID_WICPixelFormat24bppBGR.clone())?;
-        frame.WritePixels(image.height as u32, image.width as u32 * 3, &colors)?;
+        frame.WritePixels(image.height as u32, image.width as u32 * 3, colors.as_flattened())?;
         frame.Commit()?;
         encoder.Commit()?;
         let mut size = 0;

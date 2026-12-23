@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{IsHungAppWindow, PW_RENDERFULLCONT
 
 use crate::desk::{frame_of, menus_of, outline_of};
 use crate::paper::Paper;
-use crate::scale::{Way, resized};
+use crate::scale::{Way, copy_of, pixels_of, resized};
 use crate::win::{count_in_pixels, handle};
 
 /// How much Windows enlarges it. A program that knows nothing of scaling prints itself small.
@@ -59,7 +59,7 @@ fn printed(window: Window) -> Option<(Image, Area)> {
     let seen = frame_of(window); // without the invisible border around it
     let [left, top] = [seen.left - whole.left, seen.top - whole.top].map(|side| side.max(0) as usize);
     let part = page.part(left, top, left + seen.width().max(0) as usize, top + seen.height().max(0) as usize);
-    Some((Image::of(part), seen))
+    Some((copy_of(part), seen))
 }
 
 /// Lays the menus and lists that a window has open over its picture. Says how many.
@@ -90,7 +90,7 @@ fn lay_over(parts: impl Iterator<Item = (Image, Area)>, picture: &mut [Pixel], p
 /// A window with its open menus and lists, or nothing when there is nothing to see.
 pub fn print_window(window: Window) -> Option<Image> {
     let (image, place) = printed(window)?;
-    let mut pixels: Vec<Pixel> = image.view().all().copied().collect();
+    let mut pixels = pixels_of(image.view());
     let place = Area { right: place.left + image.width as i32, bottom: place.top + image.height as i32, ..place };
     print_parts(window, &mut pixels, place);
     Some(Image::new(pixels.into_flattened(), image.width, image.height))

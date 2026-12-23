@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The picture that a model gets, with a ruler around it.
 
-use lightsuit_eyes::{base64, jpeg, reduced, with_texts};
+use lightsuit_eyes::{base64, copy_of, jpeg, reduced, with_texts};
 use lightsuit_sight::{Image, Picture};
 
 const MAP_FIELDS: f64 = 16.0; // along the longer side of a picture
@@ -22,7 +22,7 @@ impl Map {
         let longer = picture.width.max(picture.height) as f64;
         let fields = |side: usize| (MAP_FIELDS * side as f64 / longer).round_ties_even().max(1.0) as u8;
         Map {
-            picture: Image::of(picture),
+            picture: copy_of(picture),
             ruler: true,
             columns: (0..fields(picture.width)).map(|i| char::from(b'A' + i).to_string()).collect(),
             rows: (1..=fields(picture.height)).map(|i| i.to_string()).collect(),

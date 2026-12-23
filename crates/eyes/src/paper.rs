@@ -8,6 +8,8 @@ use windows::Win32::Foundation::COLORREF;
 use windows::Win32::Graphics::Gdi::*;
 use windows::core::{HSTRING, w};
 
+use crate::scale::{copy_of, pixels_of};
+
 pub struct Paper {
     page: HDC,
     sheet: HBITMAP,
@@ -75,8 +77,8 @@ impl Drop for Paper {
 /// The picture with small black letters and numbers on it, each around its place.
 pub fn with_texts(picture: Picture, texts: &[(f64, f64, &str)]) -> Image {
     const HIGH: i32 = 11; // pixels, as in judge.py. A capital letter has 8 of them
-    let Some(mut paper) = Paper::new(picture.width, picture.height) else { return Image::of(picture) };
-    paper.pixels().iter_mut().zip(picture.all()).for_each(|(to, from)| *to = *from);
+    let Some(mut paper) = Paper::new(picture.width, picture.height) else { return copy_of(picture) };
+    paper.pixels().copy_from_slice(&pixels_of(picture));
     // Safe: the letters are only used until they are let go of.
     unsafe {
         let letters = CreateFontW(
