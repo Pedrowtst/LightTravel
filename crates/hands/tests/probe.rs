@@ -12,6 +12,7 @@ use std::time::Duration;
 use app::{App, a_desktop_for_us, until};
 use lightsuit_windows::*;
 use windows::Win32::Foundation::*;
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -58,8 +59,13 @@ fn asked(window: Window, times: usize) {
     }
 }
 
+fn share_keys(thread: u32, share: bool) -> bool {
+    unsafe { AttachThreadInput(GetCurrentThreadId(), thread, share) }.as_bool()
+}
+
+/// The person presses ctrl right before each of these clicks, which have to be plain ones.
 #[test]
-fn what_an_app_believes_while_the_person_holds_shift() {
+fn how_often_an_app_has_to_be_asked() {
     let Some(_turn) = a_desktop_for_us() else { return };
     let app = App::start("Chrome_LightsuitTest", "Page", &[]);
     let theirs = App::start("LightsuitTheirs", "Their letter", &[]);
@@ -67,174 +73,113 @@ fn what_an_app_believes_while_the_person_holds_shift() {
     until("theirs is in front", || front_window() == theirs.window);
     let window = app.window;
     let thread = unsafe { GetWindowThreadProcessId(hwnd(window), None) };
-    let click = || {
-        post(window, WM_LBUTTONDOWN, 1);
-        post(window, WM_LBUTTONUP, 0);
-    };
     app.said();
-    key(VK_SHIFT, true);
-    ms(100);
-    click();
-    say(&format!("not joined: {:?}", app.said()));
-    for (name, before, after) in [
-        ("joined, believed, clicked", 0, 0),
-        ("joined, asked once, believed, clicked", 1, 0),
-        ("joined, asked 5 times, believed, clicked", 5, 0),
-        ("joined, 50 ms, believed, clicked", 50, 0),
-        ("joined, believed, asked 5 times, clicked", 0, 5),
-        ("joined, asked 5 times, believed, asked 5 times, clicked", 5, 5),
-    ] {
-        for turn in 0..2 {
-            share_keys(thread, true);
-            if before == 50 {
-                ms(50)
-            } else {
-                asked(window, before)
+    for (times, pause) in [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (1, 4), (4, 4)] {
+        let (mut plain, mut held) = (0, 0);
+        for turn in 0..25 {
+            let shortcut = turn % 5 == 4; // then only ctrl is to be believed, and the person has just let go of it
+            key(VK_CONTROL, true);
+            if shortcut {
+                key(VK_CONTROL, false);
             }
-            believe(&[]);
-            asked(window, after);
-            click();
+            share_keys(thread, true);
+            for _ in 0..times {
+                asked(window, 1);
+                ms(pause);
+            }
+            believe(if shortcut { &[VK_CONTROL] } else { &[] });
+            post(window, WM_LBUTTONDOWN, 1);
+            post(window, WM_LBUTTONUP, 0);
             asked(window, 6);
-            ms(30);
-            believe(&[VK_SHIFT, VK_LSHIFT]);
+            ms(5);
             share_keys(thread, false);
-            say(&format!("{name} ({turn}): {:?}", app.said()));
+            key(VK_CONTROL, false);
+            let wanted = if shortcut { "[ctrl]" } else { "[]" };
+            let line = app.says("down");
+            if line.ends_with(wanted) { plain += 1 } else { held += 1 }
         }
+        say(&format!("asked {times} times with {pause} ms between: right {plain}, wrong {held}"));
     }
-    // The same with a key that was pressed only now, and with one that is let go of meanwhile.
-    for turn in 0..2 {
-        key(VK_CONTROL, true);
-        share_keys(thread, true);
-        believe(&[]);
-        click();
-        asked(window, 6);
-        ms(30);
-        share_keys(thread, false);
-        say(&format!("ctrl went down just before ({turn}): {:?}", app.said()));
-        share_keys(thread, true);
-        believe(&[]);
-        key(VK_CONTROL, false);
-        click();
-        asked(window, 6);
-        ms(30);
-        share_keys(thread, false);
-        say(&format!("ctrl came up meanwhile ({turn}): {:?}", app.said()));
+}
+
+struct NoControls;
+
+impl lightsuit_hands::Controls for NoControls {
+    fn press(&self, _: Window, _: i32, _: i32, _double: bool, _heard: bool) -> Result<String, String> {
+        Ok(String::new())
     }
-    key(VK_SHIFT, false);
-    say(&format!("theirs heard: {:?}", theirs.said()));
+    fn write(&self, _: Window, _: i32, _: i32, _text: &str) -> Result<bool, String> {
+        Ok(false)
+    }
 }
 
 #[test]
 fn where_the_wheel_goes() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let mut routing = 99u32;
-    let how = SYSTEM_PARAMETERS_INFO_ACTION(0x201C); // SPI_GETMOUSEWHEELROUTING
-    let known = unsafe { SystemParametersInfoW(how, 0, Some((&raw mut routing).cast()), Default::default()) };
-    say(&format!("wheel routing: {routing} {known:?}"));
     let app = App::start("LightsuitDraws", "Beside", &[]);
-    let theirs = App::start("LightsuitTheirs", "Their letter", &[]);
     place_window(app.window, Some((620, 80)), Window::NONE);
+    let theirs = App::start("LightsuitTheirs", "Their letter", &[]);
     raise_window(theirs.window);
     until("theirs is in front", || front_window() == theirs.window);
-    this_desktop();
-    let size = |which| i64::from(unsafe { GetSystemMetrics(which) });
-    let to = |x: i64, y: i64| MOUSEINPUT {
-        dx: ((x * 65536 + size(SM_CXVIRTUALSCREEN) - 1) / size(SM_CXVIRTUALSCREEN)) as i32,
-        dy: ((y * 65536 + size(SM_CYVIRTUALSCREEN) - 1) / size(SM_CYVIRTUALSCREEN)) as i32,
-        dwFlags: MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
-        ..Default::default()
-    };
-    let wheel = MOUSEINPUT { mouseData: -120i32 as u32, dwFlags: MOUSEEVENTF_WHEEL, ..Default::default() };
-    let send = |all: &[MOUSEINPUT]| {
-        let all: Vec<INPUT> =
-            all.iter().map(|mi| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: *mi } }).collect();
-        unsafe { SendInput(&all, size_of::<INPUT>() as i32) }
-    };
-    send(&[to(300, 200)]);
+    let watch = lightsuit_hands::HumanWatch::new(Box::new(|| ()));
+    let hands = lightsuit_hands::Hands::new(watch, std::sync::Arc::new(NoControls), Box::new(|| false));
     let heard = |name: &str| {
-        ms(150);
-        let only = |app: &App| {
-            app.said().into_iter().filter(|line| line.contains("wheel") || line.contains("move")).collect::<Vec<_>>()
-        };
-        say(&format!("{name}: the window under it {:?}, theirs {:?}", only(&app), only(&theirs)));
+        ms(200);
+        say(&format!("wheel, {name}: under it {:?}, theirs {:?}", app.said(), theirs.said()));
     };
+    unsafe { SetCursorPos(300, 200) }.unwrap();
     heard("before");
-    send(&[to(820, 230), wheel, to(300, 200)]);
-    heard("there, wheel and back in one go");
-    send(&[to(820, 230)]);
-    send(&[wheel]);
-    send(&[to(300, 200)]);
-    heard("one after the other");
-    send(&[to(820, 230), wheel]);
-    ms(50);
-    send(&[to(300, 200)]);
-    heard("back after 50 ms");
-    send(&[to(820, 230)]);
-    ms(50);
-    send(&[wheel]);
-    ms(50);
-    send(&[to(300, 200)]);
-    heard("there for 50 ms before and after");
-    raise_window(app.window);
-    until("it is in front", || front_window() == app.window);
-    send(&[to(820, 230), wheel, to(300, 200)]);
-    heard("in front, in one go");
-}
-
-#[test]
-fn how_long_a_menu_stays_open() {
-    let Some(_turn) = a_desktop_for_us() else { return };
-    for wait in [0, 0, 300] {
-        let app = App::start("LightsuitTest", "Page", &[]);
-        raise_window(app.window);
-        until("it is in front", || front_window() == app.window);
-        ms(wait);
-        let menu = app.open_menu();
-        let mut seen = vec![];
-        for _ in 0..8 {
-            seen.push((is_open(menu), outline_of(menu).corner(), title_of(front_window())));
-            ms(30);
-        }
-        say(&format!("after {wait} ms: {seen:?} {:?}", app.said()));
-        let own = unsafe { GetWindow(hwnd(menu), GW_OWNER) }.map(|owner| owner.0 as isize);
-        say(&format!("its owner {own:?}, its root {:?}, the window {:?}", root_window(menu), app.window));
+    for n in 1..4 {
+        let way = hands.scroll(app.window, 820, 230, "down", n);
+        heard(&format!("{way:?} {n}"));
     }
+    ms(1000);
+    let way = hands.scroll(app.window, 820, 230, "up", 1);
+    heard(&format!("{way:?} after a second"));
+    let way = hands.click(app.window, 820, 230, "left", 1);
+    heard(&format!("{way:?} a click"));
+    let way = hands.scroll(app.window, 820, 230, "down", 2);
+    heard(&format!("{way:?} after a click"));
 }
 
+/// A menu of Qt, such as in VLC or OBS. Whether a click could find it.
 #[test]
-fn what_an_app_that_hangs_holds_up() {
+fn what_the_menus_of_qt_are_called() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let timed = |name: &str, does: &dyn Fn()| {
-        let app = App::start("Chrome_LightsuitTest", "Hangs", &[]);
-        raise_window(app.window);
-        until("it is in front", || front_window() == app.window);
-        app.hang(2500);
-        let began = std::time::Instant::now();
-        HANGING.set(app.window.0);
-        does();
-        say(&format!("{name}: {} ms while an app hangs for 2500", began.elapsed().as_millis()));
-    };
-    let it = || HWND(HANGING.get() as _);
-    let thread = || unsafe { GetWindowThreadProcessId(it(), None) };
-    let look = || _ = unsafe { WindowFromPoint(POINT { x: 320, y: 230 }) };
-    timed("WindowFromPoint", &look);
-    timed("WindowFromPoint, joined", &|| {
-        share_keys(thread(), true);
-        look();
-        share_keys(thread(), false);
-    });
-    timed("GetForegroundWindow, joined", &|| {
-        share_keys(thread(), true);
-        _ = unsafe { GetForegroundWindow() };
-        share_keys(thread(), false);
-    });
-    timed("ShowWindow", &|| _ = unsafe { ShowWindow(it(), SW_MINIMIZE) });
-    timed("ShowWindowAsync", &|| _ = unsafe { ShowWindowAsync(it(), SW_MINIMIZE) });
-    timed("SetWindowPos", &|| {
-        _ = unsafe { SetWindowPos(it(), None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }
-    });
-    timed("GetWindowText", &|| _ = unsafe { GetWindowTextW(it(), &mut [0; 99]) });
-    timed("SetForegroundWindow", &|| _ = unsafe { SetForegroundWindow(it()) });
+    let script = "
+import sys
+from PySide6.QtCore import QPoint
+from PySide6.QtWidgets import QApplication, QMainWindow, QMenu
+app = QApplication([])
+main = QMainWindow()
+main.setWindowTitle('Some app with Qt')
+main.setGeometry(100, 100, 500, 400)
+main.show()
+menu = QMenu(main)
+menu.addAction('The first line')
+menu.popup(QPoint(200, 200))
+print(int(main.winId()), int(menu.winId()), flush=True)
+app.exec()
+";
+    let python = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.venv/Scripts/python.exe");
+    let start = std::process::Command::new(python).args(["-c", script]).stdout(std::process::Stdio::piped()).spawn();
+    let Ok(mut it) = start else { return say("there is no Python here") };
+    let mut line = String::new();
+    let _ = std::io::BufRead::read_line(&mut std::io::BufReader::new(it.stdout.take().unwrap()), &mut line);
+    ms(1500);
+    let windows: Vec<Window> = line.split_whitespace().map(|n| Window(n.parse().unwrap())).collect();
+    if let [main, menu] = windows[..] {
+        let place = outline_of(menu);
+        let (x, y) = ((place.left + place.right) as f64 / 2.0, (place.top + place.bottom) as f64 / 2.0);
+        say(&format!("Qt: {:?} {:?}, its menu {:?} {:?} at {place:?}", main, class_of(main), menu, class_of(menu)));
+        say(&format!(
+            "Qt: part_at {:?}, menus_of {:?}, window_at {:?}",
+            part_at(main, x, y),
+            menus_of(main),
+            window_at(x, y)
+        ));
+    } else {
+        say(&format!("Qt did not start: {line:?}"));
+    }
+    let _ = it.kill();
 }
-
-thread_local!(static HANGING: std::cell::Cell<isize> = const { std::cell::Cell::new(0) });

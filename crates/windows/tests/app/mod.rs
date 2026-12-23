@@ -12,7 +12,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_windows::{Window, class_of, outline_of, program_of, top_windows};
+use lightsuit_windows::{Window, class_of, is_open, outline_of, program_of, top_windows};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
@@ -78,13 +78,14 @@ impl App {
     /// The next line that begins like this. Others before it are left out.
     #[track_caller]
     pub fn says(&self, beginning: &str) -> String {
-        let end = Instant::now() + PATIENCE;
+        let (end, mut others) = (Instant::now() + PATIENCE, vec![]);
         loop {
             let line = self.said.recv_timeout(end.saturating_duration_since(Instant::now()));
-            let line = line.unwrap_or_else(|_| panic!("it never said {beginning:?}"));
+            let line = line.unwrap_or_else(|_| panic!("it never said {beginning:?}, only {others:?}"));
             if let Some(at) = line.find(beginning) {
                 return line[at..].to_owned(); // the test program writes something before the first one
             }
+            others.push(line);
         }
     }
 
@@ -102,14 +103,18 @@ impl App {
 }
 
 impl App {
-    /// Opens a menu in the upper left corner of its window, and waits until it is there.
+    /// Opens a menu in the upper left corner of its window, and waits until it is there to stay.
     pub fn open_menu(&self) -> Window {
-        let before = top_windows();
-        unsafe { PostMessageW(Some(HWND(self.window.0 as _)), MENU, WPARAM(0), LPARAM(0)) }.unwrap();
-        let is_new = |w: &Window| !before.contains(w) && class_of(*w) == "#32768" && program_of(*w) == self.id();
+        let is_menu = |w: &Window| class_of(*w) == "#32768" && program_of(*w) == self.id() && is_open(*w);
+        let find = || top_windows().into_iter().find(is_menu).unwrap_or_default();
         let mut menu = Window::NONE;
-        until("its menu is open", || {
-            menu = top_windows().into_iter().find(is_new).unwrap_or_default();
+        until("its menu stays open", || {
+            // Something that comes to the front at the same moment closes it again.
+            if !find().is_some() {
+                unsafe { PostMessageW(Some(HWND(self.window.0 as _)), MENU, WPARAM(0), LPARAM(0)) }.unwrap();
+            }
+            thread::sleep(Duration::from_millis(200));
+            menu = find();
             menu.is_some() && outline_of(menu).height() > 20
         });
         menu

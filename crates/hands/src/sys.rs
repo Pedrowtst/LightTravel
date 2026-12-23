@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, Once};
 use std::thread;
 use std::time::Duration;
 
-use lightsuit_windows::{Area, Desktop, MARKER, Window, share_keys, this_desktop};
+use lightsuit_windows::{Area, Desktop, MARKER, Window, this_desktop};
 use windows::Win32::Foundation::*;
 use windows::Win32::Globalization::{NormalizationKD, NormalizeString};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
@@ -118,7 +118,11 @@ impl Computer for Real {
     }
 
     fn join(&self, thread: u32, join: bool) -> bool {
-        share_keys(thread, join)
+        unsafe {
+            // A thread that has not talked to Windows yet has no keys to share.
+            let _ = PeekMessageW(&mut MSG::default(), None, WM_USER, WM_USER, PM_NOREMOVE);
+            AttachThreadInput(GetCurrentThreadId(), thread, join).as_bool()
+        }
     }
 
     fn table(&self) -> [u8; 256] {

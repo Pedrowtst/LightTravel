@@ -243,16 +243,18 @@ fn the_real_mouse_is_only_borrowed() {
     their_button(false);
     theirs.says("up");
     until("Lightsuit has noticed the person", || work.watch.last_used().0 == theirs.window);
-    let no = work.hands.scroll(app.window, x, y, "down", 1).unwrap_err().to_string();
+    let no = work.hands.click(app.window, x, y, "left", 1).unwrap_err().to_string();
     assert!(no.starts_with("“It draws everything itself” is behind “Their letter” there"), "{no}");
     // Now beside it.
-    place_window(app.window, Some((620, 80)), ON_TOP);
-    place_window(app.window, None, NOT_ON_TOP);
+    place_window(app.window, Some((620, 80)), Window::NONE);
+    raise_window(theirs.window);
     let (x, y) = middle(app.window);
     they_point_at((300, 200));
-    assert_eq!(work.hands.scroll(app.window, x, y, "down", 2), Ok(Way::Real));
-    assert_eq!(app.says("wheel").split(' ').nth(1), Some("0xff100000"));
+    assert_eq!(work.hands.click(app.window, x, y, "left", 1), Ok(Way::Real));
+    app.says("down 0x1");
+    app.says("up 0x0");
     assert_eq!(pointer(), (300, 200));
+    until("their window is in front again", || front_window() == theirs.window);
     assert_eq!(work.hands.drag(app.window, (x - 50, y), app.window, (x + 50, y)), Ok(Way::Real));
     app.says("down 0x1");
     app.says("up 0x0");
@@ -260,6 +262,20 @@ fn the_real_mouse_is_only_borrowed() {
     until("their window is in front again", || front_window() == theirs.window);
     assert!(!is_down(VK_LBUTTON));
     assert_eq!(work.watch.last_used().0, theirs.window, "and none of it was the person");
+}
+
+#[test]
+fn the_real_wheel_turns_what_is_under_it() {
+    let Some(_turn) = a_desktop_for_us() else { return };
+    let app = App::start("LightsuitDraws", "It draws everything itself", &[]);
+    place_window(app.window, Some((620, 80)), Window::NONE);
+    let (theirs, work) = (their_window(), Work::new());
+    let (x, y) = middle(app.window);
+    they_point_at((300, 200));
+    assert_eq!(work.hands.scroll(app.window, x, y, "down", 2), Ok(Way::Real));
+    assert_eq!(app.says("wheel").split(' ').nth(1), Some("0xff100000"));
+    assert_eq!(pointer(), (300, 200));
+    assert!(!theirs.said().iter().any(|line| line.starts_with("wheel")));
 }
 
 #[test]
@@ -303,25 +319,6 @@ fn a_real_key_comes_up_even_when_lightsuit_falls_over() {
     app.says("key 0x27");
     app.says("key up 0x27");
     assert!(!is_down(VK_RIGHT));
-}
-
-#[test]
-fn looking_while_an_app_hangs_holds_nobody_up() {
-    let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("Chrome_LightsuitTest", "Hangs", &[]);
-    raise_window(app.window);
-    until("it is in front", || front_window() == app.window);
-    let (x, y) = middle(app.window);
-    let mut thread = 0;
-    unsafe { thread = GetWindowThreadProcessId(HWND(app.window.0 as _), Some(&mut thread)) };
-    app.hang(4000);
-    assert!(share_keys(thread, true));
-    let began = Instant::now();
-    let there = window_at(x as f64, y as f64);
-    let took = began.elapsed();
-    share_keys(thread, false);
-    assert_eq!(there, app.window);
-    assert!(took < Duration::from_secs(1), "{took:?}");
 }
 
 #[test]

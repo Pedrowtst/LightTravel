@@ -20,7 +20,7 @@ use std::collections::HashSet;
 pub use desktop::{Desktop, Show, uncovered};
 pub use names::{names_terminal, quoted};
 #[cfg(windows)]
-pub use sys::{share_keys, this_desktop};
+pub use sys::this_desktop;
 
 /// "LSUT": all mouse and keyboard input of Lightsuit carries it.
 pub const MARKER: usize = 0x4C53_5554;
