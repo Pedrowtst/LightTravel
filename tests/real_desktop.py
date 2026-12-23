@@ -3,9 +3,10 @@
 
     python tests/real_desktop.py folder-for-the-pictures [python | rust] [only these, such as Paint chrome.exe]
 
-It starts the connector of that version, which starts everything else, and it asks both the same. This opens windows, clicks and types, so it only runs on a test machine, where CI is set. There
-it runs with every change. It needs no model and no key: the steps are written down here, and
-the grid test is played by its colour.
+It starts the connector of that version, which starts everything else, and it asks both the same. It looks at what comes
+of it from the outside, with nothing of Lightsuit in it. This opens windows, clicks and types, so it only runs on a test
+machine, where CI is set. There it runs with every change. It needs no model and no key: the steps are written down here,
+the grid test is played by its colour, and for the races of bench_clicks.py there is a stand-in for the quick model.
 """
 
 import base64
@@ -15,38 +16,37 @@ import json
 import math
 import os
 import queue
+import re
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import winreg
-from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
 
 import bench_clicks as B  # it also chooses a pipe of its own
 import numpy as np
-
-from lightsuit import about, host  # noqa: E402
-from lightsuit.config import Settings  # noqa: E402
-from lightsuit.fast_input import ensure_dpi_aware, pointer  # noqa: E402
-from lightsuit.overlay import ScreenOverlay  # noqa: E402
-from lightsuit.place import DATA  # noqa: E402
-from lightsuit.uia import Reader  # noqa: E402
-from lightsuit.win_control import (  # noqa: E402
+from windows import (
+    Bar,
     class_of,
+    controls_of,
+    count_in_pixels,
     frame_of,
     front_window,
     is_ours,
     open_windows,
+    pointer,
     raise_window,
     title_of,
     top_windows,
+    wait_until,
 )
 
 BROWSERS = "chrome.exe", "msedge.exe", "firefox.exe"
 BUSY_S = 10.5  # so long after somebody has clicked or typed, Lightsuit works behind their windows
+LEAVES_S = 180  # so long after the last AI app is gone, the host waits for another one
 FORM = b"""<!doctype html><meta charset="utf-8"><title>Grid test</title>
 <body style="font: 22px system-ui; margin: 60px">
 <p><label>Your name <input id="name" style="font: inherit"></label></p>
@@ -186,34 +186,32 @@ class Trial:
             print("       It said: " + said[:1500].replace("\n", "\n       "), flush=True)
 
 
-def the_bar(trial: Trial, program: str = "") -> None:
+def the_bar(trial: Trial, program: list[str]) -> None:
     """A click on the bar leaves the keyboard where it is. Only its field takes it, and gives it back."""
-    os.environ["LIGHTSUIT_BAR"] = program
-    said: queue.Queue = queue.Queue()
-    bar = ScreenOverlay(True, on_event=said.put, assistant=True, calm=True)
-    ask = lambda id: bar.drive("Claude", "review", ["A plan"], 0, "Let Claude act on its own?", "Only in Notepad.", id)  # noqa: E731
+    subprocess.Popen(["notepad.exe"])
+    letter = wait_until(lambda: "Notepad" in title_of(front_window()) and front_window())
+    bar = Bar(*program)
+
+    def ask(id: str) -> None:
+        bar.tell("drive", who="Claude", state="review", steps=["A plan"], question="Let Claude act on its own?",
+                 detail="Only in Notepad.", id=id)  # fmt: skip
 
     def heard(kind: str) -> dict:
         """What the bar says next about that. Then everything has a moment to come to rest."""
-        while (event := said.get(timeout=20))["event"] != kind:
-            pass
+        event = bar.says(kind)
         time.sleep(0.4)
         return event
 
     in_front = lambda: f"in front: {title_of(front_window()) or 'nothing'}"  # noqa: E731
-    subprocess.Popen(["notepad.exe"])
-    letter = wait_until(lambda: "Notepad" in title_of(front_window()) and front_window())
-    bar.start()
     try:
         ask("1")
         answer = heard("drive_answer")["answer"]
         trial.check("the bar: a click on Allow leaves the keyboard where it is",
                     answer == "always" and front_window() == letter, f"{answer}, {in_front()}")  # fmt: skip
-        bar.drive()
+        bar.tell("drive")
         time.sleep(1)
-        reader = Reader()
         field = wait_until(lambda: next(
-            (c for w in top_windows() if is_ours(w) for c in reader.controls(w) if c.kind == "field"), None
+            (c for w in top_windows() if is_ours(w) for c in controls_of(w) if c.kind == "field"), None
         ))  # fmt: skip
         trial.person.click((field.left + field.right) // 2, (field.top + field.bottom) // 2)
         time.sleep(0.5)
@@ -225,7 +223,7 @@ def the_bar(trial: Trial, program: str = "") -> None:
         trial.person.away = True
         ask("2")
         time.sleep(1)
-        bar.focus()
+        bar.tell("focus")
         time.sleep(0.5)
         there = is_ours(front_window())
         trial.person.press(0x1B)
@@ -236,18 +234,9 @@ def the_bar(trial: Trial, program: str = "") -> None:
         trial.check("the bar: it answers", False, f"{trouble!r}, {in_front()}")
     finally:
         trial.person.away = False
-        bar.stop()
+        bar.close()
         ctypes.windll.user32.PostMessageW(letter, 0x10, 0, 0)
         time.sleep(BUSY_S)
-
-
-def wait_until(there: Callable, seconds: float = 20) -> Any:
-    end = time.monotonic() + seconds
-    while not (found := there()):
-        if time.monotonic() > end:
-            raise TimeoutError
-        time.sleep(0.1)
-    return found
 
 
 def notepad(trial: Trial, folder: Path) -> None:
@@ -491,6 +480,105 @@ def behind(trial: Trial, name: str) -> None:
         time.sleep(BUSY_S)
 
 
+class Model:
+    """Takes the place of the quick model, at an address of its own, as any model can. It finds what is lit, knows which
+    cards belong together, and remembers what it was shown."""
+
+    def __init__(self) -> None:
+        self.bright, self.words, model = [], [], self  # how much of each picture is bright, and all texts
+        cards = (Path(__file__).parents[1] / "crates" / "app" / "src" / "pairs.rs").read_text("utf-8")
+        pairs = re.findall(r"(\w+)-(\w+)", cards)
+        self.partners = dict(pairs) | {b: a for a, b in pairs}
+
+        class Serve(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"  # so that one connection is enough
+
+            def do_POST(self):
+                asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["messages"][-1]["content"]
+                said = model.reads(asked) if isinstance(asked, str) else model.sees(asked[1]["image_url"]["url"])
+                said = json.dumps({"choices": [{"message": {"content": said}, "finish_reason": "stop"}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(said)))
+                self.end_headers()
+                self.wfile.write(said)
+
+            def log_message(self, *_):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Serve)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        os.environ["LIGHTSUIT_QUICK_URL"] = f"http://127.0.0.1:{server.server_address[1]}/v1"
+        os.environ["LIGHTSUIT_QUICK_MODEL"] = "stand-in"
+
+    def sees(self, picture: str) -> str:
+        """Such as C7, by the letters above the picture and the numbers beside it."""
+        inside = B.pixels_of(picture.partition(",")[2])[18:-18, 18:-18]  # without them
+        self.bright.append(float((inside.min(axis=2) > 150).mean()))
+        down, across = np.nonzero((abs(inside - (0x00, 0xD5, 0xF5)) < 60).all(axis=2))
+        height, width = (round(16 * side / max(inside.shape)) for side in inside.shape[:2])
+        if not len(down):
+            return "none"
+        column, row = across.mean() * width // inside.shape[1], down.mean() * height // inside.shape[0]
+        return f"{chr(65 + int(column))}{int(row) + 1}"
+
+    def reads(self, asked: str) -> str:
+        """The card that belongs with the first one, or all of them, each with its other one."""
+        self.words.append(asked)
+        rule, _, screen = asked.partition("\nScreen:\n")
+        cards = re.split(r" \| |\n", screen)
+        if "first line" in rule:
+            return self.partner(cards[0]) or "none"
+        both = [f"{card} = {self.partner(card)}" for card in cards if self.partner(card) in set(cards) - {""}]
+        return "\n".join(both) or "none"
+
+    def partner(self, card: str) -> str:
+        if not (sum_ := re.fullmatch(r"(\d+) (times|plus|minus) (\d+)", card)):
+            return self.partners.get(card, "")
+        a, b = int(sum_[1]), int(sum_[3])
+        return str({"times": a * b, "plus": a + b, "minus": a - b}[sum_[2]])
+
+
+def races(trial: Trial, commands: str, papers: Path) -> None:
+    """The four races of bench_clicks.py, while a letter lies over them. No model may see anything of that letter."""
+    paper, user32 = papers / "secret letter.txt", ctypes.windll.user32
+    paper.write_text("A secret for nobody but me\n" * 80)
+    subprocess.Popen(["notepad.exe", str(paper)])
+    letter = wait_until(lambda: "secret letter" in title_of(front_window()) and front_window())
+    user32.SetWindowPos(letter, ctypes.c_void_p(-1), 60, 110, 760, 860, 0)  # always on top, but not over the bar
+    rounds, model, person = B.Rounds(trial.app, commands), trial.model, trial.person
+    try:
+        for mode, unseen in ("look", False), ("color", True), ("one", False), ("board", True):
+            rounds.unseen, asked = unseen, person.answers
+            score = rounds.play(mode, 6)
+            trial.keep(f"race {mode}")
+            print("      ", score)
+            hits, misses = score.get("clicks", score.get("right")), score.get("missed", score.get("wrong"))
+            trial.check(f"races: it hits in “{mode}”", hits > 5 > misses, str(score))
+            if person.answers == asked:  # or their own click on the bar counts, too
+                trial.check(f"races: and leaves the person's mouse and keyboard alone in “{mode}”",
+                            not rounds.meanwhile.used, str(rounds.meanwhile))  # fmt: skip
+        before, rounds.unseen = len(model.bright), False
+
+        def close_it() -> None:
+            wait_until(lambda: len(model.bright) > before + 5, 60)
+            for window in B.called("Grid test"):
+                user32.PostMessageW(window, 0x10, 0, 0)
+
+        threading.Thread(target=close_it, daemon=True).start()
+        with contextlib.suppress(SystemExit):
+            score = rounds.play("look", 30)
+            trial.check("races: one ends when its window closes", False, str(score))
+        time.sleep(2)
+        nothing_else = max(model.bright) < 0.1 and "secret" not in "".join(model.words)
+        trial.check("races: the model has seen them, and nothing of the letter",
+                    len(model.bright) > before + 5 and len(model.words) > 5 and nothing_else,
+                    f"{len(model.bright)} pictures, of the brightest {max(model.bright):.0%}\n{model.words[-3:]}")  # fmt: skip
+    except (SystemExit, B.No) as trouble:
+        trial.check("races: they run", False, str(trouble))
+    finally:
+        user32.PostMessageW(letter, 0x10, 0, 0)
+
+
 class Person(threading.Thread):
     """Sits at this computer and answers the bar with the real mouse. Lightsuit has no other way to be allowed anything,
     and nothing in it knows that this is a trial."""
@@ -499,7 +587,7 @@ class Person(threading.Thread):
 
     def __init__(self, witness: Witness) -> None:
         super().__init__(name="the person", daemon=True)
-        self.answers, self.seen, self.reader, self.witness = 0, 0.0, Reader(), witness
+        self.answers, self.seen, self.witness = 0, 0.0, witness
         self.away = False
 
     def run(self) -> None:
@@ -526,7 +614,7 @@ class Person(threading.Thread):
                 time.sleep(0.03)
 
     def look(self) -> None:
-        there = {c.name: c for bar in top_windows() if is_ours(bar) for c in self.reader.controls(bar) if c.kind == "button"}
+        there = {c.name: c for bar in top_windows() if is_ours(bar) for c in controls_of(bar) if c.kind == "button"}
         button = next((there[name] for name in self.YES if name in there), None)
         if button is None:
             self.seen = 0.0
@@ -539,35 +627,37 @@ class Person(threading.Thread):
         self.answers, self.seen = self.answers + 1, 0.0
 
 
-def programs(version: str) -> tuple[list[str], str]:
-    """What an AI app starts, which starts the host by itself, as on any computer. And the bar, if it is a program of its own."""
-    if version == "python":
-        return [sys.executable, "-m", "lightsuit.mcp_server"], ""
-    about = json.loads(subprocess.run(
-        ["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"], capture_output=True, check=True,
-        cwd=Path(__file__).parents[1],
-    ).stdout)  # fmt: skip
-    built = Path(about["target_directory"]) / "release"
-    return [str(built / "lightsuit-mcp.exe")], str(built / "lightsuit-bar.exe")
+def about(commands: str) -> Path:
+    """Says which computer this is, as for a report. In there is also where Lightsuit keeps its logs."""
+    said = subprocess.run([commands, "check"], capture_output=True, encoding="utf-8", errors="replace", check=True).stdout
+    print(said.strip(), flush=True)
+    return Path(re.search(r"Settings and logs are in (.+)", said)[1].strip()) / "logs"
+
+
+def has_left() -> bool:
+    """Whether nothing of Lightsuit is there any more."""
+    return B.PIPE.rpartition("\\")[2] not in os.listdir(r"\\.\pipe") and not any(map(is_ours, top_windows()))
 
 
 def main(folder: Path, version: str, only: list[str]) -> int:
-    print(about.setup(Settings.load()))
+    model, programs = Model(), B.programs(version)
+    logs = about(programs.commands)
     print(f"The version in {version.capitalize()}.")
-    connector, bar = programs(version)
-    trial, papers = Trial(folder, connector), Path(tempfile.mkdtemp())
-    person = trial.person = Person(trial.witness)
-    person.start()
+    trial, papers = Trial(folder, programs.connector), Path(tempfile.mkdtemp())
+    trial.model, trial.person = model, Person(trial.witness)
+    trial.person.start()
     began = time.monotonic()
     said = trial.app.call("look")
-    trial.check("the bar comes, the person allows it, and the screen is there", "Notepad" in said or "window" in said.lower(), said[:300])
-    print(f"From the first question of the AI to its first picture: {time.monotonic() - began:.1f} s, with {person.answers} answers")
+    trial.check("the bar comes, the person allows it, and the screen is there", "window" in said.lower(), said[:300])
+    took, answers = time.monotonic() - began, trial.person.answers
+    print(f"From the first question of the AI to its first picture: {took:.1f} s, with {answers} answers")
     try:
         for name, part, *more in (
-            ("The bar", the_bar, bar), ("Notepad", notepad, papers), ("Settings", settings_app),
+            ("The bar", the_bar, programs.bar), ("Notepad", notepad, papers), ("Settings", settings_app),
             ("Explorer", explorer, papers), ("Paint", paint),
             *((name, part, name) for name in filter(installed, BROWSERS)
               for part in (first_start, grid, form, playground, behind)),
+            ("The races", races, programs.commands, papers),
         ):  # fmt: skip
             if only and name not in only:
                 continue
@@ -581,8 +671,12 @@ def main(folder: Path, version: str, only: list[str]) -> int:
                 trial.witness.tell(began)
     finally:
         trial.app.close()
-        host._ask_to_leave()
-    for log in sorted((DATA / "logs").glob("*.log")):
+    print("The connector is closed. Now the host has three minutes until it leaves by itself.", flush=True)
+    began = time.monotonic()
+    with contextlib.suppress(TimeoutError):
+        wait_until(has_left, LEAVES_S + 20)
+    trial.check(f"the host leaves, here after {time.monotonic() - began:.0f} s", has_left(), "It is still there.")
+    for log in sorted(logs.glob("*.log")):
         print(f"--- {log.name}\n" + log.read_text(encoding="utf-8", errors="replace")[-2500:])
     print("Everything worked." if not trial.failed else f"{len(trial.failed)} did not work: {'; '.join(trial.failed)}")
     return bool(trial.failed)
@@ -591,5 +685,5 @@ def main(folder: Path, version: str, only: list[str]) -> int:
 if __name__ == "__main__":
     if not os.environ.get("CI"):
         raise SystemExit("This opens windows, clicks and types, so it only runs on a test machine.")
-    ensure_dpi_aware()
+    count_in_pixels()
     sys.exit(main(Path(sys.argv[1]), *(sys.argv[2:3] or ["python"]), sys.argv[3:]))
