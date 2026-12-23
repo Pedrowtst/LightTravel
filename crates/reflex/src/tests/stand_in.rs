@@ -160,11 +160,11 @@ pub fn parts_of(item: &Item, text: &str) -> Vec<Item> {
     found
 }
 
-pub fn map_of(_picture: Picture) -> Map {
-    Map {}
+pub fn map_of(picture: Picture) -> Map {
+    Map::new(picture)
 }
-pub fn photo_of(_picture: Picture) -> Map {
-    Map {}
+pub fn photo_of(picture: Picture) -> Map {
+    Map::photo(picture)
 }
 
 /// Nine fields, by their number.
