@@ -50,10 +50,14 @@ the same. Nobody has run both on one computer yet.
 To repeat it (you need the source and a Google key in `.env`):
 
 ```
-uv run python tests/bench_clicks.py look:60
+cargo build --release --bins
+python -m pip install --require-hashes -r tests/requirements.txt
+python tests/bench_clicks.py look:60
 ```
 
-Lightsuit asks you once. Then you can go on working meanwhile. With `--unseen`, nothing shows on the screen.
+The test looks at Lightsuit only from the outside, so it is written in Python and not in Rust. Lightsuit asks you whether
+it may use the computer, and once more for each kind of round. Then you can go on working meanwhile. With `--unseen`, only
+two pixels of the page show, in a corner of the screen, because a browser that nobody sees falls asleep.
 
 ### Without a model
 
@@ -260,6 +264,7 @@ A script sends what an AI app would send. Then it checks the file on the disk, a
 | Chrome, Edge and Firefox | roll a ball to its mark with a program like those that an AI writes |
 | Chrome, Edge and Firefox | carry a card into a box, and never carry one away by accident while drawing |
 | Chrome, Edge and Firefox | go on typing and holding down a key after the person has turned to another window |
+| The grid and the pairs | play them with a stand-in for the quick model, which gets nothing of a letter that lies on top |
 
 Since 23 December 2026, a made-up person sits there. They press Allow with the real mouse, because Lightsuit knows no other
 way to be allowed anything.
@@ -268,7 +273,7 @@ In nine runs on 22 December 2026, each of the three browsers got between 43 and 
 was missed. How many there are depends on how busy that machine is, so it only has to be more than a few.
 The pictures of what Lightsuit saw are attached to [each run](https://github.com/Pedrowtst/lightsuit/actions).
 
-This machine has already found eighteen faults that the first computer did not show, and all of them are repaired:
+This machine has already found twenty faults that the first computer did not show, and all of them are repaired:
 
 - Lightsuit could not see dialogs and menus there.
 - Clicks in Firefox borrowed the person's mouse.
@@ -289,16 +294,19 @@ This machine has already found eighteen faults that the first computer did not s
 - A click on Allow took the keyboard from the window in front, and then nobody had it.
 - Chrome and Edge drop every key once their window is no longer in front. What the AI typed or held down then got lost.
 - 4 of 600 lines began with a jump to where the person's mouse was.
+- Another window of the same program that opened above the one the AI works in got into its picture, on Windows 11 24H2.
+- A browser tells the names in a page only some time after it was asked for them. While the picture stayed the same, Lightsuit
+  never asked again, so an AI could not fill in a form by the names of its fields.
 
 To repeat it, on a computer that nobody is working at: set `CI=1` and start `tests/real_desktop.py`.
 
 ## What the automatic tests check
 
-About 400 smaller tests run there as well. They check among other things that no AI can press its own
+About 660 smaller tests run there as well. They check among other things that no AI can press its own
 Allow button, reach a terminal or see another window, that the person's keys and clicks stay theirs, and that
-an update leaves the old version alone until the new one works. Hundreds of random programs run in the small
-language that AIs write their reflexes in and in Python itself, and both have to say the same. Before each
-release, a computer that has never seen Lightsuit installs it, updates to it and removes it again.
+an update leaves the old version alone until the new one works. The small language that AIs write their reflexes in has to
+do the same as real Python did in 2,357 programs, and 290 programs that were written to do harm have to end without any.
+Before each release, a computer that has never seen Lightsuit installs it, updates to it and removes it again.
 
 They cannot tell whether an app that nobody has tried works. That is
 [what is still open](../README.md#a-lot-is-still-to-be-tested).
