@@ -224,7 +224,7 @@ def about(program: Path) -> str:
 class Person(threading.Thread):
     """Sits at this computer and answers Lightsuit's bar with the real mouse. Nothing in Lightsuit knows that this is a trial."""
 
-    YES = "Allow for this task", "Allow", "Update"  # the first of them that is there
+    YES = "Allow for this task", "Allow"  # the first of them that is there
     EYES = """
         $ErrorActionPreference = 'SilentlyContinue'
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -408,9 +408,11 @@ def update(dist: Path, place: Path) -> str:
         wait("it closes", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old))
         for name in ("update-looked", "update-seen"):
             (HOME / "data" / name).unlink(missing_ok=True)
-        # As on every computer: some time after it was opened it offers the new one, and the person presses "Update".
+        # As on every computer: some time after it was opened it offers the new one, and the person presses "Update". For a
+        # screen reader, 0.5.0 calls that button "Allow", and the one with "What is new" on it "Allow for this task".
+        Person.YES = "Update", "Allow"
         subprocess.Popen([PROGRAMS / "lightsuit-gui.exe"], cwd=HOME, close_fds=True, env=os.environ | there)
-        until("the person has pressed Update, and the new one is laid out", lambda: version_in(HOME / "current") != old, 300)
+        until("the person has pressed Update, and the new one is laid out", lambda: version_in(HOME / "current") != old, 120)
         until("the new one has opened itself", lambda: "lightsuit-gui.exe" in running(HOME / "versions" / new["version"]))
         until(f"{old} has made room for it", lambda: "lightsuit-gui.exe" not in running(HOME / "versions" / old) and is_open())
         time.sleep(2)
