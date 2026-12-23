@@ -286,6 +286,17 @@ fn the_real_wheel_turns_what_is_under_it() {
     assert_eq!(app.says("wheel").split(' ').nth(1), Some("0xff100000"));
     assert_eq!(pointer(), (300, 200));
     assert!(!theirs.said().iter().any(|line| line.starts_with("wheel")));
+    // Under theirs it has to come forward first, and that may take a moment to get around in Windows.
+    place_window(app.window, Some((100, 100)), Window::NONE);
+    for _ in 0..3 {
+        raise_window(theirs.window);
+        until("theirs is in front", || front_window() == theirs.window);
+        app.said();
+        let (x, y) = middle(app.window);
+        assert_eq!(work.hands.scroll(app.window, x, y, "down", 1), Ok(Way::Real));
+        app.says("wheel");
+    }
+    assert!(!theirs.said().iter().any(|line| line.starts_with("wheel")));
 }
 
 #[test]
