@@ -115,6 +115,74 @@ class Handover(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(theirs.done.is_set())
 
 
+class SlowComputer(unittest.TestCase):
+    """The connector starts the host, and gives it as long as the AI app gives the connector."""
+
+    def connect(self, there_after: float, ends: dict[float, int]):
+        clock, self.launched = [0.0], []
+
+        def client(*_, **__):
+            if clock[0] < there_after:
+                raise FileNotFoundError
+            return MagicMock()
+
+        def launch():
+            began = clock[0]
+            self.launched.append(began)
+            return MagicMock(poll=lambda: next((c for s, c in ends.items() if clock[0] - began >= s), None))
+
+        self.clock = clock
+        slow = MagicMock(monotonic=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s))
+        with patch.multiple(link, Client=client, _launch=launch, time=slow, host_key=lambda: b"ours"):
+            return link.connect("Claude")
+
+    def test_a_slow_start_is_waited_for(self):
+        self.assertTrue(self.connect(there_after=40, ends={}))
+        self.assertEqual(self.launched, [0.0])
+
+    def test_a_host_that_fails_is_not_waited_for(self):
+        with self.assertRaisesRegex(RuntimeError, "did not start"):
+            self.connect(there_after=99, ends={3: 1})
+        self.assertLess(self.clock[0], 4)
+
+    def test_it_gives_up_before_the_ai_app_does(self):
+        with self.assertRaisesRegex(RuntimeError, "did not start"):
+            self.connect(there_after=99, ends={})
+        self.assertLess(self.clock[0], 60)
+
+    def test_a_host_that_met_another_one_is_started_again_when_that_has_left(self):
+        self.assertTrue(self.connect(there_after=5, ends={3: 0}))
+        self.assertEqual(len(self.launched), 2)
+
+
+class BlackWindows(unittest.TestCase):
+    """Windows opens one for every program that is made for a console."""
+
+    def test_nothing_that_people_or_ai_apps_start_opens_one(self):
+        for name in ("pythonw.exe", "lightsuit-gui.exe", "lightsuit-mcp.exe"):
+            data = Path(sys.executable).with_name(name).read_bytes()
+            made_for = data[int.from_bytes(data[0x3C:0x40], "little") + 92]
+            self.assertEqual(made_for, 2, f"{name} is made for a console. In .python-version, name the exact version.")
+
+
+class WhenItStops(unittest.TestCase):
+    def test_the_log_says_why_and_never_holds_the_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            settings = Settings(gemini_api_key="made-up-for-this-test", logs_dir=Path(folder))
+            fails = AsyncMock(side_effect=RuntimeError("no screen, and made-up-for-this-test"))
+            with (
+                patch.multiple(gui_launcher, _hold_door=MagicMock(), _run_gui_session=fails, _show_notice_gui=MagicMock()),
+                patch.object(Settings, "load", return_value=settings), patch.object(gui_launcher.os, "chdir"),
+                self.assertRaises(SystemExit) as end,
+            ):  # fmt: skip
+                gui_launcher.main()
+            log = (Path(folder) / "lightsuit-gui.log").read_text(encoding="utf-8")
+        self.assertEqual(end.exception.code, 1)
+        self.assertIn("RuntimeError: no screen", log)
+        self.assertIn("in main", log)
+        self.assertNotIn("made-up-for-this-test", log)
+
+
 class BehindTheBar(unittest.IsolatedAsyncioTestCase):
     """What the bar and the tray offer works in the app and in the small host alike."""
 
