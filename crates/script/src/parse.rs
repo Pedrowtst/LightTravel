@@ -12,8 +12,14 @@ use crate::tree::*;
 
 const DEEPEST: u32 = 450; // expressions inside each other
 const WORDS: &[(T, &str)] = &[
-    (T::Class, "class def"), (T::With, "with"), (T::Raise, "raise"), (T::Assert, "assert"), (T::Nonlocal, "nonlocal"),
-    (T::Async, "async"), (T::Await, "await"), (T::Yield, "yield"),
+    (T::Class, "class def"),
+    (T::With, "with"),
+    (T::Raise, "raise"),
+    (T::Assert, "assert"),
+    (T::Nonlocal, "nonlocal"),
+    (T::Async, "async"),
+    (T::Await, "await"),
+    (T::Yield, "yield"),
 ];
 
 type Got<X> = Result<X, Wrong>;
@@ -77,7 +83,13 @@ fn change(kind: T) -> Option<Two> {
 /// The names in an expression, such as those of errors.
 fn names_in(e: &E) -> Vec<Text> {
     let names = walk([Node::Expr(e)]).into_iter().filter_map(|node| match node {
-        Node::Expr(e) => if let Kind::Name(name, _) = &e.kind { Some(name.clone()) } else { None },
+        Node::Expr(e) => {
+            if let Kind::Name(name, _) = &e.kind {
+                Some(name.clone())
+            } else {
+                None
+            }
+        }
         Node::Stmt(_) => None,
     });
     names.collect()
@@ -172,7 +184,23 @@ impl<'a> Parser<'a> {
     fn begins_value(&self) -> bool {
         use T::*;
         let kind = self.token().kind;
-        matches!(kind, Name | Number | Text | FStart | LParen | LSquare | LBrace | Not | Lambda | Minus | Plus | Tilde | True | False | None)
+        matches!(
+            kind,
+            Name | Number
+                | Text
+                | FStart
+                | LParen
+                | LSquare
+                | LBrace
+                | Not
+                | Lambda
+                | Minus
+                | Plus
+                | Tilde
+                | True
+                | False
+                | None
+        )
     }
 
     // --- building -----------------------------------------------------------------------------------------
@@ -180,7 +208,11 @@ impl<'a> Parser<'a> {
     fn expr(&self, line: u32, kind: Kind) -> Got<E> {
         let mut deep = 0;
         kind.children(&mut |inner| deep = deep.max(inner.deep));
-        if deep >= DEEPEST { no(0, "The script is nested too deeply") } else { Ok(Rc::new(Expr { line, deep: deep + 1, kind })) }
+        if deep >= DEEPEST {
+            no(0, "The script is nested too deeply")
+        } else {
+            Ok(Rc::new(Expr { line, deep: deep + 1, kind }))
+        }
     }
 
     fn inside<X>(&mut self, read: impl FnOnce(&mut Self) -> Got<X>) -> Got<X> {
@@ -528,7 +560,11 @@ impl<'a> Parser<'a> {
     fn values(&mut self) -> Got<E> {
         let (line, first) = (self.line(), self.starred(Self::expression)?);
         if !self.is(T::Comma) {
-            return if let Kind::Starred(_) = first.kind { no(line, "there is no “starred” in this language") } else { Ok(first) };
+            return if let Kind::Starred(_) = first.kind {
+                no(line, "there is no “starred” in this language")
+            } else {
+                Ok(first)
+            };
         }
         let mut them = vec![first];
         while self.take(T::Comma) && (self.begins_value() || self.is(T::Star)) {
@@ -912,7 +948,9 @@ fn number(word: &str) -> Result<Const, &'static str> {
         Some("0x") => (&plain[2..], 16),
         Some("0o") => (&plain[2..], 8),
         Some("0b") => (&plain[2..], 2),
-        _ if plain.contains(['.', 'e']) => return plain.parse().map_or_else(|_| bad(), |number| Ok(Const::Float(number))),
+        _ if plain.contains(['.', 'e']) => {
+            return plain.parse().map_or_else(|_| bad(), |number| Ok(Const::Float(number)));
+        }
         _ => (&plain[..], 10),
     };
     if digits.is_empty() || !digits.chars().all(|c| c.is_digit(base)) {
@@ -942,8 +980,12 @@ fn unescape(inner: &str, raw: bool) -> Result<String, String> {
             let digits: String = after[from..].chars().take(most).take_while(|c| c.is_digit(base)).collect();
             long = from + digits.len();
             // Half of a sign such as an emoji is no letter.
-            let letter = u32::from_str_radix(&digits, base).ok().map(|code| char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER));
-            letter.filter(|_| base == 8 || digits.len() == most).ok_or(format!("\\{c} has to be followed by {most} digits from 0 to f"))
+            let letter = u32::from_str_radix(&digits, base)
+                .ok()
+                .map(|code| char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER));
+            letter
+                .filter(|_| base == 8 || digits.len() == most)
+                .ok_or(format!("\\{c} has to be followed by {most} digits from 0 to f"))
         };
         match c {
             '\n' => {}
@@ -959,7 +1001,11 @@ fn unescape(inner: &str, raw: bool) -> Result<String, String> {
             'x' => out.push(code(1, 2, 16)?),
             'u' => out.push(code(1, 4, 16)?),
             'U' => out.push(code(1, 8, 16)?),
-            'N' => return Err("a sign cannot be given by its name here. Write it as it is, or as \\u and four digits".into()),
+            'N' => {
+                return Err(
+                    "a sign cannot be given by its name here. Write it as it is, or as \\u and four digits".into()
+                );
+            }
             _ => {
                 out.push('\\'); // which means nothing here, so it stays
                 out.push_str(&after[..long]);

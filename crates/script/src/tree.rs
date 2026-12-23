@@ -146,7 +146,12 @@ pub enum Do {
     /// The last block is that of "else", which comes when no break has ended the loop.
     While(E, Vec<Stmt>, Vec<Stmt>),
     For(E, E, Vec<Stmt>, Vec<Stmt>),
-    Try { body: Vec<Stmt>, rescues: Vec<Rescue>, good: Vec<Stmt>, last: Vec<Stmt> },
+    Try {
+        body: Vec<Stmt>,
+        rescues: Vec<Rescue>,
+        good: Vec<Stmt>,
+        last: Vec<Stmt>,
+    },
     Global(Vec<Text>),
     Import(Vec<Alias>),
     From(Text, Vec<Alias>),
@@ -203,18 +208,27 @@ impl Stmt {
 impl Kind {
     pub fn children<'a>(&'a self, add: &mut dyn FnMut(&'a E)) {
         let mut all = |them: &mut dyn Iterator<Item = &'a E>| them.for_each(&mut *add);
-        let loops = |loops: &'a [Loop]| loops.iter().flat_map(|one| [&one.target, &one.iter].into_iter().chain(&one.ifs));
+        let loops =
+            |loops: &'a [Loop]| loops.iter().flat_map(|one| [&one.target, &one.iter].into_iter().chain(&one.ifs));
         match self {
             Kind::Name(..) | Kind::Constant(_) => {}
-            Kind::Tuple(them) | Kind::List(them) | Kind::Set(them) | Kind::Joined(them) | Kind::Bool(_, them) => all(&mut them.iter()),
+            Kind::Tuple(them) | Kind::List(them) | Kind::Set(them) | Kind::Joined(them) | Kind::Bool(_, them) => {
+                all(&mut them.iter())
+            }
             Kind::Dict(entries) => all(&mut entries.iter().flat_map(|(key, value)| [key, value])),
-            Kind::Attribute(e, _) | Kind::Starred(e) | Kind::One(_, e) | Kind::Formatted(e, _) => all(&mut [e].into_iter()),
+            Kind::Attribute(e, _) | Kind::Starred(e) | Kind::One(_, e) | Kind::Formatted(e, _) => {
+                all(&mut [e].into_iter())
+            }
             Kind::Subscript(a, b) | Kind::Two(a, _, b) | Kind::Named(a, b) => all(&mut [a, b].into_iter()),
             Kind::Slice(ends) => all(&mut ends.iter().flatten()),
-            Kind::Call(what, given, named) => all(&mut [what].into_iter().chain(given).chain(named.iter().map(|(_, value)| value))),
+            Kind::Call(what, given, named) => {
+                all(&mut [what].into_iter().chain(given).chain(named.iter().map(|(_, value)| value)))
+            }
             Kind::Compare(left, others) => all(&mut [left].into_iter().chain(others.iter().map(|(_, other)| other))),
             Kind::If(test, yes, no) => all(&mut [test, yes, no].into_iter()),
-            Kind::Lambda(def) => all(&mut def.presets().chain(if let Body::Value(e) = &def.body { Some(e) } else { None })),
+            Kind::Lambda(def) => {
+                all(&mut def.presets().chain(if let Body::Value(e) = &def.body { Some(e) } else { None }))
+            }
             Kind::Each(one, them) | Kind::EachSet(one, them) => all(&mut [one].into_iter().chain(loops(them))),
             Kind::EachDict(key, value, them) => all(&mut [key, value].into_iter().chain(loops(them))),
         }

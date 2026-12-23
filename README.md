@@ -43,7 +43,7 @@ You need Windows 11, or Windows 10 from May 2020 or later, on a computer with an
 about 550 MB of space. On GitHub's test machine the installation took half a minute.
 
 **The next version, 0.6, takes 7 MB and is installed in a second.** It is [written anew in Rust](docs/how-it-works.md#why-rust),
-and that is the source you find here. It is being tried out, and whoever has Lightsuit gets it as an update.
+and that is the source you find here. It is being tried out.
 
 ### Always the newest version
 
@@ -310,7 +310,7 @@ Any other app that speaks [MCP](https://modelcontextprotocol.io) can use Lightsu
 {
   "mcpServers": {
     "lightsuit": {
-      "command": "C:\\Users\\YOUR NAME\\AppData\\Local\\Programs\\Lightsuit\\current\\.venv\\Scripts\\lightsuit-mcp.exe"
+      "command": "C:\\Users\\YOUR NAME\\AppData\\Local\\Programs\\Lightsuit\\current\\lightsuit-mcp.exe"
     }
   }
 }

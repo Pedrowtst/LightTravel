@@ -31,15 +31,14 @@ pub fn data() -> PathBuf {
 }
 
 fn data_of(program: &Path) -> PathBuf {
-    // It lies two folders deep, in .venv\Scripts or in target\release.
-    let own = program.ancestors().nth(3).unwrap_or(program);
-    match own.parent() {
-        Some(versions) if versions.file_name().is_some_and(|name| name == "versions") => {
-            let data = versions.with_file_name("data");
-            if data.is_dir() { data } else { own.into() }
-        }
-        _ => own.into(),
+    let own = program.parent().unwrap_or(program);
+    let versions = own.parent().filter(|folder| folder.ends_with("versions"));
+    if let Some(data) = versions.map(|versions| versions.with_file_name("data")).filter(|data| data.is_dir()) {
+        return data;
     }
+    // Only cargo has a folder of its own for programs, below that of the source.
+    let target = own.ancestors().skip(1).take(2).find(|folder| folder.ends_with("target"));
+    target.and_then(Path::parent).unwrap_or(own).into()
 }
 
 #[cfg(test)]
@@ -50,7 +49,7 @@ mod tests {
     fn what_belongs_to_the_person_lies_beside_the_versions() {
         let home = env::temp_dir().join(format!("lightsuit-place-{}", std::process::id()));
         let own = home.join("versions").join("0.6.0");
-        let program = own.join(".venv").join("Scripts").join("lightsuit-mcp.exe");
+        let program = own.join("lightsuit-mcp.exe");
         assert_eq!(data_of(&program), own, "a folder that is only called like that");
         fs::create_dir_all(home.join("data")).unwrap();
         assert_eq!(data_of(&program), home.join("data"));
@@ -61,7 +60,9 @@ mod tests {
 
     #[test]
     fn paths_as_everybody_writes_them() {
-        for (long, short) in [(r"\\?\C:\a b\c", r"C:\a b\c"), (r"\\?\UNC\server\share\a", r"\\server\share\a"), (r"D:\a", r"D:\a")] {
+        for (long, short) in
+            [(r"\\?\C:\a b\c", r"C:\a b\c"), (r"\\?\UNC\server\share\a", r"\\server\share\a"), (r"D:\a", r"D:\a")]
+        {
             assert_eq!(plain(long.into()), PathBuf::from(short));
         }
     }

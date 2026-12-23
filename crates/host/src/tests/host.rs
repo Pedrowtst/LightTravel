@@ -77,7 +77,7 @@ fn connect(name: &str) -> Pipe {
 impl App {
     fn open(name: &str) -> App {
         let pipe = connect(name);
-        assert!(line::answer(&pipe, KEY).unwrap() && line::ask(&pipe, KEY).unwrap());
+        assert!(line::go_in(&pipe, KEY).unwrap());
         pipe.send(br#"{"who": "Claude"}"#).unwrap();
         App(Arc::new(pipe))
     }
@@ -197,7 +197,7 @@ fn only_one_can_have_the_name() {
 }
 
 /// Apps go on running for days with the connector that they have started, so an update meets that of 0.5, too.
-/// tools/try_package.py tries that one.
+/// crates/trial tries that one.
 #[test]
 fn the_connector_gets_along_with_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
@@ -250,7 +250,7 @@ fn whoever_does_not_know_the_key_is_told_nothing() {
     let name = name();
     let small = Small::open(&name, false, FOREVER);
     let stranger = Pipe::open(&name).unwrap();
-    assert!(!line::answer(&stranger, b"another key").unwrap());
+    assert!(!line::go_in(&stranger, b"another key").unwrap());
     assert!(stranger.receive(100).is_err(), "and hung up on");
     let silent = Pipe::open(&name).unwrap(); // says nothing at all
     let app = App::open(&name);

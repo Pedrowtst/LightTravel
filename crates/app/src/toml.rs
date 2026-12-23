@@ -422,7 +422,7 @@ mod tests {
         }
     }
 
-    /// The answers are those of Python's own library for it, tomllib.
+    /// Another reader of this format gave the answers.
     #[test]
     fn it_reads_and_refuses_as_recorded() {
         let file = std::env::var("LIGHTSUIT_TOML").map(|file| std::fs::read_to_string(file).unwrap()); // a larger one

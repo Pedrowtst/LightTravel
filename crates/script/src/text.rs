@@ -114,7 +114,8 @@ impl Limits {
                     return out.push_str(&whole);
                 }
                 let (half, rest) = ((self.text - 3) / 2, (self.text - 2) / 2); // the beginning and the end say the most
-                let ends: Vec<char> = quoted(&[text.part(0, half), text.part(text.len() - rest, text.len())].concat()).chars().collect();
+                let ends: Vec<char> =
+                    quoted(&[text.part(0, half), text.part(text.len() - rest, text.len())].concat()).chars().collect();
                 out.extend(ends[..half].iter().chain(&['.'; 3]).chain(&ends[ends.len() - rest..]));
             }
             Value::Pair(..) | Value::Tuple(_) => {
@@ -125,11 +126,22 @@ impl Limits {
             Value::List(list) => self.row(&list.items.borrow(), level, ["[", "]"], self.list, out),
             Value::Deque(deque) => {
                 let items = deque.items.borrow();
-                self.rows(items.iter().map(|item| [item.clone()]), items.len(), level, ["deque([", "])"], self.list, out);
+                self.rows(
+                    items.iter().map(|item| [item.clone()]),
+                    items.len(),
+                    level,
+                    ["deque([", "])"],
+                    self.list,
+                    out,
+                );
             }
-            Value::Set(set) if !set.map.borrow().is_empty() => self.row(&in_order(set.map.borrow().keys()), level, ["{", "}"], self.list, out),
+            Value::Set(set) if !set.map.borrow().is_empty() => {
+                self.row(&in_order(set.map.borrow().keys()), level, ["{", "}"], self.list, out)
+            }
             Value::Set(_) => out.push_str("set()"),
-            Value::Frozen(set) if !set.map.is_empty() => self.row(&in_order(set.map.keys()), level, ["frozenset({", "})"], self.frozen, out),
+            Value::Frozen(set) if !set.map.is_empty() => {
+                self.row(&in_order(set.map.keys()), level, ["frozenset({", "})"], self.frozen, out)
+            }
             Value::Frozen(_) => out.push_str("frozenset()"),
             Value::Dict(dict) => {
                 let map = dict.map.borrow();
@@ -139,13 +151,22 @@ impl Limits {
                 });
                 self.rows(entries, map.len(), level, ["{", "}"], self.dict, out);
             }
-            Value::Range(range) => out.push_str(&format!("range({}, {}{})", range.start, range.stop, if range.step == 1 { String::new() } else { format!(", {}", range.step) })),
-            Value::Slice(ends) => out.push_str(&format!("slice({})", ends.iter().map(in_words).collect::<Vec<_>>().join(", "))),
+            Value::Range(range) => out.push_str(&format!(
+                "range({}, {}{})",
+                range.start,
+                range.stop,
+                if range.step == 1 { String::new() } else { format!(", {}", range.step) }
+            )),
+            Value::Slice(ends) => {
+                out.push_str(&format!("slice({})", ends.iter().map(in_words).collect::<Vec<_>>().join(", ")))
+            }
             Value::Iter(_) => out.push_str("<iterator>"),
             Value::Module(_) => out.push_str("<module>"),
             Value::Word(word) => out.push_str(&format!("<function {}>", word.name)),
             Value::Host(word) => out.push_str(&format!("<function {}>", word.name)),
-            Value::Function(function) => out.push_str(&format!("<function {}>", function.home.protos[function.which].name)),
+            Value::Function(function) => {
+                out.push_str(&format!("<function {}>", function.home.protos[function.which].name))
+            }
             Value::Thing(thing) => out.push_str(&thing.shown()),
         }
     }
@@ -156,7 +177,13 @@ impl Limits {
 
     /// Values, or keys with their values.
     fn rows<const N: usize>(
-        &self, items: impl Iterator<Item = [Value; N]>, many: usize, level: usize, ends: [&str; 2], most: usize, out: &mut String,
+        &self,
+        items: impl Iterator<Item = [Value; N]>,
+        many: usize,
+        level: usize,
+        ends: [&str; 2],
+        most: usize,
+        out: &mut String,
     ) {
         let _ = work(many.min(most)); // which can be a lot for a small list that holds another one many times
         out.push_str(ends[0]);
@@ -210,7 +237,9 @@ impl Form {
         form.plus = letters.next_if_eq(&'+').is_some();
         form.zeros = letters.next_if_eq(&'0').is_some();
         for _ in 0..2 {
-            form.width = letters.next_if(char::is_ascii_digit).map_or(form.width, |digit| form.width * 10 + digit as usize - '0' as usize);
+            form.width = letters
+                .next_if(char::is_ascii_digit)
+                .map_or(form.width, |digit| form.width * 10 + digit as usize - '0' as usize);
         }
         form.comma = letters.next_if_eq(&',').is_some();
         if letters.next_if_eq(&'.').is_some() {
@@ -241,7 +270,10 @@ impl Form {
                 }
                 let number = value.as_whole().unwrap_or(0);
                 let digits = number.unsigned_abs();
-                Ok(self.number(number < 0, if self.kind == Some('x') { format!("{digits:x}") } else { digits.to_string() }))
+                Ok(self.number(
+                    number < 0,
+                    if self.kind == Some('x') { format!("{digits:x}") } else { digits.to_string() },
+                ))
             }
             kind => {
                 let number = value.as_f64().unwrap_or(0.0) * if kind == Some('%') { 100.0 } else { 1.0 };
@@ -259,14 +291,21 @@ impl Form {
 
     /// Puts the sign, the commas and the zeros where they belong.
     fn number(&self, minus: bool, text: String) -> String {
-        let sign = if minus { "-" } else if self.plus { "+" } else { "" };
+        let sign = if minus {
+            "-"
+        } else if self.plus {
+            "+"
+        } else {
+            ""
+        };
         if self.width == 0 && !self.comma {
             return if sign.is_empty() { text } else { [sign, &text].concat() };
         }
         let end = text.find(['.', 'e', '%']).filter(|_| self.kind != Some('x')).unwrap_or(text.len());
         let (whole, rest) = text.split_at(end);
         let mut whole = whole.to_string();
-        let room = if self.zeros && self.align.is_none() { self.width.saturating_sub(sign.len() + rest.len()) } else { 0 };
+        let room =
+            if self.zeros && self.align.is_none() { self.width.saturating_sub(sign.len() + rest.len()) } else { 0 };
         let comma = self.comma && whole.starts_with(|c: char| c.is_ascii_digit()); // and not for "inf"
         let commas = |digits: usize| if comma { (digits - 1) / 3 } else { 0 };
         while whole.len() + commas(whole.len()) < room {

@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Programs and reflexes in made-up windows. Each has to do the same as ever at the same moment, and to be told the
-//! same, letter by letter. The Python version of commit c815b32 wrote it down.
+//! same, letter by letter. Version 0.5 (commit c815b32) wrote it down.
 
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;

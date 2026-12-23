@@ -46,7 +46,8 @@ impl Map {
     }
 
     fn find(&self, key: &Value, hash: u64) -> Option<usize> {
-        let fits = |entry: &Entry| entry.hash == hash && !matches!(entry.key, Value::Unset) && same_key(&entry.key, key);
+        let fits =
+            |entry: &Entry| entry.hash == hash && !matches!(entry.key, Value::Unset) && same_key(&entry.key, key);
         if self.index.is_empty() {
             return self.entries.iter().position(fits);
         }
@@ -126,7 +127,8 @@ impl Map {
 
     fn leave(&mut self, at: usize) -> (Value, Value) {
         let entry = &mut self.entries[at];
-        let (key, value) = (std::mem::replace(&mut entry.key, Value::Unset), std::mem::replace(&mut entry.value, Value::None));
+        let (key, value) =
+            (std::mem::replace(&mut entry.key, Value::Unset), std::mem::replace(&mut entry.value, Value::None));
         if !self.index.is_empty() {
             let mask = self.index.len() - 1;
             let mut place = entry.hash as usize & mask;

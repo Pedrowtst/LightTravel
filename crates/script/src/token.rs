@@ -196,7 +196,8 @@ impl<'a> Reader<'a> {
         let start = self.at;
         if c == '_' || c.is_alphabetic() {
             let word = self.pass_while(|c| c == '_' || c.is_alphanumeric());
-            if matches!(self.peek(), Some('"' | '\'')) && word.len() < 3 && word.chars().all(|c| "bBfFrRuU".contains(c)) {
+            if matches!(self.peek(), Some('"' | '\'')) && word.len() < 3 && word.chars().all(|c| "bBfFrRuU".contains(c))
+            {
                 return self.string(start, &word.to_lowercase());
             }
             let known = WORDS.iter().find(|(_, letters)| *letters == word);
@@ -212,7 +213,11 @@ impl<'a> Reader<'a> {
             return self.string(start, "");
         }
         let Some((kind, text)) = SIGNS.iter().find(|(_, text)| self.rest().starts_with(text)) else {
-            return if c.is_ascii() { self.wrong("invalid syntax") } else { self.wrong(format!("invalid character '{c}' (U+{:04X})", c as u32)) };
+            return if c.is_ascii() {
+                self.wrong("invalid syntax")
+            } else {
+                self.wrong(format!("invalid character '{c}' (U+{:04X})", c as u32))
+            };
         };
         match c {
             '(' | '[' | '{' if self.open.len() == BRACKETS => return self.wrong("too many nested parentheses"),
@@ -221,7 +226,10 @@ impl<'a> Reader<'a> {
                 Some(('(', _)) if c == ')' => {}
                 Some(('[', _)) if c == ']' => {}
                 Some(('{', _)) if c == '}' => {}
-                Some((other, _)) => return self.wrong(format!("closing parenthesis '{c}' does not match opening parenthesis '{other}'")),
+                Some((other, _)) => {
+                    return self
+                        .wrong(format!("closing parenthesis '{c}' does not match opening parenthesis '{other}'"));
+                }
                 None => return self.wrong(format!("unmatched '{c}'")),
             },
             _ => {}
@@ -318,7 +326,8 @@ impl<'a> Reader<'a> {
             self.pass_nothing();
             let own = self.open.len() == around + 1;
             // After a value, the quote ends the string around it. Elsewhere it begins one inside.
-            let value = [T::Name, T::Number, T::RParen, T::RSquare, T::RBrace].contains(&self.all[self.all.len() - 1].kind);
+            let value =
+                [T::Name, T::Number, T::RParen, T::RSquare, T::RBrace].contains(&self.all[self.all.len() - 1].kind);
             match self.peek() {
                 None => return self.wrong("f-string: expecting '}'"),
                 Some('}') if own => return self.token('}'),
@@ -343,7 +352,9 @@ impl<'a> Reader<'a> {
                         }
                     }
                 }
-                Some(_) if own && value && self.rest().starts_with(end) => return self.wrong("f-string: expecting '}'"),
+                Some(_) if own && value && self.rest().starts_with(end) => {
+                    return self.wrong("f-string: expecting '}'");
+                }
                 Some(c) => self.token(c)?,
             }
         }

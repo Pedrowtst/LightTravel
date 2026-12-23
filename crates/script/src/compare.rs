@@ -51,7 +51,8 @@ fn equal_at(a: &Value, b: &Value, deep: u32) -> Result<bool, Fault> {
     if deep > DEEPEST {
         return Err(Fault::too_deep());
     }
-    let same_rows = |a: &[Value], b: &[Value]| Ok(a.len() == b.len() && difference(a.iter(), b.iter(), deep)?.is_none());
+    let same_rows =
+        |a: &[Value], b: &[Value]| Ok(a.len() == b.len() && difference(a.iter(), b.iter(), deep)?.is_none());
     match (a, b) {
         (Value::Int(a), Value::Int(b)) => return Ok(a == b),
         (Value::Str(a), Value::Str(b)) => return Ok(***a == ***b),
@@ -61,7 +62,9 @@ fn equal_at(a: &Value, b: &Value, deep: u32) -> Result<bool, Fault> {
             let (a, b) = (a.items.borrow(), b.items.borrow());
             return Ok(a.len() == b.len() && difference(a.iter(), b.iter(), deep)?.is_none());
         }
-        (Value::Range(a), Value::Range(b)) => return Ok(a.len() == b.len() && (0..a.len().min(2)).all(|at| a.at(at) == b.at(at))),
+        (Value::Range(a), Value::Range(b)) => {
+            return Ok(a.len() == b.len() && (0..a.len().min(2)).all(|at| a.at(at) == b.at(at)));
+        }
         (Value::Dict(a), Value::Dict(b)) => {
             let (a, b) = (a.map.borrow(), b.map.borrow());
             work(a.len())?;
@@ -85,7 +88,11 @@ fn equal_at(a: &Value, b: &Value, deep: u32) -> Result<bool, Fault> {
 }
 
 /// The first two that are not the same, as far as both rows go.
-fn difference<'a>(a: impl Iterator<Item = &'a Value>, b: impl Iterator<Item = &'a Value>, deep: u32) -> Result<Option<[&'a Value; 2]>, Fault> {
+fn difference<'a>(
+    a: impl Iterator<Item = &'a Value>,
+    b: impl Iterator<Item = &'a Value>,
+    deep: u32,
+) -> Result<Option<[&'a Value; 2]>, Fault> {
     let mut many = 1;
     for (a, b) in a.zip(b) {
         if !matches_at(a, b, deep + 1)? {
@@ -158,8 +165,12 @@ fn in_order_at(a: &Value, how: Compare, b: &Value, deep: u32) -> Result<bool, Fa
     }
     match (a, b) {
         (Value::Str(a), Value::Str(b)) => return Ok(holds((***a).cmp(&***b), how)),
-        (Value::List(a), Value::List(b)) => return rows_in_order(a.items.borrow().iter(), how, b.items.borrow().iter(), deep),
-        (Value::Deque(a), Value::Deque(b)) => return rows_in_order(a.items.borrow().iter(), how, b.items.borrow().iter(), deep),
+        (Value::List(a), Value::List(b)) => {
+            return rows_in_order(a.items.borrow().iter(), how, b.items.borrow().iter(), deep);
+        }
+        (Value::Deque(a), Value::Deque(b)) => {
+            return rows_in_order(a.items.borrow().iter(), how, b.items.borrow().iter(), deep);
+        }
         _ if a.is_number() && b.is_number() => return Ok(numbers(a, b).is_some_and(|order| holds(order, how))),
         _ => {}
     }
@@ -178,7 +189,9 @@ fn in_order_at(a: &Value, how: Compare, b: &Value, deep: u32) -> Result<bool, Fa
         Compare::Gt => ">",
         _ => ">=",
     };
-    sets(a, b, inside).ok_or_else(|| Fault::new(format!("'{sign}' not supported between instances of '{}' and '{}'", a.kind(), b.kind())))
+    sets(a, b, inside).ok_or_else(|| {
+        Fault::new(format!("'{sign}' not supported between instances of '{}' and '{}'", a.kind(), b.kind()))
+    })
 }
 
 // --- keys ------------------------------------------------------------------------------------------------
@@ -220,7 +233,9 @@ fn hash_part(value: &Value, deep: u32, key: &Value) -> Result<u64, Fault> {
         Value::Tuple(_) | Value::Frozen(_) if deep == 0 => return said("a key cannot be nested that deeply"),
         Value::Tuple(items) => {
             work(items.len())?;
-            items.iter().try_fold(items.len() as u64, |all, item| Ok::<_, Fault>(mix(all, hash_part(item, deep - 1, key)?)))?
+            items
+                .iter()
+                .try_fold(items.len() as u64, |all, item| Ok::<_, Fault>(mix(all, hash_part(item, deep - 1, key)?)))?
         }
         Value::Frozen(set) => {
             work(set.map.len())?;

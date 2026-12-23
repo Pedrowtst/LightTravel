@@ -82,15 +82,19 @@ impl Server {
                 let asked = params.get("protocolVersion").map(Json::text);
                 let version = VERSIONS.iter().find(|known| asked.as_deref() == Some(known)).unwrap_or(&VERSIONS[0]);
                 let instructions = quoted(INSTRUCTIONS);
-                send(&key, &format!(
-                    r#""result": {{"protocolVersion": "{version}", "capabilities": {{"tools": {{}}}}, "serverInfo": {{"name": "lightsuit", "title": "Lightsuit", "version": "{VERSION}"}}, "instructions": {instructions}}}"#
-                ));
+                send(
+                    &key,
+                    &format!(
+                        r#""result": {{"protocolVersion": "{version}", "capabilities": {{"tools": {{}}}}, "serverInfo": {{"name": "lightsuit", "title": "Lightsuit", "version": "{VERSION}"}}, "instructions": {instructions}}}"#
+                    ),
+                );
             }
             "ping" => send(&key, r#""result": {}"#),
             "tools/list" => send(&key, &format!(r#""result": {{"tools": {}}}"#, tools())),
             "tools/call" => {
                 let tool = params.get("name").map_or("null".into(), Json::written);
-                let args = params.get("arguments").filter(|value| !value.is_nothing()).map_or("{}".into(), Json::written);
+                let args =
+                    params.get("arguments").filter(|value| !value.is_nothing()).map_or("{}".into(), Json::written);
                 self.waiting.lock().unwrap().insert(key.clone(), None);
                 let request = format!(r#"{{"id": {key}, "tool": {tool}, "args": {args}}}"#);
                 let _ = calls.send((key, request));

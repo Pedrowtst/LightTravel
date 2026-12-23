@@ -16,18 +16,17 @@ use std::{env, thread};
 fn main() -> ExitCode {
     let own = env::current_exe().unwrap();
     match own.file_stem().unwrap().to_str() {
-        Some("lightsuit" | "lightsuit-gui") => play_lightsuit(&own),
+        Some("lightsuit") => play_lightsuit(&own),
         Some("lightsuit-mcp") => play_the_connector(&own),
         _ => try_all(),
     }
 }
 
 fn try_all() -> ExitCode {
-    let tests: [(&str, fn()); 10] = [
+    let tests: [(&str, fn()); 9] = [
         ("an_update_leaves_the_running_version_alone", an_update_leaves_the_running_version_alone),
         ("a_bad_version_changes_nothing", a_bad_version_changes_nothing),
         ("installing_the_same_version_again_repairs_it", installing_the_same_version_again_repairs_it),
-        ("a_version_before_0_6_goes_once_nobody_needs_it", a_version_before_0_6_goes_once_nobody_needs_it),
         (
             "a_double_click_on_the_program_in_the_download_installs_it",
             a_double_click_on_the_program_in_the_download_installs_it,
@@ -52,20 +51,14 @@ fn try_all() -> ExitCode {
 
 // --- the small releases -----------------------------------------------------------------------
 
-/// The file that says which version it is: in a version that is laid out, or in a download.
-fn about(own: &Path) -> String {
-    let about = |folder: &Path| fs::read_to_string(folder.join("src/lightsuit/__init__.py")).ok();
-    let folders = [own.ancestors().nth(3), own.parent()];
-    folders.into_iter().flatten().find_map(about).unwrap()
-}
-
 fn version_of(own: &Path) -> String {
-    about(own).split('"').nth(1).unwrap().to_string()
+    fs::read_to_string(own.with_file_name("version.txt")).unwrap()
 }
 
 fn play_lightsuit(own: &Path) -> ExitCode {
-    if about(own).contains("broken") && env::args().any(|word| word == "--try") {
-        println!("cannot import name 'nowhere'");
+    let notes = fs::read_to_string(own.with_file_name("NOTICE")).unwrap_or_default();
+    if notes.contains("broken") && env::args().any(|word| word == "--try") {
+        println!("a part of it is missing");
         return ExitCode::FAILURE;
     }
     lightsuit::main(version_of(own).leak())
@@ -81,21 +74,16 @@ fn play_the_connector(own: &Path) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn init(version: &str) -> String {
-    format!("__version__ = \"{version}\"\n")
-}
-
-/// A zip in which nothing is packed.
+/// A zip in which nothing is packed. After its version it can say that it is broken.
 fn package(about: &str) -> Vec<u8> {
     let own = fs::read(env::current_exe().unwrap()).unwrap();
-    let files: [(&str, &[u8]); 9] = [
+    let files: [(&str, &[u8]); 8] = [
         ("Lightsuit/lightsuit.exe", &own),
         ("Lightsuit/lightsuit-mcp.exe", &own),
-        ("Lightsuit/pyproject.toml", b"[project]\nname = 'lightsuit'\n"),
-        ("Lightsuit/src/lightsuit/__init__.py", about.as_bytes()),
+        ("Lightsuit/version.txt", about.split(' ').next().unwrap().as_bytes()),
         ("Lightsuit/assets/lightsuit.ico", b"a picture"),
         ("Lightsuit/LICENSE", b"free"),
-        ("Lightsuit/NOTICE", b"by"),
+        ("Lightsuit/NOTICE", about.as_bytes()),
         ("Lightsuit/README.md", b"read"),
         ("Lightsuit/THIRD-PARTY.md", b"others"),
     ];
@@ -195,7 +183,7 @@ impl Computer {
         for (name, data) in [
             ("lightsuit.exe", fs::read(env::current_exe().unwrap()).unwrap()),
             ("lightsuit-mcp.exe", fs::read(env::current_exe().unwrap()).unwrap()),
-            ("src/lightsuit/__init__.py", init(version).into()),
+            ("version.txt", version.into()),
             ("assets/lightsuit.ico", b"a picture".into()),
             ("LICENSE", vec![]),
             ("NOTICE", vec![]),
@@ -210,7 +198,7 @@ impl Computer {
     }
 
     fn program(&self, name: &str) -> PathBuf {
-        self.home.join("current/.venv/Scripts").join(name)
+        self.home.join("current").join(name)
     }
 
     fn lightsuit(&self, words: &[&str]) -> (i32, String) {
@@ -228,8 +216,7 @@ impl Computer {
     }
 
     fn in_use(&self) -> String {
-        let text = fs::read_to_string(self.home.join("current/src/lightsuit/__init__.py")).unwrap();
-        text.split('"').nth(1).unwrap().into()
+        fs::read_to_string(self.home.join("current/version.txt")).unwrap()
     }
 }
 
@@ -248,11 +235,11 @@ fn an_update_leaves_the_running_version_alone() {
     assert_eq!(pc.install("1.0"), (0, "Trying it out\nLightsuit 1.0 is ready. You find it in the Start menu.".into()));
     assert_eq!((pc.in_use(), pc.versions()), ("1.0".into(), vec!["1.0".to_string()]));
     fs::write(pc.home.join("data/.env"), "KEY=mine").unwrap();
-    let shared = fs::read(pc.home.join("data/.noca-creds/host-key")).unwrap();
+    let shared = fs::read(pc.home.join("data/host-key")).unwrap();
     assert_eq!(shared.len(), 32);
     let mut running = pc.start(&pc.program("lightsuit-mcp.exe"), &[]);
 
-    pc.publish("1.1", &init("1.1"), false);
+    pc.publish("1.1", "1.1", false);
     assert_eq!(
         pc.lightsuit(&["update", "--check"]).1,
         format!("Lightsuit 1.1 is out, this is 1.0. {}", "https://github.com/Pedrowtst/lightsuit")
@@ -271,7 +258,7 @@ fn an_update_leaves_the_running_version_alone() {
     assert_eq!(pc.update(), (0, "Lightsuit 1.1 is the newest version.".into()));
     assert_eq!(pc.lightsuit(&["update", "--check"]), (0, "Lightsuit 1.1 is the newest version.".into()));
 
-    pc.publish("1.10", &init("1.10"), false);
+    pc.publish("1.10", "1.10", false);
     assert_eq!(pc.update().0, 0);
     assert_eq!(pc.in_use(), "1.10");
     assert!(running.try_wait().unwrap().is_none());
@@ -279,11 +266,11 @@ fn an_update_leaves_the_running_version_alone() {
     drop(running.stdin.take());
     running.wait().unwrap();
 
-    pc.publish("1.11", &init("1.11"), false);
+    pc.publish("1.11", "1.11", false);
     assert_eq!(pc.update().0, 0);
     assert_eq!(pc.versions(), ["1.10", "1.11"]);
     assert_eq!(fs::read_to_string(pc.home.join("data/.env")).unwrap(), "KEY=mine");
-    assert_eq!(fs::read(pc.home.join("data/.noca-creds/host-key")).unwrap(), shared);
+    assert_eq!(fs::read(pc.home.join("data/host-key")).unwrap(), shared);
     assert_eq!(last(&pc.lightsuit(&["update", "--back"])).0, 0);
     assert_eq!(pc.in_use(), "1.10");
     assert_eq!(names(&pc.root.join("temp")), Vec::<String>::new(), "it leaves nothing behind");
@@ -294,16 +281,16 @@ fn a_bad_version_changes_nothing() {
     assert_eq!(pc.install("1.0").0, 0);
     let log = pc.home.join("data").join("logs").join("update.log");
     for (version, about, damaged, words) in [
-        ("1.1", init("1.1"), true, "The download arrived damaged, so it was thrown away. Try again.".into()),
-        ("1.1", init("1.2"), false, "The download is another version than promised, so it was not used.".into()),
-        ("1.1", init("1.1") + "broken", false, format!("The new version does not start here. See {}.", log.display())),
+        ("1.1", "1.1", true, "The download arrived damaged, so it was thrown away. Try again.".into()),
+        ("1.1", "1.2", false, "The download is another version than promised, so it was not used.".into()),
+        ("1.1", "1.1 broken", false, format!("The new version does not start here. See {}.", log.display())),
     ] {
-        pc.publish(version, &about, damaged);
+        pc.publish(version, about, damaged);
         assert_eq!(last(&pc.update()), (1, words.as_str()));
         assert_eq!(pc.in_use(), "1.0");
     }
-    assert!(fs::read_to_string(log).unwrap().contains("nowhere"));
-    pc.publish("1.1", &init("1.1"), false); // and once it is right, it works
+    assert!(fs::read_to_string(log).unwrap().contains("a part of it is missing"));
+    pc.publish("1.1", "1.1", false); // and once it is right, it works
     assert_eq!(pc.update().0, 0);
     assert_eq!(pc.in_use(), "1.1");
 }
@@ -315,7 +302,6 @@ fn installing_the_same_version_again_repairs_it() {
     fs::write(&icon, "broken").unwrap();
     // The programs, too, even while one of them runs.
     let mut running = pc.start(&pc.program("lightsuit-mcp.exe"), &[]);
-    fs::remove_file(pc.program("lightsuit-gui.exe")).unwrap();
     let moved = pc.program("lightsuit.exe.moved");
     fs::rename(pc.program("lightsuit.exe"), &moved).unwrap();
     fs::write(pc.program("lightsuit.exe"), "broken").unwrap();
@@ -323,33 +309,11 @@ fn installing_the_same_version_again_repairs_it() {
     assert_eq!(fs::read(icon).unwrap(), b"a picture");
     assert!(running.try_wait().unwrap().is_none());
     let whole = fs::metadata(env::current_exe().unwrap()).unwrap().len();
-    for name in ["lightsuit.exe", "lightsuit-gui.exe", "lightsuit-mcp.exe"] {
+    for name in ["lightsuit.exe", "lightsuit-mcp.exe"] {
         assert_eq!(fs::metadata(pc.program(name)).unwrap().len(), whole, "{name}");
     }
     drop(running.stdin.take());
     running.wait().unwrap();
-}
-
-fn a_version_before_0_6_goes_once_nobody_needs_it() {
-    let pc = Computer::new();
-    assert_eq!(pc.install("0.5.0").0, 0);
-    let old = pc.home.join("versions/0.5.0");
-    for (file, text) in
-        [("python/python.exe", ""), ("cache/x/y", ""), ("uv.exe", ""), ("versions/0.5.0/.venv/pyvenv.cfg", "")]
-    {
-        fs::create_dir_all(pc.home.join(file).parent().unwrap()).unwrap();
-        fs::write(pc.home.join(file), text).unwrap();
-    }
-    // As the old updater does it: it runs the new version from where it has unpacked it.
-    assert_eq!(pc.install("0.6.0").0, 0);
-    assert!(old.is_dir() && pc.home.join("python").is_dir(), "one can still go back to it");
-    assert!(!pc.home.join("uv.exe").exists() && !pc.home.join("cache").exists());
-    assert_eq!(pc.lightsuit(&["update", "--back"]).0, 0);
-    assert_eq!(pc.in_use(), "0.5.0");
-    assert_eq!(pc.install("0.6.0").0, 0);
-    assert_eq!(pc.install("0.6.1").0, 0);
-    assert_eq!(pc.versions(), ["0.6.0", "0.6.1"]);
-    assert!(!pc.home.join("python").exists());
 }
 
 fn a_double_click_on_the_program_in_the_download_installs_it() {
@@ -377,7 +341,7 @@ fn what_it_says_when_nobody_answers() {
     let odd = r#"{"version": "../../x", "url": "https://x", "sha256": "0"}"#;
     pc.site.lock().unwrap().insert("/latest.json".into(), odd.into());
     assert_eq!(pc.update(), (1, "GitHub's answer about the newest version makes no sense.".into()));
-    pc.publish("1.1", &init("1.1"), false);
+    pc.publish("1.1", "1.1", false);
     pc.site.lock().unwrap().remove("/l.zip");
     assert_eq!(last(&pc.update()), (1, "The download broke off. Try again."));
     assert_eq!(pc.lightsuit(&["update", "--back"]), (1, "There is no earlier version to go back to.".into()));

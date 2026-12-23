@@ -46,7 +46,8 @@ impl<'a> Args<'a> {
         if self.given.len() > most || !self.named.iter().all(|(name, _)| fits(name)) {
             return said(format!("{word}() takes {}", if takes.is_empty() { "nothing" } else { takes }));
         }
-        let missing: Vec<&str> = (self.given.len()..least).filter(|at| self.get(*at, names[*at]).is_none()).map(|at| names[at]).collect();
+        let missing: Vec<&str> =
+            (self.given.len()..least).filter(|at| self.get(*at, names[*at]).is_none()).map(|at| names[at]).collect();
         if missing.is_empty() { Ok(()) } else { said(format!("{word}() needs {}", missing.join(" and "))) }
     }
 }
@@ -74,11 +75,19 @@ impl Word {
 /// All words that a script knows without the host.
 pub fn usual() -> Vec<(Rc<str>, Value)> {
     let part = |word: &'static Word| (Rc::from(word.name), Value::Word(word));
-    let numbers = [("pi", std::f64::consts::PI), ("inf", f64::INFINITY)].map(|(name, number)| (name.into(), Value::Float(number)));
+    let numbers = [("pi", std::f64::consts::PI), ("inf", f64::INFINITY)]
+        .map(|(name, number)| (name.into(), Value::Float(number)));
     let mut all: Vec<(Rc<str>, Value)> = WORDS.iter().map(part).collect();
     all.extend(MATH.iter().filter(|word| !matches!(word.name, "log" | "exp" | "dist")).chain(&BOXES[..1]).map(part));
     all.extend(numbers.clone());
-    for (name, words) in [("math", MATH), ("random", CHANCE), ("heapq", QUEUES), ("itertools", CHOICES), ("collections", BOXES), ("time", &[])] {
+    for (name, words) in [
+        ("math", MATH),
+        ("random", CHANCE),
+        ("heapq", QUEUES),
+        ("itertools", CHOICES),
+        ("collections", BOXES),
+        ("time", &[]),
+    ] {
         let more = if name == "math" { &numbers[..] } else { &[] };
         all.push((name.into(), Value::module(words.iter().map(part).chain(more.iter().cloned()).collect())));
     }
@@ -121,12 +130,18 @@ static WORDS: &[Word] = &[
     }),
     word("enumerate", "values, start", 1, 2, |_, _, args| {
         let start = args.get(1, "start").map_or(Ok(0), index)?;
-        Ok(Value::list(iter(arg(args, 0, "values"))?.zip(start..).map(|(one, at)| Value::tuple(vec![Value::Int(at), one])).collect()))
+        Ok(Value::list(
+            iter(arg(args, 0, "values"))?
+                .zip(start..)
+                .map(|(one, at)| Value::tuple(vec![Value::Int(at), one]))
+                .collect(),
+        ))
     }),
     word("filter", "what, values", 2, 2, |machine, _, args| {
         let (what, mut found) = (arg(args, 0, "what"), Vec::new());
         for one in iter(arg(args, 1, "values"))? {
-            let fits = if what.is_true() { machine.call(what, std::slice::from_ref(&one))?.is_true() } else { one.is_true() };
+            let fits =
+                if what.is_true() { machine.call(what, std::slice::from_ref(&one))?.is_true() } else { one.is_true() };
             found.extend(fits.then_some(one));
         }
         Ok(Value::list(found))
@@ -139,7 +154,9 @@ static WORDS: &[Word] = &[
             None => said(format!("float() argument must be a string or a real number, not '{}'", value.kind())),
         },
     }),
-    word("frozenset", "values", 0, 1, |_, _, args| Ok(Value::frozen(args.get(0, "values").map_or(Ok(Map::default()), set_of)?))),
+    word("frozenset", "values", 0, 1, |_, _, args| {
+        Ok(Value::frozen(args.get(0, "values").map_or(Ok(Map::default()), set_of)?))
+    }),
     word("int", "value, base", 0, 2, |_, _, args| {
         let value = args.given.first().unwrap_or(&Value::Int(0));
         if let Some(base) = args.get(1, "base") {
@@ -184,11 +201,18 @@ static WORDS: &[Word] = &[
     }),
     word("ord", "letter", 1, 1, |_, _, args| match &args.given[0] {
         Value::Str(text) if text.len() == 1 => Ok(Value::Int(text.letter(0) as i64)),
-        value => said(format!("ord() expected a character, but {} found", value.len().map_or(value.kind().into(), |long| format!("string of length {long}")))),
+        value => said(format!(
+            "ord() expected a character, but {} found",
+            value.len().map_or(value.kind().into(), |long| format!("string of length {long}"))
+        )),
     }),
     word("pow", "a, b", 2, 2, |_, _, args| power(&args.given[0], &args.given[1])),
     word("range", "start, stop, step", 1, 3, |_, _, args| {
-        let ends = args.given.iter().map(|end| Ok(index(end)?.clamp(-4 * LARGEST, 4 * LARGEST))).collect::<Result<Vec<i64>, Fault>>()?;
+        let ends = args
+            .given
+            .iter()
+            .map(|end| Ok(index(end)?.clamp(-4 * LARGEST, 4 * LARGEST)))
+            .collect::<Result<Vec<i64>, Fault>>()?;
         let (start, stop, step) = match ends[..] {
             [stop] => (0, stop, 1),
             [start, stop] => (start, stop, 1),
@@ -198,7 +222,11 @@ static WORDS: &[Word] = &[
             return said("range() arg 3 must not be zero");
         }
         let range = Range { start, stop, step };
-        if range.len() > MOST { said(format!("a range can have {MOST} numbers here")) } else { Ok(Value::Range(range.into())) }
+        if range.len() > MOST {
+            said(format!("a range can have {MOST} numbers here"))
+        } else {
+            Ok(Value::Range(range.into()))
+        }
     }),
     word("reversed", "values", 1, 1, |_, _, args| {
         let mut all = all_of(&args.given[0])?;
@@ -236,7 +264,11 @@ static WORDS: &[Word] = &[
 static MATH: &[Word] = &[
     word("sqrt", "number", 1, 1, |_, _, args| {
         let number = real(&args.given[0])?;
-        if number < 0.0 { said(format!("expected a nonnegative input, got {}", in_words(&Value::Float(number)))) } else { Ok(Value::Float(number.sqrt())) }
+        if number < 0.0 {
+            said(format!("expected a nonnegative input, got {}", in_words(&Value::Float(number))))
+        } else {
+            Ok(Value::Float(number.sqrt()))
+        }
     }),
     word("hypot", "numbers", 0, ANY, |_, _, args| {
         args.given.iter().try_fold(0.0, |far: f64, part| Ok(far.hypot(real(part)?))).map(Value::Float)
@@ -255,14 +287,25 @@ static MATH: &[Word] = &[
     word("tan", "angle", 1, 1, |_, _, args| turn(args, f64::tan)),
     word("degrees", "angle", 1, 1, |_, _, args| Ok(Value::Float(real(&args.given[0])?.to_degrees()))),
     word("radians", "angle", 1, 1, |_, _, args| Ok(Value::Float(real(&args.given[0])?.to_radians()))),
-    word("floor", "number", 1, 1, |_, _, args| args.given[0].as_whole().map_or_else(|| from_float(real(&args.given[0])?.floor()), |n| Ok(Value::Int(n)))),
-    word("ceil", "number", 1, 1, |_, _, args| args.given[0].as_whole().map_or_else(|| from_float(real(&args.given[0])?.ceil()), |n| Ok(Value::Int(n)))),
+    word("floor", "number", 1, 1, |_, _, args| {
+        args.given[0].as_whole().map_or_else(|| from_float(real(&args.given[0])?.floor()), |n| Ok(Value::Int(n)))
+    }),
+    word("ceil", "number", 1, 1, |_, _, args| {
+        args.given[0].as_whole().map_or_else(|| from_float(real(&args.given[0])?.ceil()), |n| Ok(Value::Int(n)))
+    }),
     word("exp", "number", 1, 1, |_, _, args| {
         let (number, result) = (real(&args.given[0])?, real(&args.given[0])?.exp());
-        if result.is_infinite() && number.is_finite() { Err(Fault::called("OverflowError", "that number is too large")) } else { Ok(Value::Float(result)) }
+        if result.is_infinite() && number.is_finite() {
+            Err(Fault::called("OverflowError", "that number is too large"))
+        } else {
+            Ok(Value::Float(result))
+        }
     }),
     word("log", "number, base", 1, 2, |_, _, args| {
-        let log = |value: &Value| real(value).and_then(|number| if number <= 0.0 { said("expected a positive input") } else { Ok(number.ln()) });
+        let log = |value: &Value| {
+            real(value)
+                .and_then(|number| if number <= 0.0 { said("expected a positive input") } else { Ok(number.ln()) })
+        };
         let number = Value::Float(log(&args.given[0])?);
         args.given.get(1).map_or(Ok(number.clone()), |base| two(Two::Div, &number, &Value::Float(log(base)?)))
     }),
@@ -277,7 +320,11 @@ static CHANCE: &[Word] = &[
     }),
     word("randint", "a, b", 2, 2, |machine, _, args| {
         let (a, b) = (index(arg(args, 0, "a"))?, index(arg(args, 1, "b"))?);
-        if b < a { said(format!("empty range in randint({a}, {b})")) } else { Ok(Value::Int(a + machine.chance.below(b.abs_diff(a) + 1) as i64)) }
+        if b < a {
+            said(format!("empty range in randint({a}, {b})"))
+        } else {
+            Ok(Value::Int(a + machine.chance.below(b.abs_diff(a) + 1) as i64))
+        }
     }),
     word("randrange", "start, stop, step", 1, 3, |machine, _, args| {
         let first = index(&args.given[0])?;
@@ -287,7 +334,11 @@ static CHANCE: &[Word] = &[
             return said("zero step for randrange()");
         }
         let range = Range { start, stop, step };
-        if range.len() == 0 { said("empty range for randrange()") } else { Ok(Value::Int(range.at(machine.chance.below(range.len() as u64) as usize))) }
+        if range.len() == 0 {
+            said("empty range for randrange()")
+        } else {
+            Ok(Value::Int(range.at(machine.chance.below(range.len() as u64) as usize)))
+        }
     }),
     word("sample", "population, k", 2, 2, |machine, _, args| {
         let (mut all, count) = (all_of(arg(args, 0, "population"))?, index(arg(args, 1, "k"))?);
@@ -344,7 +395,8 @@ static CHOICES: &[Word] = &[
     word("product", "values, repeat", 0, ANY, |_, _, args| {
         let again = args.named.first().map_or(Ok(1), |(_, again)| index(again))?;
         let own = args.given.iter().map(all_of).collect::<Result<Vec<Vec<Value>>, Fault>>()?;
-        let rows: Vec<&Vec<Value>> = own.iter().cycle().take(own.len().saturating_mul(again.clamp(0, MOST as i64) as usize).min(MOST)).collect();
+        let rows: Vec<&Vec<Value>> =
+            own.iter().cycle().take(own.len().saturating_mul(again.clamp(0, MOST as i64) as usize).min(MOST)).collect();
         let (mut at, mut found) = (vec![0; rows.len()], Rows::default());
         if rows.iter().any(|row| row.is_empty()) {
             return Ok(found.done());
@@ -352,7 +404,9 @@ static CHOICES: &[Word] = &[
         loop {
             found.add(rows.iter().zip(&at).map(|(row, at)| row[*at].clone()).collect())?;
             // The last one goes round the fastest.
-            let Some(place) = (0..rows.len()).rev().find(|place| at[*place] + 1 < rows[*place].len()) else { return Ok(found.done()) };
+            let Some(place) = (0..rows.len()).rev().find(|place| at[*place] + 1 < rows[*place].len()) else {
+                return Ok(found.done());
+            };
             at[place] += 1;
             at[place + 1..].fill(0);
         }
@@ -448,9 +502,14 @@ pub fn fill(map: &mut Map, from: &Value) -> Result<(), Fault> {
         return Ok(());
     }
     for pair in iter(from)? {
-        let Ok(parts) = all_of(&pair) else { return said(format!("cannot unpack non-iterable {} object", pair.kind())) };
+        let Ok(parts) = all_of(&pair) else {
+            return said(format!("cannot unpack non-iterable {} object", pair.kind()));
+        };
         let Ok([key, value]) = <[Value; 2]>::try_from(parts) else {
-            return said(format!("a dict is made of pairs, and {} is none", in_words(&pair).chars().take(40).collect::<String>()));
+            return said(format!(
+                "a dict is made of pairs, and {} is none",
+                in_words(&pair).chars().take(40).collect::<String>()
+            ));
         };
         map.put(key, value)?;
     }
@@ -489,7 +548,12 @@ pub fn sequence(keys: &[Value], back: bool) -> Result<Vec<usize>, Fault> {
     Ok(order.into_iter().rev().map(|at| keys.len() - 1 - at).collect())
 }
 
-pub fn sort(machine: &mut Machine, items: Vec<Value>, key: Option<&Value>, back: Option<&Value>) -> Result<Vec<Value>, Fault> {
+pub fn sort(
+    machine: &mut Machine,
+    items: Vec<Value>,
+    key: Option<&Value>,
+    back: Option<&Value>,
+) -> Result<Vec<Value>, Fault> {
     let back = back.is_some_and(Value::is_true);
     let order = match key {
         None | Some(Value::None) => sequence(&items, back)?,
@@ -517,7 +581,11 @@ fn place(thing: Option<&Value>) -> Result<[f64; 2], Fault> {
 
 fn turn(args: Args, how: fn(f64) -> f64) -> Outcome {
     let number = real(&args.given[0])?;
-    if number.is_infinite() { said(format!("expected a finite input, got {}", in_words(&args.given[0]))) } else { Ok(Value::Float(how(number))) }
+    if number.is_infinite() {
+        said(format!("expected a finite input, got {}", in_words(&args.given[0])))
+    } else {
+        Ok(Value::Float(how(number)))
+    }
 }
 
 // --- a heap in a list -------------------------------------------------------------------------------------------------
@@ -525,7 +593,9 @@ fn turn(args: Args, how: fn(f64) -> f64) -> Outcome {
 /// Works on what is in the list. Meanwhile the list itself is empty, because a heap can hold itself, and to compare
 /// the values is to look into them.
 fn in_heap(args: Args, work: impl FnOnce(&mut Vec<Value>) -> Outcome) -> Outcome {
-    let Value::List(list) = &args.given[0] else { return said(format!("a heap must be list, not {}", args.given[0].kind())) };
+    let Value::List(list) = &args.given[0] else {
+        return said(format!("a heap must be list, not {}", args.given[0].kind()));
+    };
     let mut items = list.items.take();
     let result = work(&mut items);
     list.items.replace(items);
@@ -600,7 +670,9 @@ fn picks(args: Args, any_order: bool) -> Outcome {
             let end = if any_order { all.len() } else { all.len() + 1 - (count - place) };
             (chosen[place] + 1..end).find(|at| !any_order || !chosen[..place].contains(at))
         };
-        let Some((place, at)) = (0..count).rev().find_map(|place| next(&chosen, place).map(|at| (place, at))) else { return Ok(found.done()) };
+        let Some((place, at)) = (0..count).rev().find_map(|place| next(&chosen, place).map(|at| (place, at))) else {
+            return Ok(found.done());
+        };
         chosen[place] = at;
         for later in place + 1..count {
             let from = if any_order { 0 } else { chosen[later - 1] + 1 };

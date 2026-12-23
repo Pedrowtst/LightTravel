@@ -207,7 +207,7 @@ fn repeat(out: &mut Vec<u8>, long: usize, far: usize) -> Option<()> {
 mod tests {
     use super::*;
 
-    /// tests/packed.zip was made by Python's zipfile: a text, one that repeats itself, chance, zeros, and an empty file, by
+    /// tests/packed.zip was made by another program: a text, one that repeats itself, chance, zeros, and an empty file, by
     /// the levels from 0 to 9, and also without any packing. Their names say what has to come out.
     #[test]
     fn everything_comes_out_as_it_went_in() {

@@ -288,7 +288,7 @@ impl Inside {
     /// With one app, for as long as it stays.
     fn talk(self: Arc<Self>, pipe: Arc<Pipe>) {
         // A stranger who says nothing keeps only this thread waiting.
-        let known = line::ask(&pipe, &self.key).and_then(|known| Ok(known && line::answer(&pipe, &self.key)?));
+        let known = line::let_in(&pipe, &self.key);
         match known {
             Ok(true) => {}
             Ok(false) => return log::note("Refused a connection: it does not know the key."),

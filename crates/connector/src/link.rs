@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! How the connector reaches the host. Both sides prove that they know the same key before anything else is said.
-//! crates/host/src/line.rs says why it is done in this way, and has the other end.
+//! crates/host/src/line.rs has the other end.
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -15,10 +15,6 @@ use crate::sys::{self, Pipe, Process, proof, random};
 
 /// A slow computer gets time to start the host, but less than the minute after which AI apps give up.
 const PATIENCE: Duration = Duration::from_secs(50);
-const CHALLENGE: &[u8] = b"#CHALLENGE#";
-const WELCOME: &[u8] = b"#WELCOME#";
-const FAILURE: &[u8] = b"#FAILURE#";
-const HASH: &[u8] = b"{sha256}";
 
 /// Why there is no connection, in the words that the AI gets.
 pub enum Problem {
@@ -44,7 +40,12 @@ impl fmt::Display for Problem {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Problem::Said(why) => out.write_str(why),
-            Problem::Windows(no) => write!(out, "[WinError {}] {}", sys::number(no), no.message().trim_end_matches(['.', ' ', '\r', '\n'])),
+            Problem::Windows(no) => write!(
+                out,
+                "Windows says “{}” ({}).",
+                no.message().trim_end_matches(['.', ' ', '\r', '\n']),
+                sys::number(no)
+            ),
             Problem::Left => Ok(()),
         }
     }
@@ -77,42 +78,37 @@ fn reach(greet: impl Fn() -> Try<Pipe>, launch: impl Fn() -> Try<Process>, patie
 
 fn greet(name: &str, who: &str) -> Result<Pipe, Problem> {
     let (key, pipe) = (host_key()?, Pipe::open(name)?);
-    if !answer(&pipe, &key)? || !ask(&pipe, &key)? {
+    if !go_in(&pipe, &key)? {
         return Err(Problem::Said("another copy of it is open. Quit that one, or connect this app from its list."));
     }
     pipe.send(format!("{{\"who\": {}}}", quoted(who)).as_bytes())?;
     Ok(pipe)
 }
 
-/// We prove that we know the key.
-fn answer(pipe: &Pipe, key: &[u8]) -> Result<bool, Problem> {
-    let mut message = Vec::new();
-    pipe.receive(&mut message)?;
-    let Some(challenge) = message.strip_prefix(CHALLENGE).filter(|c| c.starts_with(HASH)) else {
+/// We prove that we know the key, and then so does the host, or anybody could take its place. Each side has its own name in
+/// the proof, so that nobody can pass on what another one has said.
+fn go_in(pipe: &Pipe, key: &[u8]) -> Result<bool, Problem> {
+    let (mut asked, mut said, ask) = (Vec::new(), Vec::new(), random::<32>()?);
+    pipe.receive(&mut asked)?;
+    if asked.len() != ask.len() {
         return Ok(false);
-    };
-    pipe.send(&[HASH, &proof(key, challenge)?].concat())?;
-    pipe.receive(&mut message)?;
-    Ok(message == WELCOME)
+    }
+    let both = |who: &[u8]| proof(key, &[who, &asked, &ask].concat());
+    pipe.send(&[&ask[..], &both(b"connector")?].concat())?;
+    pipe.receive(&mut said)?;
+    Ok(is_same(&said, &both(b"host")?))
 }
 
-/// And so does the host, or anybody could take its place.
-fn ask(pipe: &Pipe, key: &[u8]) -> Result<bool, Problem> {
-    let challenge = [HASH, &random::<40>()?].concat();
-    pipe.send(&[CHALLENGE, &challenge].concat())?;
-    let (mut message, wanted) = (Vec::new(), [HASH, &proof(key, &challenge)?].concat());
-    pipe.receive(&mut message)?;
-    // It takes as long for a wrong one as for the right one, so that nobody can feel their way to it.
-    let same = message.len() == wanted.len() && message.iter().zip(&wanted).fold(0, |all, (a, b)| all | (a ^ b)) == 0;
-    pipe.send(if same { WELCOME } else { FAILURE })?;
-    Ok(same)
+/// It takes as long for a wrong one as for the right one, so that nobody can feel their way to it.
+fn is_same(said: &[u8], wanted: &[u8]) -> bool {
+    said.len() == wanted.len() && said.iter().zip(wanted).fold(0, |all, (a, b)| all | (a ^ b)) == 0
 }
 
 /// Whoever comes first makes the key.
 fn host_key() -> Result<Vec<u8>, Problem> {
-    let folder = place::data().join(".noca-creds");
-    fs::create_dir_all(&folder)?;
-    let file = folder.join("host-key");
+    let data = place::data();
+    fs::create_dir_all(&data)?;
+    let file = data.join("host-key");
     match fs::File::create_new(&file) {
         Ok(mut new) => new.write_all(&random::<32>()?)?,
         Err(no) if no.kind() == io::ErrorKind::AlreadyExists => {}

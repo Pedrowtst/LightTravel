@@ -36,9 +36,10 @@ cargo test --workspace
 
 You need [Rust](https://rustup.rs) for it, with the C++ build tools that its installer offers you. The tests need no model
 and no key. Those that open windows, click or type run only on GitHub's machine, so they do not disturb you.
-[How it works](docs/how-it-works.md) says where to find what.
+[How it works](docs/how-it-works.md) says where to find what, and [Working on Lightsuit](docs/working-on-it.md) what proved
+itself.
 
-For every change, GitHub also starts a machine with a real desktop. There, `tests/real_desktop.py` works in
+For every change, GitHub also starts a machine with a real desktop. There, a trial (`crates/trial`) works in
 Notepad, Settings, Explorer, Chrome, Edge and Firefox the way an AI would. What it saw is attached to
 [each run](https://github.com/Pedrowtst/lightsuit/actions) as pictures. If you repair something for one
 program, that is the best place to show it.

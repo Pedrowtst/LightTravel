@@ -133,11 +133,11 @@ pub struct Code {
     pub consts: Vec<Value>,
     pub names: Vec<Name>,
     pub protos: Vec<Proto>,
-    pub forms: Vec<Form>, // of values in f-strings
-    pub texts: Vec<Text>,     // of attributes and named values
+    pub forms: Vec<Form>,                   // of values in f-strings
+    pub texts: Vec<Text>,                   // of attributes and named values
     pub methods: Vec<Option<&'static Row>>, // what each of texts means as a method
-    pub named: Vec<Vec<u32>>, // the names of named values, as numbers of texts
-    pub imports: Vec<(Text, Text)>, // a part and its module
+    pub named: Vec<Vec<u32>>,               // the names of named values, as numbers of texts
+    pub imports: Vec<(Text, Text)>,         // a part and its module
     pub globals: Vec<Text>,
     /// Where to go when something is wrong, and what to do in the end.
     pub tries: Vec<(u32, u32)>,
@@ -174,15 +174,30 @@ struct Scope {
 
 /// What a break or a return has to leave behind, from outside to inside.
 enum Around {
-    Loop { again: u32, walks: bool, breaks: Vec<usize> },
+    Loop {
+        again: u32,
+        walks: bool,
+        breaks: Vec<usize>,
+    },
     Try,
     /// What is done in the end. Nothing leaves that early.
-    Last { ends: Vec<usize> },
+    Last {
+        ends: Vec<usize>,
+    },
 }
 
 pub fn compile(tree: &[Stmt]) -> Code {
     let mut compiler = Compiler::default();
-    compiler.scopes.push(Scope { of: Of::Module, around: 0, home: 0, names: Vec::new(), seen: false, first: 0, shared: Vec::new(), proto: 0 });
+    compiler.scopes.push(Scope {
+        of: Of::Module,
+        around: 0,
+        home: 0,
+        names: Vec::new(),
+        seen: false,
+        first: 0,
+        shared: Vec::new(),
+        proto: 0,
+    });
     compiler.block(tree);
     compiler.op(Op::End);
     while let Some((scope, body)) = compiler.later.pop() {
@@ -197,8 +212,8 @@ struct Compiler<'a> {
     code: Code,
     scopes: Vec<Scope>,
     scope: usize,
-    loads: Vec<(usize, usize)>,         // a step that needs the place of a name, and from which scope
-    stores: Vec<(usize, usize, u16)>,   // a step that changes a name, its scope and the number of the name in it
+    loads: Vec<(usize, usize)>, // a step that needs the place of a name, and from which scope
+    stores: Vec<(usize, usize, u16)>, // a step that changes a name, its scope and the number of the name in it
     clears: Vec<(usize, usize, usize)>, // the steps before and after a loop in one line, and its scope
     around: Vec<Around>,
     later: Vec<(usize, &'a Body)>, // of each def and lambda, which comes behind what is around it
@@ -216,7 +231,14 @@ impl<'a> Compiler<'a> {
 
     /// Lets a jump that was written before lead to this step.
     fn land_at(&mut self, at: usize, here: u32) {
-        if let Op::Jump(to) | Op::JumpIf(_, to) | Op::JumpUnless(_, to) | Op::JumpWith(_, to) | Op::Next(to) | Op::CompareAnd(_, to) | Op::Other(_, to) = &mut self.code.ops[at] {
+        if let Op::Jump(to)
+        | Op::JumpIf(_, to)
+        | Op::JumpUnless(_, to)
+        | Op::JumpWith(_, to)
+        | Op::Next(to)
+        | Op::CompareAnd(_, to)
+        | Op::Other(_, to) = &mut self.code.ops[at]
+        {
             *to = here;
         }
     }
@@ -321,8 +343,11 @@ impl<'a> Compiler<'a> {
         for (begin, end, scope) in std::mem::take(&mut self.clears) {
             let of = &self.scopes[scope];
             let many = of.names.len() as u16;
-            (self.code.ops[begin], self.code.ops[end]) =
-                if of.seen { (Op::EnterFrame(many), Op::LeaveFrame) } else { (Op::Clear(of.first, many), Op::Clear(of.first, many)) };
+            (self.code.ops[begin], self.code.ops[end]) = if of.seen {
+                (Op::EnterFrame(many), Op::LeaveFrame)
+            } else {
+                (Op::Clear(of.first, many), Op::Clear(of.first, many))
+            };
         }
         for scope in self.scopes[1..].iter().filter(|scope| scope.of == Of::Call) {
             let proto = &mut self.code.protos[scope.proto];
@@ -644,8 +669,27 @@ impl<'a> Compiler<'a> {
         }
         let params: Vec<Text> = def.params.iter().map(|param| param.name.clone()).collect();
         let (proto, home) = (self.code.protos.len(), self.scopes.len());
-        self.scopes.push(Scope { of: Of::Call, around: self.scope, home, names: params.clone(), seen: false, first: 0, shared: Vec::new(), proto });
-        self.code.protos.push(Proto { name: def.name.clone(), line, start: 0, is_lambda, params, presets, seen: false, own: 0, slots: 0 });
+        self.scopes.push(Scope {
+            of: Of::Call,
+            around: self.scope,
+            home,
+            names: params.clone(),
+            seen: false,
+            first: 0,
+            shared: Vec::new(),
+            proto,
+        });
+        self.code.protos.push(Proto {
+            name: def.name.clone(),
+            line,
+            start: 0,
+            is_lambda,
+            params,
+            presets,
+            seen: false,
+            own: 0,
+            slots: 0,
+        });
         self.op(Op::Define(proto as u32));
         self.later.push((home, &def.body));
     }
@@ -684,7 +728,16 @@ impl<'a> Compiler<'a> {
     fn loops(&mut self, loops: &'a [Loop], line: u32, add: impl FnOnce(&mut Self)) {
         let begin = self.op(Op::Clear(0, 0));
         let (scope, home) = (self.scopes.len(), self.scopes[self.scope].home);
-        self.scopes.push(Scope { of: Of::Loop, around: self.scope, home, names: Vec::new(), seen: false, first: 0, shared: Vec::new(), proto: 0 });
+        self.scopes.push(Scope {
+            of: Of::Loop,
+            around: self.scope,
+            home,
+            names: Vec::new(),
+            seen: false,
+            first: 0,
+            shared: Vec::new(),
+            proto: 0,
+        });
         let before = std::mem::replace(&mut self.scope, scope);
         self.op(Op::NewList);
         let mut starts = Vec::new();
@@ -716,7 +769,9 @@ impl<'a> Compiler<'a> {
             Kind::Constant(value) => self.constant(value.into()),
             Kind::Tuple(them) if !them.is_empty() && them.iter().all(|e| matches!(e.kind, Kind::Constant(_))) => {
                 // One that never changes is made only once.
-                let items = them.iter().filter_map(|e| if let Kind::Constant(value) = &e.kind { Some(value.into()) } else { None });
+                let items = them
+                    .iter()
+                    .filter_map(|e| if let Kind::Constant(value) = &e.kind { Some(value.into()) } else { None });
                 self.constant(Value::tuple(items.collect()));
             }
             Kind::Tuple(them) => {

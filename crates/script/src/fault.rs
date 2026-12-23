@@ -79,15 +79,48 @@ pub(crate) fn said<X>(text: impl Into<String>) -> Result<X, Fault> {
 /// How Python calls a mistake. The texts are those that Python has for it, so they are enough to tell.
 fn kind_of(text: &str) -> &'static str {
     const TYPES: &[&str] = &[
-        " argument must be ", " as a key ", " for unary ", " for abs()", " indices must be ", " is not a function", " is not a list",
-        " not supported between ", "' object ", "cannot unpack ", "% does not fill in", "() needs ", "() takes ", "argument of type ", "can only concatenate ",
-        "can't multiply ", "first argument must be ", "has no len()", "has no parts", "int() can't convert ", "must be real number",
-        "must be str", "nested that deeply", "only a list ", "ord() expected ", "requires string", "expected str instance",
-        "a heap must be ", "doesn't define ", "unsupported operand ",
+        " argument must be ",
+        " as a key ",
+        " for unary ",
+        " for abs()",
+        " indices must be ",
+        " is not a function",
+        " is not a list",
+        " not supported between ",
+        "' object ",
+        "cannot unpack ",
+        "% does not fill in",
+        "() needs ",
+        "() takes ",
+        "argument of type ",
+        "can only concatenate ",
+        "can't multiply ",
+        "first argument must be ",
+        "has no len()",
+        "has no parts",
+        "int() can't convert ",
+        "must be real number",
+        "must be str",
+        "nested that deeply",
+        "only a list ",
+        "ord() expected ",
+        "requires string",
+        "expected str instance",
+        "a heap must be ",
+        "doesn't define ",
+        "unsupported operand ",
     ];
     let has = |parts: &[&str]| parts.iter().any(|part| text.contains(part));
     match text {
-        _ if has(&["index out of range", "pop from empty list", "pop from an empty deque", "from an empty sequence"]) => "IndexError",
+        _ if has(&[
+            "index out of range",
+            "pop from empty list",
+            "pop from an empty deque",
+            "from an empty sequence",
+        ]) =>
+        {
+            "IndexError"
+        }
         _ if text.starts_with("there is no “") => "KeyError",
         _ if has(&["division by zero", "zero to a negative power"]) => "ZeroDivisionError",
         _ if has(&["convert float infinity"]) => "OverflowError",

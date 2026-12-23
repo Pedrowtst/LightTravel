@@ -73,7 +73,7 @@ fn made_up_host() {
 
 /// Says who has asked what, and how many calls were taken back before.
 fn talk(pipe: &Arc<Pipe>, key: &[u8], cancelled: &Arc<AtomicUsize>) -> windows::core::Result<()> {
-    if !line::ask(pipe, key)? || !line::answer(pipe, key)? {
+    if !line::let_in(pipe, key)? {
         return Ok(());
     }
     let read = || pipe.receive(4_000_000).map(|message| serde_json::from_slice::<Value>(&message).unwrap());
@@ -115,14 +115,14 @@ impl Home {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let number = format!("{}-{}", process::id(), COUNT.fetch_add(1, SeqCst));
         let folder = env::temp_dir().join(format!("lightsuit connector {number}"));
-        let scripts = folder.join(r"versions\0.6.0\.venv\Scripts");
-        let itself = scripts.join("lightsuit-mcp.exe");
-        fs::create_dir_all(scripts).unwrap();
+        let version = folder.join(r"versions\0.6.0");
+        let itself = version.join("lightsuit-mcp.exe");
+        fs::create_dir_all(version).unwrap();
         fs::create_dir_all(folder.join("data")).unwrap();
         fs::copy(PROGRAM, &itself).unwrap();
         let mut link = Command::new("cmd");
         link.args(["/c", "mklink", "/J", "current", r"versions\0.6.0"]).current_dir(&folder).output().unwrap();
-        let through = folder.join(r"current\.venv\Scripts\lightsuit-mcp.exe");
+        let through = folder.join(r"current\lightsuit-mcp.exe");
         assert!(through.exists() || env::var_os("CI").is_none(), "only something like Windows has no such links");
         let program = if through.exists() { through } else { itself };
         Home { folder, program, pipe: format!(r"\\.\pipe\lightsuit-connector-{number}") }
@@ -248,19 +248,26 @@ fn every_line_gets_its_answer() {
     let hello = |id: &str, version: &str| {
         let about = format!(r#"{{"name": "lightsuit", "title": "Lightsuit", "version": "{}"}}"#, texts::VERSION);
         let can = r#""capabilities": {"tools": {}}"#;
-        let says = format!(r#""protocolVersion": "{version}", {can}, "serverInfo": {about}, "instructions": {}"#, json!(texts::INSTRUCTIONS));
+        let says = format!(
+            r#""protocolVersion": "{version}", {can}, "serverInfo": {about}, "instructions": {}"#,
+            json!(texts::INSTRUCTIONS)
+        );
         answer(id, &format!(r#""result": {{{says}}}"#))
     };
     let tools = |id: &str| answer(id, r#""result": {"tools": TOOLS}"#);
     let fine = |id: &str| answer(id, r#""result": {}"#);
-    let wrong = |id: &str, code: i32, why: &str| answer(id, &format!(r#""error": {{"code": {code}, "message": "{why}"}}"#));
+    let wrong =
+        |id: &str, code: i32, why: &str| answer(id, &format!(r#""error": {{"code": {code}, "message": "{why}"}}"#));
     let unknown = |id: &str, what: &str| wrong(id, -32601, &format!("Unknown method: {what}"));
     let no_json = || wrong("null", -32700, "Not JSON");
     let first = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"x"}}}"#;
     let long = "[".repeat(100_000);
     let all: Vec<(&[u8], String)> = vec![
         (first.as_bytes(), hello("1", "2025-06-18")),
-        (br#"{"id":2,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#, hello("2", texts::VERSIONS[0])),
+        (
+            br#"{"id":2,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#,
+            hello("2", texts::VERSIONS[0]),
+        ),
         (br#"{"id":"t","method":"tools/list"}"#, tools("\"t\"")),
         (br#"{"id":"a\u00e9\u0007\/","method":"ping"}"#, fine(r#""aé\u0007/""#)),
         (br#"{"id":1.5,"method":"x"}"#, unknown("1.5", "x")),
@@ -292,9 +299,13 @@ fn every_line_gets_its_answer() {
     ];
     let lines = all.iter().map(|(line, _)| *line).collect::<Vec<_>>().join(&b'\n');
     let said = said(&lines);
-    let list = said.lines().find_map(|line| line.split_once(r#""id": "t", "result": {"tools": "#)?.1.strip_suffix("}}")).unwrap();
+    let list = said
+        .lines()
+        .find_map(|line| line.split_once(r#""id": "t", "result": {"tools": "#)?.1.strip_suffix("}}"))
+        .unwrap();
     assert_eq!(serde_json::from_str::<Value>(list).unwrap(), all_tools());
-    let (said, wanted) = (said.replace(list, "TOOLS"), all.iter().flat_map(|(_, says)| says.lines()).collect::<Vec<_>>());
+    let (said, wanted) =
+        (said.replace(list, "TOOLS"), all.iter().flat_map(|(_, says)| says.lines()).collect::<Vec<_>>());
     let different = said.lines().zip(&wanted).find(|(a, b)| a != *b);
     assert_eq!((different, said.lines().count()), (None, wanted.len()));
 }
@@ -312,7 +323,10 @@ fn what_an_ai_reads_before_it_begins() {
     assert!(texts::INSTRUCTIONS.len() < 2000, "some apps cut off the rest");
     let all = all_tools();
     let tools = all.as_array().unwrap();
-    assert_eq!(tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect::<Vec<_>>(), ["look", "act", "react", "show"]);
+    assert_eq!(
+        tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect::<Vec<_>>(),
+        ["look", "act", "react", "show"]
+    );
     for tool in tools {
         let says = |hint: &str| tool["annotations"][hint].is_boolean();
         assert!(says("readOnlyHint") && says("destructiveHint"), "whether {} changes anything", tool["name"]);
@@ -347,7 +361,8 @@ fn it_starts_the_host_and_passes_everything_on() {
 #[test]
 fn one_host_for_all_apps() {
     let home = Home::new();
-    let infos = [json!({"name": "claude-ai"}), json!({"name": "x", "title": "New App"}), json!({"name": "mine"}), json!({})];
+    let infos =
+        [json!({"name": "claude-ai"}), json!({"name": "x", "title": "New App"}), json!({"name": "mine"}), json!({})];
     let mut apps = infos.map(|info| {
         let mut app = home.app("");
         app.say(&json!({"id": 0, "method": "initialize", "params": {"clientInfo": info}}));
@@ -424,7 +439,9 @@ fn a_host_that_does_not_start() {
     assert_eq!(said, "Lightsuit is not available: it did not start. See logs/host.log.");
     assert!(began.elapsed() < Duration::from_secs(20), "nobody waits for one that has failed");
     let said = home.app_with("there-is-no-such-program.exe", "").ask(json!({}));
-    let why = said.strip_prefix("Lightsuit is not available: [WinError 2] ").unwrap_or_else(|| panic!("{said}"));
+    let why =
+        said.strip_prefix("Lightsuit is not available: Windows says “").and_then(|why| why.strip_suffix("” (2)."));
+    let why = why.unwrap_or_else(|| panic!("{said}"));
     assert!(why.starts_with(char::is_alphabetic) && why.ends_with(char::is_alphabetic), "{why}");
 }
 
@@ -433,8 +450,9 @@ fn a_wrong_key() {
     let home = Home::new();
     let mut app = home.app("");
     app.ask(json!({}));
-    fs::write(home.folder.join(r"data\.noca-creds\host-key"), "not the one that the host has").unwrap();
-    let says = "Lightsuit is not available: another copy of it is open. Quit that one, or connect this app from its list.";
+    fs::write(home.folder.join(r"data\host-key"), "not the one that the host has").unwrap();
+    let says =
+        "Lightsuit is not available: another copy of it is open. Quit that one, or connect this app from its list.";
     assert_eq!(home.app("").ask(json!({})), says);
     assert_eq!(app.ask(json!({"say": "still"})), "An AI app|look|still|0");
 }
@@ -446,15 +464,32 @@ fn a_stranger_who_does_not_know_the_key() {
     let door = Door::open(&home.pipe).unwrap();
     let stranger = thread::spawn(move || {
         let (pipe, mut heard) = (door.accept().unwrap(), vec![]);
-        let [asks, proves] = [b"#CHALLENGE#{sha256}".to_vec(), b"{sha256}".to_vec()];
-        for line in [[asks, vec![b'x'; 40]].concat(), b"#WELCOME#".to_vec(), [proves, vec![b'y'; 32]].concat()] {
+        for line in [[b'x'; 32], [b'y'; 32]] {
             pipe.send(&line).unwrap();
-            heard.push(pipe.receive(1000).unwrap());
+            heard.extend(pipe.receive(1000)); // after the second one, there is nothing more
         }
-        heard.extend(pipe.receive(1000)); // there is nothing more
         heard
     });
     assert!(home.app("").ask(json!({"say": "a secret"})).contains("another copy of it is open"));
     let heard = stranger.join().unwrap();
-    assert_eq!((heard.len(), &*heard[2]), (3, &b"#FAILURE#"[..]));
+    assert_eq!((heard.len(), heard[0].len()), (1, 64), "chance and a proof, and nothing that was said");
+}
+
+/// What one app says as a proof is worth nothing to another one. Else he could ask the second what the first asks him.
+#[test]
+fn a_stranger_who_passes_on_what_an_app_says() {
+    let home = Home::new();
+    let door = Door::open(&home.pipe).unwrap();
+    let app = || {
+        let name = home.pipe.clone();
+        thread::spawn(move || line::go_in(&Pipe::open(&name).unwrap(), b"the key").unwrap_or(false))
+    };
+    let (one, first) = (app(), door.accept().unwrap());
+    let (two, second) = (app(), door.accept().unwrap());
+    first.send(&[7; 32]).unwrap();
+    let said = first.receive(1000).unwrap();
+    second.send(&said[..32]).unwrap();
+    first.send(&second.receive(1000).unwrap()[32..]).unwrap();
+    drop(second);
+    assert!(!one.join().unwrap() && !two.join().unwrap());
 }

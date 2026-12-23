@@ -42,9 +42,13 @@ pub fn is_small(number: i64) -> bool {
 pub fn fit(value: &Value) -> Result<(), Fault> {
     match value {
         Value::Int(number) if !is_small(*number) => too_large(),
-        Value::Str(_) | Value::List(_) | Value::Tuple(_) | Value::Dict(_) | Value::Set(_) | Value::Frozen(_) | Value::Deque(_) => {
-            fit_long(value.len().unwrap_or(0))
-        }
+        Value::Str(_)
+        | Value::List(_)
+        | Value::Tuple(_)
+        | Value::Dict(_)
+        | Value::Set(_)
+        | Value::Frozen(_)
+        | Value::Deque(_) => fit_long(value.len().unwrap_or(0)),
         _ => Ok(()),
     }
 }
@@ -158,7 +162,9 @@ fn add(a: &Value, b: &Value) -> Result<Value, Fault> {
     fit_long(a.len().unwrap_or(0) + b.len().unwrap_or(0))?;
     match (a, b) {
         (Value::Str(x), Value::Str(y)) => return Ok(Value::text([&***x, &***y].concat())),
-        (Value::List(x), Value::List(y)) => return Ok(Value::list([&x.items.borrow()[..], &y.items.borrow()[..]].concat())),
+        (Value::List(x), Value::List(y)) => {
+            return Ok(Value::list([&x.items.borrow()[..], &y.items.borrow()[..]].concat()));
+        }
         (Value::Deque(x), Value::Deque(y)) => return Ok(Value::deque([x.all(), y.all()].concat().into(), x.most)),
         _ => {}
     }
@@ -172,7 +178,9 @@ fn add(a: &Value, b: &Value) -> Result<Value, Fault> {
 }
 
 fn times(a: &Value, b: &Value) -> Result<Value, Fault> {
-    let is_row = |value: &Value| matches!(value, Value::Str(_) | Value::List(_) | Value::Pair(..) | Value::Tuple(_) | Value::Deque(_));
+    let is_row = |value: &Value| {
+        matches!(value, Value::Str(_) | Value::List(_) | Value::Pair(..) | Value::Tuple(_) | Value::Deque(_))
+    };
     for (row, often) in [(a, b), (b, a)] {
         let Some(times) = often.as_whole().filter(|_| is_row(row)) else { continue };
         let times = if row.len() == Some(0) { 0 } else { times.max(0) as usize }; // nothing stays nothing
@@ -214,7 +222,11 @@ pub fn power(a: &Value, b: &Value) -> Result<Value, Fault> {
         return said("a negative number has no real power with a fraction");
     }
     let result = x.powf(y);
-    if result.is_infinite() && x.is_finite() { Err(Fault::called("OverflowError", "that number is too large")) } else { Ok(Value::Float(result)) }
+    if result.is_infinite() && x.is_finite() {
+        Err(Fault::called("OverflowError", "that number is too large"))
+    } else {
+        Ok(Value::Float(result))
+    }
 }
 
 pub fn one(how: One, value: &Value) -> Result<Value, Fault> {
@@ -313,7 +325,10 @@ pub fn whole_from_text(text: &str, base: u32) -> Result<Value, Fault> {
 }
 
 pub fn float_from_text(text: &str) -> Result<f64, Fault> {
-    text.trim().replace('_', "").parse().map_err(|_| Fault::new(format!("could not convert string to float: {}", quoted(text))))
+    text.trim()
+        .replace('_', "")
+        .parse()
+        .map_err(|_| Fault::new(format!("could not convert string to float: {}", quoted(text))))
 }
 
 /// The numbers in a text, such as 1200 in "Score: 1,200".
@@ -322,7 +337,11 @@ pub fn numbers(text: &str) -> Vec<Value> {
     let digit = |all: &[char], at: usize| all.get(at).is_some_and(char::is_ascii_digit);
     // A comma or a space between a digit and three others is only there for people.
     let apart = |at: usize| {
-        matches!(letters[at], ',' | ' ') && at > 0 && digit(&letters, at - 1) && (1..4).all(|next| digit(&letters, at + next)) && !digit(&letters, at + 4)
+        matches!(letters[at], ',' | ' ')
+            && at > 0
+            && digit(&letters, at - 1)
+            && (1..4).all(|next| digit(&letters, at + next))
+            && !digit(&letters, at + 4)
     };
     let plain: Vec<char> = (0..letters.len()).filter(|at| !apart(*at)).map(|at| letters[at]).collect();
     let (mut found, mut at) = (Vec::new(), 0);
@@ -333,7 +352,9 @@ pub fn numbers(text: &str) -> Vec<Value> {
             at = start + 1;
             continue;
         }
-        while digit(&plain, at) || plain.get(at) == Some(&'.') && digit(&plain, at + 1) && !plain[start..at].contains(&'.') {
+        while digit(&plain, at)
+            || plain.get(at) == Some(&'.') && digit(&plain, at + 1) && !plain[start..at].contains(&'.')
+        {
             at += 1;
         }
         let number: String = plain[start..at].iter().collect();

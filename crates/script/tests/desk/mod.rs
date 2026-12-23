@@ -80,7 +80,9 @@ impl World for Desk {
                 let part = |at, name| number(args.get(at, name).unwrap_or(&Value::None));
                 Ok(spot(part(0, "x")?, part(1, "y")?, color))
             }
-            "spots" => Ok(Value::list((0..12).map(|n| spot(f64::from(n * 37 % 100), f64::from(n * 53 % 70), "#00ff00")).collect())),
+            "spots" => Ok(Value::list(
+                (0..12).map(|n| spot(f64::from(n * 37 % 100), f64::from(n * 53 % 70), "#00ff00")).collect(),
+            )),
             "fail" => Err(Fault::new(given.first().and_then(Value::as_str).unwrap_or("no reason"))),
             "end" => Err(Fault::over(given.first().map_or(String::new(), in_words))),
             _ => Ok(given.first().cloned().unwrap_or(Value::None)),
@@ -103,16 +105,24 @@ pub fn everything(source: &str) -> String {
     let mut out = vec![
         format!("title: {}", script.title),
         format!("texts: {}", sorted(script.texts.iter().map(|text| text.replace('\n', " ")), "|")),
-        format!("names: {}; functions: {}", sorted(script.names.iter().filter(|name| WORDS.contains(&&***name)), ","), sorted(&script.functions, ",")),
+        format!(
+            "names: {}; functions: {}",
+            sorted(script.names.iter().filter(|name| WORDS.contains(&&***name)), ","),
+            sorted(&script.functions, ",")
+        ),
         format!("unused: {}; begun: {}", script.unused.join(","), script.begun),
     ];
     let mut known = WORDS.to_vec();
     known.extend(["width", "memory"]);
     out.push(format!("check: {}", script.check(&known).err().unwrap_or("fine".into())));
-    let mut words: Vec<(Rc<str>, Value)> = WORDS.iter().enumerate().map(|(at, name)| ((*name).into(), Value::word(name, at))).collect();
+    let mut words: Vec<(Rc<str>, Value)> =
+        WORDS.iter().enumerate().map(|(at, name)| ((*name).into(), Value::word(name, at))).collect();
     words.push(("width".into(), Value::Int(300)));
     words.push(("memory".into(), Value::dict(Default::default())));
-    words.push(("time".into(), Value::module(vec![("time".into(), Value::word("look", 3)), ("sleep".into(), Value::word("echo", 8))])));
+    words.push((
+        "time".into(),
+        Value::module(vec![("time".into(), Value::word("look", 3)), ("sleep".into(), Value::word("echo", 8))]),
+    ));
     let mut desk = Desk { said: Vec::new(), looks: 0, began: Instant::now() };
     let run = script.run(words, &mut desk);
     out.append(&mut desk.said);
@@ -122,6 +132,9 @@ pub fn everything(source: &str) -> String {
         End::Over(text) => format!("over: {text}"),
     });
     out.push(format!("broke: {}", run.broke));
-    out.push(format!("values: {}", run.values.iter().map(|(name, value)| format!("{name} = {}", shown(value))).collect::<Vec<_>>().join("; ")));
+    out.push(format!(
+        "values: {}",
+        run.values.iter().map(|(name, value)| format!("{name} = {}", shown(value))).collect::<Vec<_>>().join("; ")
+    ));
     out.join("\n")
 }
