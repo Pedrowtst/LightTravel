@@ -1,0 +1,654 @@
+// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Connects Lightsuit to the AI apps on this computer, and disconnects it again.
+//!
+//! Each app keeps its own list of tools in a file. Lightsuit adds one entry called "lightsuit", keeps a copy of the file as
+//! it was, and changes nothing else in it.
+
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+use std::{env, fs, thread};
+
+use lightsuit_bar::talk::{self, Command, Event};
+
+use crate::json::{Json, quoted};
+use crate::toml::{self, Table, Toml};
+use crate::{Bar, Tell, Trouble, place, sys};
+
+const NAME: &str = "lightsuit";
+
+/// Where apps keep their settings on this computer, and where Lightsuit's part for them is.
+#[derive(Clone, Debug)]
+pub struct Places {
+    pub home: PathBuf,
+    pub roaming: PathBuf,
+    pub local: PathBuf,
+    pub claude_code: PathBuf,
+    /// Claude Code changes its own settings all the time, so this program has to make a change itself.
+    pub claude: Option<PathBuf>,
+    pub connector: PathBuf,
+}
+
+impl Places {
+    pub fn here() -> Places {
+        let home = env::home_dir().unwrap_or_default();
+        let folder = |name: &str| env::var_os(name).filter(|path| !path.is_empty()).map_or(home.clone(), PathBuf::from);
+        Places {
+            roaming: folder("APPDATA"),
+            local: folder("LOCALAPPDATA"),
+            claude_code: folder("CLAUDE_CONFIG_DIR"),
+            claude: which("claude"),
+            connector: place::own("lightsuit-mcp.exe"),
+            home,
+        }
+    }
+
+    /// The program an app starts: small, and without a window of its own.
+    pub fn command(&self) -> Result<String, Trouble> {
+        if self.connector.is_file() {
+            return Ok(self.connector.display().to_string());
+        }
+        Err(Trouble::new("Lightsuit is not fully installed. Install it again to repair it."))
+    }
+
+    /// The AI apps on this computer that can use tools.
+    pub fn apps(&self) -> Vec<App> {
+        let mut found = vec![];
+        let mut add = |key, name, file, under, typed, finish| {
+            found.push(App { key, name, file, under, typed, finish, places: self.clone() });
+        };
+        let of_claude = "claude_desktop_config.json";
+        let mut folders = folders_in(&self.local.join("Claude-Data"), "");
+        let packages = folders_in(&self.local.join("Packages"), "Claude_").into_iter();
+        folders.extend(packages.map(|package| package.join("LocalCache").join("Roaming").join("Claude")));
+        folders.push(self.roaming.join("Claude"));
+        folders.retain(|folder| folder.is_dir());
+        if let Some(folder) = folders.iter().find(|folder| folder.join(of_claude).is_file()).or(folders.first()) {
+            let restart = "Close Claude completely, also beside the clock, and open it again.";
+            add("claude", "Claude", folder.join(of_claude), "mcpServers", false, restart);
+        }
+        let codex = self.home.join(".codex");
+        if codex.is_dir() {
+            let restart = "Close ChatGPT completely and open it again.";
+            add("chatgpt", "ChatGPT and Codex", codex.join("config.toml"), "mcp_servers", false, restart);
+        }
+        let gemini = self.home.join(".gemini");
+        if gemini.join("antigravity").is_dir() {
+            let file = gemini.join("config").join("mcp_config.json");
+            add("antigravity", "Antigravity", file, "mcpServers", false, "Restart Antigravity if it is open.");
+        }
+        let cursor = self.home.join(".cursor");
+        if cursor.is_dir() {
+            add("cursor", "Cursor", cursor.join("mcp.json"), "mcpServers", true, "Restart Cursor if it is open.");
+        }
+        let code = self.roaming.join("Code").join("User");
+        if code.is_dir() {
+            add("vscode", "VS Code", code.join("mcp.json"), "servers", true, "VS Code asks once whether you trust it.");
+        }
+        if self.claude.is_some() {
+            let file = self.claude_code.join(".claude.json");
+            add("claude-code", "Claude Code", file, "mcpServers", false, "New sessions have it.");
+        }
+        found
+    }
+}
+
+fn folders_in(folder: &Path, begins: &str) -> Vec<PathBuf> {
+    let all = fs::read_dir(folder).into_iter().flatten().flatten();
+    all.filter(|entry| entry.file_name().to_string_lossy().starts_with(begins)).map(|entry| entry.path()).collect()
+}
+
+/// Looks for a program as Windows does, but never in the folder that one happens to be in.
+fn which(name: &str) -> Option<PathBuf> {
+    let ends = env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    let folders: Vec<PathBuf> = env::split_paths(&env::var_os("PATH")?).filter(|folder| folder.is_absolute()).collect();
+    let files = folders.iter().flat_map(|folder| ends.split(';').map(move |end| folder.join(format!("{name}{end}"))));
+    files.into_iter().find(|file| file.is_file())
+}
+
+#[derive(Clone, Debug)]
+pub struct App {
+    pub key: &'static str,
+    pub name: &'static str,
+    file: PathBuf,        // the list of tools this app reads
+    under: &'static str,  // where in that file the list is
+    typed: bool,          // this app wants to be told that the tool is a program
+    finish: &'static str, // what is left for the person to do
+    places: Places,
+}
+
+impl App {
+    fn is_toml(&self) -> bool {
+        self.file.extension().is_some_and(|end| end == "toml")
+    }
+
+    /// Nothing when there is no such file yet.
+    fn text(&self) -> Result<String, Trouble> {
+        match fs::read(&self.file).map(String::from_utf8) {
+            Ok(Ok(text)) => Ok(text.strip_prefix('\u{feff}').map(str::to_string).unwrap_or(text)),
+            Err(no) if no.kind() == ErrorKind::NotFound => Ok(String::new()),
+            _ => Err(self.unreadable()),
+        }
+    }
+
+    fn unreadable(&self) -> Trouble {
+        Trouble(format!("Lightsuit cannot read {}'s settings, so it changed nothing.", self.name))
+    }
+
+    fn read_toml(&self, text: &str) -> Result<Table, Trouble> {
+        let all =
+            toml::read(text).filter(|all| all.get(self.under).is_none_or(|tools| matches!(tools, Toml::Table(_))));
+        all.ok_or_else(|| self.unreadable())
+    }
+
+    fn read_json<'a>(&self, text: &'a str) -> Result<Json<'a>, Trouble> {
+        let all = Json::read(if text.is_empty() { b"{}" } else { text.as_bytes() });
+        let all = all.filter(|all| all.is_object() && all.get(self.under).is_none_or(Json::is_object));
+        all.ok_or_else(|| self.unreadable())
+    }
+
+    /// What this app starts for the entry with our name, or nothing when there is none.
+    fn started(&self) -> Result<Option<String>, Trouble> {
+        let text = self.text()?;
+        if self.is_toml() {
+            let Some(Toml::Table(tools)) = self.read_toml(&text)?.remove(self.under) else { return Ok(None) };
+            return Ok(match tools.get(NAME) {
+                Some(Toml::Table(entry)) => match entry.get("command") {
+                    Some(Toml::Text(command)) => Some(command.clone()),
+                    _ => Some(String::new()),
+                },
+                _ => None,
+            });
+        }
+        let entry = self.read_json(&text)?.get(self.under).and_then(|tools| tools.get(NAME));
+        Ok(entry.map(|entry| entry.get("command").map(Json::text).unwrap_or_default()))
+    }
+
+    /// True when the app starts this copy of Lightsuit.
+    pub fn is_connected(&self) -> bool {
+        matches!((self.started(), self.places.command()), (Ok(Some(started)), Ok(command)) if started == command)
+    }
+
+    pub fn connect(&self) -> Result<(), Trouble> {
+        self.change(Some(&self.places.command()?))
+    }
+
+    pub fn disconnect(&self) -> Result<(), Trouble> {
+        self.change(None)
+    }
+
+    fn change(&self, command: Option<&str>) -> Result<(), Trouble> {
+        if self.key == "claude-code" {
+            if self.started()?.is_some() {
+                self.ask_claude(&["remove", "--scope", "user", NAME])?;
+            }
+            return command.map_or(Ok(()), |command| self.ask_claude(&["add", "--scope", "user", NAME, "--", command]));
+        }
+        let text = self.text()?;
+        let new = if self.is_toml() { self.new_toml(&text, command)? } else { self.new_json(&text, command)? };
+        let used = |_| Trouble(format!("{} is using its settings right now. Close it and try again.", self.name));
+        self.write(&new, !text.is_empty()).map_err(used)
+    }
+
+    fn new_toml(&self, text: &str, command: Option<&str>) -> Result<String, Trouble> {
+        let mut wanted = self.read_toml(text)?;
+        let mut new = without_ours(text);
+        let Toml::Table(tools) = wanted.entry(self.under.into()).or_insert(Toml::Table(Table::new())) else {
+            return Err(self.unreadable());
+        };
+        tools.remove(NAME);
+        if let Some(command) = command {
+            let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
+            new.truncate(new.trim_end().len());
+            new += if new.is_empty() { "" } else { end };
+            new += if new.is_empty() { "" } else { end };
+            let lines = [
+                format!("[{}.{NAME}]", self.under),
+                format!("command = {}", quoted(command)),
+                "startup_timeout_sec = 20".into(),
+                "tool_timeout_sec = 120".into(),
+            ];
+            lines.iter().for_each(|line| new += &format!("{line}{end}"));
+            let entry = [
+                ("command", Toml::Text(command.into())),
+                ("startup_timeout_sec", Toml::Word("20".into())),
+                ("tool_timeout_sec", Toml::Word("120".into())),
+            ];
+            tools.insert(NAME.into(), Toml::Table(entry.map(|(name, value)| (name.into(), value)).into()));
+        }
+        // Only what says the same as before, apart from our entry, is written.
+        let mut after = toml::read(&new).unwrap_or_default();
+        after.entry(self.under.into()).or_insert(Toml::Table(Table::new()));
+        if after == wanted {
+            return Ok(new);
+        }
+        Err(Trouble(format!("{}'s settings are written in an unusual way, so Lightsuit changed nothing.", self.name)))
+    }
+
+    fn new_json(&self, text: &str, command: Option<&str>) -> Result<String, Trouble> {
+        let all = self.read_json(text)?;
+        let mut tools = all.get(self.under).map(fields).unwrap_or_default();
+        tools.retain(|(name, _)| *name != quoted(NAME));
+        if let Some(command) = command {
+            let kind = if self.typed { "\"type\": \"stdio\", " } else { "" };
+            tools.push((quoted(NAME), format!("{{{kind}\"command\": {}, \"args\": []}}", quoted(command))));
+        }
+        let mut all = fields(all);
+        let (name, tools) = (quoted(self.under), object(&tools));
+        match all.iter_mut().find(|(key, _)| *key == name) {
+            Some((_, old)) => *old = tools,
+            None => all.push((name, tools)),
+        }
+        let mut new = String::new();
+        pretty(Json::read(object(&all).as_bytes()).ok_or_else(|| self.unreadable())?, "\n", &mut new);
+        Ok(new + "\n")
+    }
+
+    fn write(&self, text: &str, keep: bool) -> std::io::Result<()> {
+        let file = fs::canonicalize(&self.file).unwrap_or_else(|_| self.file.clone()); // it may be a link to another one
+        let beside = |end: &str| {
+            let mut name = file.file_name().unwrap_or_default().to_owned();
+            name.push(end);
+            file.with_file_name(name)
+        };
+        let part = beside(".lightsuit-new");
+        let write = || {
+            file.parent().map_or(Ok(()), fs::create_dir_all)?;
+            if keep {
+                fs::copy(&file, beside(".before-lightsuit"))?;
+            }
+            fs::write(&part, text)?;
+            fs::rename(&part, &file)
+        };
+        write().inspect_err(|_| {
+            let _ = fs::remove_file(&part);
+        })
+    }
+
+    fn ask_claude(&self, words: &[&str]) -> Result<(), Trouble> {
+        let mut claude = sys::quietly(self.places.claude.as_deref().unwrap_or(Path::new("claude")));
+        claude.arg("mcp").args(words).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        let said_yes = claude.spawn().is_ok_and(|mut child| {
+            let end = Instant::now() + Duration::from_secs(40);
+            loop {
+                match child.try_wait() {
+                    Ok(Some(status)) => return status.success(),
+                    Ok(None) if Instant::now() < end => thread::sleep(Duration::from_millis(50)),
+                    _ => {
+                        let _ = child.kill();
+                        return false;
+                    }
+                }
+            }
+        });
+        if said_yes { Ok(()) } else { Err(Trouble::new("Claude Code did not accept the change.")) }
+    }
+}
+
+/// Without our entry and everything that the app has put under it, up to the next header.
+fn without_ours(text: &str) -> String {
+    let mut ours = false;
+    let mut keeps = |line: &&str| {
+        let begins = line.trim_start_matches([' ', '\t']).strip_prefix('[');
+        ours = begins.is_some_and(is_ours) || ours && begins.is_none();
+        !ours
+    };
+    text.split_inclusive('\n').filter(|line| keeps(line)).collect()
+}
+
+/// The rest of a header: mcp_servers.lightsuit] or mcp_servers."lightsuit".tools]
+fn is_ours(header: &str) -> bool {
+    let name = |text: &str, name: &str| {
+        let text = text.trim_start();
+        let text = text.strip_prefix(['"', '\'']).unwrap_or(text).strip_prefix(name)?;
+        Some(text.strip_prefix(['"', '\'']).unwrap_or(text).trim_start().to_string())
+    };
+    let rest = header.trim_start().strip_prefix("mcp_servers").and_then(|rest| rest.trim_start().strip_prefix('.'));
+    let rest = rest.and_then(|rest| name(rest, NAME));
+    rest.is_some_and(|rest| rest.starts_with(']') || rest.starts_with('.') && rest.contains(']'))
+}
+
+/// The names and values of an object. When a name is there twice, the last value counts.
+fn fields(object: Json) -> Vec<(String, String)> {
+    let mut all: Vec<(String, String)> = vec![];
+    for (name, value) in object.fields().map(|(name, value)| (name.written(), value.written())) {
+        match all.iter_mut().find(|(old, _)| *old == name) {
+            Some((_, old)) => *old = value,
+            None => all.push((name, value)),
+        }
+    }
+    all
+}
+
+fn object(fields: &[(String, String)]) -> String {
+    let fields: Vec<String> = fields.iter().map(|(name, value)| format!("{name}: {value}")).collect();
+    format!("{{{}}}", fields.join(", "))
+}
+
+/// One thing in each line, as Python writes it with indent=2.
+fn pretty(value: Json, line: &str, out: &mut String) {
+    let (inner, mut any) = (format!("{line}  "), false);
+    let mut next = |out: &mut String, begin| {
+        out.push(if any { ',' } else { begin });
+        out.push_str(&inner);
+        any = true;
+    };
+    let ends = if value.is_object() {
+        for (name, value) in value.fields() {
+            next(out, '{');
+            name.write(out);
+            out.push_str(": ");
+            pretty(value, &inner, out);
+        }
+        "{}"
+    } else if value.is_list() {
+        for value in value.items() {
+            next(out, '[');
+            pretty(value, &inner, out);
+        }
+        "[]"
+    } else {
+        return value.write(out);
+    };
+    if any {
+        out.push_str(line);
+        out.push_str(&ends[1..]);
+    } else {
+        out.push_str(ends);
+    }
+}
+
+/// What the person pressed on the bar's list of apps.
+#[derive(Clone, Debug)]
+pub enum Press {
+    Open,
+    Connect(String),
+    Disconnect(String),
+}
+
+/// Does what the person presses on the bar's list of apps.
+pub struct Connections {
+    bar: Arc<dyn Bar>,
+    /// Only the app itself can also be talked to. Says whether there is a key for that.
+    has_voice: Option<fn() -> bool>,
+    one: Mutex<Places>,
+}
+
+impl Connections {
+    pub fn new(bar: Arc<dyn Bar>, has_voice: Option<fn() -> bool>) -> Arc<Connections> {
+        Arc::new(Connections { bar, has_voice, one: Mutex::new(Places::here()) })
+    }
+
+    pub fn on_event(self: &Arc<Self>, event: &Event) {
+        match event {
+            Event::AppsOpen => self.open(Press::Open, ""),
+            Event::AppConnect { key } => self.open(Press::Connect(key.clone()), ""),
+            Event::AppDisconnect { key } => self.open(Press::Disconnect(key.clone()), ""),
+            _ => {}
+        }
+    }
+
+    pub fn open(self: &Arc<Self>, press: Press, note: &str) {
+        let (own, note) = (self.clone(), note.to_string());
+        thread::spawn(move || own.run(press, note));
+    }
+
+    fn run(&self, press: Press, mut note: String) {
+        let places = self.one.lock().unwrap_or_else(PoisonError::into_inner);
+        let app = |key: &str| places.apps().into_iter().find(|app| app.key == key);
+        let done = match &press {
+            Press::Open => None,
+            Press::Connect(key) => app(key).map(|app| app.connect().map(|()| app.finish.to_string())),
+            Press::Disconnect(key) => {
+                app(key).map(|app| app.disconnect().map(|()| format!("{} is disconnected.", app.name)))
+            }
+        };
+        if let Some(done) = done {
+            note = done.unwrap_or_else(|trouble| trouble.0);
+        }
+        let shown = |app: App| talk::App { key: app.key.into(), name: app.name.into(), on: app.is_connected() };
+        let mut apps: Vec<talk::App> = places.apps().into_iter().map(shown).collect();
+        if let Some(has_voice) = self.has_voice {
+            apps.push(talk::App { key: "voice".into(), name: "Talk to it yourself".into(), on: has_voice() });
+        }
+        self.bar.send(Command::Apps { apps, note });
+    }
+}
+
+/// lightsuit connect [app ...] [--remove]
+pub fn main(words: &[String], places: &Places, say: Tell) -> u8 {
+    let remove = words.iter().any(|word| word == "--remove");
+    let keys: Vec<String> =
+        words.iter().filter(|word| !word.starts_with('-')).map(|word| word.to_lowercase()).collect();
+    let here = places.apps();
+    let unknown: Vec<&str> =
+        keys.iter().map(String::as_str).filter(|key| here.iter().all(|app| app.key != *key)).collect();
+    if !unknown.is_empty() {
+        let found: Vec<&str> = here.iter().map(|app| app.key).collect();
+        say(&format!("Not found here: {}. Found: {}.", unknown.join(", "), found.join(", ")));
+        return 2;
+    }
+    let mut failed = 0;
+    for app in here {
+        let mut note = String::new();
+        if keys.iter().any(|key| key == app.key) {
+            match if remove { app.disconnect() } else { app.connect() } {
+                Ok(()) if remove => {}
+                Ok(()) => note = format!("  {}", app.finish),
+                Err(trouble) => (note, failed) = (format!("  {trouble}"), 1),
+            }
+        }
+        let state = if app.is_connected() { "connected" } else { "not connected" };
+        say(&format!("{:<12} {:<18} {state}{note}", app.key, app.name));
+    }
+    if keys.is_empty() {
+        say("\nTo connect one:   lightsuit connect claude");
+        say("To disconnect it: lightsuit connect claude --remove");
+        match places.command() {
+            Ok(command) => say(&format!("Any other app that speaks MCP can start this program: {command}")),
+            Err(trouble) => {
+                say(&trouble.0);
+                return 1;
+            }
+        }
+    }
+    failed
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::tests::{Folder, Told};
+
+    fn places(folder: &Folder) -> Places {
+        Places {
+            home: folder.to_path_buf(),
+            roaming: folder.join("roaming"),
+            local: folder.join("local"),
+            claude_code: folder.to_path_buf(),
+            claude: None,
+            connector: folder.put("Lightsuit/lightsuit-mcp.exe", ""),
+        }
+    }
+
+    fn keys(places: &Places) -> Vec<&'static str> {
+        places.apps().iter().map(|app| app.key).collect()
+    }
+
+    #[test]
+    fn only_apps_on_this_computer_are_offered() {
+        let folder = Folder::new();
+        let mut places = places(&folder);
+        assert!(places.apps().is_empty());
+        folder.put("local/Claude-Data/claude_x/claude_desktop_config.json", "{}");
+        folder.put(".codex/config.toml", "");
+        folder.put(".cursor/x", "");
+        assert_eq!(keys(&places), ["claude", "chatgpt", "cursor"]);
+        folder.put(".gemini/antigravity/x", "");
+        folder.put("roaming/Code/User/x", "");
+        places.claude = Some("claude.exe".into());
+        assert_eq!(keys(&places), ["claude", "chatgpt", "antigravity", "cursor", "vscode", "claude-code"]);
+    }
+
+    #[test]
+    fn of_several_places_for_claude_the_one_with_settings_counts() {
+        let folder = Folder::new();
+        let places = places(&folder);
+        folder.put("local/Packages/Claude_abc/LocalCache/Roaming/Claude/x", "");
+        folder.put("local/Packages/Other_abc/LocalCache/Roaming/Claude/x", "");
+        let package = folder.join("local/Packages/Claude_abc/LocalCache/Roaming/Claude/claude_desktop_config.json");
+        assert_eq!(places.apps()[0].file, package);
+        let file = folder.put("roaming/Claude/claude_desktop_config.json", "{}");
+        assert_eq!(places.apps()[0].file, file);
+    }
+
+    /// expected/make.py has asked connect.py: what the file is after connecting, connecting again and disconnecting, and why
+    /// nothing was changed.
+    #[test]
+    fn every_change_is_the_one_that_python_makes() {
+        type Found = (bool, String, Option<String>);
+        let asked: Vec<(String, Found, Found, Found, Found)> =
+            serde_json::from_str(include_str!("../tests/expected/connect.json")).unwrap();
+        for (key, before, once, twice, gone) in asked {
+            let folder = Folder::new();
+            let places = places(&folder);
+            let command = places.command().unwrap();
+            // Both ways to write the name of the program down.
+            let here =
+                |text: &str| text.replace("\"EXE\"", &quoted(&command)).replace("'EXE'", &format!("'{command}'"));
+            let (file, under) = match key.as_str() {
+                "chatgpt" => ("x.toml", "mcp_servers"),
+                "vscode" => ("x.json", "servers"),
+                _ => ("x.json", "mcpServers"),
+            };
+            if let Some(text) = &before.2 {
+                folder.put(&format!("app/{file}"), here(text));
+            }
+            let (file, typed) = (folder.join("app").join(file), key == "cursor" || key == "vscode");
+            let app = App { key: "app", name: "The App", file, under, typed, finish: "", places };
+            let told = |done: Result<(), Trouble>| {
+                (app.is_connected(), done.err().map_or(String::new(), |why| why.0), fs::read_to_string(&app.file).ok())
+            };
+            for (found, wanted) in [
+                (told(Ok(())), &before),
+                (told(app.connect()), &once),
+                (told(app.connect()), &twice),
+                (told(app.disconnect()), &gone),
+            ] {
+                assert_eq!(found, (wanted.0, wanted.1.clone(), wanted.2.as_deref().map(&here)), "{key}: {before:?}");
+            }
+            let mut left = if folder.join("app").is_dir() { folder.names("app") } else { vec![] };
+            left.retain(|name| !["x.toml", "x.json"].contains(&name.as_str()));
+            let changed = before.2.as_ref().is_some_and(|text| !text.is_empty()) || once.1.is_empty();
+            assert!(
+                left.is_empty() || changed && left.len() == 1 && left[0].ends_with(".before-lightsuit"),
+                "{left:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_copy_shows_how_it_was() {
+        let folder = Folder::new();
+        let places = places(&folder);
+        let file = folder.put(".cursor/mcp.json", "{\"a\":1}");
+        places.apps()[0].connect().unwrap();
+        assert_eq!(folder.names(".cursor"), ["mcp.json", "mcp.json.before-lightsuit"]);
+        assert_eq!(fs::read(file.with_file_name("mcp.json.before-lightsuit")).unwrap(), b"{\"a\":1}");
+        fs::remove_file(&places.connector).unwrap();
+        assert!(!places.apps()[0].is_connected());
+        let why = places.apps()[0].connect().unwrap_err();
+        assert_eq!(why.0, "Lightsuit is not fully installed. Install it again to repair it.");
+    }
+
+    #[test]
+    fn settings_that_are_in_use_stay_as_they_are() {
+        let folder = Folder::new();
+        let places = places(&folder);
+        let file = folder.put(".cursor/mcp.json", "{}");
+        let held =
+            std::os::windows::fs::OpenOptionsExt::share_mode(fs::OpenOptions::new().read(true), 1).open(&file).unwrap();
+        let why = places.apps()[0].connect().unwrap_err();
+        assert_eq!(why.0, "Cursor is using its settings right now. Close it and try again.");
+        assert!(!folder.names(".cursor").contains(&"mcp.json.lightsuit-new".into()));
+        drop(held);
+        places.apps()[0].connect().unwrap();
+    }
+
+    #[test]
+    fn claude_code_makes_the_change_itself() {
+        let folder = Folder::new();
+        let mut places = places(&folder);
+        let script = "@echo %* >> \"%~dp0said.txt\"\r\n@if exist \"%~dp0refuse\" exit /b 1\r\n";
+        places.claude = Some(folder.put("bin/claude.cmd", script));
+        folder.put(".claude.json", "{\"mcpServers\": {\"lightsuit\": {\"command\": \"old\"}}}");
+        let app = places.apps().pop().unwrap();
+        app.connect().unwrap();
+        app.disconnect().unwrap();
+        let said = fs::read_to_string(folder.join("bin/said.txt")).unwrap().replace(['"', '\r'], "");
+        let said: Vec<&str> = said.lines().map(str::trim).collect();
+        let add = format!("mcp add --scope user lightsuit -- {}", places.command().unwrap());
+        assert_eq!(said, ["mcp remove --scope user lightsuit", &add, "mcp remove --scope user lightsuit"]);
+        folder.put("bin/refuse", "");
+        assert_eq!(app.connect().unwrap_err().0, "Claude Code did not accept the change.");
+    }
+
+    #[test]
+    fn the_bar_learns_what_happened() {
+        let folder = Folder::new();
+        folder.put(".cursor/x", "");
+        let bar = Arc::new(Told::default());
+        let mut links = Connections { bar: bar.clone(), has_voice: None, one: Mutex::new(places(&folder)) };
+        let mut shown = |press: Press, has_voice: Option<fn() -> bool>| {
+            links.has_voice = has_voice;
+            links.run(press, String::new());
+            let Some(Command::Apps { apps, note }) = bar.all().pop() else { panic!() };
+            (apps.iter().map(|app| (app.key.clone(), app.on)).collect::<Vec<_>>(), note)
+        };
+        let cursor = |on| vec![("cursor".to_string(), on)];
+        assert_eq!(shown(Press::Open, None), (cursor(false), "".into()));
+        assert_eq!(
+            shown(Press::Connect("cursor".into()), None),
+            (cursor(true), "Restart Cursor if it is open.".into())
+        );
+        assert_eq!(shown(Press::Disconnect("cursor".into()), None), (cursor(false), "Cursor is disconnected.".into()));
+        assert_eq!(shown(Press::Connect("nobody".into()), None), (cursor(false), "".into()));
+        folder.put(".cursor/mcp.json", "[]");
+        let why = "Lightsuit cannot read Cursor's settings, so it changed nothing.";
+        assert_eq!(shown(Press::Connect("cursor".into()), None), (cursor(false), why.into()));
+        let both = [cursor(false), vec![("voice".into(), true)]].concat();
+        assert_eq!(shown(Press::Open, Some(|| true)), (both, "".into()));
+    }
+
+    #[test]
+    fn what_it_says_on_a_command_line() {
+        let folder = Folder::new();
+        folder.put(".cursor/x", "");
+        folder.put(".codex/config.toml", "x");
+        let places = places(&folder);
+        let said = |words: &[&str]| {
+            let (words, said): (Vec<String>, _) =
+                (words.iter().map(|word| word.to_string()).collect(), RefCell::new(vec![]));
+            let code = main(&words, &places, &|line| said.borrow_mut().push(line.to_string()));
+            (code, said.into_inner().join("\n"))
+        };
+        let (code, all) = said(&[]);
+        let list = "chatgpt      ChatGPT and Codex  not connected\ncursor       Cursor             not connected\n\n";
+        assert!(code == 0 && all.starts_with(list) && all.ends_with(&places.command().unwrap()), "{all}");
+        assert_eq!(said(&["excel", "cursor"]), (2, "Not found here: excel. Found: chatgpt, cursor.".into()));
+        let (code, all) = said(&["CURSOR"]);
+        assert_eq!(
+            (code, all.lines().last()),
+            (0, Some("cursor       Cursor             connected  Restart Cursor if it is open."))
+        );
+        let (code, all) = said(&["cursor", "--remove"]);
+        assert_eq!((code, all.lines().last()), (0, Some("cursor       Cursor             not connected")));
+        let (code, all) = said(&["chatgpt"]);
+        let why = "chatgpt      ChatGPT and Codex  not connected  Lightsuit cannot read ChatGPT and Codex's settings, so it changed nothing.";
+        assert_eq!((code, all.lines().next()), (1, Some(why)));
+    }
+}
