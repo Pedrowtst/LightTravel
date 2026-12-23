@@ -1,5 +1,5 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-# What the trial and the races need, for Python 3.12 to 3.15 on Windows. Only these very files get installed:
+# What the trial, the races and the film need, for Python 3.12 to 3.15 on Windows. Only these very files get installed:
 #     python -m pip install --require-hashes --only-binary :all: -r tests/requirements.txt
 numpy==2.5.5 \
     --hash=sha256:919eb420662b0b4ba34889df503f3d5329775b0c1d5f7e5f5af4fba8315b1e30 \
@@ -11,3 +11,5 @@ pillow==13.0.0 \
     --hash=sha256:9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42 \
     --hash=sha256:f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a \
     --hash=sha256:d4737f50d23ddd11d6685faacbb9252887dde0bc7997127757247983d74399d6
+websockets==17.4 \
+    --hash=sha256:c6bd2c9781915592b209160d0f017d4c7c82ad53075e6b0c24d2a89299e7f9e9
