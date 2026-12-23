@@ -18,6 +18,8 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
 - In a program that an AI writes, `else` after a loop and several `except` do what they say.
 - **Safer:** when news about an update arrived while an AI was asking for permission, its card got the buttons of the
   news. Whoever pressed "Update" there allowed the AI what it had asked for. Now each card keeps its own buttons.
+- **Safer:** with NVIDIA's NOCA controllers installed, the voice assistant could press the buttons of Lightsuit itself by
+  their names, also "Allow". Now they are out of its reach.
 
 ## 0.5.0
 

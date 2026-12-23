@@ -41,7 +41,7 @@ _SHELL = {  # the desktop, the taskbar and the Start menu: places to click, not 
     "Windows.UI.Core.CoreWindow",
 }  # fmt: skip
 _STARTERS = {"explorer.exe", "svchost.exe", "services.exe", "winlogon.exe", "sihost.exe"}
-_OURS = {"Lightsuit", "Lightsuit Canvas"}
+OURS = {"Lightsuit", "Lightsuit Canvas"}
 _NOTHING_TO_CLICK = re.compile(r"tooltip|shadow", re.I)
 _WITHOUT_OWNER = {"#32768", "ComboLBox"}  # menus and lists that may not say whose they are
 
@@ -209,7 +209,7 @@ def class_of(window: int) -> str:
 
 def is_ours(window: int) -> bool:
     """Lightsuit's own bar and drawings. An AI must never be able to press Allow."""
-    return title_of(window) in _OURS and class_of(window).startswith("Qt")
+    return title_of(window) in OURS and class_of(window).startswith("Qt")
 
 
 def program_of(window: int) -> int:
