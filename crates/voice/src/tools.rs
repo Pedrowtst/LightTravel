@@ -17,11 +17,10 @@ use crate::around::Around;
 use crate::dialogue::changes;
 use crate::grounder::{Found, Grounder};
 use crate::leash::{Leash, Stop, lock};
-use crate::marks::Labels;
+use crate::marks::{Labels, READING_S};
 use crate::words::says;
 
 const ANSWER_S: f64 = 120.0; // no answer for so long is a no
-const READING_S: f64 = 0.65; // as in marks.rs
 const LEFT: &str = "left";
 
 #[derive(Default)]

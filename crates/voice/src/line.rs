@@ -13,9 +13,9 @@ use crate::leash::lock;
 use crate::live;
 use crate::marks::Frame;
 
-const TOO_OLD_S: f64 = 1.0; // a picture that has waited for longer shows what is no longer there
+pub const TOO_OLD_S: f64 = 1.0; // a picture that has waited for longer shows what is no longer there
 const PICTURES: usize = 2; // so many wait on a slow line, and then the oldest one is left out
-const SOUNDS: usize = 64; // each of them is 40 ms
+pub const SOUNDS: usize = 64; // each of them is 40 ms
 
 pub enum Out {
     Picture(Arc<Frame>),
@@ -93,7 +93,7 @@ impl Line {
             };
             drop(out);
             let message = match next {
-                Out::Picture(frame) if now() - frame.at > TOO_OLD_S => continue,
+                Out::Picture(frame) if now() - frame.shot.at > TOO_OLD_S => continue,
                 Out::Picture(frame) => live::video(&frame.jpeg),
                 Out::Sound(sound) => live::audio(&sound),
                 Out::Words(words) => words,

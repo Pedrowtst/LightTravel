@@ -12,14 +12,13 @@ use serde_json::{Value, json};
 use crate::around::{Eyes, Rows};
 use crate::leash::{Stop, lock};
 
-const READING: Duration = Duration::from_millis(650); // after that the model finds the place itself
+pub const READING_S: f64 = 0.65; // after that the model finds the place itself
 
 /// A picture of the screen as the model gets it, and the one it was made from.
 pub struct Frame {
     pub jpeg: Vec<u8>,
     pub width: usize,
     pub height: usize,
-    pub at: f64,
     pub density: Vec<u8>,
     pub shot: Shot,
 }
@@ -53,7 +52,7 @@ impl Labels {
     }
 
     pub fn is_fresh(&self) -> bool {
-        self.frame().is_some_and(|frame| now() - frame.at <= 5.0)
+        self.frame().is_some_and(|frame| now() - frame.shot.at <= 5.0)
     }
 
     pub fn rows(&self) -> Arc<Rows> {
@@ -74,7 +73,7 @@ impl Labels {
                 reading.insert(new).clone()
             }
         };
-        let (end, mut rows) = (Instant::now() + READING, lock(&reading.rows));
+        let (end, mut rows) = (Instant::now() + Duration::from_secs_f64(READING_S), lock(&reading.rows));
         while rows.is_none() && Instant::now() < end {
             let left = end.saturating_duration_since(Instant::now());
             rows = reading.done.wait_timeout(rows, left).unwrap_or_else(PoisonError::into_inner).0;

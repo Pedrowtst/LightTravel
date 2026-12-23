@@ -39,7 +39,7 @@ fn difference(a: &[f32], b: Option<&Vec<f32>>) -> f64 {
 fn frame(shot: Shot, most_wide: usize, quality: u8) -> Frame {
     let small = shot.small(most_wide);
     let (jpeg, density) = (jpeg(small.view(), quality), edge_density(small.view(), most_wide));
-    Frame { jpeg, width: small.width, height: small.height, at: shot.at, density, shot }
+    Frame { jpeg, width: small.width, height: small.height, density, shot }
 }
 
 impl Choice {

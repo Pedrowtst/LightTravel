@@ -20,7 +20,7 @@ use crate::asked::{named_marks, object_request};
 use crate::dialogue::Turn;
 use crate::grounder::Grounder;
 use crate::leash::{Leash, Stop};
-use crate::line::{In, Line, Out};
+use crate::line::{In, Line, Out, SOUNDS, TOO_OLD_S};
 use crate::live::{self, Call, Content, from_base64};
 use crate::marks::{Frame, Labels};
 use crate::objects::{self, locate};
@@ -33,7 +33,6 @@ const CONNECT_S: f64 = 20.0;
 const LOOK_S: f64 = 0.25; // between two looks at what only time can change
 const PICTURE_FIRST_S: f64 = 0.25; // how long a sentence waits for a new picture to go before it
 const LEVEL_S: f64 = 0.05;
-const SOUNDS: usize = 64; // of 40 ms, from before the line was open
 
 /// These happen once for each request, also when the model asks for them twice.
 const ONCE: [&str; 6] = ["open_app", "window_control", "click_coordinates", "drag_along", "ui_action", "type_text"];
@@ -661,7 +660,7 @@ impl Agent {
 
     fn on_picture(&mut self, frame: Frame) {
         let Phase::Open(_, line) = &self.phase else { return };
-        if self.screen.is_asleep() || now() - frame.at > 1.0 {
+        if self.screen.is_asleep() || now() - frame.shot.at > TOO_OLD_S {
             return;
         }
         let frame = Arc::new(frame);
@@ -710,7 +709,7 @@ impl Agent {
             self.new_turn(Turn::new(&text));
             self.voice_turn = false;
             self.around.status("ACTING", "");
-            if self.tools.labels.frame().is_none_or(|frame| now - frame.at > PICTURE_FIRST_S) {
+            if self.tools.labels.frame().is_none_or(|frame| now - frame.shot.at > PICTURE_FIRST_S) {
                 self.picture_sent = false;
                 self.screen.look_now();
             }

@@ -7,7 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use lightsuit_bar::talk::{Command, Event};
-use lightsuit_eyes::{Control, now};
+use lightsuit_eyes::{Control, Shot, now};
 use lightsuit_hands::No;
 use lightsuit_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
@@ -83,7 +83,8 @@ fn explicit_labels() {
 }
 
 fn frame(age: f64) -> Arc<Frame> {
-    Arc::new(Frame { jpeg: vec![], width: 1280, height: 720, at: now() - age, density: vec![], shot: shot(1, 1, 0, 0) })
+    let shot = Shot { at: now() - age, ..shot(1, 1, 0, 0) };
+    Arc::new(Frame { jpeg: vec![], width: 1280, height: 720, density: vec![], shot })
 }
 
 #[test]

@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use lightsuit_bar::talk::Command;
-use lightsuit_eyes::{norm, now};
+use lightsuit_eyes::{Shot, norm, now};
 use lightsuit_hands::No;
 use lightsuit_policy::local_request;
 use lightsuit_windows::{Area, Window};
@@ -110,8 +110,8 @@ fn the_tools_answer_the_same_and_do_the_same() {
         let grounder = Grounder::new("http://127.0.0.1:9", "", "");
         let tools = Tools::new(desk.around(), grounder, "test", mode, || {});
         tools.pause(case["paused"] == true);
-        let frame =
-            Frame { jpeg: vec![], width: 1280, height: 720, at: now(), density: vec![], shot: shot(1, 1, 0, 0) };
+        let shot = Shot { at: now(), ..shot(1, 1, 0, 0) };
+        let frame = Frame { jpeg: vec![], width: 1280, height: 720, density: vec![], shot };
         tools.labels.update(Some(Arc::new(frame)));
         let leash = Arc::new(Leash::default());
         if let Some(answer) = case["answer"].as_bool() {

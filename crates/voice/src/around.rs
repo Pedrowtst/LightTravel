@@ -1,6 +1,6 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What the assistant needs of the rest of Lightsuit and of Windows. Nothing else in this crate touches either, so tests
-//! can put something in their place.
+//! What the assistant needs of the bar, the audit, the screen and the windows. Nothing else in this crate touches them, so
+//! tests can put something in their place.
 
 use std::any::Any;
 use std::sync::Arc;
