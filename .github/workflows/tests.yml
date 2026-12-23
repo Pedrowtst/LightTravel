@@ -15,67 +15,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
-    if: "!startsWith(github.ref_name, 'claude/')"
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.11.13"
-      - run: uv sync --frozen
-      - name: No screen, no model and no key are needed
-        run: uv run --frozen python -X utf8 -m unittest discover -s tests -v
-
   rust:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.11.13"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - run: uv sync --frozen
-      - name: The parts in Rust, each by itself
+      - name: Every part by itself, without a model and without a key
         shell: bash
         run: bash tools/told.sh "cargo test" cargo test --locked --workspace --no-fail-fast
-      - name: And beside those in Python, which they have to be equal to
-        shell: bash
-        run: |
-          cargo build --release --locked --workspace --bins --examples
-          for part in connector script_attacks; do
-            bash tools/told.sh "test_$part.py" uv run --frozen python -X utf8 -m unittest discover -s tests -p "test_$part.py" -v
-          done
 
   real-programs:
     if: "!startsWith(github.ref_name, 'claude/') || contains(github.event.head_commit.message, '[real]')"
     runs-on: windows-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        version: [python, rust]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.11.13"
-      - run: uv sync --frozen
       - name: A screen as large as most people have
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
         continue-on-error: true
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        if: matrix.version == 'rust'
-      - name: Build the version in Rust
-        if: matrix.version == 'rust'
+      - name: Build it as people get it
         shell: bash
         run: bash tools/told.sh "cargo build" cargo build --release --locked --workspace --bins
+      # The trial looks at Lightsuit only from the outside, so it is no part of it, and in Python.
+      - name: Get what the trial needs
+        run: |
+          python -m pip install --disable-pip-version-check --require-hashes --only-binary :all: -r tests/requirements.txt
       - name: Work in Notepad, Settings, Explorer, Chrome, Edge and Firefox
-        run: uv run --frozen python -X utf8 tests/real_desktop.py pictures ${{ matrix.version }}
+        run: python -X utf8 tests/real_desktop.py pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: what-lightsuit-saw-${{ matrix.version }}
+          name: what-lightsuit-saw
           path: pictures/
