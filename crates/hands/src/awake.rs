@@ -162,8 +162,8 @@ impl Keeper {
             let mut state = open(&self.state);
             let before = state.moved.clone();
             for (window, was) in &before {
-                // Beyond the edge of the screen nobody can see it, and keep() would only fetch it again. Python does that
-                // ten times a second, and a picture of a window that is just moving can go wrong.
+                // Beyond the edge of the screen nobody can see it, and keep() would only fetch it again, ten times a
+                // second. And a picture of a window that is just moving can go wrong.
                 let wanted = desk.front_window() == *window && is_on_a_screen(desk, was.area);
                 if wanted || !desk.is_open(*window) {
                     self.bring_back(&mut state, *window, true);
