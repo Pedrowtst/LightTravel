@@ -334,6 +334,9 @@ impl Job<'_> {
     fn closer(&mut self, view: &View, shot: &Shot, area: &Value) -> Done<Vec<Value>> {
         let (left, top, right, bottom) = self.area(view, Some(area))?;
         let part = shot.view().part(left, top, right, bottom);
+        if part.width * part.height == 0 {
+            return Err(No::Broken("ValueError")); // the window has shrunk since, and nothing of that area is left
+        }
         let shot = Shot { image: Image::of(part).into(), ..shot.clone() };
         let (picture, _) = self.jpeg(&self.desk.parts.eyes.small(&shot, SHOT_WIDTH), SHOT_BYTES);
         let words = "A closer look at that area. Numbers and places still mean the last full screenshot.\n".to_owned();
