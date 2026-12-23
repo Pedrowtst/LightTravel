@@ -38,6 +38,12 @@ version on, updates come by themselves again.
 - An AI app and Lightsuit prove to each other who they are before anything is said. Now each of them does it with its own
   name in the proof, so that no other program can pass on what one of them has said.
 
+**When you talk to Lightsuit yourself**
+- It asks once whether it may hear you, before the first time. Windows sometimes has a microphone turned down so far that
+  nothing arrives, or off. With your yes, Lightsuit sets that right when you begin to talk, and tells you.
+- When nothing at all comes from your microphone, it says so. Before, it just sat there.
+- The five dots are in the middle of the bar now, and a quiet voice moves them, too.
+
 **Repaired on the way**
 - Lightsuit also opens on a computer that is slow or busy, for example right after Windows has started. Before, it gave
   up when its bar was not there after five seconds. An AI app now waits up to 50 seconds for it, and not only 12.

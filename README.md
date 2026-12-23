@@ -265,7 +265,7 @@ Lightsuit has no account, no statistics and no server of its own.
 |---|---|---|
 | An AI app uses Lightsuit | First one picture of the whole screen with the names of your windows, then only the window it works in | The maker of that AI app, like everything else you give it |
 | It uses a reflex | The words in the area it watches, or a picture of that area. A program that the AI has written sends nothing, unless it asks the quick model, and then the card says so | The maker of the quick model, which is Google unless you change it |
-| You talk to Lightsuit yourself | Pictures of your screen, and your voice | Google |
+| You talk to Lightsuit yourself | Pictures of your screen, and your voice once you have allowed the microphone | Google |
 | Lightsuit looks for a newer version | Nothing about you. It gets one small file | GitHub |
 
 > [!WARNING]
