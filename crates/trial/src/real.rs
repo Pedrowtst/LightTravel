@@ -124,7 +124,16 @@ fn seconds(many: f64) {
     sleep(Duration::from_secs_f64(many));
 }
 
-/// What the person writes in Notepad. They have it in front, and close it in the end.
+/// Whoever opens something has it in front. Windows does not always take it there, and then they do.
+fn turn_to(window: Window) -> Done {
+    until("a new window in front", PATIENCE, || {
+        seconds(0.3);
+        window.raise();
+        (front_window() == Some(window)).then_some(())
+    })
+}
+
+/// What the person writes in Notepad. They close it in the end.
 struct Letter(Window);
 
 impl Letter {
@@ -133,12 +142,7 @@ impl Letter {
         quietly("notepad.exe").args(paper).spawn()?;
         let is_new = |window: &Window| window.title().contains(title) && !before.contains(window);
         let letter = Letter(until("a letter", PATIENCE, || open_windows().into_iter().find(is_new))?);
-        // Windows decides whether something new comes to the front, and a person takes it there themselves if it does not.
-        until("their letter in front", PATIENCE, || {
-            seconds(0.3);
-            letter.0.raise();
-            (front_window() == Some(letter.0)).then_some(())
-        })?;
+        turn_to(letter.0)?;
         Ok(letter)
     }
 }
@@ -329,7 +333,7 @@ fn first_start(trial: &mut Trial, name: &str) -> Done {
 
 /// Until the page is there, and until its browser is done with its own first start.
 fn opened(trial: &mut Trial, title: &str) -> Done {
-    let _ = until("the page", PATIENCE, || page_called(title)); // or Lightsuit says what is there instead
+    let _ = until("the page", PATIENCE, || page_called(title)).and_then(turn_to); // or Lightsuit says what is there instead
     // No AI is quicker. And Firefox 162 never tells what is in a page when it was asked too early: within the first third
     // of a second in 11 of 30 tries, after a second in none of 16.
     seconds(1.0);
@@ -733,7 +737,7 @@ pub fn run(words: &[String]) -> Done<bool> {
         if let Err(why) = done.unwrap_or_else(|_| lost("The trial itself has a fault.")) {
             trial.check(format!("{name}: the trial gets to its end"), false, why.to_string());
         }
-        if trial.checks.failed.len() > failed || env::var_os("TRIAL_TELLS").is_some() {
+        if trial.checks.failed.len() > failed {
             trial.witness.tell(began);
         }
     }
