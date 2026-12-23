@@ -1,7 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Written by tools/connector_texts.py from src/lightsuit/mcp_server.py. Change it there and run that again.
 
-pub const VERSION: &str = r#"0.5.0"#;
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Of the protocol, the newest first.
 pub const VERSIONS: &[&str] = &[r#"2025-11-25"#, r#"2025-06-18"#, r#"2025-03-26"#, r#"2024-11-05"#];
 /// How people know an app, by what it calls itself.
