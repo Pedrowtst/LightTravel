@@ -3,6 +3,8 @@
 //! them. The models are the real ones, with the keys of this computer. Nothing on the screen is touched or shown to anybody.
 //!
 //! For whoever changes how it thinks: cargo run --release -p lighttravel-voice --example draws -- "Draw a cow." FOLDER
+//! Beside the pictures lies run.jsonl: what was asked and done, and when. The pointer takes as long as it does in the real one,
+//! so a film can show the run just as it was.
 
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -33,7 +35,10 @@ from_the_source! {
     svg: "../../host/src/svg.rs",
     texts: "../../connector/src/texts.rs",
     turn: "../src/turn.rs",
+    way: "../../hands/src/way.rs",
 }
+/// A place on the way of the pointer, and the seconds before it.
+type Step = (i32, i32, f64);
 use agent::{Agent, News};
 use around::{Around, Bar, Desk, Diary};
 
@@ -42,6 +47,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 const PATIENCE: Duration = Duration::from_secs(240);
+const GLIDE_S: f64 = 0.05; // from the end of one line to the next
+const CLICK_S: f64 = 0.15;
 const WIDE: usize = 1280;
 const HIGH: usize = 720;
 /// Where one can draw: left, top, right and bottom.
@@ -217,9 +224,22 @@ struct World {
     /// How many requests are done.
     over: (Mutex<usize>, Condvar),
     acts: AtomicUsize,
+    log: Mutex<Vec<String>>,
+}
+
+/// As long as LightTravel's own hand takes for it.
+fn seconds(step: &Value) -> f64 {
+    let lines = svg::strokes(step["svg"].as_str().unwrap_or_default()).unwrap_or_default();
+    let ways = lines.iter().map(|line| way::way_through(line).iter().map(|place| place.2).sum::<f64>() + GLIDE_S);
+    if lines.is_empty() { CLICK_S } else { ways.sum() }
 }
 
 impl World {
+    fn logs(&self, what: &str, of: impl Into<Value>) {
+        let at = (self.began.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
+        lock(&self.log).push(json!({"at": at, "what": what, "of": of.into()}).to_string());
+    }
+
     fn says(&self, what: &str) {
         println!("  {:6.2} s  {what}", self.began.elapsed().as_secs_f64());
     }
@@ -239,8 +259,14 @@ impl World {
 impl Bar for World {
     fn send(&self, command: Command) {
         match command {
-            Command::AssistantChunk { text } => self.says(&format!("WRITES  {text}")),
-            Command::Status { state, detail } if state == "ACTING" => self.says(&format!("        ({detail})")),
+            Command::AssistantChunk { text } => {
+                self.logs("writes", text.as_str());
+                self.says(&format!("WRITES  {text}"));
+            }
+            Command::Status { state, detail } if state == "ACTING" => {
+                self.logs("title", detail.as_str());
+                self.says(&format!("        ({detail})"));
+            }
             Command::Status { state, .. } if state == "READY" => {
                 *lock(&self.over.0) += 1;
                 self.over.1.notify_all();
@@ -263,7 +289,9 @@ impl Desk for World {
             if step["finished"] == true {
                 return Ok((vec![json!({"type": "text", "text": "Finished."})], true));
             }
-            thread::sleep(Duration::from_millis(100));
+            let takes = seconds(&step);
+            self.logs("step", json!({"step": step, "takes": takes}));
+            thread::sleep(Duration::from_secs_f64(takes));
             if let Err(why) = lock(&self.paint).does(&step) {
                 self.says(&format!("        {why}"));
                 notes.push(format!("{}. Not done: {why}\nNo later step was run.", notes.len() + 1));
@@ -317,6 +345,7 @@ fn main() {
         paint: Mutex::new(Paint::new()),
         over: Default::default(),
         acts: AtomicUsize::new(0),
+        log: Mutex::default(),
     });
     let around = Around { bar: world.clone(), desk: world.clone(), diary: world.clone() };
     let agent = Agent::new(around, &settings, real::outside());
@@ -327,11 +356,14 @@ fn main() {
             thread::sleep(Duration::from_millis(300));
             *lock(&its.over.0) = 0;
             println!("{words}");
+            its.logs("request", words.as_str());
             let began = Instant::now();
             let _ = door.send(News::Bar(Event::UserText { text: words.clone() }));
             let over = its.over.1.wait_timeout_while(lock(&its.over.0), PATIENCE, |over| *over == 0);
             drop(over.unwrap_or_else(PoisonError::into_inner));
             println!("  through after {:.1} s, {} acts", began.elapsed().as_secs_f64(), its.acts.swap(0, SeqCst));
+            its.logs("over", Value::Null);
+            fs::write(Path::new(&folder).join("run.jsonl"), lock(&its.log).join("\n")).expect("its log");
             let picture = lighttravel_eyes::png(lock(&its.paint).picture().view());
             fs::write(Path::new(&folder).join(format!("{}.png", i + 1)), picture).expect("a picture");
         }
