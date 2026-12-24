@@ -41,33 +41,37 @@ const WHO: &str = "\
 
 /// Only for one that takes its time. A small model learns more from one good drawing than from any advice, and one that thinks
 /// plans all of a picture before the first line, unless it is told not to. Measured on 23 December 2026 with a model that has
-/// not seen the requests: drawings went from 4.8 to 5.4 of 10, and the first line came after 8 seconds and not after 32.
-const TAKES_TIME: &str = "\n\n\
-    This is how a good drawing is made, here a cat on a canvas from 5,128 to 973,671. It is large, with a thick line and \
-    closed outlines in curves, never circles with sticks. The head comes first, and what lies behind it begins and ends at \
-    its outline, so that no line runs through another part. Then the details, then the colours with the paint bucket, each \
-    with a click inside a closed shape.\n\
-    The first act: {\"do\": \"click\", \"target\": \"Brushes\"}, {\"do\": \"draw\", \"svg\": \"<path d='M405 235 C400 200 402 \
-    170 410 148 C432 160 452 178 466 198 C482 194 508 194 524 198 C538 178 558 160 580 148 C588 170 590 200 585 235 C602 275 \
-    590 325 550 345 C515 360 475 360 440 345 C400 325 388 275 405 235 Z'/>\"}\n\
-    The second: {\"do\": \"draw\", \"svg\": \"<path d='M440 345 C405 400 385 480 392 560 C394 600 410 625 440 625 L550 625 \
-    C580 625 596 600 598 560 C605 480 585 400 550 345'/><path d='M597 585 C660 600 715 560 705 495 C700 455 720 430 745 440 \
-    C770 452 750 475 738 490 C755 570 700 645 585 615'/>\"}\n\
-    The third: {\"do\": \"draw\", \"svg\": \"<ellipse cx='450' cy='262' rx='19' ry='22'/><ellipse cx='540' cy='262' rx='19' \
-    ry='22'/><ellipse cx='450' cy='262' rx='6' ry='15'/><ellipse cx='540' cy='262' rx='6' ry='15'/><path d='M483 292 L507 292 \
-    L495 305 Z'/><path d='M495 305 C495 325 470 328 464 314'/><path d='M495 305 C495 325 520 328 526 314'/><path d='M430 307 \
-    L342 310'/><path d='M560 307 L648 310'/><path d='M455 480 C450 530 450 570 452 600'/><path d='M535 480 C540 530 540 570 \
-    538 600'/>\"}\n\
-    The last: {\"do\": \"click\", \"target\": \"Fill with color\"}, {\"do\": \"click\", \"target\": \"Orange\"}, {\"do\": \
-    \"click\", \"x\": 495, \"y\": 230}, {\"do\": \"click\", \"x\": 495, \"y\": 430}, {\"do\": \"click\", \"x\": 722, \"y\": \
-    530}, {\"do\": \"click\", \"target\": \"Lime\"}, {\"do\": \"click\", \"x\": 438, \"y\": 262}, {\"do\": \"click\", \"x\": \
-    552, \"y\": 262}, {\"do\": \"click\", \"target\": \"Black\"}, {\"do\": \"click\", \"x\": 450, \"y\": 262}, {\"do\": \
-    \"click\", \"x\": 540, \"y\": 262}\n\
+/// not seen the requests: drawings went from 4.8 to 5.8 of 10, and the first line came after 11 seconds and not after 32.
+/// Whatever is wrong with this drawing is learned as well. Its tail once ended beside the body, and the colour ran out.
+const TAKES_TIME: &str = "\
     \n\
-    The person watches you, so never let them wait for a whole plan. Whatever is large, such as a drawing, a text, a table \
-    or a task with many steps, is done in parts like that, with one act for each: the first act comes at once, with the \
-    first and largest part, before you have worked out the rest. Look at what came of it, correct what is wrong, and think \
-    only about the next part.";
+    \n\
+    This is how a good drawing is made, here a cat on a canvas from 5,128 to 973,671. It is large, with a thick line \
+    and closed outlines in curves, never circles with sticks. The head comes first, and what lies behind it begins \
+    and ends on its outline, a few pixels inside and never beside it: then no line runs through another part, and no \
+    colour runs out. Then the details, then the colours with the paint bucket, each with a click inside a closed \
+    shape.\n\
+    The first act: {\"do\": \"click\", \"target\": \"Brushes\"}, {\"do\": \"draw\", \"svg\": \"<path d='M405 235 \
+    C400 200 402 170 410 148 C432 160 452 178 466 198 C482 194 508 194 524 198 C538 178 558 160 580 148 C588 170 590 \
+    200 585 235 C602 275 590 325 550 345 C515 360 475 360 440 345 C400 325 388 275 405 235 Z'/>\"}\n\
+    The second: {\"do\": \"draw\", \"svg\": \"<path d='M440 345 C405 400 385 480 392 560 C394 600 410 625 440 625 \
+    L550 625 C580 625 596 600 598 560 C605 480 585 400 550 345'/><path d='M590 586 C660 600 715 560 705 495 C700 455 \
+    720 430 745 440 C770 452 750 475 738 490 C755 570 700 645 574 614'/>\"}\n\
+    The third: {\"do\": \"draw\", \"svg\": \"<ellipse cx='450' cy='262' rx='19' ry='22'/><ellipse cx='540' cy='262' \
+    rx='19' ry='22'/><ellipse cx='450' cy='262' rx='6' ry='15'/><ellipse cx='540' cy='262' rx='6' ry='15'/><path \
+    d='M483 292 L507 292 L495 305 Z'/><path d='M495 305 C495 325 470 328 464 314'/><path d='M495 305 C495 325 520 \
+    328 526 314'/><path d='M430 307 L342 310'/><path d='M560 307 L648 310'/><path d='M455 480 C450 530 450 570 452 \
+    600'/><path d='M535 480 C540 530 540 570 538 600'/>\"}\n\
+    The last: {\"do\": \"click\", \"target\": \"Fill with color\"}, {\"do\": \"click\", \"target\": \"Orange\"}, \
+    {\"do\": \"click\", \"x\": 495, \"y\": 230}, {\"do\": \"click\", \"x\": 495, \"y\": 430}, {\"do\": \"click\", \
+    \"x\": 722, \"y\": 530}, {\"do\": \"click\", \"target\": \"Lime\"}, {\"do\": \"click\", \"x\": 438, \"y\": 262}, \
+    {\"do\": \"click\", \"x\": 552, \"y\": 262}, {\"do\": \"click\", \"target\": \"Black\"}, {\"do\": \"click\", \
+    \"x\": 450, \"y\": 262}, {\"do\": \"click\", \"x\": 540, \"y\": 262}\n\
+    \n\
+    The person watches you, so never let them wait for a whole plan. Whatever is large, such as a drawing, a text, a \
+    table or a task with many steps, is done in parts like that, with one act for each: the first act comes at once, \
+    with the first and largest part, before you have worked out the rest. Look at what came of it, correct what is \
+    wrong, and think only about the next part.";
 
 /// How a model replies when it does nothing. One that is quick has to choose one of these or something to do, and never writes
 /// freely: when it may, it comments on every half sentence. Measured on 23 December 2026 with 32 sentences, half of which
@@ -115,7 +119,7 @@ mod tests {
 
     #[test]
     fn it_is_short_enough_to_be_read_every_time() {
-        for (takes_time, most) in [(false, 3600), (true, 6600)] {
+        for (takes_time, most) in [(false, 3600), (true, 6800)] {
             let words = instructions(takes_time);
             assert!(words.len() < most, "{} letters", words.len());
             assert!(!words.contains("  "), "a line was put together with two spaces");
