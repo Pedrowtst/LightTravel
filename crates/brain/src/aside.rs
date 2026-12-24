@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use crate::{Mind, Part};
+use crate::{Mind, Part, Trouble};
 
 const WHO: &str = "\
     You are the ears of LightTravel, an assistant that uses this person's Windows computer for them while they watch. Right \
@@ -42,13 +42,13 @@ impl Aside {
         KINDS.iter().map(tool).collect()
     }
 
-    /// asked: what they have asked for, and what it is busy with. When nobody can decide, it hears all of it.
-    pub fn of(mind: &mut dyn Mind, asked: &str, words: &str) -> Aside {
+    /// asked: what they have asked for, and what it is busy with. After an answer that makes no sense, it hears all of it.
+    pub fn of(mind: &mut dyn Mind, asked: &str, words: &str) -> Result<Aside, Trouble> {
         let ask = format!("They have asked: “{asked}”\nMeanwhile they say: “{words}”");
         mind.hear(vec![Part::Words(ask)]);
         let thought = mind.think(&mut |_| true);
         mind.forget();
-        let name = thought.ok().and_then(|thought| Some(thought.calls.first()?.tool.clone())).unwrap_or_default();
-        KINDS.iter().find(|(kind, ..)| *kind == name).map_or(Aside::Now, |(_, aside, _)| *aside)
+        let name = thought?.calls.first().map(|call| call.tool.clone()).unwrap_or_default();
+        Ok(KINDS.iter().find(|(kind, ..)| *kind == name).map_or(Aside::Now, |(_, aside, _)| *aside))
     }
 }

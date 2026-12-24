@@ -21,7 +21,7 @@ use crate::desk::Job;
 const LETTER_S: f64 = 0.014; // so fast it types,
 const TEXT_S: (f64, f64) = (0.1, 1.8); // but a whole text takes at least and at most this long
 const STROKE_S: f64 = 0.03; // from one bunch of letters to the next
-const PANEL_S: f64 = 1.2; // for the search to open,
+const PANEL_S: f64 = 1.8; // for the search to open,
 const READY_S: f64 = 0.1; // to take letters,
 const FOUND_S: f64 = 2.0; // to find something,
 const GOES_S: f64 = 0.8; // and to go away once that was clicked
@@ -181,7 +181,11 @@ impl Job<'_> {
         }
         for _ in 0..CLICKS {
             if open.is_none() {
-                self.touch(bar, field)?;
+                self.light_up(field)?;
+                open = is_open(self); // a slow computer may have needed so long, and another click would close it again
+            }
+            if open.is_none() {
+                self.with_hands(|hands| hands.click(bar, place_of(field).0, "left", 1))?;
                 open = self.until(PANEL_S, is_open)?;
             }
         }

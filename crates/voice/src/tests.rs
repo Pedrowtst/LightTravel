@@ -174,7 +174,10 @@ impl Mind for Model {
             Who::Quick => lock(&self.0.thoughts).pop_front(),
             Who::Deep => lock(&self.0.deep_thoughts).pop_front(),
             Who::Aside => Some(calls(lock(&self.0.asides).pop_front().unwrap_or("interrupt"), json!({}))),
-            Who::Whom => Some(calls(lock(&self.0.whom).pop_front().unwrap_or("for_it"), json!({}))),
+            Who::Whom => match lock(&self.0.whom).pop_front() {
+                Some("no key") => return Err(Trouble::Key("it is a day old".into())),
+                kind => Some(calls(kind.unwrap_or("for_it"), json!({}))),
+            },
         };
         thinks.unwrap_or_else(|| says("?"))(tell)
     }
@@ -1081,6 +1084,27 @@ fn another_model_helps_out() {
     scene.until_state("READY");
     scene.types("and now?");
     scene.until("what is wrong", |_| scene.wrote().contains("The limit of your key is reached"));
+}
+
+#[test]
+fn other_ears_help_out_as_well() {
+    let scene = heard(Settings { claude_key: "made-up".into(), ..settings() }, vec![says("Hello, mum!"), says("Yes.")]);
+    lock(&scene.world.whom).extend(["no key", "for_somebody_else"]);
+    let line = scene.line(1);
+    scene.speaks(20);
+    line.drafts("Hello, mum.");
+    scene.pauses(1.5);
+    scene.until("both of them", |world| {
+        let is_quiet = |c: &Command| *c == Command::Status { state: "LISTENING".into(), detail: String::new() };
+        lock(&world.judged).len() == 2 && lock(&world.seen).last().is_some_and(is_quiet)
+    });
+    assert_eq!(scene.wrote(), "");
+    // And nobody asks the first one again and again.
+    scene.speaks(20);
+    line.drafts("Hello, mum. Is it raining?");
+    scene.pauses(1.5);
+    scene.until("the answer", |_| scene.wrote() == "Yes.");
+    assert_eq!(lock(&scene.world.judged).len(), 3);
 }
 
 #[test]

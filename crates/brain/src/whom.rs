@@ -10,7 +10,7 @@
 
 use serde_json::{Value, json};
 
-use crate::{Mind, Part};
+use crate::{Mind, Part, Trouble};
 
 const WHO: &str = "\
     You are the ears of LightTravel, an assistant that lives on this person's Windows computer. They have switched on its \
@@ -76,13 +76,13 @@ impl Whom {
         KINDS.iter().map(tool).collect()
     }
 
-    /// When nobody can decide, it is for LightTravel. Better an answer too many than none. is_over: nobody wants to know it
-    /// any more.
-    pub fn of(mind: &mut dyn Mind, words: &str, is_over: &dyn Fn() -> bool) -> Whom {
+    /// is_over: nobody wants to know it any more. An answer that makes no sense stands for LightTravel, because one answer too
+    /// many is better than none.
+    pub fn of(mind: &mut dyn Mind, words: &str, is_over: &dyn Fn() -> bool) -> Result<Whom, Trouble> {
         mind.hear(vec![Part::Words(format!("They say: “{words}”"))]);
         let thought = mind.think(&mut |_| !is_over());
         mind.forget();
-        let name = thought.ok().and_then(|thought| Some(thought.calls.first()?.tool.clone())).unwrap_or_default();
-        KINDS.iter().find(|(kind, ..)| *kind == name).map_or(Whom::It, |(_, whom, _)| *whom)
+        let name = thought?.calls.first().map(|call| call.tool.clone()).unwrap_or_default();
+        Ok(KINDS.iter().find(|(kind, ..)| *kind == name).map_or(Whom::It, |(_, whom, _)| *whom))
     }
 }

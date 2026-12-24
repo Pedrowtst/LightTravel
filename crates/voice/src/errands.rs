@@ -177,7 +177,7 @@ enum Remark {
     New(Arc<Request>),
     /// Something that they have said while a request was worked on.
     Meanwhile(Arc<Request>, String),
-    Ears(Option<Ears>),
+    Ears(Vec<Ears>),
 }
 
 /// What the ears make of it.
@@ -239,20 +239,32 @@ impl Errands {
     }
 }
 
-fn listen_beside(mut ears: Option<Ears>, diary: &dyn Diary, remarks: &Receiver<Remark>, judge: &Judge) {
+/// Asks the first of them. When it has no more to give, the next one becomes the first. Nothing when nobody can say it.
+fn ask<T>(ears: &mut [Ears], ask: impl Fn(&mut Ears) -> Result<T, Trouble>) -> Option<T> {
+    for _ in 0..ears.len() {
+        match ask(ears.first_mut()?) {
+            Err(Trouble::Key(_) | Trouble::Limit(_)) => ears.rotate_left(1),
+            said => return said.ok(),
+        }
+    }
+    None
+}
+
+fn listen_beside(mut ears: Vec<Ears>, diary: &dyn Diary, remarks: &Receiver<Remark>, judge: &Judge) {
     for remark in remarks {
         match remark {
             Remark::Ears(others) => ears = others,
             Remark::New(request) if request.is_stopped() => {} // they have gone on speaking meanwhile
             Remark::New(request) => {
                 let is_over = || request.is_stopped();
-                let whom = ears.as_mut().map_or(Whom::It, |ears| Whom::of(&mut *ears.whom, &request.words, &is_over));
+                let whom = ask(&mut ears, |ears| Whom::of(&mut *ears.whom, &request.words, &is_over));
+                let whom = whom.unwrap_or(Whom::It); // better an answer too many than none
                 diary.record(&format!("  That was for: {whom:?}"));
                 judge(Judged::Whom(request, whom));
             }
             Remark::Meanwhile(request, words) => {
-                let aside =
-                    ears.as_mut().map_or(Aside::Now, |ears| Aside::of(&mut *ears.aside, &request.words, &words));
+                let aside = ask(&mut ears, |ears| Aside::of(&mut *ears.aside, &request.words, &words));
+                let aside = aside.unwrap_or(Aside::Now);
                 diary.record(&format!("Meanwhile they say: {words} ({aside:?})"));
                 judge(Judged::Aside(request, words, aside));
             }
@@ -267,15 +279,9 @@ struct Resting {
     until: Option<Instant>,
 }
 
-/// Those that work, and the first of those that listen beside.
-fn awake(minds: Minds) -> (Vec<Resting>, Option<Ears>) {
-    let mut first = None;
-    let mut rest = |wits: Wits| {
-        first.get_or_insert(wits.ears);
-        Resting { quick: wits.quick, deep: wits.deep, until: None }
-    };
-    let minds = minds.into_iter().map(&mut rest).collect();
-    (minds, first)
+/// Those that work, and those that listen beside.
+fn awake(minds: Minds) -> (Vec<Resting>, Vec<Ears>) {
+    minds.into_iter().map(|Wits { quick, deep, ears }| (Resting { quick, deep, until: None }, ears)).unzip()
 }
 
 struct Worker {
