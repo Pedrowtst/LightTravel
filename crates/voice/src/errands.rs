@@ -323,7 +323,8 @@ pub fn excuse(end: &End) -> Option<String> {
         End::Lost => "I could not get this done. Tell me how you would do it, and I try that.".into(),
         End::Trouble(Trouble::Refused) => "That is something I cannot do.".into(),
         End::Trouble(Trouble::Key(_)) => {
-            "The key for the model does not work any more. Right-click the helmet beside the clock and choose “Keys”."
+            "The key for the model does not work any more. Right-click my symbol beside the clock, choose “Connect AI \
+             apps”, and then “Add a key”."
                 .into()
         }
         End::Trouble(Trouble::Limit(_)) => {

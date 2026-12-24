@@ -25,7 +25,7 @@ body:
     id: setup
     attributes:
       label: Your computer
-      description: Right-click the helmet beside the clock, choose "Give feedback" and copy it from there.
+      description: Right-click its symbol beside the clock, choose "Give feedback" and copy it from there.
       render: text
     validations:
       required: true

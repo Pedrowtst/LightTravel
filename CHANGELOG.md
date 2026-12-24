@@ -5,8 +5,12 @@ https://github.com/Pedrowtst/lightsuit/releases/latest
 
 ## 0.6.0 (comes next)
 
-**Lightsuit is written anew, in Rust.** It looks the same and does the same. But it opens ten times as fast, and instead
-of 528 MB it takes 7 MB on your disk. On the same machine at GitHub, before and after:
+**Lightsuit is called LightTravel now, and has a new symbol**: a drop of glass with a ray of light going through it. It is
+alive. It fills with light when you speak, turns while it thinks, and points to where it is working. When you close it, it
+flies back to your taskbar.
+
+**It is written anew, in Rust.** It opens ten times as fast, and instead of 528 MB it takes 7 MB on your disk. On the same
+machine at GitHub, before and after:
 
 | | 0.5 | 0.6 |
 |---|---:|---:|
@@ -19,35 +23,44 @@ of 528 MB it takes 7 MB on your disk. On the same machine at GitHub, before and 
 
 Both versions did the same work in Notepad, Settings, Explorer, Paint, Chrome, Edge and Firefox.
 
-**If you have 0.5, get this one by hand.** An installed 0.5 cannot update itself to it. Remove the old one first, under
-**Installed apps** in the settings of Windows, then install the new download and connect your AI app once more. From this
+**If you have 0.5, get this one by hand.** An installed 0.5 cannot update itself to it. Remove Lightsuit first, under
+**Installed apps** in the settings of Windows, then install LightTravel and connect your AI app once more. From this
 version on, updates come by themselves again.
+
+**Its own assistant is a new one**
+- You ask, and it does it: it opens, clicks and types by itself, and comes back when it is done or when only you can
+  decide. Before, it asked about nearly everything.
+- "Open Paint" goes the way that you would go: into the search of the taskbar, letter by letter, and a click on what it
+  finds. If there is no such app, it takes something like it in the browser.
+- It writes, or it talks. It writes unless you choose otherwise, with the pen in the bar.
+- With a key from Anthropic, Claude Haiku thinks for it. A free key from Google is enough, too. Keys lie in the Credential
+  Manager of Windows, locked with your account, and in no file.
 
 **Safer**
 - When news about an update arrived while an AI was asking for permission, its card got the buttons of the
   news. Whoever pressed "Update" there allowed the AI what it had asked for. Now each card keeps its own buttons.
-- With NVIDIA's NOCA controllers installed, the voice assistant could press the buttons of Lightsuit itself by
+- With NVIDIA's NOCA controllers installed, the voice assistant could press the buttons of LightTravel itself by
   their names, also "Allow". Now they are out of its reach.
 - On Windows 11 24H2 and later, another window of the same program could get into an AI's picture when it opened
   above the one the AI works in, for example a second browser window. Now it never does, and open menus are in the picture.
-- When an app takes long to say that it was pressed, Lightsuit never presses there a second time. Before, that
+- When an app takes long to say that it was pressed, LightTravel never presses there a second time. Before, that
   could have sent something twice.
 - A small program that an AI writes could take all the memory of the computer in a single step, or begin a step
   that never ends, and then not even Stop helped. Such steps are refused now, and behind that Windows itself watches over
-  two limits: Lightsuit gets no more than 4 GB, and it is ended when nothing in it has moved for 40 seconds.
-- An AI app and Lightsuit prove to each other who they are before anything is said. Now each of them does it with its own
+  two limits: LightTravel gets no more than 4 GB, and it is ended when nothing in it has moved for 40 seconds.
+- An AI app and LightTravel prove to each other who they are before anything is said. Now each of them does it with its own
   name in the proof, so that no other program can pass on what one of them has said.
 
-**When you talk to Lightsuit yourself**
+**When you talk to LightTravel yourself**
 - It asks once whether it may hear you, before the first time. Windows sometimes has a microphone turned down so far that
-  nothing arrives, or off. With your yes, Lightsuit sets that right when you begin to talk, and tells you.
+  nothing arrives, or off. With your yes, LightTravel sets that right when you begin to talk, and tells you.
 - When nothing at all comes from your microphone, it says so. Before, it just sat there.
-- The five dots are in the middle of the bar now, and a quiet voice moves them, too.
+- The five dots are gone. The drop of glass itself moves with your voice, also with a quiet one.
 
 **Repaired on the way**
-- Lightsuit also opens on a computer that is slow or busy, for example right after Windows has started. Before, it gave
+- LightTravel also opens on a computer that is slow or busy, for example right after Windows has started. Before, it gave
   up when its bar was not there after five seconds. An AI app now waits up to 50 seconds for it, and not only 12.
-- No black window opens beside it any more, neither when you open Lightsuit nor when an AI app starts it.
+- No black window opens beside it any more, neither when you open LightTravel nor when an AI app starts it.
 - If something does go wrong, the log says what it was.
 - A click on the bar, such as on "Allow", leaves the keyboard where it is. Before, the window you were in lost it, and in
   Chrome and Edge the keys that the AI pressed after that never arrived.
@@ -60,13 +73,16 @@ version on, updates come by themselves again.
 - With swapped mouse buttons, a left click of the AI was a right one.
 - The mouse wheel did nothing in a window that had to come forward for it first.
 - A long text went on after you had stopped the AI.
-- A program that hangs no longer holds up Lightsuit.
-- Menus of programs such as VLC and OBS are menus for Lightsuit now. Before, it clicked on what lies under them.
+- A program that hangs no longer holds up LightTravel.
+- Menus of programs such as VLC and OBS are menus for LightTravel now. Before, it clicked on what lies under them.
 - "Open VS Code" opens it. Before, only the full name did.
-- When you disconnect ChatGPT, the notes that you have written into its settings below Lightsuit's entry stay there.
-- When you talk to Lightsuit yourself, an error stays on the bar until you have read it. Before, "Ready" took its place at
+- When you connect an app once more, what you have allowed there for good stays allowed. And when you disconnect ChatGPT, the
+  notes that you have written into its settings below LightTravel's entry stay there.
+- VS Code reads its tools in a new place, together with Copilot. LightTravel connects itself there now, and LM Studio is
+  on the list, too.
+- When you talk to LightTravel yourself, an error stays on the bar until you have read it. Before, "Ready" took its place at
   once. And no sentence gets lost any more while the line to Google is renewed.
-- Opened from the unpacked download without installing it, Lightsuit keeps its settings in that folder. Before, they ended up
+- Opened from the unpacked download without installing it, LightTravel keeps its settings in that folder. Before, they ended up
   two folders further up.
 - Browsers tell the names of the fields in a page only after a moment. Before, an AI that had looked too early never got
   them while nothing in the page moved.

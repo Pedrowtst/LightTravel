@@ -10,7 +10,8 @@ find what. This page has what must not change, and what proved itself.
 - **The line between the connector and the host.** AI apps keep an old connector open for days, and it talks to the newest
   host.
 - **The names of the programs.** Intel's graphics driver goes by the name of the file, we do not know why: until the bar can be
-  seen, the very same program took 244 ms as `lighttravel.exe` and 761 ms as `hello.exe`. So measure only under the real name.
+  seen, the very same program took 244 ms under its name at that time, `lightsuit.exe`, and 761 ms as `hello.exe`. So measure
+  only under the real name.
 
 ## Rules that proved themselves
 

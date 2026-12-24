@@ -1,6 +1,6 @@
 # How LightTravel works
 
-An AI model has no eyes, no hands and no place on a computer. LightTravel is the suit it puts on: it shows the
+An AI model has no eyes, no hands and no place on a computer. LightTravel is how it gets there: it shows the
 AI a window, gives it a mouse and a keyboard of its own, and shows you what it does. This page explains how,
 without any code. The table at the end says where to find each part in the source.
 
@@ -167,8 +167,9 @@ count are the same.
 ## The glass
 
 The bar, the cards and the notes bend and blur what is really behind them, at the full speed of your screen.
-The helmet is home for the AI's light: when it works, the light leaves the helmet and flies to the place
-where it clicks, and when it is done, it comes home. An empty helmet means that somebody is out working.
+The drop at the top is home for the AI's light. When the AI works, its light flies to the place where it clicks, and
+the ray in the drop points there. When it is done, the light comes home. Close the bar, and the drop flies back to the
+taskbar. One click there, and it is here again.
 
 LightTravel is left out of every screenshot and recording, or the AI would see its own notes. That is
 why the [film and the pictures](../README.md) had to be drawn, with the same code that draws the real thing.
@@ -225,7 +226,7 @@ and [crates/trial](../crates/trial) works in real programs.
 | Reflexes and the quick model | `reflex`, `sight`, `judge` |
 | Programs that the AI writes | `script` is the language, `reflex/src/program` is what they can see and do, `sight/src/explore.rs` finds out what moves when |
 | The bar, the glass and the notes | `bar` |
-| Talking to LightTravel yourself | `voice` |
+| Talking or writing to LightTravel yourself | `voice`, and `brain` for the models that think |
 | The way to the internet | `web` |
 | The matching game | `app/src/pairs.rs` |
 | Who developed it | `app/src/credit.rs`: a copy whose files no longer say so can neither be built nor started |

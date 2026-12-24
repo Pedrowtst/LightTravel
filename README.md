@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/lighttravel.png" width="120" alt="LightTravel's helmet, with a cursor of light inside">
+  <img src="assets/lighttravel.png" width="120" alt="LightTravel's symbol: a drop of blue glass with a ray of light going through it">
 </p>
 <h1 align="center">LightTravel</h1>
 <p align="center">
@@ -50,7 +50,7 @@ and that is the source you find here. It is being tried out.
 - Once a day, LightTravel looks for a newer version and offers it once. Press **Update** and go on
   working. It gets ready beside the old one and takes over when the AI has a pause. Your settings and
   your connected apps stay.
-- You can also right-click the helmet beside the clock and choose **Check for updates**.
+- You can also right-click its symbol beside the clock and choose **Check for updates**.
 - If a new version does not start on your computer, the old one simply stays.
 
 ## What it does
@@ -171,7 +171,7 @@ whether something that nobody has explained to it works out, so this is the wron
 | `gemini-helium` | Looks just as good at the same price, but was only seen in practice so far |
 | `gemini-3.5-flash-lite` | Costs 1 or 2 cents a job. Fine for clear ones such as a form or a table, too weak for unknown games. Only seen in practice so far |
 | `gemini-3.1-flash-lite` | **Measured, and too weak.** It reached none of five goals, but claimed to have reached two of them |
-| Claude Haiku 5.5 | Not tried yet. The cheapest Claude by far, so this is the one that we want to see next |
+| Claude Haiku 5.5 | Thinks for LightTravel's own assistant (see 3), because it is quick and by far the cheapest Claude. Not tried in an AI app yet |
 | Claude Sonnet 5.6 | Not tried yet. A good first choice for every day |
 | Claude Fable 5.2 | Not tried yet. For long and difficult jobs |
 | The models in ChatGPT, Codex, Cursor, VS Code and Antigravity | Not tried yet. Please tell us |
@@ -197,7 +197,9 @@ new kind that only decides and does not write, and LightTravel speaks its langua
 GitHub's machine. That has no graphics card, so each answer took 13 seconds. How fast it is with one has not been
 measured with LightTravel yet, and it is one of the most interesting open questions.
 
-**3. The voice**, if you want to talk to LightTravel yourself: `gemini-4-live`. Only this one works for now.
+**3. Its own assistant**, if you want to talk or write to LightTravel yourself, without any AI app. With a key from
+[Anthropic](https://platform.claude.com), `claude-haiku-5-5` thinks. Without one, `gemini-3.5-flash-lite` does. What you
+say is written down by `gemini-transcribe-live-1`, and `gemini-live-1` talks with you, but only if you switch that on.
 
 To measure another model, get the source ([see below](#for-developers)) and run one of these. The first is for the quick
 ones, the second for those that plan:
@@ -216,15 +218,16 @@ Paint, and fills in forms, plays and finds hidden tabs in three browsers. Every 
 and a few minutes of your time can answer one.
 
 **[Tell us how it went](https://github.com/Pedrowtst/lightsuit/issues/new?template=tried-it.yml)**, also when it
-simply worked. Or right-click the helmet beside the clock and choose **Give feedback**: that fills in the
+simply worked. Or right-click its symbol beside the clock and choose **Give feedback**: that fills in the
 facts about your computer for you, and nothing about you.
 
 **AI apps.** They are connected as their makers describe it, but nobody has yet used LightTravel from the real app:
 - [ ] Claude
 - [ ] ChatGPT and Codex
 - [ ] Cursor
-- [ ] VS Code
+- [ ] VS Code and Copilot
 - [ ] Antigravity
+- [ ] LM Studio
 - [ ] Claude Code
 
 **Computers**
@@ -265,7 +268,8 @@ LightTravel has no account, no statistics and no server of its own.
 |---|---|---|
 | An AI app uses LightTravel | First one picture of the whole screen with the names of your windows, then only the window it works in | The maker of that AI app, like everything else you give it |
 | It uses a reflex | The words in the area it watches, or a picture of that area. A program that the AI has written sends nothing, unless it asks the quick model, and then the card says so | The maker of the quick model, which is Google unless you change it |
-| You talk to LightTravel yourself | Pictures of your screen, and your voice once you have allowed the microphone | Google |
+| You talk or write to LightTravel yourself | Your voice, while the microphone in the bar is on and you speak | Google |
+| | What you have said or written, and pictures of your screen while it works on that | The maker of the model that thinks: Anthropic if you have given it a key from there, or else Google |
 | LightTravel looks for a newer version | Nothing about you. It gets one small file | GitHub |
 
 > [!WARNING]
@@ -296,7 +300,7 @@ You need [Rust](https://rustup.rs), with the C++ build tools that its installer 
 
 ```
 git clone https://github.com/Pedrowtst/lightsuit
-cd lighttravel
+cd lightsuit
 cargo build --release
 target\release\lighttravel
 ```

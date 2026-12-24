@@ -7,7 +7,7 @@ So "it just worked" is news, and so is "it did nothing at all".
 
 1. [Get LightTravel](README.md#get-it) and connect your AI app.
 2. Pick something from [the list of open questions](README.md#a-lot-is-still-to-be-tested), or a small job of your own.
-3. Right-click the helmet beside the clock and choose **Give feedback**. A form opens with the facts about
+3. Right-click its symbol beside the clock and choose **Give feedback**. A form opens with the facts about
    your computer filled in. Nothing is sent before you press the button there.
 
 The form is public. Please leave out names, mails and pictures of private things.

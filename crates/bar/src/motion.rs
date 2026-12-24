@@ -175,7 +175,7 @@ pub struct Place {
 
 /// A note beside the thing it is about, all of it made of the same light and glass.
 ///
-/// A spark leaves the helmet, opens into a ring of light around the thing, and a glass card
+/// A spark leaves the symbol, opens into a ring of light around the thing, and a glass card
 /// condenses beside it. A thread of light keeps the two together.
 #[derive(Clone, Debug)]
 pub struct Callout {
@@ -322,7 +322,7 @@ impl Callout {
     }
 }
 
-/// The AI's pointer: the light from the helmet, which melts into what the moment needs.
+/// The AI's pointer: the light from the symbol, which melts into what the moment needs.
 ///
 /// To click, a ring of glass grows from its tip and wraps the control. To type, it melts
 /// into a caret. To scroll, it becomes a bead that rolls with the page.
@@ -344,7 +344,7 @@ pub struct Cursor {
 
 impl Cursor {
     const SIZE: f64 = 34.0;
-    const SMALL: f64 = 13.0; // its size in the visor
+    const SMALL: f64 = 13.0; // its size in the symbol
     const STREAK: (f64, f64) = (0.020, 420.0); // how long the eye keeps it, in seconds, and the most pixels of it
     const TIP: f64 = 0.42 + 0.06; // from the middle of the arrow to its tip, as a share of its size
 
@@ -365,7 +365,7 @@ impl Cursor {
         }
     }
 
-    /// True while the light is out on the screen, so the visor has to be dark.
+    /// True while the light is out on the screen, so the symbol has to be dark.
     pub fn away(&self) -> bool {
         self.out || self.body.goal(Opacity) > 0.0
     }
