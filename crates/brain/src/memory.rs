@@ -67,6 +67,7 @@ impl Memory {
     /// Nobody has seen what LightTravel had in mind since then, so it has not said it. What the person has said counts.
     pub fn forgets(&mut self, since: u64) {
         self.lines.retain(|(number, who, _)| *number <= since || *who == PERSON);
+        self.known.values_mut().for_each(|known| *known = since.min(*known)); // whoever was there does not know it any more
     }
 
     fn add(&mut self, mind: &str, who: &'static str, what: &str) {

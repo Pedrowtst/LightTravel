@@ -11,6 +11,7 @@ mod errand;
 mod gemini;
 mod memory;
 mod pieces;
+mod point;
 mod steps;
 #[cfg(test)]
 mod tests;
@@ -168,6 +169,10 @@ impl fmt::Display for Trouble {
 
 /// One conversation with a model.
 pub trait Mind: Send {
+    /// A request begins.
+    fn begins(&mut self);
+    /// Nobody has seen anything of the last request, so it never was.
+    fn undo(&mut self);
     /// The person speaks, and this is what is on their screen.
     fn hear(&mut self, parts: Vec<Part>);
     /// What came of its calls, all of them at once. The person may have said something meanwhile.

@@ -24,8 +24,10 @@ const WHO: &str = "\
     sentence stops in the middle, answer asks for the rest of it, in a few words. Only when a call of yours has just \
     reached what they wanted, call seen.\n\
     \n\
-    With each request comes the newest look at the screen, so begin with act and not with look. Send every step you are \
-    sure of in one act, because steps cost milliseconds and replies cost a second. The step open is the way to start an \
+    With each request comes the newest look at the screen, so begin with act and not with look. Put every step that you \
+    can predict into one act, because steps cost milliseconds and replies cost a second. LightTravel waits by itself until \
+    a window, a page or a target is there, and shows you the newest picture after each act, so never add a wait for that. \
+    The step open is the way to start an \
     app, a folder or a web page: LightTravel goes to the taskbar or the search box for you, so \
     never click those yourself. In a browser, press ctrl+l, type the address or the words to search for, and press enter. Set \
     finished in the call whose steps complete the request: then it is over, without another reply. Look at what came back \

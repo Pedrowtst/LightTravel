@@ -293,8 +293,8 @@ struct Worker {
     /// What went wrong without a model since one has thought the last time.
     before: Vec<String>,
     memory: Memory,
-    /// The last request, and how much the memory held before it.
-    last: Option<(Arc<Request>, u64)>,
+    /// The last request, how much the memory held before it, and which of the minds has heard it.
+    last: Option<(Arc<Request>, u64, usize)>,
 }
 
 impl Worker {
@@ -304,13 +304,15 @@ impl Worker {
                 Order::Minds(minds) => self.minds = minds,
                 Order::Look => {
                     self.desk.wants(""); // nobody knows yet what it is about
-                    self.seen = Some((look(&*self.desk), Instant::now()));
+                    let remembers = self.minds.get(self.first_awake()).is_some_and(|minds| minds.quick.remembers());
+                    self.seen = Some((look(&*self.desk, remembers), Instant::now()));
                 }
                 Order::Do(request) => {
-                    if let Some((_, before)) = self.last.take_if(|(last, _)| last.forgotten.load(SeqCst)) {
+                    if let Some((_, before, at)) = self.last.take_if(|(last, ..)| last.forgotten.load(SeqCst)) {
                         self.memory.forgets(before);
+                        self.minds.get_mut(at).into_iter().for_each(|minds| minds.quick.undo());
                     }
-                    self.last = Some((request.clone(), self.memory.count()));
+                    self.last = Some((request.clone(), self.memory.count(), 0));
                     self.diary.record(&format!("They say: {}", request.words));
                     let (end, used, took_time) = self.work_off(&request);
                     self.diary.record(&format!("  {end:?}"));
@@ -346,8 +348,8 @@ impl Worker {
         }
         let (mut all, mut anew, mut is_hard, mut words) = (Used::default(), false, false, request.words.clone());
         loop {
-            let now = Instant::now();
-            let at = self.minds.iter().position(|minds| minds.until.is_none_or(|until| until < now)).unwrap_or(0);
+            let at = self.first_awake();
+            self.last.iter_mut().for_each(|last| last.2 = at);
             let Some(Resting { quick, deep, .. }) = self.minds.get_mut(at) else {
                 return (End::Trouble(Trouble::Key("there is none".into())), all, is_hard);
             };
@@ -366,7 +368,7 @@ impl Worker {
                 seen = Some(parts(last));
             }
             let mut parts = seen.take().unwrap_or_else(|| {
-                let seen = look(&*self.desk);
+                let seen = look(&*self.desk, mind.remembers());
                 self.seen = Some((seen.clone(), Instant::now()));
                 seen
             });
@@ -401,8 +403,9 @@ impl Worker {
             all += errand.used;
             acted = hands.acted.load(SeqCst);
             match end {
-                // Whoever has stopped it wants something else.
-                End::Stopped | End::Lost | End::Trouble(_) => mind.forget(),
+                // They have gone on speaking before anything of it could be seen.
+                End::Stopped if !request.has_begun() => mind.undo(),
+                End::Lost | End::Trouble(_) => mind.forget(),
                 _ => mind.tidy(),
             }
             match end {
@@ -430,6 +433,12 @@ impl Worker {
                 }
             }
         }
+    }
+
+    /// Who is asked first: whoever has something to give.
+    fn first_awake(&self) -> usize {
+        let now = Instant::now();
+        self.minds.iter().position(|minds| minds.until.is_none_or(|until| until < now)).unwrap_or(0)
     }
 
     fn other_is_awake(&self, but: usize) -> bool {
@@ -482,7 +491,7 @@ impl AtTheDesk<'_> {
 
 impl Hands for AtTheDesk<'_> {
     fn look(&self) -> Vec<Part> {
-        look(self.desk)
+        look(self.desk, true)
     }
 
     fn act(&self, steps: &mut dyn Iterator<Item = Value>) -> Done {
@@ -513,8 +522,12 @@ impl Hands for AtTheDesk<'_> {
     }
 }
 
-fn look(desk: &dyn Desk) -> Vec<Part> {
-    desk.call("look", &json!({"window": "screen"})).map_or_else(|Halt(why)| vec![Part::Words(why)], parts)
+/// What a mind gets to see before it thinks. One that remembers its last conversation goes on in the window that it has worked
+/// in, as long as the person looks at that one, too. All others see the whole screen.
+fn look(desk: &dyn Desk, remembers: bool) -> Vec<Part> {
+    let see = |window: &str| desk.call("look", &json!({"window": window}));
+    let last = remembers.then(|| see("last").ok()).flatten();
+    last.map_or_else(|| see("screen").map_or_else(|Halt(why)| vec![Part::Words(why)], parts), parts)
 }
 
 fn parts(content: Vec<Value>) -> Vec<Part> {

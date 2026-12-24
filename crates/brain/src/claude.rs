@@ -14,13 +14,15 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::pieces::Events;
+use crate::point::Point;
 use crate::steps::Steps;
 use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire, first, left_open};
 
 /// Of the API, which goes along with every request.
 pub const VERSION: &str = "2026-10-21";
-/// The header anthropic-beta of a line on which it says what it thinks about.
-pub const TITLES: &str = "thinking-display-titles-2026-12-01";
+/// The header anthropic-beta of a line on which it says what it thinks about. And on which another model of the same maker
+/// answers when this one takes something harmless for dangerous.
+pub const TITLES: &str = "thinking-display-titles-2026-12-01,server-side-fallback-2026-07-01";
 const PATH: &str = "/v1/messages";
 const MOST: u32 = 8000; // tokens of one reply,
 const MOST_THOUGHT: u32 = 24_000; // and of one with thoughts
@@ -36,6 +38,7 @@ pub struct Claude {
     titles: Option<Arc<dyn Wire>>,
     name: String,
     thinks: bool,
+    has_fallback: bool,
     /// What stands before and behind the way of thinking, and before the conversation. All of it ready to send.
     before: String,
     behind: String,
@@ -45,10 +48,12 @@ pub struct Claude {
     /// How long the conversation was the last time, in tokens, and when that was.
     long: u64,
     last: Instant,
+    point: Point,
 }
 
 impl Claude {
-    /// tools: as MCP describes them. thinking: "quick" for none, or how much: low, medium, high.
+    /// tools: as MCP describes them. thinking: "quick" for none, or how much: low, medium, high. Only Haiku can do without. The
+    /// larger ones always decide for themselves whether they have to think, and with "low" they hardly do for a simple thing.
     pub fn new(wire: Arc<dyn Wire>, model: &str, thinking: &str, instructions: &str, tools: &Value) -> Claude {
         let tools = tools.as_array().into_iter().flatten().map(|tool| {
             json!({
@@ -60,14 +65,16 @@ impl Claude {
         });
         // One that is quick always has to choose what to do. When it may write, it comments on everything it hears. But whoever
         // has to choose does not think before.
-        let thinks = ["low", "medium", "high"].contains(&thinking);
-        let (effort, choice, most) = if thinks { (thinking, "auto", MOST_THOUGHT) } else { ("low", "any", MOST) };
+        let (is_small, is_known) = (model.contains("haiku"), ["low", "medium", "high"].contains(&thinking));
+        let (thinks, effort) = (is_known || !is_small, if is_known { thinking } else { "low" });
+        let (choice, most) = if thinks { ("auto", MOST_THOUGHT) } else { ("any", MOST) };
         let system = json!([{"type": "text", "text": instructions, "cache_control": {"type": "ephemeral"}}]);
         Claude {
             wire,
             titles: None,
-            name: if thinks { format!("{model}, {thinking}") } else { model.to_owned() },
+            name: if thinks { format!("{model}, {effort}") } else { model.to_owned() },
             thinks,
+            has_fallback: !is_small,
             before: format!(r#"{{"model": {}, "max_tokens": {most}, "stream": true, "thinking": "#, json!(model)),
             behind: format!(
                 r#", "output_config": {{"effort": "{effort}"}}, "tool_choice": {{"type": "{choice}", "disable_parallel_tool_use": true}}, "tools": {}, "system": {system}, "messages": "#,
@@ -77,6 +84,7 @@ impl Claude {
             open: vec![],
             long: 0,
             last: Instant::now(),
+            point: Point::default(),
         }
     }
 
@@ -91,6 +99,9 @@ impl Claude {
         let how = match (self.thinks, &self.titles) {
             (false, _) => r#"{"type": "disabled"}"#,
             (true, None) => r#"{"type": "adaptive"}"#,
+            (true, Some(_)) if self.has_fallback => {
+                r#"{"type": "adaptive", "display": "titles"}, "fallbacks": "default""#
+            }
             (true, Some(_)) => r#"{"type": "adaptive", "display": "titles"}"#,
         };
         let last = self.talk.last_mut().and_then(|message| message["content"].as_array_mut()?.last_mut());
@@ -182,6 +193,14 @@ fn block(part: Part) -> Option<Value> {
 }
 
 impl Mind for Claude {
+    fn begins(&mut self) {
+        self.point = Point::of(&self.talk, "content", &self.open, self.long);
+    }
+
+    fn undo(&mut self) {
+        (self.open, self.long) = std::mem::take(&mut self.point).back(&mut self.talk, "content");
+    }
+
     fn hear(&mut self, parts: Vec<Part>) {
         if self.last.elapsed() > OLD {
             self.forget();
@@ -254,7 +273,7 @@ impl Mind for Claude {
     }
 
     fn forget(&mut self) {
-        (self.talk, self.open, self.long) = (vec![], vec![], 0);
+        (self.talk, self.open, self.long, self.point) = Default::default();
     }
 
     fn remembers(&self) -> bool {

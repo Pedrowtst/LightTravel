@@ -8,6 +8,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::pieces::Events;
+use crate::point::Point;
 use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire, first, left_open};
 
 const PICTURES: usize = 3; // Google asks the full price for old ones each time
@@ -26,6 +27,7 @@ pub struct Gemini {
     calls: usize,
     /// How long the conversation was the last time, in tokens.
     long: u64,
+    point: Point,
 }
 
 impl Gemini {
@@ -54,6 +56,7 @@ impl Gemini {
             open: vec![],
             calls: 0,
             long: 0,
+            point: Point::default(),
         }
     }
 
@@ -101,6 +104,14 @@ fn result(id: &str, tool: &str, parts: Vec<Part>) -> Vec<Value> {
 }
 
 impl Mind for Gemini {
+    fn begins(&mut self) {
+        self.point = Point::of(&self.talk, "parts", &self.open, self.long);
+    }
+
+    fn undo(&mut self) {
+        (self.open, self.long) = std::mem::take(&mut self.point).back(&mut self.talk, "parts");
+    }
+
     fn hear(&mut self, parts: Vec<Part>) {
         let mut all = self.unanswered();
         all.extend(parts.into_iter().map(part));
@@ -189,7 +200,7 @@ impl Mind for Gemini {
     }
 
     fn forget(&mut self) {
-        (self.talk, self.open, self.long) = (vec![], vec![], 0);
+        (self.talk, self.open, self.long, self.point) = Default::default();
     }
 
     fn remembers(&self) -> bool {

@@ -147,7 +147,7 @@ impl Settings {
             data: place::data(),
             gemini_key: strip(&of("GEMINI_API_KEY").unwrap_or_default()).into(),
             claude_key: word("CLAUDE_KEY", ""),
-            brain_model: filled("BRAIN_MODEL", "claude-haiku-5-5"),
+            brain_model: filled("BRAIN_MODEL", "claude-sonnet-5-6"),
             ears_model: filled("EARS_MODEL", "gemini-transcribe-live-1"),
             talk_model: filled("TALK_MODEL", "gemini-live-1"),
             thinking: word("THINKING_LEVEL", "minimal").to_lowercase(),

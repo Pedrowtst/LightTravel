@@ -565,6 +565,41 @@ fn thoughts_go_with_what_they_were_about() {
 }
 
 #[test]
+fn one_that_does_everything_takes_back_what_nobody_has_seen() {
+    let answer = |id, text: &str| {
+        (200, claude(&[Thinks(&[]), Tool(id, "answer", &json!({"text": text}).to_string())], "tool_use"))
+    };
+    let says = [
+        answer("t1", "Hello."),
+        answer("t2", "Congratulations!"),
+        answer("t3", "It is written."),
+        answer("t4", "Yes."),
+    ];
+    let mut scene = Scene::new(&says);
+    scene.mind = Claude::new(scene.server.clone(), "claude-sonnet-5-6", "quick", "Be good.", &json!([]));
+    assert_eq!(scene.run("hello"), End::Answered);
+    scene.mind.tidy();
+    let before = scene.memory.count();
+    // They were only taking a breath, so nobody has seen that answer.
+    assert_eq!(scene.run("My mother turns seventy on Friday,"), End::Answered);
+    scene.mind.undo();
+    scene.memory.forgets(before);
+    assert_eq!(scene.run("so write her a card"), End::Answered);
+    scene.mind.tidy();
+    assert_eq!(scene.run("is it sent"), End::Answered);
+    let heard = scene.heard();
+    let asked = &heard[0];
+    let how = (&asked["thinking"]["type"], &asked["tool_choice"]["type"], &asked["output_config"]["effort"]);
+    assert_eq!(how, (&json!("adaptive"), &json!("auto"), &json!("low")), "this one cannot do without thinking");
+    let talk = heard[2]["messages"].as_array().unwrap();
+    assert_eq!(talk.len(), 3, "hello, its answer, and the card");
+    let words = talk[2].to_string();
+    assert!(words.contains("They have read it.") && !words.contains("Congratulations"), "{words}");
+    assert!(words.contains("Meanwhile:\\nThe person: My mother turns seventy on Friday,"), "{words}");
+    assert_eq!(heard[3]["messages"].as_array().unwrap().len(), 5);
+}
+
+#[test]
 fn who_may_not_see_its_titles_does_without() {
     let no = r#"{"error": {"type": "invalid_request_error", "message": "thinking.display: titles needs a beta"}}"#;
     let mut scene =
@@ -747,6 +782,8 @@ impl Mind for Watched<'_> {
         *self.2.lock().unwrap() = Some(self.1.did.lock().unwrap().len());
         thought
     }
+    fn begins(&mut self) {}
+    fn undo(&mut self) {}
     fn tidy(&mut self) {}
     fn forget(&mut self) {}
     fn remembers(&self) -> bool {

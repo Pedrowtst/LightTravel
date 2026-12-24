@@ -24,9 +24,19 @@ const PATIENCE: Duration = Duration::from_secs(20); // with a model that says no
 const MORE_PATIENCE: Duration = Duration::from_secs(90); // and with one that thinks before it says something
 const ASKS: Duration = Duration::from_millis(20); // between two looks whether its answer is still wanted
 const WARM: Duration = Duration::from_secs(45); // so long a line surely stays open
-/// Helps out when nobody has given a key for the other one, or when that has no more to give.
-const CLAUDE: &str = "claude-haiku-5-5";
+/// Thinks when there is a key for it, and does the quick and the hard things by itself. Measured on 24 December 2026 with 48
+/// requests: its first step comes after 1.2 seconds, that of Haiku after 1.0. But Haiku needs help with what takes skill, and
+/// then the first step came after 4 to 23 seconds. Its drawings got 7.0 of 10, and those of Haiku 5.8.
+const CLAUDE: &str = "claude-sonnet-5-6";
+/// Decides whom somebody talks to. That is one small question, and it has to be answered at once.
+const CLAUDE_EARS: &str = "claude-haiku-5-5";
+/// Thinks when there is only a key from Google, or when the one for Claude has no more to give.
 const GEMINI: &str = "gemini-3.5-flash-lite";
+
+/// Whether a model is quick but not clever. Then another one takes over what is hard.
+fn is_small(model: &str) -> bool {
+    model.contains("haiku") || model.contains("lite")
+}
 
 struct Real {
     overlay: Arc<Overlay>,
@@ -155,13 +165,12 @@ impl Wire for Phone {
     }
 }
 
-/// The models for which there is a key, the chosen one first.
-fn minds(settings: &Settings) -> (Minds, Vec<Arc<Phone>>) {
+/// The models for which there is a key, the chosen one first. And for each maker the lines that are needed first.
+fn minds(settings: &Settings) -> (Minds, Vec<Vec<Arc<Phone>>>) {
     let (chosen, level) = (settings.brain_model.as_str(), settings.deep_thinking.as_str());
     let thinking = if settings.thinking == "minimal" { "quick" } else { &settings.thinking };
-    let takes_time = ["low", "medium", "high"].contains(&level);
-    let (words, tools) = (instructions(false), tools(takes_time));
-    let (more_words, all_tools) = (instructions(true), self::tools(false));
+    let gets_help = |model: &str| is_small(model) && ["low", "medium", "high"].contains(&level);
+    let (more_words, all_tools) = (instructions(true), tools(false));
     // Who takes their time for what is hard: the one that somebody has chosen, or else the same.
     let deep_of = |maker: &str, model: &str| match settings.deep_model.as_str() {
         deep if deep.starts_with(maker) => deep.to_owned(),
@@ -176,19 +185,28 @@ fn minds(settings: &Settings) -> (Minds, Vec<Arc<Phone>>) {
             Phone::new("https://api.anthropic.com", headers, format!("/v1/models/{model}"), patience)
         };
         let phone = dial(&headers, PATIENCE);
-        let deep = takes_time.then(|| {
-            let (plain, titles) = (dial(&headers, MORE_PATIENCE), dial(&with_titles, MORE_PATIENCE));
-            let deep = Claude::new(plain, &deep_of("claude", model), level, &more_words, &all_tools);
-            Box::new(deep.with_titles(titles)) as Box<dyn Mind>
-        });
-        let quick = |words: &str, tools: &Value| Box::new(Claude::new(phone.clone(), model, "quick", words, tools));
-        let ears = Ears {
-            whom: quick(&Whom::instructions(), &Whom::tools()),
-            aside: quick(&Aside::instructions(), &Aside::tools()),
+        let titles = dial(&with_titles, MORE_PATIENCE);
+        // Does everything, also what takes skill.
+        let clever = |model: &str, thinking: &str| {
+            let mind = Claude::new(dial(&headers, MORE_PATIENCE), model, thinking, &more_words, &all_tools);
+            Box::new(mind.with_titles(titles.clone())) as Box<dyn Mind>
         };
-        let quick = Box::new(Claude::new(phone.clone(), model, thinking, &words, &tools));
+        let quick = |model: &str, words: &str, tools: &Value| {
+            Box::new(Claude::new(phone.clone(), model, "quick", words, tools)) as Box<dyn Mind>
+        };
+        let ears = Ears {
+            whom: quick(CLAUDE_EARS, &Whom::instructions(), &Whom::tools()),
+            aside: quick(CLAUDE_EARS, &Aside::instructions(), &Aside::tools()),
+        };
+        let deep = gets_help(model).then(|| clever(&deep_of("claude", model), level));
+        let (quick, first) = if is_small(model) {
+            let mind = Claude::new(phone.clone(), model, thinking, &instructions(false), &tools(deep.is_some()));
+            (Box::new(mind) as Box<dyn Mind>, vec![phone.clone()])
+        } else {
+            (clever(model, thinking), vec![titles.clone(), phone.clone()])
+        };
         minds.push(Wits { quick, deep, ears });
-        phones.push(phone);
+        phones.push(first);
     }
     if !settings.gemini_key.is_empty() {
         let model = if chosen.starts_with("gemini") { chosen } else { GEMINI };
@@ -196,18 +214,25 @@ fn minds(settings: &Settings) -> (Minds, Vec<Arc<Phone>>) {
         let google = "https://generativelanguage.googleapis.com";
         let dial = |patience| Phone::new(google, &headers, format!("/v1beta/models/{model}"), patience);
         let phone = dial(PATIENCE);
-        let deep = takes_time.then(|| {
-            let deep = deep_of("gemini", model);
-            Box::new(Gemini::new(dial(MORE_PATIENCE), &deep, level, &more_words, &all_tools)) as Box<dyn Mind>
-        });
-        let quick = |words: &str, tools: &Value| Box::new(Gemini::new(phone.clone(), model, "quick", words, tools));
+        let clever = |model: &str, thinking: &str| {
+            Box::new(Gemini::new(dial(MORE_PATIENCE), model, thinking, &more_words, &all_tools)) as Box<dyn Mind>
+        };
+        let quick = |words: &str, tools: &Value| {
+            Box::new(Gemini::new(phone.clone(), GEMINI, "quick", words, tools)) as Box<dyn Mind>
+        };
         let ears = Ears {
             whom: quick(&Whom::instructions(), &Whom::tools()),
             aside: quick(&Aside::instructions(), &Aside::tools()),
         };
-        let quick = Box::new(Gemini::new(phone.clone(), model, thinking, &words, &tools));
+        let deep = gets_help(model).then(|| clever(&deep_of("gemini", model), level));
+        let quick = if is_small(model) {
+            let mind = Gemini::new(phone.clone(), model, thinking, &instructions(false), &tools(deep.is_some()));
+            Box::new(mind) as Box<dyn Mind>
+        } else {
+            clever(model, thinking)
+        };
         minds.push(Wits { quick, deep, ears });
-        phones.push(phone);
+        phones.push(vec![phone]);
     }
     if chosen.starts_with("gemini") {
         minds.reverse();
@@ -217,14 +242,14 @@ fn minds(settings: &Settings) -> (Minds, Vec<Arc<Phone>>) {
 }
 
 pub fn outside() -> Outside {
-    let first = Arc::new(Mutex::new(None::<Arc<Phone>>));
+    let first = Arc::new(Mutex::new(Vec::<Arc<Phone>>::new()));
     let theirs = first.clone();
     Outside {
         dials: Box::new(|key, setup, tell| line::dial(live::GOOGLE, key, setup, tell)),
         opens_sound: Box::new(device::open),
         minds: Box::new(move |settings| {
             let (minds, phones) = minds(settings);
-            *lock(&theirs) = phones.into_iter().next();
+            *lock(&theirs) = phones.into_iter().next().unwrap_or_default();
             minds
         }),
         warms_up: Box::new(move || lock(&first).iter().for_each(Phone::warm_up)),

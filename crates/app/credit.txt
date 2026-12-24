@@ -52,6 +52,7 @@ crates/brain/src/gemini.rs
 crates/brain/src/lib.rs
 crates/brain/src/memory.rs
 crates/brain/src/pieces.rs
+crates/brain/src/point.rs
 crates/brain/src/steps.rs
 crates/brain/src/whom.rs
 crates/brain/src/words.rs

@@ -139,6 +139,7 @@ fn is_rest(sign: char) -> bool {
 impl Errand<'_> {
     /// words: what the person wants. seen: what is on their screen, which goes before it.
     pub fn run(&mut self, words: &str, seen: Vec<Part>) -> End {
+        self.mind.begins();
         let name = self.mind.name().to_owned();
         let before = self.memory.hears(&name, self.mind.remembers(), words);
         let hears = before.map(Part::Words).into_iter().chain(seen).chain([Part::Words(words.to_owned())]);
