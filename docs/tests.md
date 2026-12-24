@@ -1,7 +1,7 @@
 # How LightTravel was tested
 
 Every number that LightTravel's pages mention is here, with the way to get it again. If you measure
-something else on your computer, [please share it](https://github.com/Pedrowtst/lightsuit/issues/new?template=tried-it.yml).
+something else on your computer, [please share it](https://github.com/Pedrowtst/LightTravel/issues/new?template=tried-it.yml).
 
 **The computer:** a laptop with an Intel i7-11800H, 16 GB of memory, and a screen of 1920 × 1080 at 144 Hz
 and 125 %, driven by Intel UHD Graphics. Windows 11, build 26300. A home internet connection.
@@ -16,7 +16,7 @@ and a click in a real window. The windows with the tests count for themselves an
 OpenAI shows this test in a video on [the page about Skydive](https://openai.com/index/meet-skydive/).
 [docs/grid.html](grid.html) follows its visible rules: 16 × 16 squares, one of them is lit, a hit
 moves the light at once to a random other square, and time stops after 60 seconds.
-[Play it yourself](https://pedrowtst.github.io/lightsuit/grid.html).
+[Play it yourself](https://pedrowtst.github.io/LightTravel/grid.html).
 
 | | Hits in 60 s | Average reaction |
 |---|---:|---:|
@@ -121,7 +121,7 @@ and the whole second line once more after the service had been silent for seven 
 - **A strong model finds its own way.** `gemini-4-hydrogen` searched the tabs, tried the keys, tested one puddle and one
   fruit, and then wrote a program that searches for the way. It won with 26 keys in 3.6 seconds, and all three hearts were
   left. That took the AI 8 steps, which cost about 18 cents on the paid plan.
-  [The whole log](runs/fox-11-gemini-4-hydrogen.txt), and the same as a film: [learn.mp4](https://pedrowtst.github.io/lightsuit/learn.mp4).
+  [The whole log](runs/fox-11-gemini-4-hydrogen.txt).
 - **The cheapest one says "done" when it is not.** `gemini-3.1-flash-lite` said that it had booked a table for two. It was a
   table for four, tomorrow. And it sent reminders to five customers instead of one. With a person at the computer, each
   of them would have been a question first: *Click "Send"?* That is what this question is for.
@@ -268,7 +268,7 @@ way to be allowed anything.
 
 In nine runs on 22 December 2026, each of the three browsers got between 43 and 285 hits in these ten seconds, and not one
 was missed. How many there are depends on how busy that machine is, so it only has to be more than a few.
-The pictures of what LightTravel saw are attached to [each run](https://github.com/Pedrowtst/lightsuit/actions).
+The pictures of what LightTravel saw are attached to [each run](https://github.com/Pedrowtst/LightTravel/actions).
 
 This machine has already found twenty faults that the first computer did not show, and all of them are repaired:
 
@@ -297,6 +297,30 @@ This machine has already found twenty faults that the first computer did not sho
 
 To repeat it, on a computer that nobody is working at: set `CI=1` and start
 `cargo run --release -p lighttravel-trial -- real pictures`.
+
+## What nobody has tried yet
+
+Every line is an open question, and a few minutes of your time can answer one.
+[Tell us how it went](https://github.com/Pedrowtst/LightTravel/issues/new?template=tried-it.yml), also when it simply worked.
+
+**AI apps.** They are connected as their makers describe it, but nobody has yet used LightTravel from the real app:
+Claude, ChatGPT and Codex, Cursor, VS Code and Copilot, Antigravity, LM Studio, Claude Code.
+
+**Computers:** Windows 10. Windows in other languages. A screen that is driven by an NVIDIA or AMD graphics card. Two or more
+screens, HDR, other sizes than 125 %. Windows on ARM. Smart App Control.
+
+**Programs:** the new Notepad, Calculator, Photos and other Windows 11 apps (tried: Settings and Paint). Word, Excel, Outlook, Teams.
+WhatsApp, Discord, Spotify. Photoshop and others that draw their own controls. Games that are programs of their own, not web
+pages. Brave and Vivaldi (tried: Chrome, Edge, Firefox and Opera).
+
+**Every day:** jobs that take ten minutes and more. Working in a window that yours cover, for a long time. Films and games in full
+screen while an AI works. Two AI apps at the same time.
+
+**Comparisons**
+- OSWorld: how many everyday jobs succeed, and how long do they take?
+- The Skydive test with a paid key, and with other models, such as d1-2B on a good graphics card.
+- [The goals](#goals-that-no-ai-has-seen-before) with Claude, GPT-6.1 Terra and others.
+- Skydive and LightTravel side by side on the same computer.
 
 ## What the automatic tests check
 

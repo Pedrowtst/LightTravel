@@ -117,16 +117,19 @@ the difference is *when*:
   cut there, words get lost.
 - **It thinks ahead.** A model needs most of a second to answer. So it begins in the pause, before anybody knows whether that
   was all. Nothing of it happens or shows until then, and when you go on, it is forgotten.
-- **It is quick and clever, but not at once.** What a few clicks settle is done by a model that does not think before it
-  acts, because that would take longer than the clicks. When a request takes skill or judgement, such as a drawing or a
-  letter, that one hands it over to a model that thinks. This one works in parts, so that you see something soon, and keeps
-  the whole conversation: "make the legs longer" is easy for whoever knows where it has drawn them.
+- **One mind does it all.** Claude Sonnet 5.6 decides for itself whether it has to think first. "Open Paint" begins after about a
+  second, "find the cheapest flight to Lisbon" after two, and a drawing grows in parts, so that you see something soon. It keeps
+  the whole conversation: "make the legs longer" is easy for whoever knows where it has drawn them. What it had in mind before
+  you went on speaking is taken back, as if it had never been. A smaller model, such as Claude Haiku 5.5, is quick and costs a
+  twentieth, but needs help: it hands what is hard to one that takes its time. [How we chose](models.md).
+- **It hears of a failure at once.** When a step does not work, nobody waits until the model has written the rest of its plan. It is
+  cut off, sees what went wrong, and takes another way.
 - **Whoever speaks to it gets an answer, and nobody else.** A small model of its own hears each sentence and decides in half
   a second whom it is for. "Good night" is for LightTravel, "no mum, I am eating later" is not. When it cannot tell,
   LightTravel answers. Half a sentence gets a few seconds more, and then it asks for the rest. Whoever tells what they think
-  is not interrupted: a mere remark gets one sentence, and only after three seconds of silence. We have measured that with 199
-  sentences: 99 of 100 that were for LightTravel got their answer, and 90 of 100 that were not were left alone.
-- **You see what it hears.** Your words stand in the bar while you say them.
+  is not interrupted: a mere remark gets one sentence, and only after three seconds of silence. We have measured that with 182
+  sentences, twice each: 99 of 100 that were for LightTravel got an answer, and 83 of 100 that were for somebody else were left
+  alone. When in doubt, it is better to answer once too often than not at all.
 - **A remark does not stop its hand.** While it works, somebody else listens and decides in half a second whether what you
   say changes something now, can wait until this is done, or was not meant for it.
 - **It covers nothing that you read.** Before it writes, LightTravel measures on your computer where on the screen there is
