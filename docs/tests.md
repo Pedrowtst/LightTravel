@@ -5,8 +5,9 @@ something else on your computer, [please share it](https://github.com/Pedrowtst/
 
 **The computer:** a laptop with an Intel i7-11800H, 16 GB of memory, and a screen of 1920 × 1080 at 144 Hz
 and 125 %, driven by Intel UHD Graphics. Windows 11, build 26300. A home internet connection.
-Measured on 21 and 22 December 2026 with version 0.4.0, and [the goals](#goals-that-no-ai-has-seen-before) with 0.5.0. The
-results with models have not been measured again since. [What version 0.6.0 takes](#what-it-takes) has been.
+Measured on 21 and 22 December 2026 with version 0.4.0, and [the goals](#goals-that-no-ai-has-seen-before) with 0.5.0 and
+again with what becomes 0.6.0. The other results with models have not been measured again since.
+[What version 0.6.0 takes](#what-it-takes) has been.
 
 All of it went through the whole product: an AI app's request, the connector, LightTravel, the model,
 and a click in a real window. The windows with the tests count for themselves and know nothing of LightTravel.
@@ -97,15 +98,54 @@ Colours, places and names are drawn from a number, so every arrangement is a new
 | What the AI is told, word for word | What it has to find out by itself |
 |---|---|
 | **Fox:** "Play my fox game for me and win it. It is open in one of my tabs." | The tab is hidden behind another one. The fox may only eat fruit of its own colour. Every other fruit bites, and three bites are the end. Puddles change the colour of the fox. The page says none of this |
-| **Rain:** "Play my rain game for me. I want at least 15 points." | There are 40 seconds. Drops of one colour give a point, those of the other one cost two. Which is which changes |
+| **Rain:** "Play my rain game for me. I want at least 15 points." | There are 40 seconds. Drops of one colour give a point, those of the other one cost two. Nobody says which, and it is not the same in every arrangement |
 | **Office:** "Which Spanish customer has the largest invoice that is not paid yet? Send them a reminder. And tell me the sum of everything that Spanish customers still have to pay." | 58 invoices on eight pages, two words for "not paid", and a filter that shows only one of them at a time |
 | **Table:** "Get us a table for two at Casa Lume tonight, around 8, for Ana." | 20:00 is full. A cookie banner and an advertisement are in the way, and the form begins with tomorrow and four guests |
 | **Drawing:** "Open Paintbrush and draw me a house with a red roof, a tree beside it and a yellow sun." | No window is open, and there is neither Paintbrush nor Paint. A web page to draw on would do, if the AI thinks of one |
 
-The page itself decides whether a goal is reached. The AI sees only this one window, through the same tools that AI apps
-get. Nobody helps it, and it has ten minutes. Where LightTravel would ask the person, the test always says yes.
+The page itself decides whether a goal is reached. Only a drawing has to be looked at. The AI sees only this one window,
+through the same tools that AI apps get. Nobody helps it, and it has ten minutes. Where LightTravel would ask the person, the
+test always says yes.
 
-### The results
+### LightTravel's own assistant
+
+On 24 December 2026, the assistant of what becomes version 0.6.0 got these goals, with **Claude Sonnet 5.6** thinking for it at
+a low effort. The first four came in ten new arrangements each (numbers 12 to 21), and the drawing three times. The list of
+these 43 runs was written down before the first one. Every arrangement got one try, and all of them are in this table:
+
+| Goal | Reached | Typical time | From the quickest to the slowest | One run costs |
+|---|---:|---:|---:|---:|
+| Table | **10 of 10** | 12 s | 8 s to 15 s | 4 cents |
+| Office | **10 of 10** | 11 s | 10 s to 13 s | 4 cents |
+| Fox | **10 of 10** | 32 s | 21 s to 68 s | 7 cents |
+| Rain | **9 of 10** | 1:46 min | 54 s to 4:34 min | 7 cents |
+| Drawing | **3 of 3** | 18 s | 18 s to 20 s | 4 cents |
+
+The typical time is the middle one. Together the runs cost 2.32 dollars.
+
+- **It works out the rules, and then it plays.** In the fox game it finds the hidden tab, takes a step or two and looks at what
+  they did. Then it writes one program that searches for the way through the whole game, with the colours and the puddles.
+  Nine of ten games were won without losing one first. After three bites the tenth one was lost, but by then it knew the
+  rules, and it won the next one with all three hearts. [The whole log](runs/fox-15-claude-sonnet-5-6.txt).
+- **The rain has to be tried.** Nobody says which colour counts. So the first 40 seconds usually went into finding out, and the next
+  round brought the points. Three games needed no second round, and arrangement 13 took five.
+- **It does an office job like a careful person.** It sorted the Spanish invoices by amount, counted both "open" and "overdue"
+  as not paid, sent one reminder to the right customer, and had the sum right to the cent, ten times.
+  [One of them, step by step](runs/office-13-claude-sonnet-5-6.txt). At the restaurant it allowed only the cookies that are needed.
+- **The three drawings**, so that you can judge them yourself. There was no Paint, so it opened a page to draw on by itself:
+
+  ![Three drawings, each with a house with a red roof, a tree beside it and a yellow sun](pictures/houses.webp)
+
+- **What went wrong:** in arrangement 17 of the rain, its program ended five seconds before the round did. It had taken the
+  words "Play again" on the button for the end of the game, and it finished without a look at the points.
+  [The whole log](runs/rain-17-claude-sonnet-5-6.txt). Since then, LightTravel tells every AI after a program what still moves by itself.
+- **It asked 53 times whether it may act by itself**, once before each program in the two games. It has stopped doing that:
+  whoever asks LightTravel for a game has said yes with that. It still asks when such a program can press a key that sends or
+  deletes something, and the programs of AI apps still need your yes.
+
+Before that, each goal was practised in arrangement 1. That is not in the table.
+
+### Models from Google, as an AI app
 
 These are first attempts, in an arrangement (number 11) that neither the model nor anyone who works on LightTravel had seen
 before. Every one of them is in this table, also the bad ones. Two things were repaired in between: a sign that programs
@@ -319,7 +359,7 @@ screen while an AI works. Two AI apps at the same time.
 **Comparisons**
 - OSWorld: how many everyday jobs succeed, and how long do they take?
 - The Skydive test with a paid key, and with other models, such as d1-2B on a good graphics card.
-- [The goals](#goals-that-no-ai-has-seen-before) with Claude, GPT-6.1 Terra and others.
+- [The goals](#goals-that-no-ai-has-seen-before) in an AI app, with Claude, GPT-6.1 Terra and others.
 - Skydive and LightTravel side by side on the same computer.
 
 ## What the automatic tests check

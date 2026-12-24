@@ -65,7 +65,8 @@ right answer". A small, quick model then applies it to every new screen. Or the 
 LightTravel runs that about a hundred times a second without any model.
 
 **It finds out what nobody has told it.** Say "play my fox game for me and win it", and nothing more. It tries the keys, sees what
-each of them moves, works out the rules, and plays. [Five goals to try, and who has reached them](docs/tests.md#goals-that-no-ai-has-seen-before).
+each of them moves, works out the rules, and plays. In ten arrangements that no AI had seen before, it won all ten,
+typically in 32 seconds. [All 43 runs with five such jobs, also the one that failed](docs/tests.md#lighttravels-own-assistant).
 
 ## Get it
 
