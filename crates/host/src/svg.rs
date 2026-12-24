@@ -20,10 +20,15 @@ pub fn strokes(svg: &str) -> Result<Vec<Vec<Spot>>, String> {
         all = path(svg)?; // only what would stand in d
     }
     let mut rest = svg;
+    let mut groups = vec![AS_IT_IS]; // how the shapes in each group are moved, turned and sized
     while let Some(at) = rest.find('<') {
         let (tag, after) = tag(&rest[at + 1..])?;
         rest = after;
         let number = |name: &str| tag.number(name);
+        let before = all.len();
+        let of_group = groups.last().copied().unwrap_or(AS_IT_IS);
+        let moves =
+            tag.get("transform").map_or(Ok(of_group), |text| Ok::<_, String>(both(of_group, transform(text)?)))?;
         match tag.name {
             "path" => all.extend(path(tag.get("d").unwrap_or_default())?),
             "circle" => all.push(oval((number("cx")?, number("cy")?), (number("r")?, number("r")?))),
@@ -36,8 +41,11 @@ pub fn strokes(svg: &str) -> Result<Vec<Vec<Spot>>, String> {
                 spots.extend(spots.first().copied().filter(|_| tag.name == "polygon"));
                 all.push(spots);
             }
-            // Whatever only holds others, or says something about them.
+            "svg" | "g" if !tag.is_empty => groups.push(moves),
+            "/svg" | "/g" if groups.len() > 1 => _ = groups.pop(),
+            // Whatever only says something about them.
             "svg" | "g" | "title" | "desc" | "defs" | "style" | "" => {}
+            other if other.starts_with('/') => {}
             "text" | "tspan" => return Err("draw makes no letters. Use the text tool of the app and type.".into()),
             other => {
                 return Err(format!(
@@ -45,8 +53,11 @@ pub fn strokes(svg: &str) -> Result<Vec<Vec<Spot>>, String> {
                 ));
             }
         }
-        if tag.get("transform").is_some() {
-            return Err("draw knows no transform. Write the places where the shapes shall be.".into());
+        if moves != AS_IT_IS {
+            let [a, b, c, d, e, f] = moves;
+            for (x, y) in all[before..].iter_mut().flatten() {
+                (*x, *y) = (a * *x + c * *y + e, b * *x + d * *y + f);
+            }
         }
     }
     all.retain(|stroke| !stroke.is_empty());
@@ -61,9 +72,52 @@ pub fn strokes(svg: &str) -> Result<Vec<Vec<Spot>>, String> {
     }
 }
 
+/// The six numbers of matrix() in SVG.
+type Moves = [f64; 6];
+const AS_IT_IS: Moves = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+/// First the second, and then the first.
+fn both(first: Moves, second: Moves) -> Moves {
+    let ([a, b, c, d, e, f], [g, h, i, j, k, l]) = (first, second);
+    [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f]
+}
+
+/// What stands in transform, such as "translate(300 200) rotate(-12)".
+fn transform(text: &str) -> Result<Moves, String> {
+    let (mut moves, mut rest) = (AS_IT_IS, text.trim());
+    while !rest.is_empty() {
+        let (name, after) = rest.split_once('(').ok_or_else(|| strange(rest))?;
+        let (numbers, after) = after.split_once(')').ok_or_else(|| strange(rest))?;
+        let numbers = Reader(numbers).numbers()?;
+        let at = |n: usize| numbers.get(n).copied();
+        let turned = |by: f64| {
+            let (sin, cos) = by.to_radians().sin_cos();
+            [cos, sin, -sin, cos, 0.0, 0.0]
+        };
+        let moved = |x: f64, y: f64| [1.0, 0.0, 0.0, 1.0, x, y];
+        let one = match (name.trim(), at(0)) {
+            ("translate", Some(x)) => moved(x, at(1).unwrap_or(0.0)),
+            ("scale", Some(x)) => [x, 0.0, 0.0, at(1).unwrap_or(x), 0.0, 0.0],
+            ("rotate", Some(by)) => match (at(1), at(2)) {
+                (Some(x), Some(y)) => both(both(moved(x, y), turned(by)), moved(-x, -y)),
+                _ => turned(by),
+            },
+            ("skewX", Some(by)) => [1.0, 0.0, by.to_radians().tan(), 1.0, 0.0, 0.0],
+            ("skewY", Some(by)) => [1.0, by.to_radians().tan(), 0.0, 1.0, 0.0, 0.0],
+            ("matrix", _) if numbers.len() == 6 => std::array::from_fn(|n| numbers[n]),
+            _ => return Err(strange(rest)),
+        };
+        moves = both(moves, one);
+        rest = after.trim_start_matches(|sign: char| sign.is_whitespace() || sign == ',');
+    }
+    Ok(moves)
+}
+
 struct Tag<'a> {
     name: &'a str,
     has: Vec<(&'a str, &'a str)>,
+    /// It ends with "/>", so nothing stands in it.
+    is_empty: bool,
 }
 
 impl<'a> Tag<'a> {
@@ -83,11 +137,12 @@ fn tag(text: &str) -> Result<(Tag<'_>, &str), String> {
     let broken = || "svg breaks off in the middle of a shape.".to_owned();
     if let Some(note) = text.strip_prefix("!--") {
         let end = note.find("-->").ok_or_else(broken)?;
-        return Ok((Tag { name: "", has: vec![] }, &note[end + 3..]));
+        return Ok((Tag { name: "", has: vec![], is_empty: true }, &note[end + 3..]));
     }
     if text.starts_with(['/', '?', '!']) {
         let end = text.find('>').ok_or_else(broken)?;
-        return Ok((Tag { name: "", has: vec![] }, &text[end + 1..]));
+        let name = if text.starts_with('/') { text[..end].trim_end() } else { "" };
+        return Ok((Tag { name, has: vec![], is_empty: true }, &text[end + 1..]));
     }
     let is_end = |sign: char| sign.is_whitespace() || sign == '/' || sign == '>';
     let (name, mut rest) = text.split_at(text.find(is_end).ok_or_else(broken)?);
@@ -95,7 +150,8 @@ fn tag(text: &str) -> Result<(Tag<'_>, &str), String> {
     loop {
         rest = rest.trim_start_matches(|sign: char| sign.is_whitespace() || sign == '/' || sign == ',');
         if let Some(after) = rest.strip_prefix('>') {
-            return Ok((Tag { name, has }, after));
+            let is_empty = text[..text.len() - rest.len()].ends_with('/');
+            return Ok((Tag { name, has, is_empty }, after));
         }
         let at = rest.find(|sign: char| is_end(sign) || sign == '=').ok_or_else(broken)?;
         let (key, after) = rest.split_at(at);
@@ -385,6 +441,30 @@ mod tests {
     }
 
     #[test]
+    fn shapes_can_be_moved_turned_and_sized() {
+        for (svg, spots) in [
+            ("<line x1='0' y1='0' x2='10' y2='0' transform='translate(5,6)'/>", [(5.0, 6.0), (15.0, 6.0)]),
+            ("<line x1='0' y1='0' x2='10' y2='0' transform='translate(5 6) rotate(90)'/>", [(5.0, 6.0), (5.0, 16.0)]),
+            ("<line x1='10' y1='10' x2='20' y2='10' transform='rotate(180 10 10)'/>", [(10.0, 10.0), (0.0, 10.0)]),
+            ("<line x1='1' y1='1' x2='2' y2='1' transform='scale(10) , translate(1)'/>", [(20.0, 10.0), (30.0, 10.0)]),
+            ("<line x1='1' y1='2' x2='3' y2='2' transform='matrix(1 0 0 -1 0 100)'/>", [(1.0, 98.0), (3.0, 98.0)]),
+            (
+                "<g transform='translate(100 0)'><g transform='scale(2)'><line x1='0' y1='0' x2='5' y2='0'/></g></g>",
+                [(100.0, 0.0), (110.0, 0.0)],
+            ),
+        ] {
+            let line = one(svg);
+            assert!(near(line[0], spots[0]) && near(line[1], spots[1]), "{svg}: {line:?}");
+        }
+        // Behind a group, everything is as it was.
+        let two = strokes("<g transform='scale(9)'><g/><path d='M0 0L1 0'/></g><path d='M0 0L1 0'/>").unwrap();
+        assert_eq!(two, [[(0.0, 0.0), (9.0, 0.0)], [(0.0, 0.0), (1.0, 0.0)]]);
+        for wrong in ["turn(5)", "rotate", "matrix(1 2)", "scale()"] {
+            assert!(strokes(&format!("<circle r='5' transform='{wrong}'/>")).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
     fn a_path_can_be_written_in_every_way() {
         let square = [(10.0, 10.0), (20.0, 10.0), (20.0, 20.0), (10.0, 20.0), (10.0, 10.0)];
         for d in [
@@ -461,7 +541,7 @@ mod tests {
             ("<path d=M1/>", "breaks off"),
             ("<text x='1' y='2'>Moo</text>", "makes no letters"),
             ("<image href='cow.png'/>", "not image"),
-            ("<circle cx='5' cy='5' r='2' transform='scale(2)'/>", "no transform"),
+            ("<circle cx='5' cy='5' r='2' transform='bend(2)'/>", "at “bend(2)”"),
             ("<circle cx='a' cy='5' r='2'/>", "cx='a' is not a number"),
             ("<path d='M0 0 L1e300 5'/>", "makes no sense"),
         ] {
