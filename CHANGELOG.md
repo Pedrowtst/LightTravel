@@ -38,11 +38,22 @@ version on, updates come by themselves again.
   finds. If there is no such app, it takes something like it in the browser.
 - It listens until you have finished, also when you pause in the middle of a sentence. It writes only when you have asked
   something, and then where nothing is covered that you read.
+- What takes skill gets time. "Open Paint" happens at once. "Draw a cow" goes to a model that thinks: the bar says what it
+  is thinking about, the first stroke comes after a few seconds, and you see the drawing grow, with colours. "Now make the
+  legs longer" works as well, because it knows what it has drawn.
+- What you say while it works does not stop it, unless it is meant to. "Wow, nice" is nothing, "and then add a sun" comes
+  next, and "no, further left" counts at once.
 - It writes, or it talks. It writes unless you choose otherwise, with the pen in the bar.
 - With a key from Anthropic, Claude Haiku thinks for it. A free key from Google is enough, too. Keys lie in the Credential
   Manager of Windows, locked with your account, and in no file.
 
+**Drawing**
+- Every AI can draw shapes now, with `draw`: it describes them the way web pages do, and the pointer follows each outline as
+  one stroke. A drawing goes on where it was when you have bumped into your mouse.
+
 **Safer**
+- Nobody can press a button with a very short line any more. LightTravel asks before a click on "Send", but a line that
+  began and ended on that button got through.
 - When news about an update arrived while an AI was asking for permission, its card got the buttons of the
   news. Whoever pressed "Update" there allowed the AI what it had asked for. Now each card keeps its own buttons.
 - With NVIDIA's NOCA controllers installed, the voice assistant could press the buttons of LightTravel itself by

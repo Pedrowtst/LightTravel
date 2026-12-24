@@ -35,6 +35,9 @@ big model costs seconds.
 | `show` | Circles, arrows and notes on your screen, without clicking anything |
 | `listen` | Shows you in the bar what the AI has to say, and waits there for what you say or write next |
 
+To draw, an AI describes shapes the way web pages do, in SVG, because models know that from millions of pictures. The
+pointer follows each outline as one stroke, fast where it is nearly straight and slowly where it bends.
+
 Targets have names: *click "Save"*. LightTravel finds the place, waits up to four seconds for it to appear, and
 looks at it once more right before the click. If the place has changed since the AI saw it, there is no click.
 
@@ -114,8 +117,14 @@ the difference is *when*:
   cut there, words get lost.
 - **It thinks ahead.** A model needs most of a second to answer. So it begins in the pause, before anybody knows whether that
   was all. Nothing of it happens or shows until then, and when you go on, it is forgotten.
-- **It speaks only when spoken to.** The model never writes freely. It has to choose: do something, answer, or stay silent.
-  Remarks, thanks and talk with somebody else get silence.
+- **It is quick and clever, but not at once.** What a few clicks settle is done by a model that does not think before it
+  acts, because that would take longer than the clicks. When a request takes skill or judgement, such as a drawing or a
+  letter, that one hands it over to a model that thinks. This one works in parts, so that you see something soon, and keeps
+  the whole conversation: "make the legs longer" is easy for whoever knows where it has drawn them.
+- **It speaks only when spoken to.** The quick model never writes freely. It has to choose: do something, answer, hand it
+  over, or stay silent. Remarks, thanks and talk with somebody else get silence.
+- **A remark does not stop its hand.** While it works, somebody else listens and decides in half a second whether what you
+  say changes something now, can wait until this is done, or was not meant for it.
 - **It covers nothing that you read.** Before it writes, LightTravel measures on your computer where on the screen there is
   text, and takes the free place that is nearest to the bar.
 

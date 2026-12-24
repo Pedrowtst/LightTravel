@@ -176,7 +176,7 @@ whether something that nobody has explained to it works out, so this is the wron
 | `gemini-helium` | Looks just as good at the same price, but was only seen in practice so far |
 | `gemini-3.5-flash-lite` | Costs 1 or 2 cents a job. Fine for clear ones such as a form or a table, too weak for unknown games. Only seen in practice so far |
 | `gemini-3.1-flash-lite` | **Measured, and too weak.** It reached none of five goals, but claimed to have reached two of them |
-| Claude Haiku 5.5 | Thinks for LightTravel's own assistant (see 3), because it is quick and by far the cheapest Claude. Not tried in an AI app yet |
+| Claude Haiku 5.5 | Thinks for LightTravel's own assistant (see 3), because it is quick and by far the cheapest Claude. For what takes skill, such as a drawing, it thinks for longer. Not tried in an AI app yet |
 | Claude Sonnet 5.6 | Not tried yet. A good first choice for every day |
 | Claude Fable 5.2 | Not tried yet. For long and difficult jobs |
 | The models in ChatGPT, Codex, Cursor, VS Code and Antigravity | Not tried yet. Please tell us |
@@ -203,8 +203,10 @@ GitHub's machine. That has no graphics card, so each answer took 13 seconds. How
 measured with LightTravel yet, and it is one of the most interesting open questions.
 
 **3. Its own assistant**, if you want to talk or write to LightTravel yourself, without any AI app. With a key from
-[Anthropic](https://platform.claude.com), `claude-haiku-5-5` thinks. Without one, `gemini-3.5-flash-lite` does. What you
-say is written down by `gemini-transcribe-live-1`, and `gemini-live-1` talks with you, but only if you switch that on.
+[Anthropic](https://platform.claude.com), `claude-haiku-5-5` thinks. Without one, `gemini-3.5-flash-lite` does. What a few
+clicks settle is done at once, and for all else it takes its time. A larger model can do that part, such as
+`claude-sonnet-5-6`: its drawings are better, for about 3 cents each instead of half a cent
+([how to choose it](.env.example)). What you say is written down by `gemini-transcribe-live-1`, and `gemini-live-1` talks with you, but only if you switch that on.
 
 To measure another model, get the source ([see below](#for-developers)) and run one of these. The first is for the quick
 ones, the second for those that plan:
