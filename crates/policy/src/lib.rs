@@ -3,7 +3,6 @@
 //! sign, by rules of our own, so that every version of Lightsuit refuses the same.
 
 mod letters;
-mod marks;
 mod request;
 mod words;
 
@@ -11,9 +10,8 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-pub use marks::validate_marks;
-pub use request::local_request;
-use words::{found, starts};
+pub use request::{Simple, simple_request};
+use words::{asked_for, found, starts};
 pub use words::{is_letter, is_something, is_space, names_a_terminal, one_of, quoted, said};
 
 /// What sends, buys, gives away or deletes something, in English and Portuguese.
@@ -50,8 +48,6 @@ const CHATS: &[&str] =
     &["whatsapp", "telegram", "discord", "slack", "teams", "signal", "messenger", "skype", "instagram", "wechat"];
 /// What a file can end with that starts a program or a script.
 const RUNS: &[&str] = &[".ps1", ".cmd", ".bat", ".vbs", ".com", ".msi", ".exe", ".lnk", ".url"];
-pub const GUIDANCE: &[&str] = &["draw_on_screen", "clear_screen", "set_caption_style"];
-pub const READS: &[&str] = &["browser_read_state", "list_open_windows", "inspect_ui_elements"];
 /// What a person says to stop Lightsuit's own assistant, as norm() writes it.
 #[rustfmt::skip]
 pub const STOP_WORDS: &[&str] = &[
@@ -129,7 +125,7 @@ pub fn needs_a_yes(button: &str, asked: &str) -> bool {
     let mut words = button.split(is_space).filter(|word| word.contains(is_letter));
     let begins: Vec<_> = words.by_ref().take(3).collect();
     let is_a_button = words.count() <= 2;
-    is_a_button && GRAVE.iter().any(|(buttons, asks)| found(&begins.join(" "), buttons) && !found(asked, asks))
+    is_a_button && GRAVE.iter().any(|(buttons, asks)| found(&begins.join(" "), buttons) && !asked_for(asked, asks))
 }
 
 /// The button that these keys stand for in that window, if they do something that cannot be taken back.
@@ -146,36 +142,6 @@ pub fn stands_for(keys: &[String], app: &str, title: &str) -> Option<&'static st
 
 pub fn is_a_chat(app: &str, title: &str) -> bool {
     found(app, CHATS) || found(title, CHATS)
-}
-
-/// A review describes the effect. Raw payloads never become part of the bar.
-pub fn review_text(tool: &str, args: &Value) -> String {
-    let text = |name: &str| {
-        one_of(args, name).map(|text| text.trim_matches(is_space).to_owned()).filter(|text| !text.is_empty())
-    };
-    let clean = |text: &String| {
-        text.chars().count() <= 220 && !names_a_terminal(text) && !text.contains(['\n', '|', '$', '{', '}'])
-    };
-    if let Some(effect) = text("review").filter(clean) {
-        return effect;
-    }
-    match tool {
-        "window_control" if args.get("action").and_then(Value::as_str) == Some("close") => {
-            "Close this window? Unsaved changes could be lost.".into()
-        }
-        "type_text" => "Enter this text and submit it in the active window?".into(),
-        "press_hotkey" => {
-            let keys: Vec<_> = keys(args).unwrap_or_default().iter().map(|key| key.to_uppercase()).collect();
-            format!("Use {} in the active window?", keys.join(" + "))
-        }
-        _ => ["label", "target_description", "element_query", "target"]
-            .iter()
-            .filter_map(|name| text(name))
-            .find(|value| !names_a_terminal(value))
-            .map_or("Continue with the selected action?".into(), |value| {
-                format!("Continue with “{}”?", value.chars().take(140).collect::<String>())
-            }),
-    }
 }
 
 /// Nothing when it is no list. Such a call makes no sense, so it is refused.
@@ -239,11 +205,17 @@ mod tests {
             ("Don’t save", "close the window"),
             ("Delete", "open the folder"),
             ("Post", "write something nice about it"),
+            ("Send", "write to Andrew, but don’t send it yet"),
+            ("Enviar", "escreve pra Marta mas não envia ainda"),
+            ("Send", "send it to Marta\nwait, do not send it"),
+            ("Delete", "close it without deleting anything, and never delete it"),
         ] {
             assert!(needs_a_yes(button, asked), "{button} for {asked}");
         }
         for (button, asked) in [
             ("Send", "write to Andrew that lunch works, and send it"),
+            ("Send", "write to Andrew, don’t send it yet\nok, now send it"),
+            ("Send", "no, send it to Marta"),
             ("Enviar", "responde a Marta que eu pago amanhã"),
             ("Delete", "delete the mail from Marta"),
             ("Não salvar", "fecha sem salvar"),
@@ -285,6 +257,5 @@ mod tests {
         ] {
             assert!(sensitive(tool, &args), "{tool} {args}");
         }
-        assert!(!review_text("type_text", &json!({"review": "pwsh a.ps1"})).contains("pwsh"));
     }
 }
