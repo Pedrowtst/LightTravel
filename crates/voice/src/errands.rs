@@ -552,29 +552,9 @@ fn parts(content: Vec<Value>) -> Vec<Part> {
     content.into_iter().filter_map(&mut take).collect()
 }
 
-/// What a model can call: the same that AI apps get, and with an act it says what that is about and whether it is the last.
-/// Besides, it can answer, or say that there is nothing to do. has_better: or hand it over.
+/// What a model can call. has_better: it can also hand something over.
 pub fn tools(has_better: bool) -> Value {
-    let mut tools: Value = serde_json::from_str(texts::TOOLS).expect("a test reads them");
-    if let Some(all) = tools.as_array_mut() {
-        all.retain(|tool| tool["name"] != "listen"); // it hears them anyway
-        all.extend(brain::replies(has_better));
-    }
-    for tool in tools.as_array_mut().into_iter().flatten() {
-        let name = tool["name"].take();
-        let schema = &mut tool["inputSchema"];
-        if name == "act" {
-            schema["properties"]["about"] = json!({
-                "type": "string",
-                "description": "What this is about, in 2 to 4 words of the person's language, such as \"Draw a circle\". It stands in the bar.",
-            });
-            schema["required"] = json!(["about", "steps", "finished"]);
-        } else if name == "react" {
-            schema["properties"]["program"]["description"] = texts::PROGRAM.into();
-        }
-        tool["name"] = name;
-    }
-    tools
+    brain::tools(texts::TOOLS, texts::PROGRAM, has_better)
 }
 
 /// What to tell the person when another model has to take over until they do something about it. They would only notice that

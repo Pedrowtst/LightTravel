@@ -108,6 +108,32 @@ pub fn replies(has_better: bool) -> Vec<Value> {
     others.into_iter().chain(has_better.then_some(deeper)).collect()
 }
 
+/// What a model can call: the same that AI apps get, and with an act it says what that is about and whether it is the last.
+/// Besides, it can answer, or say that there is nothing to do. of_the_apps and program: what those apps read of LightTravel.
+/// has_better: it can hand over what is too hard for it.
+pub fn tools(of_the_apps: &str, program: &str, has_better: bool) -> Value {
+    let mut tools: Value = serde_json::from_str(of_the_apps).expect("a test reads them");
+    if let Some(all) = tools.as_array_mut() {
+        all.retain(|tool| tool["name"] != "listen"); // it hears them anyway
+        all.extend(replies(has_better));
+    }
+    for tool in tools.as_array_mut().into_iter().flatten() {
+        let name = tool["name"].take();
+        let schema = &mut tool["inputSchema"];
+        if name == "act" {
+            schema["properties"]["about"] = json!({
+                "type": "string",
+                "description": "What this is about, in 2 to 4 words of the person's language, such as \"Draw a circle\". It stands in the bar.",
+            });
+            schema["required"] = json!(["about", "steps", "finished"]);
+        } else if name == "react" {
+            schema["properties"]["program"]["description"] = program.into();
+        }
+        tool["name"] = name;
+    }
+    tools
+}
+
 /// What the model is told of itself. takes_time: it is the one that thinks before it does something.
 pub fn instructions(takes_time: bool) -> String {
     WHO.to_owned() + if takes_time { TAKES_TIME } else { "" }

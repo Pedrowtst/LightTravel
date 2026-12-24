@@ -28,7 +28,7 @@ pub use errand::{Done, End, Errand, Hands, News};
 pub use gemini::Gemini;
 pub use memory::Memory;
 pub use whom::Whom;
-pub use words::{instructions, replies};
+pub use words::{instructions, replies, tools};
 
 /// What a model calls when it has something to say. With every other of its replies, it has nothing to say.
 pub const ANSWER: &str = "answer";
