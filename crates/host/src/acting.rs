@@ -8,7 +8,7 @@ use lighttravel_bar::talk::{Command, Kind, State};
 use lighttravel_eyes::{Item, Shot, Unseen};
 use lighttravel_hands::{self as hands, Way, way_through};
 use lighttravel_policy::{blocked, is_a_chat, is_letter, is_space, needs_a_yes, quoted, sensitive, stands_for};
-use lighttravel_sight::{self as sight, Steps, Watcher, same_spot, what_changed};
+use lighttravel_sight::{self as sight, Steps, Watcher, differ, same_spot, thumbnail, what_changed};
 use lighttravel_windows::{Listed, Window};
 use serde_json::{Value, json};
 
@@ -29,6 +29,9 @@ pub const ROW: usize = 5; // keys as in a game. An AI that sends more in one pla
 const SEEN_S: f64 = 0.3; // how long to wait for what one of them does
 const EDGE: i32 = 6; // pixels at the edge of a window, where the mouse would change its size
 const SKETCH_S: f64 = 40.0; // the longest that one drawing may take, because apps give up on a tool after a minute
+const LOOKS_S: f64 = 0.1; // from one look to the next, while it waits for a page or an app,
+const STANDS_S: f64 = 0.8; // and when that has stood still for so long, it is there
+const MOVES: f64 = 0.002; // of a picture. A caret that blinks is less
 
 /// Where a step points: in the newest picture of a window, or of the whole screen.
 struct Place {
@@ -53,6 +56,12 @@ impl Place {
 
 fn floats((x, y): (i32, i32)) -> (f64, f64) {
     (x.into(), y.into())
+}
+
+/// A key by the name that LightTravel knows. Models also write page_down, or arrow-left.
+fn key_name(key: &str) -> String {
+    let key = strip(key).to_lowercase();
+    if key.chars().count() < 2 { key } else { key.replace([' ', '_', '-'], "") }
 }
 
 fn key_of(step: &Value) -> String {
@@ -343,15 +352,34 @@ impl Job<'_> {
             "draw" => return self.sketch(step),
             "wait_for" => {
                 let limit = between(0.5, number(step, "seconds", 10.0)?, 30.0);
-                self.await_item(&any_text(step, "text"), limit)?;
+                self.await_item(&any_text(step, "text"), limit, true)?;
             }
-            "wait" => self.desk.pause(between(0.0, number(step, "seconds", 1.0)?, 5.0))?,
+            "wait" => self.rest(between(0.0, number(step, "seconds", 1.0)?, 5.0))?,
             _ => match step.get("do").filter(|_| is_there(step, "do")) {
                 Some(what) => return halt(format!("There is no step called {}.", quoted(what))),
                 None => return halt("It has no \"do\", such as \"click\"."),
             },
         }
         Ok(String::new())
+    }
+
+    /// For so many seconds. The person's own assistant waits for something that it has just done, and while it waits, so do
+    /// they. So that ends as soon as the window has changed and stands still.
+    fn rest(&mut self, seconds: f64) -> Done<()> {
+        let before = self.work.before.clone().filter(|_| self.session.wish().is_some() && seconds >= 1.0);
+        let Some(before) = before else { return self.desk.pause(seconds) };
+        let eyes = self.desk.parts.eyes.clone();
+        let (began, mut last, mut came) = (eyes.now(), thumbnail(before.view()), None);
+        while eyes.now() < began + seconds {
+            self.desk.pause(LOOKS_S)?;
+            let look = thumbnail(self.grab(None, STANDS_S)?.view());
+            if differ(&look, &last) >= MOVES {
+                (last, came) = (look, Some(eyes.now()));
+            } else if came.is_some_and(|came| eyes.now() - came >= STANDS_S) {
+                break;
+            }
+        }
+        Ok(())
     }
 
     pub fn allow(&self, window: Window, by_title: bool) -> Done<()> {
@@ -441,7 +469,7 @@ impl Job<'_> {
 
     fn named(&mut self, target: &str) -> Done<Place> {
         loop {
-            let (view, item) = self.await_item(target, 4.0)?;
+            let (view, item) = self.await_item(target, 4.0, false)?;
             let at = item.middle();
             let place = self.inside(&view, at.0, at.1, Some(item))?;
             if view.window == self.session.window()
@@ -607,13 +635,17 @@ impl Job<'_> {
 
     fn press(&mut self, step: &Value) -> Done<()> {
         let keys = any_text(step, "keys");
-        let keys: Vec<_> = keys.split('+').map(|key| strip(key).to_lowercase()).filter(|key| !key.is_empty()).collect();
+        let keys: Vec<_> = keys.split('+').map(key_name).filter(|key| !key.is_empty()).collect();
         if keys.is_empty() {
             return halt("Say which keys, for example ctrl+s.");
         }
         let what = json!({"keys": keys});
         if blocked("press_hotkey", &what) {
             return halt("LightTravel does not use that shortcut. To start an app, use open with its name.");
+        }
+        let front = self.desk.parts.windows.front_window();
+        if self.desk.parts.windows.is_start_menu(front) && ["esc", "escape"].contains(&&*keys[0]) {
+            return self.with_hands(|hands| hands.press(front, &["escape".into()])).map(|_| ()); // that only closes it
         }
         let window = self.here()?;
         let asks = match self.session.wish() {
@@ -650,6 +682,8 @@ impl Job<'_> {
         {
             return Ok(hint);
         }
+        let browser = self.their_browser(target);
+        let target = browser.as_deref().unwrap_or(target);
         let parts = &self.desk.parts;
         let (busy, theirs, began) =
             (parts.body.busy_elsewhere(Window::NONE), parts.windows.front_window(), parts.eyes.now());
@@ -703,7 +737,7 @@ impl Job<'_> {
     }
 
     /// The window that an app or a page has just opened in, once it is there.
-    fn opened(&self, titles: &HashMap<Window, String>) -> Window {
+    pub fn opened(&self, titles: &HashMap<Window, String>) -> Window {
         let windows = &self.desk.parts.windows;
         let (now, front) = (windows.open_windows(), windows.front_window());
         if let Some(new) = now.iter().find(|w| !titles.contains_key(w)) {

@@ -1,14 +1,14 @@
 // LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The person's own assistant on the made-up computer: it works where they can watch, and their words are its permission.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
 
 use lighttravel_bar::talk::{Answer, State};
 use lighttravel_hands::{Opened, Way};
 use serde_json::{Value, json};
 
-use super::fake::{Did, Does, Fake, HEIGHT, Pane, WIDTH, area};
+use super::fake::{Desktop, Did, Does, Fake, HEIGHT, Pane, WIDTH, area};
 use crate::desk::{LIMITS, Session};
 use crate::{Desk, Halt, locked};
 
@@ -87,6 +87,94 @@ fn it_opens_an_app_through_the_search_box_where_everybody_can_see_it() {
     let said = act(&desk, &session, json!([{"do": "open", "target": "paint"}, {"finished": true}])).unwrap();
     assert_eq!((said.len(), text(&said)), (1, "1. Done: Open paint (it was open already)\nFinished."));
     assert_eq!((fake.did().len(), fake.windows().front), (did.len(), PAINT));
+}
+
+/// What a click or a key does before it does what it always does. True: that was all.
+fn first(fake: &Fake, mut happens: impl FnMut(&mut Desktop, &Did) -> bool + Send + 'static) {
+    let mut before = locked(&fake.happens).take().unwrap();
+    *locked(&fake.happens) =
+        Some(Box::new(move |desktop, did| if happens(desktop, did) { Ok(Way::Real) } else { before(desktop, did) }));
+}
+
+#[test]
+fn a_click_that_hits_nothing_comes_once_more() {
+    // The search and its list still move, now and then. Once, everybody waited six seconds for a window after that.
+    let (fake, desk, session) = desktop("Paint");
+    let (mut box_, mut list) = (0, 0);
+    first(&fake, move |_, did| match did {
+        Did::Click(TASKBAR, ..) => std::mem::replace(&mut box_, 1) == 0,
+        Did::Click(PANEL, ..) => std::mem::replace(&mut list, 1) == 0,
+        _ => false,
+    });
+    session.wants("open paint");
+    let said = act(&desk, &session, json!([{"do": "open", "target": "Paint"}])).unwrap();
+    assert!(text(&said).contains("“Untitled - Paint”, the window you work in"), "{}", text(&said));
+    let clicks = |window| fake.did().iter().filter(|did| matches!(did, Did::Click(id, ..) if *id == window)).count();
+    assert_eq!((clicks(TASKBAR), clicks(PANEL)), (2, 2));
+}
+
+#[test]
+fn opening_what_is_in_front_does_not_hide_it() {
+    let (fake, desk, session) = desktop("Paint");
+    fake.windows().pane(TASKBAR).controls.push(("Appid: Opera GX Browser".into(), (300, 10)));
+    // Its title says nothing of its name. And Windows hides a window that is in front when somebody clicks on its button.
+    first(&fake, |desktop, did| {
+        let is_its = matches!(did, Did::Click(TASKBAR, (300, _), ..));
+        if is_its {
+            desktop.pane(NOTES).minimized = true;
+            desktop.front = 0;
+        }
+        is_its
+    });
+    session.wants("open opera gx");
+    let steps = json!([{"do": "open", "target": "Opera GX"}, {"finished": true}]);
+    let said = act(&desk, &session, steps).unwrap();
+    assert_eq!(text(&said), "1. Done: Open Opera GX (it was open already)\nFinished.");
+    let desktop = fake.windows();
+    assert_eq!((desktop.front, desktop.find(NOTES).unwrap().minimized), (NOTES, false));
+}
+
+#[test]
+fn a_wait_ends_when_nothing_moves_any_more() {
+    let (fake, desk, session) = desktop("Paint");
+    fake.hurry.store(1, SeqCst);
+    // A page that comes a little after the click.
+    let clicked = Arc::new(Mutex::new(f64::INFINITY));
+    let (its, theirs) = (clicked.clone(), Arc::downgrade(&fake));
+    first(&fake, move |_, _| {
+        *its.lock().unwrap() = theirs.upgrade().unwrap().now();
+        true
+    });
+    let theirs = Arc::downgrade(&fake);
+    *locked(&fake.blinks) = Some(Box::new(move |desktop| {
+        let is_there = theirs.upgrade().unwrap().now() > *clicked.lock().unwrap() + 0.5;
+        desktop.pane(NOTES).shade = if is_there { 200 } else { 90 };
+    }));
+    let took = |steps: Value| {
+        session.wants("find it");
+        let began = fake.now();
+        act(&desk, &session, steps).unwrap();
+        fake.now() - began
+    };
+    let find = json!({"do": "click", "target": "Find"});
+    let long = took(json!([find, {"do": "wait", "seconds": 5}, {"finished": true}]));
+    assert!((1.2..3.5).contains(&long), "it was there after half a second: {long}");
+    let long = took(json!([{"do": "wait", "seconds": 1}, {"finished": true}]));
+    assert!(long >= 1.0, "it has done nothing before that, so the wait is meant: {long}");
+}
+
+#[test]
+fn the_browser_is_the_one_that_they_use() {
+    let (fake, desk, session) = desktop("Paint");
+    fake.said().browser = "Opera".into();
+    fake.windows().open(Pane::new(PAINT, "Pesquisa Google - Opera", area(60, 50, 420, 310), 7));
+    fake.windows().raise(NOTES);
+    for name in ["the browser", "Navegador"] {
+        session.wants("open the browser");
+        let said = act(&desk, &session, json!([{"do": "open", "target": name}, {"finished": true}])).unwrap();
+        assert!(text(&said).contains("(it was open already)"), "{}", text(&said));
+        assert_eq!((fake.windows().front, fake.did().len()), (PAINT, 0), "and nothing was clicked for it");
+    }
 }
 
 #[test]

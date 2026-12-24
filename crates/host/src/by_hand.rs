@@ -4,11 +4,14 @@
 //!
 //! What the search has found is read from its picture, because Windows tells no other program what is in there.
 
+use std::collections::HashMap;
+
 use lighttravel_bar::talk::Kind;
-use lighttravel_eyes::{Control, Item};
+use lighttravel_eyes::{Control, Item, Shot};
 use lighttravel_hands as hands;
 use lighttravel_policy::names_a_terminal;
 use lighttravel_settings::log::note;
+use lighttravel_sight::Picture;
 use lighttravel_windows::{Area, Listed, Window};
 
 use crate::acting::BROWSERS;
@@ -18,10 +21,16 @@ use crate::desk::Job;
 const LETTER_S: f64 = 0.014; // so fast it types,
 const TEXT_S: (f64, f64) = (0.1, 1.8); // but a whole text takes at least and at most this long
 const STROKE_S: f64 = 0.03; // from one bunch of letters to the next
-const PANEL_S: f64 = 2.5; // for the search to open,
+const PANEL_S: f64 = 1.2; // for the search to open,
 const READY_S: f64 = 0.1; // to take letters,
-const FOUND_S: f64 = 2.0; // and to find something
+const FOUND_S: f64 = 2.0; // to find something,
+const GOES_S: f64 = 0.8; // and to go away once that was clicked
+const CLICKS: usize = 3; // on each of them. One that comes while something still moves does nothing
+const HIDES_S: f64 = 0.4; // for a window to go, after a click on its button in the taskbar
 const TAB_S: f64 = 0.2; // for a new tab to take them
+/// What people call the browser that they use.
+const THE_BROWSER: [&str; 8] =
+    ["browser", "the browser", "my browser", "web browser", "internet", "navegador", "o navegador", "navegador web"];
 
 /// When which part of it was done, for the log. People wait for all of it, so somebody has to know what takes long.
 struct Times {
@@ -39,7 +48,7 @@ impl Job<'_> {
     /// Nothing when it cannot be done by hand: there is no taskbar, or the search does not know it. Then somebody has to
     /// open it who knows more names.
     pub fn open_by_hand(&mut self, target: &str) -> Done<Option<String>> {
-        let name = hands::full_name(target);
+        let name = self.their_browser(target).unwrap_or_else(|| hands::full_name(target));
         if let Some(address) = hands::address(&name).or_else(|| self.desk.parts.body.site(&name)) {
             return self.browse(&address);
         }
@@ -57,7 +66,13 @@ impl Job<'_> {
         let is_its =
             |(id, button): &&(String, Control)| id.starts_with("Appid: ") && fits(&eyes.norm(&button.name), &wanted);
         if let Some((_, button)) = marks.iter().find(is_its) {
+            let front = self.desk.parts.windows.front_window();
             self.touch(bar, button.area)?;
+            if self.hides(front, &titles)? {
+                self.bring(front)?;
+                self.start_in(front)?;
+                return Ok(Some(" (it was open already)".into()));
+            }
         } else {
             let field = ["SearchButton", "StartButton"].iter().find_map(|id| marks.iter().find(|(its, _)| its == id));
             let Some((_, field)) = field else { return Ok(None) };
@@ -69,11 +84,28 @@ impl Job<'_> {
         }
         times.at(eyes.now(), "it was clicked after");
         let window = self.await_opened(&titles, &name, began)?;
-        times.at(eyes.now(), "its window came after");
+        times.at(eyes.now(), if window.is_some() { "its window came after" } else { "and there was no window after" });
         self.start_in(window)?;
         times.at(eyes.now(), "and stood still after");
         note(&format!("Opening by hand: {}.", times.parts.join(", ")));
         Ok(Some(String::new()))
+    }
+
+    /// The browser that they use, when that is all that they have said.
+    pub fn their_browser(&self, target: &str) -> Option<String> {
+        let parts = &self.desk.parts;
+        let is_meant = THE_BROWSER.contains(&parts.eyes.norm(target).as_str());
+        is_meant.then(|| parts.body.browser_name()).filter(|name| !name.is_empty())
+    }
+
+    /// Whether a click in the taskbar has hidden the window that was in front, because the button was its own.
+    fn hides(&mut self, front: Window, titles: &HashMap<Window, String>) -> Done<bool> {
+        let hidden = self.until(HIDES_S, |job| {
+            let is_hidden = |w: &Listed| w.window == front && w.minimized;
+            let is_gone = job.desk.parts.windows.list_top_windows().iter().any(is_hidden);
+            (is_gone || job.opened(titles).is_some()).then_some(is_gone)
+        })?;
+        Ok(hidden == Some(true))
     }
 
     /// Types so that somebody can follow it with their eyes.
@@ -127,27 +159,50 @@ impl Job<'_> {
 
     /// The light goes there, and clicks.
     fn touch(&mut self, window: Window, area: Area) -> Done<()> {
+        self.light_up(area)?;
+        self.with_hands(|hands| hands.click(window, place_of(area).0, "left", 1))?;
+        Ok(())
+    }
+
+    fn light_up(&mut self, area: Area) -> Done<()> {
         let (at, size) = place_of(area);
         let seconds = self.desk.parts.bar.act(Some((at.0.into(), at.1.into())), size, true, Kind::Point);
-        self.desk.pause(seconds)?;
-        self.with_hands(|hands| hands.click(window, at, "left", 1))?;
-        Ok(())
+        self.desk.pause(seconds)
     }
 
     /// Writes the name into the search box of Windows, and clicks what it finds. False when that is nothing.
     fn search(&mut self, bar: Window, field: Area, name: &str, times: &mut Times) -> Done<bool> {
-        self.touch(bar, field)?;
-        let windows = self.desk.parts.windows.clone();
+        let (windows, eyes) = (self.desk.parts.windows.clone(), self.desk.parts.eyes.clone());
         let is_open = |_: &Self| Some(windows.front_window()).filter(|window| windows.is_start_menu(*window));
-        let Some(panel) = self.until(PANEL_S, is_open)? else { return Ok(false) };
-        times.at(self.desk.parts.eyes.now(), "the search was open after");
+        let mut open = is_open(self);
+        if let Some(panel) = open {
+            // Then another click on its box would close it, and there may be words in it.
+            self.with_hands(|hands| hands.press(panel, &["ctrl".into(), "a".into()]))?;
+        }
+        for _ in 0..CLICKS {
+            if open.is_none() {
+                self.touch(bar, field)?;
+                open = self.until(PANEL_S, is_open)?;
+            }
+        }
+        let Some(panel) = open else { return Ok(false) };
+        times.at(eyes.now(), "the search was open after");
         self.desk.pause(READY_S)?;
         self.type_out(panel, name)?;
-        times.at(self.desk.parts.eyes.now(), "the name was typed after");
-        if let Some(found) = self.until(FOUND_S, |job| job.found_in(panel, name))? {
-            times.at(self.desk.parts.eyes.now(), "found after");
-            self.touch(panel, found)?;
-            return Ok(true);
+        times.at(eyes.now(), "the name was typed after");
+        for _ in 0..CLICKS {
+            let Some((found, shot)) = self.until(FOUND_S, |job| job.found_in(panel, name))? else { break };
+            times.at(eyes.now(), "found after");
+            self.light_up(found)?;
+            // While the light was on its way, the list may have grown. Then something else stands there now.
+            let now = eyes.screen().grab()?;
+            if !part_of(&shot, found).rows().eq(part_of(&now, found).rows()) {
+                continue;
+            }
+            self.with_hands(|hands| hands.click(panel, place_of(found).0, "left", 1))?;
+            if self.until(GOES_S, |_| (windows.front_window() != panel).then_some(()))?.is_some() {
+                return Ok(true);
+            }
         }
         for _ in 0..2 {
             // The first one only empties the box.
@@ -159,20 +214,18 @@ impl Job<'_> {
         Ok(false)
     }
 
-    /// Where the best match stands on the screen, once it shows and is what was meant.
-    fn found_in(&self, panel: Window, name: &str) -> Option<Area> {
+    /// Where the best match stands on the screen, once it shows and is what was meant, and the picture that says so.
+    fn found_in(&self, panel: Window, name: &str) -> Option<(Area, Shot)> {
         let parts = &self.desk.parts;
-        let (shot, area) = (parts.eyes.screen().grab().ok()?, parts.windows.frame_of(panel));
-        let inside = |side: i32, most: usize| side.clamp(0, most as i32) as usize;
-        let (left, right) = (inside(area.left - shot.left, shot.width()), inside(area.right - shot.left, shot.width()));
-        let (top, bottom) = (inside(area.top - shot.top, shot.height()), inside(area.bottom - shot.top, shot.height()));
+        let shot = parts.eyes.screen().grab().ok()?;
+        let (left, top, right, bottom) = sides_in(&shot, parts.windows.frame_of(panel));
         if left >= right || top >= bottom {
             return None;
         }
         let items = parts.eyes.read(shot.view().part(left, top, right, bottom));
         let item = best_match(&items, (right - left) as f64, &parts.eyes.norm(name), |text| parts.eyes.norm(text))?;
         let (x, y) = (left as i32 + shot.left + item.left as i32, top as i32 + shot.top + item.top as i32);
-        Some(Area { left: x, top: y, right: x + item.width as i32, bottom: y + item.height as i32 })
+        Some((Area { left: x, top: y, right: x + item.width as i32, bottom: y + item.height as i32 }, shot))
     }
 
     /// In a new tab of the browser that they use, or in a new window when none is open.
@@ -220,6 +273,19 @@ impl Job<'_> {
     }
 }
 
+/// Where a part of the screen is in a picture of it.
+fn sides_in(shot: &Shot, area: Area) -> (usize, usize, usize, usize) {
+    let inside = |side: i32, most: usize| side.clamp(0, most as i32) as usize;
+    let (left, right) = (inside(area.left - shot.left, shot.width()), inside(area.right - shot.left, shot.width()));
+    let (top, bottom) = (inside(area.top - shot.top, shot.height()), inside(area.bottom - shot.top, shot.height()));
+    (left, top, right, bottom)
+}
+
+fn part_of(shot: &Shot, area: Area) -> Picture<'_> {
+    let (left, top, right, bottom) = sides_in(shot, area);
+    shot.view().part(left, top, right.max(left), bottom.max(top))
+}
+
 /// The middle of it and its size.
 fn place_of(area: Area) -> ((i32, i32), (f64, f64)) {
     let middle = ((area.left + area.right).div_euclid(2), (area.top + area.bottom).div_euclid(2));
@@ -236,6 +302,17 @@ fn fits(text: &str, wanted: &str) -> bool {
     let is_part = format!(" {text} ").contains(&format!(" {wanted} "));
     let is_short = few == 1 && wanted.len() >= 3 && text.starts_with(wanted);
     is_part || is_short || (words == 1 && text.len() >= 4 && wanted.ends_with(text)) // mspaint
+}
+
+/// Whether a program is called like that for short, as taskmgr is Task Manager and powerpnt is PowerPoint. Only for what the
+/// search of Windows has found for just that word.
+fn is_short_for(text: &str, wanted: &str) -> bool {
+    let whole = text.replace(' ', "");
+    let mut letters = whole.chars();
+    wanted.len() >= 5
+        && !wanted.contains(' ')
+        && whole.starts_with(|first: char| wanted.starts_with(first))
+        && wanted.chars().all(|letter| letters.any(|other| other == letter))
 }
 
 /// The first thing that the search has found, if it fits. Above it stands “Best match”, and below it what it is.
@@ -263,7 +340,9 @@ fn best_match<'a>(items: &'a [Item], width: f64, wanted: &str, norm: impl Fn(&st
     let mut column = rows[tabs + 1..].iter().filter_map(left);
     let (_title, name) = (column.next()?, column.next()?);
     let is_web = column.next().is_some_and(|below| norm(&below.text).split(' ').any(|word| word == "web"));
-    (fits(&norm(&name.text), wanted) && !is_web && !names_a_terminal(&name.text)).then_some(name)
+    let text = norm(&name.text);
+    let is_meant = fits(&text, wanted) || is_short_for(&text, wanted);
+    (is_meant && !is_web && !names_a_terminal(&name.text)).then_some(name)
 }
 
 #[cfg(test)]
@@ -304,7 +383,24 @@ mod tests {
         assert_eq!(found(&paint, "mspaint"), Some(("Paint".into(), 136.0)));
         let shell = [("Best match", 48.0, 93.0), ("Command Prompt", 82.0, 136.0), ("System", 82.0, 157.0)];
         assert_eq!(found(&shell, "command"), None, "never a terminal");
+        let manager = [("Best match", 48.0, 93.0), ("Task Manager", 82.0, 136.0), ("System", 82.0, 157.0)];
+        assert_eq!(found(&manager, "taskmgr"), Some(("Task Manager".into(), 136.0)));
         assert_eq!(found(&[], "paint"), None);
+    }
+
+    #[test]
+    fn programs_have_short_names() {
+        for (text, short) in [
+            ("Task Manager", "taskmgr"),
+            ("PowerPoint", "powerpnt"),
+            ("Microsoft Edge", "msedge"),
+            ("Visual Studio Code", "vscode"),
+        ] {
+            assert!(is_short_for(&norm(text), short), "{text} for {short}");
+        }
+        for (text, other) in [("Task Manager", "taskbar"), ("Paint", "pt"), ("Notepad", "task manager"), ("", "word")] {
+            assert!(!is_short_for(&norm(text), other), "{text} for {other}");
+        }
     }
 
     #[test]

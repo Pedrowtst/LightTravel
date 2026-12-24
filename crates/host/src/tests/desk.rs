@@ -1499,6 +1499,12 @@ fn the_start_menu_is_not_a_way_to_start_apps() {
     for step in [json!({"do": "type", "text": "paint"}), json!({"do": "press", "keys": "down"})] {
         has!(stage.act(json!([step])), "does not type into the Start menu. To start an app, use open");
     }
+    assert_eq!(stage.fake.did(), []);
+    let front = std::mem::replace(&mut stage.fake.windows().front, 1);
+    has!(stage.act(json!([{"do": "press", "keys": "esc"}])), "1. Done");
+    assert_eq!(stage.fake.did(), [Did::Press(1, vec!["escape".into()])], "but it can close it");
+    stage.fake.windows().front = front;
+    stage.fake.said().did.clear();
     stage.fake.windows().pane(1).kind = "App".into();
     stage.say("look", json!({"window": "form"}));
     for keys in ["win", "win+s", "win+q", "ctrl+esc", "Ctrl + Escape", "windows"] {

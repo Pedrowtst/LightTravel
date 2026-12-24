@@ -25,6 +25,7 @@ const MAX_ITEMS: usize = 140;
 const FRESH_S: f64 = 15.0; // how long a reading may be reused while its target looks the same
 const NAMES: f64 = 0.5; // and the names of a window, while all of it looks the same
 const REACT_S: f64 = 1.6; // how long an app may take to show what a step did
+const STILL_S: f64 = 2.0; // when nothing changes for so long, nothing appears any more
 
 /// A picture that an AI has got, and what is in it.
 #[derive(Clone)]
@@ -218,6 +219,9 @@ impl Job<'_> {
                     let last = self.session.last_window();
                     if !self.desk.parts.windows.is_open(last) {
                         return halt("That window is not open any more.");
+                    }
+                    if self.desk.parts.windows.front_app() != last {
+                        return halt("They look at something else now.");
                     }
                     last
                 }
@@ -510,12 +514,14 @@ impl Job<'_> {
         halt(format!("“{target}” is there {times} times: {places}. Use its number instead, with the #."))
     }
 
-    /// Finds a target, waiting for it to appear. Controls answer faster than text.
-    pub fn await_item(&mut self, target: &str, seconds: f64) -> Done<(Arc<View>, Item)> {
+    /// Finds a target, waiting for it to appear. Controls answer faster than text. waits: also in a window that stands still,
+    /// because somebody has asked for that.
+    pub fn await_item(&mut self, target: &str, seconds: f64, waits: bool) -> Done<(Arc<View>, Item)> {
         if let Some(known) = self.remembered(target)? {
             return Ok(known);
         }
         let end = self.desk.parts.eyes.now() + seconds;
+        let mut still: Option<(Arc<View>, f64)> = None;
         loop {
             self.desk.check()?;
             let mut last = None;
@@ -526,7 +532,16 @@ impl Job<'_> {
                 }
                 last = Some(view);
             }
-            if self.desk.parts.eyes.now() > end {
+            let now = self.desk.parts.eyes.now();
+            if let Some(last) = &last {
+                let is_same = |before: &View| before.window == last.window && before.items == last.items;
+                // The AI may have seen it like that already, before it thought about it.
+                let seen = || self.own.view.as_ref().filter(|seen| is_same(seen)).map_or(now, |seen| seen.shot.at);
+                let since = still.take().filter(|(before, _)| is_same(before)).map_or_else(seen, |(_, since)| since);
+                still = Some((last.clone(), since));
+            }
+            let is_still = !waits && still.as_ref().is_some_and(|(_, since)| now - since > STILL_S);
+            if now > end || is_still {
                 return match last.filter(|view| view.window.is_some()) {
                     None => halt(format!("“{target}” is not on the screen.")),
                     Some(view) => halt(format!("“{target}” is not in “{}”. Use focus for another window.", view.title)),

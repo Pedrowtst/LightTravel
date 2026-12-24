@@ -378,6 +378,8 @@ pub struct Said {
     pub kept: usize,
     /// Pages in tabs of the windows of browsers.
     pub tabs: Vec<(isize, Vec<String>)>,
+    /// What the browser is called that they use.
+    pub browser: String,
 }
 
 /// This computer, made up.
@@ -785,6 +787,9 @@ impl Eyes for Eyeing {
 }
 
 impl Body for Fake {
+    fn browser_name(&self) -> String {
+        self.said().browser.clone()
+    }
     fn set_home(&self, _: &HashSet<u32>) {}
     fn click(&self, window: Window, at: (i32, i32), button: &str, count: u32) -> Result<Way, No> {
         Fake::act(self, Did::Click(window.0, at, button.into(), count))

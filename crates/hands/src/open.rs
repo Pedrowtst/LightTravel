@@ -93,7 +93,7 @@ const SITES: [(&str, &str); 10] = [
     ("twitter", "https://x.com"),
 ];
 
-const SHORT: [(&str, &str); 19] = [
+const SHORT: [(&str, &str); 17] = [
     ("cs", "counter-strike 2"),
     ("cs2", "counter-strike 2"),
     ("cs 2", "counter-strike 2"),
@@ -102,9 +102,7 @@ const SHORT: [(&str, &str); 19] = [
     ("poe", "path of exile 2"),
     ("poe2", "path of exile 2"),
     ("poe 2", "path of exile 2"),
-    ("opera", "opera gx browser"),
-    ("opera gx", "opera gx browser"),
-    ("navegador", "opera gx browser"),
+    ("taskmgr", "task manager"),
     ("blender", "blender"),
     ("docker", "docker desktop"),
     ("obsidian", "obsidian"),
