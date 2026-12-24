@@ -8,6 +8,7 @@ use lighttravel_bar::talk::Kind;
 use lighttravel_eyes::{Control, Item};
 use lighttravel_hands as hands;
 use lighttravel_policy::names_a_terminal;
+use lighttravel_settings::log::note;
 use lighttravel_windows::{Area, Listed, Window};
 
 use crate::acting::BROWSERS;
@@ -21,6 +22,18 @@ const PANEL_S: f64 = 2.5; // for the search to open,
 const READY_S: f64 = 0.1; // to take letters,
 const FOUND_S: f64 = 2.0; // and to find something
 const TAB_S: f64 = 0.2; // for a new tab to take them
+
+/// When which part of it was done, for the log. People wait for all of it, so somebody has to know what takes long.
+struct Times {
+    began: f64,
+    parts: Vec<String>,
+}
+
+impl Times {
+    fn at(&mut self, now: f64, what: &str) {
+        self.parts.push(format!("{what} {:.1} s", now - self.began));
+    }
+}
 
 impl Job<'_> {
     /// Nothing when it cannot be done by hand: there is no taskbar, or the search does not know it. Then somebody has to
@@ -37,7 +50,9 @@ impl Job<'_> {
         }
         let eyes = self.desk.parts.eyes.clone();
         let (bar, titles, began) = (self.desk.parts.windows.taskbar(), self.titles(), eyes.now());
+        let mut times = Times { began, parts: vec![] };
         let marks = eyes.with_ids(bar);
+        times.at(eyes.now(), "the taskbar was read after");
         let wanted = eyes.norm(&name);
         let is_its =
             |(id, button): &&(String, Control)| id.starts_with("Appid: ") && fits(&eyes.norm(&button.name), &wanted);
@@ -46,12 +61,18 @@ impl Job<'_> {
         } else {
             let field = ["SearchButton", "StartButton"].iter().find_map(|id| marks.iter().find(|(its, _)| its == id));
             let Some((_, field)) = field else { return Ok(None) };
-            if !self.search(bar, field.area, &name)? {
+            if !self.search(bar, field.area, &name, &mut times)? {
+                times.at(eyes.now(), "and that was nothing after");
+                note(&format!("Opening by hand: {}.", times.parts.join(", ")));
                 return Ok(None);
             }
         }
+        times.at(eyes.now(), "it was clicked after");
         let window = self.await_opened(&titles, &name, began)?;
+        times.at(eyes.now(), "its window came after");
         self.start_in(window)?;
+        times.at(eyes.now(), "and stood still after");
+        note(&format!("Opening by hand: {}.", times.parts.join(", ")));
         Ok(Some(String::new()))
     }
 
@@ -114,14 +135,17 @@ impl Job<'_> {
     }
 
     /// Writes the name into the search box of Windows, and clicks what it finds. False when that is nothing.
-    fn search(&mut self, bar: Window, field: Area, name: &str) -> Done<bool> {
+    fn search(&mut self, bar: Window, field: Area, name: &str, times: &mut Times) -> Done<bool> {
         self.touch(bar, field)?;
         let windows = self.desk.parts.windows.clone();
         let is_open = |_: &Self| Some(windows.front_window()).filter(|window| windows.is_start_menu(*window));
         let Some(panel) = self.until(PANEL_S, is_open)? else { return Ok(false) };
+        times.at(self.desk.parts.eyes.now(), "the search was open after");
         self.desk.pause(READY_S)?;
         self.type_out(panel, name)?;
+        times.at(self.desk.parts.eyes.now(), "the name was typed after");
         if let Some(found) = self.until(FOUND_S, |job| job.found_in(panel, name))? {
+            times.at(self.desk.parts.eyes.now(), "found after");
             self.touch(panel, found)?;
             return Ok(true);
         }
