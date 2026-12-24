@@ -582,7 +582,8 @@ fn half_a_sentence_gets_time() {
         settings(),
         vec![says("What shall I do?"), acts("Find it", &["Andrew"], true), says("What shall I send him?")],
     );
-    lock(&scene.world.whom).extend(["breaks_off", "for_it", "breaks_off"]);
+    // The second one is wrong, but a full stop stands behind that sentence.
+    lock(&scene.world.whom).extend(["breaks_off", "breaks_off", "breaks_off"]);
     let line = scene.line(1);
     scene.speaks(20);
     line.drafts("I want you to");

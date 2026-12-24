@@ -4,8 +4,9 @@
 //!
 //! A mind that has to act, to answer and to judge this as well does it badly: of 40 sentences for it, it took 2 for its own. So
 //! small ears decide only this, at the same time and without a picture. Measured on 24 December 2026 with 199 sentences, 50 of
-//! them never seen before: they were right with 310 of 314 that were for LightTravel, with 88 of 98 that were not, and with all
-//! 36 that broke off, after 0.6 seconds. Without the examples, “Tell Ana that I love it” was for Ana.
+//! them never seen before: they were right with 307 of 314 that were for LightTravel, with 88 of 98 that were not, and with all
+//! 36 that broke off, after 0.6 seconds. Without the examples, “Tell Ana that I love it” was for Ana. And with “I want you to”
+//! as the only one that begins like that, every whole sentence that did was taken for half of one.
 
 use serde_json::{Value, json};
 
@@ -29,6 +30,8 @@ const WHO: &str = "\
     “Honey, have you seen my keys?”: for_somebody_else.\n\
     “So she told me to come back on Monday”: for_somebody_else.\n\
     “Hmm, what was that again”: for_themselves.\n\
+    “I want you to close this window”: for_it, because it is whole.\n\
+    “I want you to”: breaks_off.\n\
     “Can you look for the”: breaks_off.";
 const KINDS: [(&str, Whom, &str); 4] = [
     (
@@ -49,7 +52,7 @@ const KINDS: [(&str, Whom, &str); 4] = [
     (
         "breaks_off",
         Whom::Nobody,
-        "It ends in the middle, such as \"open the\" or \"I want you to\". A single word that makes sense is no such thing.",
+        "Its last words need others after them, such as \"open the\" or \"look for the mail from\". A sentence that makes sense is whole, and so is a single word that does.",
     ),
 ];
 

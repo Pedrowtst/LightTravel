@@ -31,8 +31,10 @@ use crate::errands::{Errands, Judged, Minds, Request, What, excuse, summary};
 use crate::line::{In, Line};
 use crate::live::{self, from_base64};
 use crate::sound::{Ear, OpensSound, Silence, Sound};
-use crate::speech::{BLOCK_S, Heard, LISTENS, Speech, TALKS, is_unfinished};
-use crate::turn::{ANSWERS, ASKS, FADES, LOOKS, NO_WORD, PASSES_ON, SLOW, Turn, WRITES, is_enough, patience};
+use crate::speech::{BLOCK_S, Heard, LISTENS, Speech, TALKS, is_unfinished, is_whole};
+use crate::turn::{
+    ANSWERS, ASKS, FADES, LOOKS, NO_WORD, PASSES_ON, SLOW, Turn, WRITES, is_enough, is_the_same, patience,
+};
 
 const CONNECT_S: f64 = 12.0;
 const WORDS_S: f64 = 1.5; // after a sentence, until its last words have to be there
@@ -619,7 +621,7 @@ impl Agent {
         let (fresh, quiet) = (self.turn.fresh(), self.quiet());
         let plain = norm(&fresh);
         self.looked &= quiet >= LOOKS;
-        if is_thought && self.work.as_ref().is_some_and(|work| work.plain() != plain) {
+        if is_thought && self.work.as_ref().is_some_and(|work| !is_the_same(work.request.words(), &fresh)) {
             self.forget(); // they have gone on, so it was not all
             if self.work.is_some() {
                 return; // it has just begun
@@ -745,9 +747,11 @@ impl Agent {
 
     /// Now it is known whom they have said that to.
     fn on_whom(&mut self, request: &Arc<Request>, whom: Whom) {
+        // The one that writes it down hears how it ends, and puts a full stop there.
+        let is_whole = is_whole(&self.turn.fresh());
         let work = self.work.as_mut().filter(|work| Arc::ptr_eq(&work.request, request));
         if let Some(heard) = work.and_then(|work| work.heard.as_mut()) {
-            heard.whom = Some(whom);
+            heard.whom = Some(if whom == Whom::Nobody && is_whole { Whom::It } else { whom });
             self.weigh();
         }
     }

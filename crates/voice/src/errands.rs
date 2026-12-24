@@ -92,6 +92,10 @@ impl Request {
         Arc::new(Request { number, words, steps, wish, more, later, stopped, forgotten, gate, opens })
     }
 
+    pub fn words(&self) -> &str {
+        &self.words
+    }
+
     /// They have finished, or go on after all. What has begun already goes on in both cases.
     pub fn is_sure(&self, sure: bool) {
         let mut gate = lock(&self.gate);

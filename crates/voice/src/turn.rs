@@ -85,6 +85,38 @@ impl Turn {
     }
 }
 
+/// Whether only names are written in another way now, such as Marta and Martha. The model that writes them down changes its mind
+/// about that again and again, and nobody has to think anew each time.
+pub fn is_the_same(before: &str, now: &str) -> bool {
+    let words = |text: &str| -> Vec<String> {
+        let words = text.split_whitespace().map(|word| word.trim_matches(|sign: char| !sign.is_alphanumeric()));
+        words.filter(|word| !word.is_empty()).map(str::to_owned).collect()
+    };
+    let (before, now) = (words(before), words(now));
+    let is_name = |word: &str| word.starts_with(char::is_uppercase);
+    let is_same = |(a, b): (&String, &String)| norm(a) == norm(b) || is_name(a) && is_name(b) && sound(a) == sound(b);
+    before.len() == now.len() && before.iter().zip(&now).all(is_same)
+}
+
+/// What is left of a name when everything goes that nobody hears, such as the h of Martha. Marta and Maria stay two people.
+fn sound(name: &str) -> String {
+    let mut sound: Vec<char> = vec![];
+    for letter in norm(name).replace("ph", "f").chars() {
+        let letter = match letter {
+            'h' => continue,
+            'y' => 'i',
+            'k' => 'c',
+            'z' => 's',
+            'w' => 'v',
+            other => other,
+        };
+        if sound.last() != Some(&letter) {
+            sound.push(letter);
+        }
+    }
+    sound.into_iter().collect()
+}
+
 /// Whether there is enough to think about.
 pub fn is_enough(words: &str, quiet: f64) -> bool {
     !is_unfinished(words) && quiet >= if is_whole(words) { THINKS } else { THINKS_ANYWAY }
@@ -136,6 +168,26 @@ mod tests {
         assert_eq!(turn.fresh(), "a", "the nearest one");
         turn.is_given(vec!["something".into(), "else".into()]);
         assert_eq!(turn.fresh(), "a a", "or else by their number");
+    }
+
+    #[test]
+    fn a_name_can_be_written_in_two_ways() {
+        for (before, now) in [
+            ("Show me the mail from Martha.", "Show me the mail from Marta"),
+            ("Write to Luis and Thiago.", "Write to Luiz and Tiago."),
+            ("abre a pasta do João", "Abre a pasta do Joao."),
+        ] {
+            assert!(is_the_same(before, now), "{before} {now}");
+        }
+        for (before, now) in [
+            ("Turn night.", "Turn right."),
+            ("Write to Marta.", "Write to Maria."),
+            ("Write to Marta.", "Write to Marta and Ana."),
+            ("Open the file from May.", "Open the file from June."),
+            ("Room 12", "Room 122"),
+        ] {
+            assert!(!is_the_same(before, now), "{before} {now}");
+        }
     }
 
     #[test]
