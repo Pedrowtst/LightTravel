@@ -650,6 +650,16 @@ fn an_area_in_the_order_of_another_maker() {
 }
 
 #[test]
+fn a_large_area_says_nothing_about_how_somebody_counts() {
+    // A game, in which nothing falls yet. Only its button has a colour like that of what will fall.
+    let game = board(json!([{"color": "#1f5fe0", "size": [36, 12], "at": [73, 26]}])); // 1200 x 800 for the AI
+    let text = "look()\nthings(\"#1f7ae0\", near=30, inside=[60, 200, 740, 780])";
+    let played = play_as(&game, text, &mut How { scale: 0.25, ..How::default() });
+    has(&played.afterwards, "so make that area larger, or leave it out");
+    assert!(!played.thousandths, "{}", played.afterwards);
+}
+
+#[test]
 fn an_area_in_thousandths_of_the_picture() {
     // The cheapest model from Google counted like that in each of eight runs, and missed by a tenth.
     let counts = "You seem to count from 0 to 1000, and your picture was 1200 wide and 800 high.";

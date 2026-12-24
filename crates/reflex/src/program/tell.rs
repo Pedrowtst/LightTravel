@@ -17,6 +17,7 @@ const VALUES: i64 = 700; // letters about what its names stand for in the end
 const EXACT: u8 = 4; // so close is a colour to one that was read from the screen, and not guessed
 const MOMENTS: usize = 12; // pictures that are kept from while it runs
 const NEVER: usize = 6; // things that it is told of because they were never there
+const BY_CHANCE: f64 = 0.125; // of the picture. That something lies in a larger area by chance is no wonder
 
 /// Something that a script has looked for. An AI that is wrong about whether it was there is in the dark.
 pub struct Sought {
@@ -198,12 +199,17 @@ impl World<'_> {
                 return format!(" ({what}, so use a smaller least)");
             }
             let here = format!("from {:.0},{:.0} to {:.0},{:.0}", a.0, a.1, b.0, b.1);
-            // Models learn different ways to name a place. Only a guess, so it is said and not done.
-            let mut counts = away(p, grown(asked)) == 0.0;
+            // Models learn different ways to name a place. Only a guess, so it is said and not done. And in a large area,
+            // nearly everything would fit in some way.
+            let is_small = |[left, top, right, bottom]: [f64; 4]| {
+                ((right - left) * (bottom - top)).abs() <= BY_CHANCE * (wide * high) as f64
+            };
+            let fits = |sides: [f64; 4]| is_small(sides) && away(p, sides) == 0.0;
+            let mut counts = fits(grown(asked));
             let mut turns = false;
             if !counts && far > 40.0 {
-                counts = away(p, grown(turned)) == 0.0;
-                turns = counts || away(p, turned) < far / 4.0;
+                counts = fits(grown(turned));
+                turns = counts || (is_small(turned) && away(p, turned) < far / 4.0);
             }
             let mut advice = Vec::new();
             if turns {
