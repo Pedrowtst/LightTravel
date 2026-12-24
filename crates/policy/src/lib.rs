@@ -48,6 +48,18 @@ const CHATS: &[&str] =
     &["whatsapp", "telegram", "discord", "slack", "teams", "signal", "messenger", "skype", "instagram", "wechat"];
 /// What a file can end with that starts a program or a script.
 const RUNS: &[&str] = &[".ps1", ".cmd", ".bat", ".vbs", ".com", ".msi", ".exe", ".lnk", ".url"];
+/// Programs of Windows that end like a web page.
+const NO_PAGES: &[&str] = &[
+    "chcp.com",
+    "command.com",
+    "diskcomp.com",
+    "diskcopy.com",
+    "edit.com",
+    "format.com",
+    "mode.com",
+    "more.com",
+    "tree.com",
+];
 /// What a person says to stop LightTravel's own assistant, as norm() writes it.
 #[rustfmt::skip]
 pub const STOP_WORDS: &[&str] = &[
@@ -67,7 +79,12 @@ pub fn blocked(tool: &str, args: &Value) -> bool {
             let target = ["target", "window_title", "element_query", "label", "target_description"].map(text).join(" ");
             let end = target.trim_end_matches(is_space);
             let end = end.char_indices().rev().nth(3).map_or("", |(at, _)| &end[at..]);
-            if names_a_terminal(&target) || RUNS.iter().any(|kind| starts(end, kind) == Some("")) {
+            // open takes such a name to the browser. Anywhere else, only a link in a browser is surely a page, and that often
+            // has its title before it.
+            let link = target.trim_end_matches(is_space).rsplit(is_space).next().unwrap_or_default();
+            let link = ["https://", "http://"].iter().find_map(|with| starts(link, with)).unwrap_or(link);
+            let is_page = tool == "open_app" && is_a_page(&target) || args["in_browser"] == true && is_a_page(link);
+            if names_a_terminal(&target) || !is_page && RUNS.iter().any(|kind| starts(end, kind) == Some("")) {
                 return true;
             }
         }
@@ -83,6 +100,13 @@ pub fn blocked(tool: &str, args: &Value) -> bool {
         _ => {}
     }
     matches!(tool, "type_text" | "ui_action") && begins_a_command(&text("text"))
+}
+
+/// Whether this is a web address such as youtube.com, and not a program from the days when they ended like that.
+fn is_a_page(text: &str) -> bool {
+    let text = text.trim_matches(is_space).to_ascii_lowercase();
+    let is_plain = text.chars().all(|sign| sign.is_ascii_alphanumeric() || "-.".contains(sign));
+    is_plain && text.strip_suffix(".com").is_some_and(|name| !name.is_empty()) && !NO_PAGES.contains(&text.as_str())
 }
 
 fn begins_a_command(text: &str) -> bool {
@@ -191,6 +215,30 @@ mod tests {
             ("type_text", json!({"text": "pwsh -file test.ps1"})),
         ] {
             assert!(blocked(tool, &args), "{tool} {args}");
+        }
+    }
+
+    #[test]
+    fn a_web_page_is_no_program() {
+        for name in ["youtube.com", " www.Google.com ", "a-b.c.com"] {
+            assert!(!blocked("open_app", &json!({"target": name})), "{name}");
+            assert!(
+                !blocked("click_visual_target", &json!({"target_description": name, "in_browser": true})),
+                "{name}"
+            );
+            // It can be a file as well, and then it runs.
+            assert!(blocked("click_visual_target", &json!({"target_description": name})), "{name}");
+        }
+        for name in ["format.com", "C:\\Windows\\more.com", ".com", "setup.exe", "youtube.com.exe", "page.url"] {
+            assert!(blocked("open_app", &json!({"target": name})), "{name}");
+            assert!(blocked("click_visual_target", &json!({"target_description": name, "in_browser": true})), "{name}");
+        }
+        assert!(blocked("open_app", &json!({"target": "my file.com"})));
+        for link in ["YouTube https://www.youtube.com", "Mail - outlook.com\t"] {
+            assert!(
+                !blocked("click_visual_target", &json!({"target_description": link, "in_browser": true})),
+                "{link}"
+            );
         }
     }
 
