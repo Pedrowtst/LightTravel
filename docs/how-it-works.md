@@ -100,8 +100,9 @@ picture of how it looks right now. The AI does it, calls `listen` again with wha
   without a tool that takes longer than two minutes, so the AI calls it anew before that. After ten minutes without a word,
   it is told to end. Close the bar, and it is told so at once.
 
-You can write without any key. To speak, you need one from Google, because a model there writes down what you say. If you
-work with no app like this, LightTravel's own assistant is there, with a key from Anthropic or Google.
+You can write without any key. To speak, open LightTravel itself and give it a key from Google, because a model there
+writes down what you say. When you work with no app like this, LightTravel's own assistant is there, with a key from
+Anthropic or Google.
 
 ## Reflexes
 
