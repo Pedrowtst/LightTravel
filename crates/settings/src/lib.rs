@@ -17,7 +17,7 @@ pub use about::{feedback_page, limit_memory, setup};
 use dotenv::is_space;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const PAGE: &str = "https://github.com/Pedrowtst/lightsuit";
+pub const PAGE: &str = "https://github.com/Pedrowtst/LightTravel";
 
 // Files, so that nobody finds them among the things that they may set.
 const MAY_HEAR: &str = "microphone-allowed";

@@ -12,7 +12,7 @@ use std::path::Path;
 
 pub const LINE: &str = "LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.";
 pub const GONE: &str = "This copy of LightTravel no longer says who developed it. Its licence does not allow that, so it goes no \
-                        further.\n\nLightTravel was developed by Pedro. The original: https://github.com/Pedrowtst/lightsuit";
+                        further.\n\nLightTravel was developed by Pedro. The original: https://github.com/Pedrowtst/LightTravel";
 const SEAL: u64 = 0xBD35_5621_3774_14C1;
 
 const fn seal_of(text: &str) -> u64 {

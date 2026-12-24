@@ -303,8 +303,8 @@ fn the_bar_opens_pages() {
     let small = Small::open(&name(), true, FOREVER);
     for (event, page) in [
         (Event::KeyPage, "https://aistudio.google.com/apikey"),
-        (Event::UpdatePage, "https://github.com/Pedrowtst/lightsuit/releases/latest"),
-        (Event::FeedbackPage, "https://github.com/Pedrowtst/lightsuit/issues/new?"),
+        (Event::UpdatePage, "https://github.com/Pedrowtst/LightTravel/releases/latest"),
+        (Event::FeedbackPage, "https://github.com/Pedrowtst/LightTravel/issues/new?"),
     ] {
         small.host.hear(&event);
         assert!(soon(|| !small.stage.fake.said().pages.is_empty()));

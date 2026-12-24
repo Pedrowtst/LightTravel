@@ -11,7 +11,7 @@
 //!
 //! The questions are drawn here, so nothing of your screen is sent. Behind an address other than Google's, the key is
 //! LIGHTTRAVEL_QUICK_KEY. A model that asks for a pause gets it, and the pause does not count. Please share what you
-//! measure: https://github.com/Pedrowtst/lightsuit/issues
+//! measure: https://github.com/Pedrowtst/LightTravel/issues
 
 use std::collections::BTreeSet;
 use std::hash::{BuildHasher, Hasher, RandomState};

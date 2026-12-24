@@ -227,11 +227,10 @@ struct World {
     log: Mutex<Vec<String>>,
 }
 
-/// As long as LightTravel's own hand takes for it.
-fn seconds(step: &Value) -> f64 {
+/// The way that LightTravel's own hand takes for it.
+fn ways(step: &Value) -> Vec<Vec<Step>> {
     let lines = svg::strokes(step["svg"].as_str().unwrap_or_default()).unwrap_or_default();
-    let ways = lines.iter().map(|line| way::way_through(line).iter().map(|place| place.2).sum::<f64>() + GLIDE_S);
-    if lines.is_empty() { CLICK_S } else { ways.sum() }
+    lines.iter().map(|line| way::way_through(line)).collect()
 }
 
 impl World {
@@ -289,8 +288,10 @@ impl Desk for World {
             if step["finished"] == true {
                 return Ok((vec![json!({"type": "text", "text": "Finished."})], true));
             }
-            let takes = seconds(&step);
-            self.logs("step", json!({"step": step, "takes": takes}));
+            let ways = ways(&step);
+            let takes = ways.iter().map(|way| way.iter().map(|place| place.2).sum::<f64>() + GLIDE_S).sum::<f64>();
+            let takes = if ways.is_empty() { CLICK_S } else { takes };
+            self.logs("step", json!({"step": step, "takes": takes, "ways": ways}));
             thread::sleep(Duration::from_secs_f64(takes));
             let done = lock(&self.paint).does(&step);
             if let Err(why) = done {

@@ -26,7 +26,7 @@ use crate::witness::{Witness, now};
 
 const PACKAGE: &str = "LightTravel-Windows.zip";
 const LATEST: &str = "latest.json";
-const RELEASE: &str = "https://github.com/Pedrowtst/lightsuit/releases/latest/download";
+const RELEASE: &str = "https://github.com/Pedrowtst/LightTravel/releases/latest/download";
 const TOOLS: [&str; 5] = ["look", "act", "react", "show", "listen"];
 /// LightTravel looks for a new version 25 seconds after it was opened, and then the person has to read what it says.
 const LONG: Duration = Duration::from_secs(180);

@@ -185,7 +185,7 @@ mod tests {
         let page = feedback_page(&settings, &[]);
         assert!(
             page.starts_with(
-                "https://github.com/Pedrowtst/lightsuit/issues/new?template=tried-it.yml&setup=LightTravel+"
+                "https://github.com/Pedrowtst/LightTravel/issues/new?template=tried-it.yml&setup=LightTravel+"
             ),
             "{page}"
         );

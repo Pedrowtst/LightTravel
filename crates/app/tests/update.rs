@@ -245,7 +245,7 @@ fn an_update_leaves_the_running_version_alone() {
     pc.publish("1.1", "1.1", false);
     assert_eq!(
         pc.lighttravel(&["update", "--check"]).1,
-        format!("LightTravel 1.1 is out, this is 1.0. {}", "https://github.com/Pedrowtst/lightsuit")
+        format!("LightTravel 1.1 is out, this is 1.0. {}", "https://github.com/Pedrowtst/LightTravel")
     );
     let said = pc.update();
     assert_eq!(
