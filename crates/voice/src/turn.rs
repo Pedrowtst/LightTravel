@@ -19,6 +19,7 @@ const MAYBE: f64 = 1.5; // or something that can be one,
 const PART: f64 = 2.4; // or half of one
 pub const WRITES: f64 = 1.4; // it writes an answer. Nobody wants to read while they speak
 pub const SLOW: f64 = 2.0; // the bar shows that it works, although nothing has come of it yet
+pub const PASSES_ON: f64 = 1.5; // an AI app gets it. That one cannot think ahead, and each time costs a little of their plan
 /// With so many without a new word, it is only music or a noise.
 pub const NO_WORD: f64 = 1.5;
 

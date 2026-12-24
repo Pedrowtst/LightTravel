@@ -32,7 +32,7 @@ use crate::line::{In, Line};
 use crate::live::{self, from_base64};
 use crate::sound::{Ear, OpensSound, Silence, Sound};
 use crate::speech::{BLOCK_S, Heard, LISTENS, Speech, TALKS, is_unfinished};
-use crate::turn::{LOOKS, NO_WORD, SLOW, Turn, WRITES, is_enough, patience};
+use crate::turn::{LOOKS, NO_WORD, PASSES_ON, SLOW, Turn, WRITES, is_enough, patience};
 
 const CONNECT_S: f64 = 12.0;
 const WORDS_S: f64 = 1.5; // after a sentence, until its last words have to be there
@@ -577,7 +577,9 @@ impl Agent {
         }
         let is_simple = simple_request(&fresh, norm);
         let is_over = quiet >= patience(&fresh, is_simple.is_some());
-        let is_at_work = self.work.is_some() || self.around.desk.has_partner();
+        let has_partner = self.around.desk.has_partner();
+        let is_over = is_over && (self.work.is_some() || !has_partner || quiet >= PASSES_ON);
+        let is_at_work = self.work.is_some() || has_partner;
         let ends_it = STOP_WORDS.contains(&plain.as_str());
         if is_at_work || ends_it || matches!(is_simple, Some(Simple::MinimizeAll | Simple::Clear)) {
             if is_over || is_at_work && ends_it {
