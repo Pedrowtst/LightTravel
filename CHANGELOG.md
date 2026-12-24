@@ -36,8 +36,9 @@ version on, updates come by themselves again.
   decide. Before, it asked about nearly everything.
 - "Open Paint" goes the way that you would go: into the search of the taskbar, letter by letter, and a click on what it
   finds. If there is no such app, it takes something like it in the browser.
-- It listens until you have finished, also when you pause in the middle of a sentence. It writes only when you have asked
-  something, and then where nothing is covered that you read.
+- It listens until you have finished, also when you pause in the middle of a sentence. Your words stand in the bar while you
+  say them, so you see that it hears you, and how well. It writes where nothing is covered that you read.
+- Say "good night" to it, and it says good night. Say it to your children, and it keeps quiet.
 - What takes skill gets time. "Open Paint" happens at once. "Draw a cow" goes to a model that thinks: the bar says what it
   is thinking about, the first stroke comes after a few seconds, and you see the drawing grow, with colours. "Now make the
   legs longer" works as well, because it knows what it has drawn.
@@ -92,7 +93,7 @@ version on, updates come by themselves again.
 - A long text went on after you had stopped the AI.
 - A program that hangs no longer holds up LightTravel.
 - Menus of programs such as VLC and OBS are menus for LightTravel now. Before, it clicked on what lies under them.
-- "Open VS Code" opens it. Before, only the full name did.
+- "Open VS Code" opens it. Before, only the full name did. And "open the browser" opens yours, whichever that is.
 - When you connect an app once more, what you have allowed there for good stays allowed. And when you disconnect ChatGPT, the
   notes that you have written into its settings below LightTravel's entry stay there.
 - VS Code reads its tools in a new place, together with Copilot. LightTravel connects itself there now, and LM Studio is

@@ -81,7 +81,7 @@ impl Bar for World {
     fn send(&self, command: Command) {
         match command {
             Command::AssistantChunk { text } => self.says(&format!("WRITES  {text}")),
-            Command::Status { state, .. } => self.says(&format!("        ({})", state.to_lowercase())),
+            Command::Status { state, detail } => self.says(&format!("        ({}) {detail}", state.to_lowercase())),
             _ => {}
         }
     }
