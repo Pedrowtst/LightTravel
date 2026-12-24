@@ -4,6 +4,7 @@
 //!
 //! For whoever changes how it listens: cargo run --release -p lighttravel-voice --example pauses -- one.wav two.wav
 //! The recordings have 16,000 numbers of 16 bits a second, on one channel.
+//! With CLAUDE_KEY_HAS_RUN_OUT in the environment, that key is a made-up one, so that you hear what people are told then.
 
 use std::path::Path;
 use std::sync::mpsc::Sender;
@@ -203,7 +204,10 @@ fn play(file: &Path, settings: &Settings, picture: &str) {
 }
 
 fn main() {
-    let settings = Settings { may_hear: true, talks: false, voice_start: false, ..Settings::load() };
+    let mut settings = Settings { may_hear: true, talks: false, voice_start: false, ..Settings::load() };
+    if env::var_os("CLAUDE_KEY_HAS_RUN_OUT").is_some() {
+        settings.claude_key = "sk-ant-made-up".into(); // to hear what they are told then
+    }
     if settings.gemini_key.is_empty() || !settings.has_a_key() {
         println!("This needs the keys for Google and for a model that thinks.");
         return;
