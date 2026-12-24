@@ -40,7 +40,8 @@ fn answer(line: &TcpStream, talks: &Mutex<Talk>) -> Option<()> {
     }
     let mut body = vec![0; headers.get("content-length").map_or(0, |length| length.parse().unwrap())];
     from.read_exact(&mut body).ok()?;
-    headers.retain(|name, _| ["x-goog-api-key", "authorization", "content-type"].contains(&name.as_str()));
+    let told = ["x-goog-api-key", "x-api-key", "authorization", "content-type"];
+    headers.retain(|name, _| told.contains(&name.as_str()));
     let (how, path) = first.split_once(' ')?;
     let body = without_pictures(&String::from_utf8(body).unwrap());
     let mut talk = talks.lock().unwrap();

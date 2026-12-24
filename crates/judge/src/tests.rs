@@ -5,7 +5,7 @@
 use std::thread;
 
 use lighttravel_sight::Image;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::*;
 use crate::chat::Chat;
@@ -179,6 +179,35 @@ fn the_address_says_which_kind_it_is() {
     assert_eq!(made("https://api.example.com/v1", "").as_deref(), Some("m"));
     assert_eq!(made("", "key").as_deref(), Some("Gemini"));
     assert_eq!(made("", ""), None);
+    // By its name alone, Claude is asked with the key for Claude, and nobody else gets that.
+    let claude = Settings { quick_model: "claude-sonnet-5-6".into(), gemini_key: "key".into(), ..Default::default() };
+    assert!(judge_of(&claude).is_none());
+    let claude = Settings { claude_key: "key".into(), ..claude };
+    assert_eq!(judge_of(&claude).unwrap().name(), "Claude");
+}
+
+#[test]
+fn claude_is_asked_in_its_own_way() {
+    let (address, talk) = service();
+    let says = |words: &str| {
+        let content = json!([{"type": "thinking", "thinking": "", "signature": "x"}, {"type": "text", "text": words}]);
+        (200, json!({"content": content, "stop_reason": "end_turn"}).to_string())
+    };
+    talk.lock().unwrap().replies = [says("K7"), says("none"), says("hot"), (429, "{}".into())].into();
+    let judge = Chat::claude_at(&format!("http://{address}"), "claude-sonnet-5-6", "key");
+    let view = Map::new(Image::new(vec![0; 64 * 64 * 4], 64, 64).view());
+    assert_eq!(judge.find("Click the lit square.", &view), Ok(Choice::of([["K7"]], 1.0)));
+    assert_eq!(judge.find("Click the lit square.", &view), Ok(Choice::nothing(1.0)));
+    assert_eq!(judge.pick("r", "hot", &["hot".into()]), Ok(Choice::of([["hot"]], 1.0)));
+    assert_eq!(judge.pick("r", "hot", &["hot".into()]), Err(Trouble::Busy(2.0)));
+    let asked = std::mem::take(&mut talk.lock().unwrap().asked);
+    let body: Value = serde_json::from_str(text(&asked[0]["body"])).unwrap();
+    assert_eq!((text(&asked[0]["path"]), text(&asked[0]["headers"]["x-api-key"])), ("/v1/messages", "key"));
+    assert_eq!((&body["model"], &body["thinking"]["type"]), (&json!("claude-sonnet-5-6"), &json!("adaptive")));
+    assert!(text(&body["system"]).ends_with("or none. Answer at once, without thinking."), "{body}");
+    let picture = json!({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": ""}});
+    let content = json!([{"type": "text", "text": "Rule: Click the lit square."}, picture]);
+    assert_eq!(body["messages"], json!([{"role": "user", "content": content}]));
 }
 
 #[test]

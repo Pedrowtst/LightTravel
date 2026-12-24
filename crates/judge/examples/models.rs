@@ -2,7 +2,7 @@
 //! Which quick model decides best, and how soon? Every model gets the same questions.
 //!
 //!     cargo run --release -p lighttravel-judge --example models                        the model from your settings
-//!     cargo run --release -p lighttravel-judge --example models -- gemini-decision-2 gemini-decision-1
+//!     cargo run --release -p lighttravel-judge --example models -- gemini-decision-2 claude-sonnet-5-6
 //!     cargo run --release -p lighttravel-judge --example models -- qwen3.5:4b@http://127.0.0.1:11434/v1
 //!
 //! cards    find the one card out of 24 that belongs with another one, such as France and Paris
@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lighttravel_judge::{Judge, Map, Trouble, judge_at};
+use lighttravel_judge::{Judge, Map, Trouble, is_claude, judge_at};
 use lighttravel_settings::Settings;
 use lighttravel_sight::Image;
 
@@ -330,7 +330,12 @@ fn judge_for(name: &str, settings: &Settings) -> Arc<dyn Judge> {
     let mine = url.is_empty() && name == settings.quick_model;
     let url = if mine { &settings.quick_url } else { url };
     let google = url.is_empty() || url.contains("googleapis.com") && !url.ends_with("/systemone");
-    judge_at(url, model, if google { &settings.gemini_key } else { &settings.quick_key })
+    let key = match google {
+        _ if url.is_empty() && is_claude(model) => &settings.claude_key,
+        true => &settings.gemini_key,
+        false => &settings.quick_key,
+    };
+    judge_at(url, model, key)
 }
 
 /// What was asked for: the models, how many of each question, and the seed.
