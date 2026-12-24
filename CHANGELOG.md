@@ -27,6 +27,10 @@ Both versions did the same work in Notepad, Settings, Explorer, Paint, Chrome, E
 **Installed apps** in the settings of Windows, then install LightTravel and connect your AI app once more. From this
 version on, updates come by themselves again.
 
+**You can work with Claude, ChatGPT and other AI apps without their chat**
+- Say "work with me through LightTravel" once, or choose that from the menu of your AI app. Then you write or say what you
+  want in the bar, and the AI of that session does it and answers there, with the model that you have chosen for it.
+
 **Its own assistant is a new one**
 - You ask, and it does it: it opens, clicks and types by itself, and comes back when it is done or when only you can
   decide. Before, it asked about nearly everything.

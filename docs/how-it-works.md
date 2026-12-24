@@ -22,9 +22,9 @@ around them. The line between the two is protected by a key that only your Windo
 If you only use it through an AI app, you never have to open LightTravel. It starts when the app needs it, and
 leaves again some minutes after the last one is gone.
 
-## Four abilities
+## Five abilities
 
-An AI gets four tools and not forty. Each one does a lot in a single call, because every extra call to a
+An AI gets five tools and not forty. Each one does a lot in a single call, because every extra call to a
 big model costs seconds.
 
 | | |
@@ -33,6 +33,7 @@ big model costs seconds.
 | `act` | Up to 40 steps in a row: open, focus, click, type, press or hold a key, scroll, draw, wait. It stops at the first one that fails, and returns the new picture |
 | `react` | Something that LightTravel goes on doing by itself until time is up: a rule for the quick model, a colour to click, or a small program that the AI has written |
 | `show` | Circles, arrows and notes on your screen, without clicking anything |
+| `listen` | Shows you in the bar what the AI has to say, and waits there for what you say or write next |
 
 Targets have names: *click "Save"*. LightTravel finds the place, waits up to four seconds for it to appear, and
 looks at it once more right before the click. If the place has changed since the AI saw it, there is no click.
@@ -79,6 +80,26 @@ seconds, and then tells the AI. Text never goes to a window that you have used s
 **When your windows cover the one it works in**, it works on. Browsers put a page to sleep once nobody can
 see any of it, so such a window moves to the corner of the screen, where a tiny bit still shows,
 and goes back to its place afterwards.
+
+## Working with an AI app through the bar
+
+An AI app starts its tools, and never the other way round: LightTravel cannot write anything into a chat. So it works with
+a tool that waits. You say "work with me through LightTravel" in a session of Claude, ChatGPT or another app, once. Its AI
+calls `listen`, and the bar asks what it shall do. What you say or write there is the answer of that tool, together with a
+picture of how it looks right now. The AI does it, calls `listen` again with what it has to tell you, and so on.
+
+- **The model is the one of that session**, with all that you have talked about there. You pay nothing besides the plan that
+  you have for that app.
+- **What you say while it works** is told to it at the end of its next step.
+- **Your words are your yes.** They come from the bar, where LightTravel lets no AI write. After "send it to Ana", it presses
+  *Send* without asking again. That holds until it listens the next time.
+- **Stop and Esc** end what it does, and then it has to listen to you before it can do anything else.
+- **It does not wait for ever**, because each time that it goes on waiting costs a little of your plan. Claude Code goes on
+  without a tool that takes longer than two minutes, so the AI calls it anew before that. After ten minutes without a word,
+  it is told to end. Close the bar, and it is told so at once.
+
+You can write without any key. To speak, you need one from Google, because a model there writes down what you say. If you
+work with no app like this, LightTravel's own assistant is there, with a key from Anthropic or Google.
 
 ## Reflexes
 

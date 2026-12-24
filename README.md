@@ -33,7 +33,8 @@ are made up, and it is slowed down so that you can follow. <a href="https://pedr
    It gets what it needs by itself, needs no administrator and keeps everything in one folder.
 3. LightTravel lists the AI apps it finds on your computer. Press **Connect** beside yours, then close
    that app completely and open it again.
-4. Ask your AI: *"Use LightTravel to open Notepad and write a shopping list."*
+4. Ask your AI: *"Use LightTravel to open Notepad and write a shopping list."* Or say *"Work with me through
+   LightTravel"*, and go on in the bar at the top of your screen.
 
 Windows will warn you in step 2, because the download is not signed yet. Choose **Run**, or **More info**
 and then **Run anyway**. If Smart App Control is switched on in Windows 11, it will probably refuse.
@@ -79,6 +80,10 @@ and that is the source you find here. It is being tried out.
 **Your mouse stays yours.** The AI has its own. It clicks and types straight into its window, even when
 your windows cover it, so both of you can work at the same time. A few kinds of programs only take a
 real mouse. For those it borrows yours for an instant while you pause, and puts it back.
+
+**You can stay out of the chat.** Say "work with me through LightTravel" once, or choose that from the menu of your AI app.
+From then on you write or say what you want in the bar at the top of your screen. The AI of that very session does it, with
+the model that you have chosen there, and answers in the bar. That costs nothing besides the plan you have for that app.
 
 **It does not ask the AI after every click.** The AI looks once, sends a plan of many steps, and
 LightTravel carries it out. In the tests, a plan of nine steps took 0.3 seconds.
@@ -285,7 +290,8 @@ After an error, it can name the window.
 An AI at your computer can make mistakes. LightTravel makes them smaller, but it cannot prevent all of them.
 
 - It asks before sending, buying, deleting and the like. It recognises these by the words on the
-  button, in English and Portuguese. **It can miss one.**
+  button, in English and Portuguese. **It can miss one.** What you have asked for in the bar yourself, such as "send it",
+  is your yes, and it does not ask again.
 - Terminals and the Run box are closed to every AI. So are scripts and program files, as far as their names tell.
 - An AI works in one window at a time and gets pictures only of that one.
 - Hold **Esc**, or press **Stop** in the bar, and everything stops at once.
