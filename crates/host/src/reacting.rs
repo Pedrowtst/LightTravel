@@ -13,7 +13,7 @@ use std::time::Duration;
 use lighttravel_bar::talk::{self, Command, Kind, State};
 use lighttravel_eyes::{Item, Part, Unseen};
 use lighttravel_hands as hands;
-use lighttravel_policy::{blocked, sensitive};
+use lighttravel_policy::{blocked, needs_a_yes, sensitive, stands_for};
 use lighttravel_reflex::program::{self, Played};
 use lighttravel_reflex::{Limits, Refused, Run, Theirs};
 use lighttravel_script::{Map, Script};
@@ -21,6 +21,7 @@ use lighttravel_sight::{ColorFinder, Image, ImageFinder, Picture, Rgb, Thing, sa
 use lighttravel_windows::Window;
 use serde_json::{Value, json};
 
+use crate::acting::key_name;
 use crate::asked::{
     Done, No, any_text, between, first, float, halt, in_one_line, is, is_there, number, strip, text, whole,
 };
@@ -135,6 +136,17 @@ impl Desk {
 }
 
 impl Job<'_> {
+    /// Whether the person has to say yes before it works by itself for a while, with these keys. Whoever has asked LightTravel
+    /// itself for something has said yes with that, unless one of the keys sends or deletes something there.
+    fn asks_before(&self, keys: &[String], window: Window) -> bool {
+        let Some(wish) = self.session.wish() else { return true };
+        let (app, title) = self.names_of(window);
+        keys.iter().any(|keys| {
+            let keys: Vec<_> = keys.split('+').map(key_name).collect();
+            stands_for(&keys, &app, &title).is_some_and(|button| needs_a_yes(button, &wish))
+        })
+    }
+
     pub fn react(&mut self, args: &Value) -> Done<Vec<Value>> {
         let rule = first(&in_one_line(&text(args, "rule")), 500);
         let given = [!rule.is_empty(), is_there(args, "when"), is_there(args, "program")];
@@ -187,7 +199,10 @@ impl Job<'_> {
             (format!("React to {what}"), "react", detail)
         };
         desk.set_plan(vec![plan.clone()], 0);
-        self.review(kind, &format!("Let {} click on its own for {seconds:.0} seconds?", self.session.who), &detail)?;
+        if self.asks_before(&[keys.join("+")], window) {
+            let question = format!("Let {} click on its own for {seconds:.0} seconds?", self.session.who);
+            self.review(kind, &question, &detail)?;
+        }
         desk.tell(State::Working);
 
         let (real, mut light) = (Cell::new(false), desk.light(window));
@@ -296,8 +311,10 @@ impl Job<'_> {
         };
         drop(script);
         desk.set_plan(vec![plan.clone()], 0);
-        let question = format!("Let {} act on its own for {seconds:.0} seconds?", self.session.who);
-        self.review(&kind, &question, &detail)?;
+        if self.asks_before(&keys, window) {
+            let question = format!("Let {} act on its own for {seconds:.0} seconds?", self.session.who);
+            self.review(&kind, &question, &detail)?;
+        }
         desk.tell(State::Working);
         self.own.script = Some(source.clone());
         if let (true, Some(judge)) = (known.thinks, &parts.judge) {

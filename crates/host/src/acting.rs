@@ -59,7 +59,7 @@ fn floats((x, y): (i32, i32)) -> (f64, f64) {
 }
 
 /// A key by the name that LightTravel knows. Models also write page_down, or arrow-left.
-fn key_name(key: &str) -> String {
+pub fn key_name(key: &str) -> String {
     let key = strip(key).to_lowercase();
     if key.chars().count() < 2 { key } else { key.replace([' ', '_', '-'], "") }
 }
@@ -402,7 +402,7 @@ impl Job<'_> {
     }
 
     /// The app of a window by the names that it has.
-    fn names_of(&self, window: Window) -> (String, String) {
+    pub fn names_of(&self, window: Window) -> (String, String) {
         let (windows, root) = (&self.desk.parts.windows, self.desk.parts.windows.root_window(window));
         let app = windows.list_top_windows().into_iter().find(|w| w.window == root).map(|w| w.app);
         (app.unwrap_or_default(), windows.title_of(window))

@@ -723,6 +723,27 @@ fn the_person_reads_what_it_can_do() {
 }
 
 #[test]
+fn whoever_asks_lighttravel_itself_has_said_yes_with_that() {
+    let (stage, _) = programs();
+    let own = Session::of_the_person();
+    own.wants("play this game for me");
+    let does = |tool: &str, args: Value| assert!(stage.desk.call(&own, tool, &args).is_ok(), "{tool} {args}");
+    does("act", json!({"steps": [{"do": "focus", "target": "Form"}]}));
+    does("react", json!({"program": "press(\"left\")\npress(\"enter\")"}));
+    does("react", json!({"when": {"color": "#3399ff"}, "press": "space", "seconds": 1}));
+    assert_eq!(stage.fake.said().asked, []);
+    // But some keys send what stands there, and nobody has asked for that.
+    *locked(&stage.fake.known) = Some((vec!["ctrl+enter".into()], "It can press Ctrl + Enter.".into()));
+    does("react", json!({"program": "press(\"ctrl+enter\")", "seconds": 5}));
+    let asked: Vec<_> = stage.fake.said().asked.iter().map(|(question, _)| question.clone()).collect();
+    assert_eq!(asked, ["Let LightTravel act on its own for 5 seconds?"]);
+    own.wants("answer them in the form, and send it");
+    does("act", json!({"steps": [{"do": "focus", "target": "Form"}]}));
+    does("react", json!({"program": "press(\"ctrl+enter\")", "seconds": 5}));
+    assert_eq!(stage.fake.said().asked.len(), 1, "now they have");
+}
+
+#[test]
 fn it_runs_in_that_window_and_tells_what_it_did() {
     let (stage, _) = programs();
     stage.say("look", json!({})); // the whole screen, with the form at 100, 60
