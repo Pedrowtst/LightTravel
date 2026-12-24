@@ -36,6 +36,8 @@ version on, updates come by themselves again.
   decide. Before, it asked about nearly everything.
 - "Open Paint" goes the way that you would go: into the search of the taskbar, letter by letter, and a click on what it
   finds. If there is no such app, it takes something like it in the browser.
+- It listens until you have finished, also when you pause in the middle of a sentence. It writes only when you have asked
+  something, and then where nothing is covered that you read.
 - It writes, or it talks. It writes unless you choose otherwise, with the pen in the bar.
 - With a key from Anthropic, Claude Haiku thinks for it. A free key from Google is enough, too. Keys lie in the Credential
   Manager of Windows, locked with your account, and in no file.

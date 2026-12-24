@@ -104,6 +104,21 @@ You can write without any key. To speak, open LightTravel itself and give it a k
 writes down what you say. When you work with no app like this, LightTravel's own assistant is there, with a key from
 Anthropic or Google.
 
+## Talking to LightTravel itself
+
+Its own assistant uses the same desk as the AI apps. One model writes down what you say, and another one thinks. What makes
+the difference is *when*:
+
+- **It lets you finish.** People pause in the middle of a sentence. So the words decide how long it waits: about a second
+  after a whole sentence, and more than two after half of one. The microphone's line stays open over all pauses. When it is
+  cut there, words get lost.
+- **It thinks ahead.** A model needs most of a second to answer. So it begins in the pause, before anybody knows whether that
+  was all. Nothing of it happens or shows until then, and when you go on, it is forgotten.
+- **It speaks only when spoken to.** The model never writes freely. It has to choose: do something, answer, or stay silent.
+  Remarks, thanks and talk with somebody else get silence.
+- **It covers nothing that you read.** Before it writes, LightTravel measures on your computer where on the screen there is
+  text, and takes the free place that is nearest to the bar.
+
 ## Reflexes
 
 A big model is clever and slow: one answer takes seconds. For a game, a quiz or a queue, that is too late. So
