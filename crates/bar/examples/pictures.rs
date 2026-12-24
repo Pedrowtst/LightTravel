@@ -11,8 +11,9 @@
 //!
 //! desk is the desktop behind it: blue, green, red and 255 for each pixel. The commands are those of src/talk.rs, or
 //! what a person does, such as {"point": [768, 40]} or {"type": "hello"}. The clock stops after so many seconds.
+//! For a film, {"desk": "desk7.bgra"} changes what lies behind it, and {"frame": "frame7.bgra"} writes what can be seen then.
 
-use std::fs::read;
+use std::fs::{read, write};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -61,14 +62,38 @@ fn main() {
                 ink.hang_on(bar.whole().moved(bar.place), &mut bar.stage);
             }
         };
-        let desk = read(folder.join(text("desk"))).unwrap();
+        let mut desk = read(folder.join(text("desk"))).unwrap();
         studio.glass.set_desk_pixels(&desk);
+        let seen = |bar: &Bar, ink: &Ink, desk: &[u8]| {
+            let stage = &bar.stage;
+            unsafe { studio.card.context.ClearRenderTargetView(&onto, &[0.0; 4]) };
+            studio.glass.draw(&onto, &studio.glass.groups(&stage.shapes(), &stage.stone()), stage.light());
+            let paint = |pen: &lighttravel_bar::pen::Pen| {
+                paint::notes(pen, ink, stage);
+                paint::bar(pen, bar);
+            };
+            studio.pen.draw(paint).unwrap();
+            let mut seen = studio.glass.read(&page).unwrap();
+            for (over, under) in seen.chunks_exact_mut(4).zip(desk.chunks_exact(4)) {
+                let rest = 255 - over[3] as u32;
+                for (c, d) in over[..3].iter_mut().zip(under) {
+                    *c = (*c as u32 + (*d as u32 * rest + 127) / 255).min(255) as u8;
+                }
+                over[3] = 255;
+            }
+            seen
+        };
         for command in scene["commands"].as_array().unwrap() {
             let at = |v: &Value| (v[0].as_f64().unwrap(), v[1].as_f64().unwrap());
             if command.get("cmd").is_some() {
                 hear(serde_json::from_value(command.clone()).unwrap(), &mut bar, &mut ink);
             } else if let Some(seconds) = command.get("wait") {
                 step(&mut bar, &mut ink, seconds.as_f64().unwrap());
+            } else if let Some(name) = command.get("desk") {
+                desk = read(folder.join(name.as_str().unwrap())).unwrap();
+                studio.glass.set_desk_pixels(&desk);
+            } else if let Some(name) = command.get("frame") {
+                write(folder.join(name.as_str().unwrap()), seen(&bar, &ink, &desk)).unwrap();
             } else if let Some(place) = command.get("point") {
                 bar.input(Input::Move(at(place)));
             } else if let Some(words) = command.get("type") {
@@ -102,22 +127,7 @@ fn main() {
         }
         step(&mut bar, &mut ink, scene["seconds"].as_f64().unwrap());
 
-        let stage = &bar.stage;
-        unsafe { studio.card.context.ClearRenderTargetView(&onto, &[0.0; 4]) };
-        studio.glass.draw(&onto, &studio.glass.groups(&stage.shapes(), &stage.stone()), stage.light());
-        let paint = |pen: &lighttravel_bar::pen::Pen| {
-            paint::notes(pen, &ink, stage);
-            paint::bar(pen, &bar);
-        };
-        studio.pen.draw(paint).unwrap();
-        let mut seen = studio.glass.read(&page).unwrap();
-        for (over, under) in seen.chunks_exact_mut(4).zip(desk.chunks_exact(4)) {
-            let rest = 255 - over[3] as u32;
-            for (c, d) in over[..3].iter_mut().zip(under) {
-                *c = (*c as u32 + (*d as u32 * rest + 127) / 255).min(255) as u8;
-            }
-            over[3] = 255;
-        }
+        let seen = seen(&bar, &ink, &desk);
         picture::save(&folder.join(format!("{}.png", text("name"))), &seen, w as usize, h as usize).unwrap();
     }
 }
