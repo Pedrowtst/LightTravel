@@ -309,6 +309,13 @@ impl Worker {
                 seen
             });
             parts.insert(0, Part::Words(format!("({})", today())));
+            if is_hard && mind.remembers() {
+                // What it has made is in there, and only in this picture are its places the ones that it knows.
+                if let Ok(last) = self.desk.call("look", &json!({"window": "last"})) {
+                    parts.push(Part::Words("(And this is the window that you have worked in last.)".into()));
+                    parts.extend(self::parts(last));
+                }
+            }
             parts.extend(std::mem::take(&mut self.before).into_iter().map(|what| Part::Words(format!("({what})"))));
             if acted {
                 parts.push(Part::Words(

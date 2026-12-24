@@ -84,6 +84,8 @@ pub struct App {
     stopped: AtomicBool,
     gone: AtomicBool,
     window: AtomicIsize,
+    /// The one before the person wanted something new.
+    last: AtomicIsize,
     eye: Mutex<Option<(Window, Arc<dyn Eye>)>>,
     own: Mutex<Own>,
     /// What the person wants, in their own words. Only what they talk to through the bar knows that.
@@ -128,6 +130,7 @@ impl Session {
             stopped: AtomicBool::new(false),
             gone: AtomicBool::new(false),
             window: AtomicIsize::new(0),
+            last: AtomicIsize::new(0),
             eye: Mutex::new(None),
             own: Mutex::default(),
             wish: Mutex::default(),
@@ -150,6 +153,7 @@ impl Session {
         locked(&self.title).clear();
         self.allowed.store(true, SeqCst);
         self.paused.store(false, SeqCst);
+        self.last.store(self.last_window().0, SeqCst);
         self.set_window(Window::NONE);
         let mut own = locked(&self.own);
         own.granted.clear();
@@ -196,6 +200,12 @@ impl Session {
     /// The window it works in, or none while it looks at the whole screen.
     pub(crate) fn window(&self) -> Window {
         Window(self.window.load(SeqCst))
+    }
+
+    /// The window that it works in, or the one that it has worked in before.
+    pub(crate) fn last_window(&self) -> Window {
+        let now = self.window();
+        if now.is_some() { now } else { Window(self.last.load(SeqCst)) }
     }
 
     pub(crate) fn set_window(&self, window: Window) {

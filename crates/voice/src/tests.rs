@@ -175,7 +175,7 @@ impl Mind for Model {
     fn tidy(&mut self) {}
     fn forget(&mut self) {}
     fn remembers(&self) -> bool {
-        self.1 == Who::Deep
+        self.1 == Who::Deep && !lock(&self.0.deep_heard).is_empty()
     }
     fn name(&self) -> &str {
         if self.1 == Who::Deep { "made-up, high" } else { "made-up" }
@@ -655,7 +655,9 @@ fn what_is_hard_goes_to_one_that_takes_its_time() {
     scene.types("and another one");
     scene.until("the answer", |_| scene.wrote() == "Here it is.");
     let meanwhile = "Meanwhile:\nThe person: save it\nYou did: Save".to_owned();
-    assert!(lock(&scene.world.deep_heard).contains(&meanwhile), "it was there when the cow was drawn");
+    let heard = lock(&scene.world.deep_heard).clone();
+    assert!(heard.contains(&meanwhile), "it was there when the cow was drawn");
+    assert!(heard.contains(&"(And this is the window that you have worked in last.)".to_owned()));
 }
 
 #[test]

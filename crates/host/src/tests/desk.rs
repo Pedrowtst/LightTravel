@@ -1019,6 +1019,35 @@ fn shapes_become_lines_where_they_were_meant() {
 }
 
 #[test]
+fn places_can_be_found_again_in_the_next_picture() {
+    let stage = Stage::new();
+    stage.session.wants("draw a cow");
+    stage.say("look", json!({"window": "screen"}));
+    let corner = stage.fake.windows().pane(1).area;
+    // The first line has places of the whole screen, and the picture after it shows only the window.
+    let told = shapes(&stage, "<line x1='130' y1='150' x2='190' y2='150'/>");
+    let line = format!("is at x - {}, y - {} here.", corner.left, corner.top);
+    has!(&told, line.as_str());
+    let (_, first) = way(&stage);
+    let (x, y) = (130 - corner.left, 150 - corner.top);
+    let told = shapes(&stage, &format!("<line x1='{x}' y1='{y}' x2='{}' y2='{y}'/>", x + 60));
+    assert!(!told.contains("Places count anew"), "{told}");
+    assert_eq!(way(&stage).1[0], first[0], "both begin at the same place");
+    // With the next request, it can go on in that window, and what it knows of its places is still right.
+    stage.session.wants("make it larger");
+    has!(stage.say("look", json!({"window": "last"})), "of “Form”, the window you work in.");
+    // They move the window. An AI app that nobody talks to works as before.
+    stage.fake.windows().pane(1).area = area(corner.left + 10, corner.top, corner.right + 10, corner.bottom);
+    has!(stage.say("look", json!({})), "is at x - 10, y here.");
+    stage.fake.windows().close(1);
+    stage.session.wants("and now");
+    has!(stage.say("look", json!({"window": "last"})), "That window is not open any more.");
+    let stage = Stage::new();
+    stage.say("look", json!({"window": "screen"}));
+    assert!(!shapes(&stage, "<line x1='130' y1='150' x2='190' y2='150'/>").contains("Places count anew"));
+}
+
+#[test]
 fn a_drawing_that_makes_no_sense_is_explained() {
     let stage = Stage::new();
     has!(shapes(&stage, "<circle cx='50' cy='50' r='9'/>"), "Look first.");
@@ -1067,6 +1096,21 @@ fn one_thing_that_is_there_twice_is_one_thing() {
     assert_eq!(matching(&items, "black", norm).len(), 1);
     let apart = [item("button", "Edit", 10.0, 10.0, 40.0, 16.0), item("button", "Edit", 10.0, 90.0, 40.0, 16.0)];
     assert_eq!(matching(&apart, "edit", norm).len(), 2);
+}
+
+#[test]
+fn a_button_with_two_halves_is_one_button() {
+    let upper = item("button", "Brushes", 400.0, 73.0, 56.0, 50.0);
+    let lower = item("button", "Brushes", 400.0, 123.0, 56.0, 31.0);
+    for halves in [[upper.clone(), lower.clone()], [lower, upper]] {
+        let found = matching(&halves, "brushes", norm);
+        assert_eq!((found.len(), found[0].top), (1, 73.0), "the larger one, which takes the brush");
+    }
+    let beside = [item("button", "Paste", 10.0, 10.0, 60.0, 30.0), item("button", "Paste", 70.0, 10.0, 16.0, 30.0)];
+    assert_eq!(matching(&beside, "paste", norm)[0].width, 60.0);
+    // Two rows of a table that touch each other.
+    let rows = [item("button", "Open", 10.0, 10.0, 60.0, 30.0), item("button", "Open", 10.0, 40.0, 60.0, 30.0)];
+    assert_eq!(matching(&rows, "open", norm).len(), 2);
 }
 
 #[test]

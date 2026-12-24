@@ -150,7 +150,28 @@ pub fn matching<'a>(items: &'a [Item], target: &str, norm: impl Fn(&str) -> Stri
             apart.push(item);
         }
     }
+    if let [one, other] = apart[..]
+        && are_halves(one, other)
+    {
+        // One half does what the button says, and the smaller one opens a list.
+        return vec![if one.width * one.height >= other.width * other.height { one } else { other }];
+    }
     apart
+}
+
+/// Whether two things with one name are the two halves of one button. Buttons in a list are all alike, and stand apart.
+fn are_halves(one: &Item, other: &Item) -> bool {
+    let near = |a: f64, b: f64| (a - b).abs() <= 3.0;
+    let touch =
+        |(from, long): (f64, f64), (begins, more): (f64, f64)| near(from + long, begins) || near(begins + more, from);
+    let below = near(one.left, other.left)
+        && near(one.width, other.width)
+        && touch((one.top, one.height), (other.top, other.height));
+    let beside = near(one.top, other.top)
+        && near(one.height, other.height)
+        && touch((one.left, one.width), (other.left, other.width));
+    let (size, smaller) = (one.width * one.height, other.width * other.height);
+    (below || beside) && size.max(smaller) > 1.15 * size.min(smaller)
 }
 
 pub fn say(text: impl Into<String>) -> Value {
@@ -190,8 +211,18 @@ impl Job<'_> {
         let wanted = strip(&wanted);
         let mut note = String::new();
         if !wanted.is_empty() {
-            let window =
-                if wanted.to_lowercase() == "screen" { Window::NONE } else { self.find_window(wanted)?.window };
+            let window = match wanted.to_lowercase().as_str() {
+                "screen" => Window::NONE,
+                // Only their own assistant asks for that, before it goes on with what it has made there.
+                "last" if self.session.wish().is_some() => {
+                    let last = self.session.last_window();
+                    if !self.desk.parts.windows.is_open(last) {
+                        return halt("That window is not open any more.");
+                    }
+                    last
+                }
+                _ => self.find_window(wanted)?.window,
+            };
             self.work_in(window);
         } else if let (true, Some(view)) = (is_there(args, "area"), self.own.view.clone()) {
             let (shot, counted) = (self.picture(None)?, self.own.square);
@@ -353,6 +384,9 @@ impl Job<'_> {
 
     /// The picture and a list of what is in it. Its numbers and places count from now on.
     pub fn report(&mut self, view: Arc<View>, note: String, film: Vec<Value>) -> Vec<Value> {
+        // Whoever draws in parts goes on with the places that they know.
+        let last = self.own.view.take().filter(|_| self.session.wish().is_some());
+        let elsewhere = last.and_then(|last| moved(&last, &view));
         (self.own.view, self.own.sure) = (Some(view.clone()), view.shot.at);
         let parts = &self.desk.parts;
         let (picture, size) =
@@ -361,6 +395,7 @@ impl Job<'_> {
         if view.window.is_some() {
             let beside = if view.square { " What is grey beside it is not part of it." } else { "" };
             lines.push(format!("Screenshot {size} of “{}”, the window you work in.{beside}", view.title));
+            lines.extend(elsewhere);
         } else {
             lines.push(format!("Screenshot {size} of the whole screen. Open windows, front to back:"));
             for w in parts.windows.list_top_windows().iter().take(12) {
@@ -517,6 +552,28 @@ impl Job<'_> {
         }
         Ok(Some((Arc::new(View { shot: now, ..(*view).clone() }), item)))
     }
+}
+
+/// How the places of the last picture are found in this one, when that is not the same: a window lies somewhere on the screen,
+/// and the person can move it.
+fn moved(last: &View, now: &View) -> Option<String> {
+    let (old, new) = (last.scale(), now.scale());
+    let larger = old / new;
+    let further = |last: i32, now: i32| f64::from(last - now) / new;
+    let (x, y) = (further(last.shot.left, now.shot.left), further(last.shot.top, now.shot.top));
+    if (larger - 1.0).abs() < 0.002 && x.abs() < 2.0 && y.abs() < 2.0 {
+        return None;
+    }
+    let times = if (larger - 1.0).abs() < 0.002 { String::new() } else { format!("{larger:.3} * ") };
+    let plus = |by: f64| match by.round() {
+        0.0 => String::new(),
+        by => format!(" {} {:.0}", if by < 0.0 { '-' } else { '+' }, by.abs()),
+    };
+    Some(format!(
+        "Places count anew in this picture: what was at x, y in the last one is at {times}x{}, {times}y{} here.",
+        plus(x),
+        plus(y)
+    ))
 }
 
 /// Its middle, as sight wants it.
