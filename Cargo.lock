@@ -157,12 +157,11 @@ name = "lightsuit-voice"
 version = "0.6.0"
 dependencies = [
  "lightsuit-bar",
+ "lightsuit-brain",
  "lightsuit-eyes",
- "lightsuit-hands",
  "lightsuit-host",
  "lightsuit-policy",
  "lightsuit-settings",
- "lightsuit-sight",
  "lightsuit-web",
  "lightsuit-windows",
  "serde",

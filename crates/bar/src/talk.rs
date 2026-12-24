@@ -17,13 +17,13 @@ pub enum Command {
         #[serde(default)]
         active: bool,
     },
+    /// Whether the assistant answers aloud, or writes.
+    Talks {
+        on: bool,
+    },
     AudioLevel {
         #[serde(default)]
         level: f64,
-    },
-    PauseState {
-        #[serde(default)]
-        paused: bool,
     },
     /// The person wants to type now, so take the keyboard.
     Focus,
@@ -187,7 +187,8 @@ pub struct Point {
 pub enum Event {
     Ready { screen_w: i32, screen_h: i32, dpr: f64 },
     ToggleMic,
-    TogglePause,
+    /// From writing to talking, or back.
+    ToggleTalk,
     UserText { text: String },
     StopAction,
     ApprovalResponse { id: String, approved: bool },

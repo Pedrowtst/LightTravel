@@ -5,20 +5,18 @@
 use std::fs;
 use std::net::TcpListener;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::{env, io, thread};
+use std::{env, thread};
 
 use lightsuit_bar::talk::{Command, Event, News};
 use lightsuit_host::{Desk, Host, More, Overlay};
-use lightsuit_settings::{Settings, limit_memory, log, place};
+use lightsuit_settings::{Settings, keys, limit_memory, log, place};
 
 use crate::connect::{Connections, Places, Press};
 use crate::update::{Installed, Updates};
 use crate::{Bar, door, sys};
 
-const EXAMPLE: &str = include_str!("../../../.env.example");
 const LOG: &str = "lightsuit.log";
 
 /// updated: right after an update, so it does not get in the way of what the person does.
@@ -41,11 +39,11 @@ pub fn open(version: &'static str, settings: Settings, updated: bool) -> u8 {
 
 fn run(version: &'static str, settings: Settings, held: TcpListener, updated: bool) -> Result<(), String> {
     // The bar can be used before everything else is there.
-    let overlay = Overlay::open(!settings.gemini_key.is_empty(), updated)?;
+    let overlay = Overlay::open(settings.has_a_key(), updated)?;
     overlay.send(Command::Status { state: "READY".into(), detail: String::new() });
     let events = listen(&overlay);
     let host = Host::open(overlay.clone(), &settings, true)?;
-    let more = Extras::new(&host, &overlay, &settings, version, Some(|| !Settings::load().gemini_key.is_empty()));
+    let more = Extras::new(&host, &overlay, &settings, version, Some(|| Settings::load().has_a_key()));
     host.add(more.clone());
     let mut early: Vec<Event> = events.try_iter().collect();
     for event in &early {
@@ -56,10 +54,10 @@ fn run(version: &'static str, settings: Settings, held: TcpListener, updated: bo
     let on_wake = move || if bar.is_assistant() { bar.send(Command::Focus) } else { links.open(Press::Open, "") };
     door::mind(held, version, on_wake, move || leaving.close());
     let body = Real { overlay: overlay.clone(), links: more.links.clone(), desk: host.desk() };
-    let done = session(&body, settings, version, updated, events, &mut early);
+    session(&body, settings, version, updated, events, &mut early);
     drop(host);
     overlay.stop();
-    done
+    Ok(())
 }
 
 /// Everything that the bar says, from its very first moment on.
@@ -77,10 +75,12 @@ trait Body {
     fn show(&self, command: Command);
     fn open_apps(&self, note: &str);
     fn settings(&self) -> Settings;
+    /// The error is for the person.
+    fn save_key(&self, key: &str) -> Result<(), String>;
     /// Until the person closes it.
-    fn talk(&self, settings: &Settings, early: Vec<Event>) -> Result<(), String>;
-    /// Does this for each event that comes from now on, while the person talks.
-    fn while_talking(&self, events: Receiver<Event>, folder: &Path);
+    fn talk(&self, settings: &Settings, early: Vec<Event>);
+    /// Hears every event that comes from now on, while the person talks.
+    fn while_talking(&self, events: Receiver<Event>);
 }
 
 struct Real {
@@ -99,21 +99,34 @@ impl Body for Real {
     fn settings(&self) -> Settings {
         Settings::load() // which also keeps a new key out of the log
     }
-    fn talk(&self, settings: &Settings, early: Vec<Event>) -> Result<(), String> {
-        lightsuit_voice::talk(settings, self.overlay.clone(), self.desk.clone(), early)
+    fn save_key(&self, key: &str) -> Result<(), String> {
+        save_key(key)
     }
-    fn while_talking(&self, events: Receiver<Event>, folder: &Path) {
-        let (links, folder) = (self.links.clone(), folder.to_path_buf());
+    fn talk(&self, settings: &Settings, early: Vec<Event>) {
+        lightsuit_voice::talk(settings, self.overlay.clone(), self.desk.clone(), early);
+    }
+    fn while_talking(&self, events: Receiver<Event>) {
+        let links = self.links.clone();
         thread::spawn(move || {
             for event in events {
                 if let Event::Key { value } = event {
-                    let note = "Saved. Quit Lightsuit and open it again to use the new key.";
-                    let note = save_key(&folder, &value).map_or_else(|why| why, |()| note.into());
+                    // The assistant hears it as well, and uses it from now on. What decides for the reflexes of AI apps is
+                    // made only once.
+                    let is_google = keys::service_of(&value) == Some(keys::GEMINI);
+                    let more = if is_google { " For AI apps it counts once you have opened Lightsuit again." } else { "" };
+                    let note = save_key(&value).map_or_else(|why| why, |()| format!("Your key is saved.{more}"));
                     links.open(Press::Open, &note);
                 }
             }
         });
     }
+}
+
+/// Into the Credential Manager of Windows. How a key begins says whose it is.
+fn save_key(key: &str) -> Result<(), String> {
+    let service = keys::service_of(key).ok_or("That is no key. Copy all of it, and nothing else.")?;
+    log::keep_out(key);
+    keys::save(service, key).map_err(|why| format!("The key could not be saved: {why}"))
 }
 
 fn session(
@@ -123,25 +136,25 @@ fn session(
     updated: bool,
     events: Receiver<Event>,
     early: &mut Vec<Event>,
-) -> Result<(), String> {
+) {
     if updated {
         body.show(Command::News { state: News::Done, version: version.into(), note: String::new() });
     }
     if early.contains(&Event::Close) {
-        return Ok(());
+        return;
     }
-    if settings.gemini_key.is_empty() {
+    if !settings.has_a_key() {
         // Every AI app can use Lightsuit without a key. The person can add one anyway.
         if !updated {
             body.open_apps("");
         }
         loop {
             match events.recv() {
-                Ok(Event::Key { value }) => {
-                    save_key(&settings.data, &value)?;
-                    break;
-                }
-                Ok(Event::Close) | Err(_) => return Ok(()),
+                Ok(Event::Key { value }) => match body.save_key(&value) {
+                    Ok(()) => break,
+                    Err(why) => body.open_apps(&why),
+                },
+                Ok(Event::Close) | Err(_) => return,
                 Ok(event) => early.push(event),
             }
         }
@@ -149,25 +162,8 @@ fn session(
         body.show(Command::Assistant);
     }
     early.extend(events.try_iter());
-    body.while_talking(events, &settings.data);
-    body.talk(&settings, std::mem::take(early))
-}
-
-/// Into the file with the settings, which it makes when there is none yet.
-fn save_key(folder: &Path, key: &str) -> Result<(), String> {
-    let file = folder.join(".env");
-    let text = match fs::read_to_string(&file) {
-        Err(why) if why.kind() == io::ErrorKind::NotFound => EXAMPLE.into(),
-        other => other.map_err(|why| format!("The key could not be saved: {why}"))?,
-    };
-    let (name, mut lines) = ("GEMINI_API_KEY=", text.lines().map(str::to_string).collect::<Vec<_>>());
-    if lines.iter().all(|line| !line.starts_with(name)) {
-        lines.push(name.into());
-    }
-    lines.iter_mut().filter(|line| line.starts_with(name)).for_each(|line| *line = format!("{name}{key}"));
-    fs::write(file, lines.join("\r\n") + "\r\n").map_err(|why| format!("The key could not be saved: {why}"))?;
-    sys::remember("GEMINI_API_KEY", key); // it counts more than the file
-    Ok(())
+    body.while_talking(events);
+    body.talk(&settings, std::mem::take(early));
 }
 
 /// What the app adds to a host: connecting AI apps, and updating.
@@ -228,11 +224,11 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
-    use crate::tests::Folder;
 
-    /// Writes down what is asked of it, and takes the settings from a folder.
+    /// Writes down what is asked of it, and keeps a key only here.
+    #[derive(Default)]
     struct Made {
-        folder: Folder,
+        key: RefCell<String>,
         told: RefCell<Vec<String>>,
     }
 
@@ -253,65 +249,45 @@ mod tests {
             self.say(format!("apps {note}"));
         }
         fn settings(&self) -> Settings {
-            let text = fs::read_to_string(self.folder.join(".env")).unwrap_or_default();
-            Settings { data: self.folder.to_path_buf(), ..Settings::read(&text, |_| None) }
+            Settings { claude_key: self.key.borrow().clone(), ..Settings::default() }
         }
-        fn talk(&self, settings: &Settings, early: Vec<Event>) -> Result<(), String> {
-            self.say(format!("talk with {} after {early:?}", settings.gemini_key));
+        fn save_key(&self, key: &str) -> Result<(), String> {
+            keys::service_of(key).ok_or("no key")?;
+            *self.key.borrow_mut() = key.into();
             Ok(())
         }
-        fn while_talking(&self, _: Receiver<Event>, _: &Path) {}
+        fn talk(&self, settings: &Settings, early: Vec<Event>) {
+            self.say(format!("talk with {} after {early:?}", settings.claude_key));
+        }
+        fn while_talking(&self, _: Receiver<Event>) {}
     }
 
-    fn told(updated: bool, early: &[Event], events: &[Event]) -> (Vec<String>, Folder) {
-        let made = Made { folder: Folder::new(), told: RefCell::default() };
+    fn told(updated: bool, early: &[Event], events: &[Event]) -> Vec<String> {
+        let made = Made::default();
         let (tell, hears) = channel();
         events.iter().for_each(|event| tell.send(event.clone()).unwrap());
-        session(&made, made.settings(), "1.1", updated, hears, &mut early.to_vec()).unwrap();
-        (made.told.into_inner(), made.folder)
+        session(&made, made.settings(), "1.1", updated, hears, &mut early.to_vec());
+        made.told.into_inner()
     }
-
-    const KEY: &str = "made-up-for-this-test";
 
     #[test]
     fn it_waits_and_quits_when_asked() {
-        assert_eq!(told(false, &[], &[Event::DriveStop, Event::Close]).0, ["apps "]);
-        assert_eq!(told(false, &[Event::Close], &[]).0, Vec::<String>::new());
+        assert_eq!(told(false, &[], &[Event::DriveStop, Event::Close]), ["apps "]);
+        assert_eq!(told(false, &[Event::Close], &[]), Vec::<String>::new());
     }
 
     #[test]
     fn a_key_turns_it_into_someone_to_talk_to() {
-        let events = [Event::DriveStop, Event::Key { value: KEY.into() }, Event::DriveResume];
-        let (told, folder) = told(false, &[Event::ToggleMic], &events);
+        let key = "sk-ant-made-up-for-this-test";
+        let events =
+            [Event::DriveStop, Event::Key { value: "oops".into() }, Event::Key { value: key.into() }, Event::DriveResume];
+        let told = told(false, &[Event::ToggleMic], &events);
         let early = "[ToggleMic, DriveStop, DriveResume]";
-        assert_eq!(told, ["apps ", "Assistant", &format!("talk with {KEY} after {early}")]);
-        let text = fs::read_to_string(folder.join(".env")).unwrap();
-        assert_eq!(
-            text,
-            EXAMPLE.replace("GEMINI_API_KEY=\n", &format!("GEMINI_API_KEY={KEY}\n")).replace('\n', "\r\n")
-        );
+        assert_eq!(told, ["apps ", "apps no key", "Assistant", &format!("talk with {key} after {early}")]);
     }
 
     #[test]
     fn after_an_update_it_comes_back_without_getting_in_the_way() {
-        assert_eq!(told(true, &[], &[Event::Close]).0, ["updated to 1.1"]);
-    }
-
-    #[test]
-    fn a_new_key_takes_the_place_of_the_old_one_and_of_nothing_else() {
-        let folder = Folder::new();
-        for (before, after) in [
-            ("A=1\nGEMINI_API_KEY=old # mine\nB=2", "A=1\r\nGEMINI_API_KEY=new\r\nB=2\r\n"),
-            ("A=1", "A=1\r\nGEMINI_API_KEY=new\r\n"),
-            (
-                "# GEMINI_API_KEY=x\r\nMY_GEMINI_API_KEY=y\r\n",
-                "# GEMINI_API_KEY=x\r\nMY_GEMINI_API_KEY=y\r\nGEMINI_API_KEY=new\r\n",
-            ),
-            ("", "GEMINI_API_KEY=new\r\n"),
-        ] {
-            let file = folder.put(".env", before);
-            save_key(&folder, "new").unwrap();
-            assert_eq!(fs::read_to_string(file).unwrap(), after);
-        }
+        assert_eq!(told(true, &[], &[Event::Close]), ["updated to 1.1"]);
     }
 }

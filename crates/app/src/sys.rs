@@ -291,12 +291,6 @@ pub fn use_the_console() -> bool {
     }
 }
 
-/// For this program and all that it starts.
-pub fn remember(name: &str, value: &str) {
-    // SAFETY: on Windows, that is safe at any time. It says so where it is described.
-    unsafe { env::set_var(name, value) };
-}
-
 /// Whether somebody has given us a file or another program to read from. A person at a console types to the console's own
 /// program, which does not wait for one with windows.
 pub fn has_input() -> bool {

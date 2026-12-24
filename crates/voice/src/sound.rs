@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use crate::leash::lock;
+use crate::lock;
 
 pub const HEARS_HZ: u32 = 16_000;
 pub const SPEAKS_HZ: u32 = 24_000;

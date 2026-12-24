@@ -436,6 +436,11 @@ impl Desk {
         self.finish_if(done, |_| true);
     }
 
+    /// The same for the person's own assistant, which must not fold away what an app does.
+    pub fn finish_own(&self, session: &Session, done: bool) {
+        self.finish_if(done, |state| state.driver.as_ref().is_some_and(|driver| driver.is(session)));
+    }
+
     fn finish_if(&self, done: bool, still: impl FnOnce(&Shared) -> bool) {
         let alone = locked(&self.telling);
         let (driver, plan, at) = {

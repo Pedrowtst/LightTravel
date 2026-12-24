@@ -83,7 +83,7 @@ pub fn hear(command: Command, bar: &mut Bar, ink: &mut Ink) {
         Command::Status { state, detail } => bar.set_status(&state, &detail),
         Command::MicState { active } => bar.set_mic(active),
         Command::AudioLevel { level } => bar.set_level(level),
-        Command::PauseState { paused } => bar.set_paused(paused),
+        Command::Talks { on } => bar.talks = on,
         Command::Focus => bar.take_keyboard(),
         Command::Sharing { active } => bar.sharing = active,
         Command::Style { bg, fg } => ink.restyle(&bg, &fg),

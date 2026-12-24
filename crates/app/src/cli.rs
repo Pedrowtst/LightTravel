@@ -21,9 +21,7 @@ A body for any AI on your Windows desktop: it sees, points, clicks and types whi
 
   run       open Lightsuit (default)
               --voice           start with microphone and voice playback already on
-              --text-only       no microphone and no speaker, only writing and live video
-              --approval KIND   smart, all or auto
-              --fps NUMBER      how many pictures a second the assistant gets while things move
+              --text-only       no microphone and no speaker, only writing
               --thinking LEVEL  minimal, low, medium or high
   pairs     race Lightsuit, another AI or yourself at matching words
   connect   show or change which AI apps can use this computer
@@ -121,25 +119,17 @@ fn value<T: FromStr>(words: &[String], name: &str, usual: T) -> Result<T, String
 }
 
 /// lightsuit run: what counts this time, whatever the settings say.
-#[allow(clippy::manual_clamp)] // clamp() would keep what is not a number
 fn options(words: &[String], mut settings: Settings) -> Result<Settings, String> {
     let mut words = words.iter();
     while let Some(word) = words.next() {
         let mut one_of = |all: &[&str]| {
-            let value = words.next().filter(|value| all.is_empty() || all.contains(&value.as_str())).cloned();
-            value.ok_or_else(|| {
-                format!("{word} needs {}", if all.is_empty() { "a number".into() } else { all.join(", ") })
-            })
+            let value = words.next().filter(|value| all.contains(&value.as_str())).cloned();
+            value.ok_or_else(|| format!("{word} needs {}", all.join(", ")))
         };
         match word.as_str() {
             "--voice" => settings.voice_start = !settings.text_only,
             "--text-only" => (settings.text_only, settings.voice_start) = (true, false),
-            "--approval" => settings.approval_mode = one_of(&["smart", "all", "auto"])?,
             "--thinking" => settings.thinking = one_of(&["minimal", "low", "medium", "high"])?,
-            "--fps" => {
-                let number: f64 = one_of(&[])?.parse().map_err(|_| "--fps needs a number")?;
-                settings.active_fps = number.min(3.0).max(0.2);
-            }
             other => return Err(format!("not known: {other}")),
         }
     }
@@ -188,14 +178,14 @@ mod tests {
     #[test]
     fn what_can_be_different_this_time() {
         let run = |text| options(&words(text), Settings::default());
-        let set = run("--voice --approval all --fps 9 --thinking high").unwrap();
-        assert_eq!((set.voice_start, &*set.approval_mode, set.active_fps, &*set.thinking), (true, "all", 3.0, "high"));
+        let set = run("--voice --thinking high").unwrap();
+        assert_eq!((set.voice_start, &*set.thinking), (true, "high"));
         let set = run("--voice --text-only").unwrap();
         assert_eq!((set.voice_start, set.text_only), (false, true));
         let set = run("--text-only --voice").unwrap();
         assert_eq!((set.voice_start, set.text_only), (false, true));
-        assert_eq!(run("--approval maybe").err().unwrap(), "--approval needs smart, all, auto");
-        assert_eq!(run("--fps").err().unwrap(), "--fps needs a number");
+        assert_eq!(run("--thinking maybe").err().unwrap(), "--thinking needs minimal, low, medium, high");
+        assert_eq!(run("--thinking").err().unwrap(), "--thinking needs minimal, low, medium, high");
         assert_eq!(run("--keep-controllers").err().unwrap(), "not known: --keep-controllers");
     }
 

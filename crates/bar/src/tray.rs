@@ -41,7 +41,7 @@ const fn line(says: &'static str, talk: bool, does: fn() -> Word) -> Line {
 const LINES: [Line; 9] = [
     line("Ask Lightsuit", true, || Word::Hear(Command::Focus)),
     line("Microphone on or off", true, || Word::Say(Event::ToggleMic)),
-    line("Pause or resume actions", true, || Word::Say(Event::TogglePause)),
+    line("Let it talk, or write", true, || Word::Say(Event::ToggleTalk)),
     line("Connect AI apps", false, || Word::Say(Event::AppsOpen)),
     line("Clear the notes on screen", false, || Word::Hear(Command::ClearAnnotations)),
     line("Check for updates", false, || Word::Say(Event::UpdateLook)),

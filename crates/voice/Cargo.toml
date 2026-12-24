@@ -1,7 +1,7 @@
 # Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
 name = "lightsuit-voice"
-description = "The assistant that the person talks to"
+description = "Lightsuit's own assistant, which the person talks or writes to"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -10,19 +10,15 @@ repository.workspace = true
 
 [dependencies]
 lightsuit-bar = { path = "../bar" }
+lightsuit-brain = { path = "../brain" }
 lightsuit-eyes = { path = "../eyes" }
-lightsuit-hands = { path = "../hands" }
 lightsuit-host = { path = "../host" }
 lightsuit-policy = { path = "../policy" }
 lightsuit-settings = { path = "../settings" }
-lightsuit-sight = { path = "../sight" }
 lightsuit-web = { path = "../web" }
 lightsuit-windows = { path = "../windows" }
 serde.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
-serde_json = { workspace = true, features = ["float_roundtrip"] } # so that recorded numbers stay what they are
 
 [dependencies.windows]
 workspace = true

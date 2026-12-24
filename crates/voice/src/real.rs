@@ -1,129 +1,156 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The real bar and desktop, for what around.rs asks of them. It only passes on.
+//! The real bar, desk, sound and models, for what the assistant asks of them. It only passes on.
 
-use std::any::Any;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 
-use lightsuit_bar::talk::{Command, Kind};
-use lightsuit_eyes::{Control, Reader, Screen, Shot};
-use lightsuit_hands::{No, Opened, Step};
-use lightsuit_host::{Audit, Desk, Overlay};
+use lightsuit_bar::talk::Command;
+use lightsuit_brain::{CLAUDE_VERSION, Claude, Gemini, Mind, Reply, Wire, instructions};
+use lightsuit_host::{self as host, Audit, Halt, Overlay, Session};
 use lightsuit_settings::Settings;
-use lightsuit_sight::Picture;
-use lightsuit_windows::{self as windows, Area, Listed, Window};
+use lightsuit_web::{Client, Trouble};
 use serde_json::Value;
 
-use crate::around::{Around, Bar, Body, Diary, Eyes, Rows};
+use crate::agent::Outside;
+use crate::around::{Around, Bar, Desk, Diary};
+use crate::errands::{Minds, tools};
+use crate::{device, line, live, lock};
 
-const READING: Duration = Duration::from_millis(500); // the controls of a window that answers slowly are left out
+const PATIENCE: Duration = Duration::from_secs(20); // with a model that says nothing
+const WARM: Duration = Duration::from_secs(45); // so long a line surely stays open
+/// Helps out when nobody has given a key for the other one, or when that has no more to give.
+const CLAUDE: &str = "claude-haiku-5-5";
+const GEMINI: &str = "gemini-3.5-flash-lite";
 
 struct Real {
     overlay: Arc<Overlay>,
-    desk: Arc<Desk>,
+    desk: Arc<host::Desk>,
+    session: Session,
     audit: Audit,
-    screen: Screen,
-    reader: Reader,
 }
 
-pub fn around(settings: &Settings, overlay: Arc<Overlay>, desk: Arc<Desk>) -> Around {
-    let (audit, screen, reader) = (Audit::open(settings), Screen::new(), Reader::new());
-    let real = Arc::new(Real { overlay, desk, audit, screen, reader });
-    Around { bar: real.clone(), diary: real.clone(), eyes: real.clone(), body: real }
+pub fn around(settings: &Settings, overlay: Arc<Overlay>, desk: Arc<host::Desk>) -> Around {
+    let real = Arc::new(Real { overlay, desk, session: Session::of_the_person(), audit: Audit::open(settings) });
+    Around { bar: real.clone(), desk: real.clone(), diary: real }
 }
 
 impl Bar for Real {
     fn send(&self, command: Command) {
         self.overlay.send(command);
     }
-    fn act(&self, at: (f64, f64), size: (f64, f64), press: bool, kind: Kind) -> f64 {
-        self.overlay.act(Some(at), size, press, kind)
+}
+
+impl Desk for Real {
+    fn wants(&self, words: &str) {
+        self.session.wants(words);
+    }
+    fn wants_more(&self, words: &str) {
+        self.session.wants_more(words);
+    }
+    fn set_title(&self, title: &str) {
+        self.session.set_title(title);
+    }
+    fn act(&self, steps: &mut dyn Iterator<Item = Value>) -> Result<(Vec<Value>, bool), Halt> {
+        self.desk.act_along(&self.session, steps)
+    }
+    fn call(&self, tool: &str, args: &Value) -> Result<Vec<Value>, Halt> {
+        self.desk.call(&self.session, tool, args)
+    }
+    fn is_stopped(&self) -> bool {
+        self.desk.is_stopped()
+    }
+    fn halt(&self) {
+        self.desk.halt(&self.session);
+    }
+    fn finish(&self, done: bool) {
+        self.desk.finish_own(&self.session, done);
+    }
+    fn minimize_all(&self) {
+        lightsuit_windows::window_control("minimize_all", None);
     }
 }
 
 impl Diary for Real {
-    fn begin(&self, live_model: &str, grounding_model: &str) -> String {
-        self.audit.session(live_model, grounding_model)
+    fn begin(&self, brain: &str, ears: &str) -> String {
+        self.audit.session(brain, ears)
     }
     fn end(&self, session: &str, status: &str) {
         self.audit.end(session, status);
     }
-    fn start(&self, session: &str, service: &str, tool: &str, args: &Value) -> i64 {
-        self.audit.start(session, service, tool, args)
+}
+
+/// A line to a model that thinks. It stays open between two requests.
+struct Phone {
+    client: Client,
+    /// Something small to ask for.
+    hello: String,
+    used: Mutex<Option<Instant>>,
+}
+
+impl Phone {
+    fn new(base: &str, headers: &[(&str, &str)], hello: String) -> Arc<Phone> {
+        Arc::new(Phone { client: Client::new(base, headers, PATIENCE), hello, used: Mutex::default() })
     }
-    fn finish(&self, action: i64, milliseconds: f64, status: &str, approved: bool, error: Option<&str>) {
-        self.audit.finish(action, milliseconds, status, approved, error);
+
+    /// Opening a line takes a while, so that happens while the person still speaks.
+    fn warm_up(self: &Arc<Self>) {
+        if lock(&self.used).replace(Instant::now()).is_none_or(|used| used.elapsed() > WARM) {
+            let phone = self.clone();
+            thread::spawn(move || drop(phone.client.get(&phone.hello)));
+        }
     }
 }
 
-impl Eyes for Real {
-    fn grab(&self) -> Result<Shot, String> {
-        self.screen.grab().map_err(|unseen| unseen.text)
-    }
-    fn jpeg(&self, picture: Picture, quality: u8) -> Vec<u8> {
-        lightsuit_eyes::jpeg(picture, quality)
-    }
-    fn read(&self, shot: &Shot) -> Rows {
-        lightsuit_eyes::read_labels(shot.view()).unwrap_or_default()
+impl Wire for Phone {
+    fn ask(&self, path: &str, body: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<Reply, String> {
+        let said = self.client.stream(path, body, piece);
+        *lock(&self.used) = Some(Instant::now());
+        said.map(|reply| Reply { status: reply.status, no: reply.body }).map_err(|trouble| match trouble {
+            Trouble::TookTooLong => "it took too long".into(),
+            Trouble::Broken(words) => words,
+        })
     }
 }
 
-impl Body for Real {
-    fn turn(&self) -> Result<Box<dyn Any>, String> {
-        self.desk.turn("Gemini").map(|turn| Box::new(turn) as Box<dyn Any>).map_err(|halt| halt.0)
+/// The models for which there is a key, the chosen one first.
+fn minds(settings: &Settings) -> (Minds, Vec<Arc<Phone>>) {
+    let (tools, words, chosen) = (tools(), instructions(), settings.brain_model.as_str());
+    let thinking = if settings.thinking == "minimal" { "quick" } else { &settings.thinking };
+    let (mut minds, mut phones): (Minds, _) = (vec![], vec![]);
+    if !settings.claude_key.is_empty() {
+        let model = if chosen.starts_with("claude") { chosen } else { CLAUDE };
+        let headers = [("x-api-key", settings.claude_key.as_str()), ("anthropic-version", CLAUDE_VERSION)];
+        let phone = Phone::new("https://api.anthropic.com", &headers, format!("/v1/models/{model}"));
+        minds.push(Box::new(Claude::new(phone.clone(), model, thinking, &words, &tools)) as Box<dyn Mind>);
+        phones.push(phone);
     }
-    fn front_window(&self) -> Window {
-        windows::front_window()
+    if !settings.gemini_key.is_empty() {
+        let model = if chosen.starts_with("gemini") { chosen } else { GEMINI };
+        let headers = [("x-goog-api-key", settings.gemini_key.as_str())];
+        let google = "https://generativelanguage.googleapis.com";
+        let phone = Phone::new(google, &headers, format!("/v1beta/models/{model}"));
+        minds.push(Box::new(Gemini::new(phone.clone(), model, thinking, &words, &tools)));
+        phones.push(phone);
     }
-    fn front_app(&self) -> Window {
-        windows::front_app()
+    if chosen.starts_with("gemini") {
+        minds.reverse();
+        phones.reverse();
     }
-    fn is_ours(&self, window: Window) -> bool {
-        windows::is_ours(window)
-    }
-    fn windows(&self) -> Vec<Listed> {
-        windows::list_top_windows()
-    }
-    fn window_at(&self, x: i32, y: i32) -> Window {
-        windows::window_at(x.into(), y.into())
-    }
-    fn frame_of(&self, window: Window) -> Area {
-        windows::frame_of(window)
-    }
-    fn is_terminal(&self, window: Window) -> bool {
-        windows::is_terminal(window, true)
-    }
-    fn main_screen(&self) -> Area {
-        // Windows counts the pixels of the desktop from its upper left corner.
-        let screens = windows::screens();
-        let main = screens.iter().find(|(all, _)| (all.left, all.top) == (0, 0)).or(screens.first());
-        main.map_or(Area::default(), |(all, _)| *all)
-    }
-    fn window_control(&self, action: &str, title: Option<&str>) -> Value {
-        windows::window_control(action, title)
-    }
-    fn open(&self, target: &str) -> Opened {
-        lightsuit_hands::open_app_or_url(target, false)
-    }
-    fn controls(&self, window: Window) -> Vec<Control> {
-        self.reader.controls(window, READING)
-    }
-    fn wait_turn(&self, window: Window) -> Result<(), No> {
-        self.desk.hands().wait_turn(window)
-    }
-    fn click(&self, window: Window, x: i32, y: i32, button: &str, count: u32) -> Result<(), No> {
-        self.desk.hands().click(window, x, y, button, count).map(|_| ())
-    }
-    fn write(&self, window: Window, text: &str) -> Result<(), No> {
-        self.desk.hands().write(window, text).map(|_| ())
-    }
-    fn press(&self, window: Window, keys: &[String]) -> Result<(), No> {
-        self.desk.hands().press(window, keys).map(|_| ())
-    }
-    fn draw(&self, window: Window, way: &[Step]) -> Result<(), No> {
-        self.desk.hands().draw(window, way, &mut |_, _| {}).map(|_| ())
-    }
-    fn scroll(&self, window: Window, x: i32, y: i32, direction: &str, amount: i32) -> Result<(), No> {
-        self.desk.hands().scroll(window, x, y, direction, amount).map(|_| ())
+    (minds, phones)
+}
+
+pub fn outside() -> Outside {
+    let first = Arc::new(Mutex::new(None::<Arc<Phone>>));
+    let theirs = first.clone();
+    Outside {
+        dials: Box::new(|key, setup, tell| line::dial(live::GOOGLE, key, setup, tell)),
+        opens_sound: Box::new(device::open),
+        minds: Box::new(move |settings| {
+            let (minds, phones) = minds(settings);
+            *lock(&theirs) = phones.into_iter().next();
+            minds
+        }),
+        warms_up: Box::new(move || lock(&first).iter().for_each(Phone::warm_up)),
     }
 }

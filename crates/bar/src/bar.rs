@@ -211,6 +211,7 @@ pub struct Bar {
 
     pub assistant: bool, // the person can talk to it. Else it appears only while an AI works
     pub busy: bool,
+    pub talks: bool, // it answers aloud, and otherwise it writes
     pub sharing: bool,
     pub drive: Drive,
     pub trouble: String,
@@ -262,6 +263,7 @@ impl Bar {
             wishes: vec![],
             assistant,
             busy: false,
+            talks: false,
             sharing: false,
             drive: Drive::default(),
             trouble: String::new(),
@@ -1148,10 +1150,6 @@ impl Bar {
             self.trouble.clear();
         }
         self.sync();
-    }
-
-    pub fn set_paused(&mut self, paused: bool) {
-        self.field.placeholder = if paused { "Paused" } else { "Ask anything" }.to_owned();
     }
 
     pub fn set_mic(&mut self, on: bool) {
