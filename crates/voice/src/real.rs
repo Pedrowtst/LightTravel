@@ -1,6 +1,7 @@
 // LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The real bar, desk, sound and models, for what the assistant asks of them. It only passes on.
 
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -18,6 +19,7 @@ use crate::errands::{Minds, tools};
 use crate::{device, line, live, lock};
 
 const PATIENCE: Duration = Duration::from_secs(20); // with a model that says nothing
+const ASKS: Duration = Duration::from_millis(20); // between two looks whether its answer is still wanted
 const WARM: Duration = Duration::from_secs(45); // so long a line surely stays open
 /// Helps out when nobody has given a key for the other one, or when that has no more to give.
 const CLAUDE: &str = "claude-haiku-5-5";
@@ -91,7 +93,7 @@ impl Diary for Real {
 
 /// A line to a model that thinks. It stays open between two requests.
 struct Phone {
-    client: Client,
+    client: Arc<Client>,
     /// Something small to ask for.
     hello: String,
     used: Mutex<Option<Instant>>,
@@ -99,7 +101,8 @@ struct Phone {
 
 impl Phone {
     fn new(base: &str, headers: &[(&str, &str)], hello: String) -> Arc<Phone> {
-        Arc::new(Phone { client: Client::new(base, headers, PATIENCE), hello, used: Mutex::default() })
+        let client = Arc::new(Client::new(base, headers, PATIENCE));
+        Arc::new(Phone { client, hello, used: Mutex::default() })
     }
 
     /// Opening a line takes a while, so that happens while the person still speaks.
@@ -111,14 +114,34 @@ impl Phone {
     }
 }
 
+/// What comes of a question to a model.
+enum Came {
+    Piece(Vec<u8>),
+    End(Result<lighttravel_web::Reply, Trouble>),
+}
+
 impl Wire for Phone {
+    /// On a thread of its own, because a model says nothing for most of a second, and whoever goes on speaking meanwhile must
+    /// not wait for an answer that nobody wants any more.
     fn ask(&self, path: &str, body: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<Reply, String> {
-        let said = self.client.stream(path, body, piece);
+        let (client, path, body, (give, get)) = (self.client.clone(), path.to_owned(), body.to_owned(), channel());
+        thread::spawn(move || {
+            let said = client.stream(&path, &body, &mut |part| give.send(Came::Piece(part.to_vec())).is_ok());
+            let _ = give.send(Came::End(said));
+        });
         *lock(&self.used) = Some(Instant::now());
-        said.map(|reply| Reply { status: reply.status, no: reply.body }).map_err(|trouble| match trouble {
-            Trouble::TookTooLong => "it took too long".into(),
-            Trouble::Broken(words) => words,
-        })
+        let unwanted = Ok(Reply { status: 200, no: vec![] });
+        loop {
+            match get.recv_timeout(ASKS) {
+                Ok(Came::Piece(part)) if !piece(&part) => return unwanted,
+                Err(RecvTimeoutError::Timeout) if !piece(&[]) => return unwanted,
+                Ok(Came::Piece(_)) | Err(RecvTimeoutError::Timeout) => {}
+                Ok(Came::End(Ok(reply))) => return Ok(Reply { status: reply.status, no: reply.body }),
+                Ok(Came::End(Err(Trouble::TookTooLong))) => return Err("it took too long".into()),
+                Ok(Came::End(Err(Trouble::Broken(words)))) => return Err(words),
+                Err(RecvTimeoutError::Disconnected) => return Err("the line broke".into()),
+            }
+        }
     }
 }
 

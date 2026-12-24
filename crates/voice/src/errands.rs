@@ -1,16 +1,19 @@
 // LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Works off what the person wants, one request after the other, on a thread of its own: a model thinks, and the desk does
 //! it. What needs no thought is done without a model.
+//!
+//! A request can begin before the person has finished. Then a model thinks about it already, and all that it wants done waits
+//! at a gate, until they have finished or go on.
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use lighttravel_brain::{self as brain, Done, End, Errand, Hands, Mind, News, Part, Trouble, Used};
 use lighttravel_host::Halt;
-use lighttravel_settings::log::note;
+use lighttravel_settings::log::{note, today};
 use serde_json::{Value, json};
 
 use crate::around::Desk;
@@ -39,12 +42,54 @@ pub struct Request {
     wish: Mutex<(String, bool)>,
     more: Mutex<Vec<String>>,
     stopped: AtomicBool,
+    gate: Mutex<Gate>,
+    opens: Condvar,
+}
+
+/// In front of everything that the person could see.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Gate {
+    Closed,
+    Open,
+    /// Something has gone through.
+    Passed,
 }
 
 impl Request {
-    pub fn new(number: u64, words: &str, wish: &str, steps: Vec<Value>) -> Arc<Request> {
+    /// is_sure: they have finished, so that it may happen at once.
+    pub fn new(number: u64, words: &str, wish: &str, steps: Vec<Value>, is_sure: bool) -> Arc<Request> {
         let (words, wish) = (words.to_owned(), Mutex::new((wish.to_owned(), false)));
-        Arc::new(Request { number, words, steps, wish, more: Mutex::default(), stopped: AtomicBool::new(false) })
+        let gate = Mutex::new(if is_sure { Gate::Open } else { Gate::Closed });
+        let (more, stopped, opens) = Default::default();
+        Arc::new(Request { number, words, steps, wish, more, stopped, gate, opens })
+    }
+
+    /// They have finished, or go on after all. What has begun already goes on in both cases.
+    pub fn is_sure(&self, sure: bool) {
+        let mut gate = lock(&self.gate);
+        if *gate != Gate::Passed {
+            *gate = if sure { Gate::Open } else { Gate::Closed };
+        }
+        self.opens.notify_all();
+    }
+
+    /// Whether they may have seen something of it.
+    pub fn has_begun(&self) -> bool {
+        *lock(&self.gate) == Gate::Passed
+    }
+
+    /// Waits until it may happen. False when nobody wants it any more.
+    fn may_begin(&self) -> bool {
+        let mut gate = lock(&self.gate);
+        while *gate == Gate::Closed && !self.is_stopped() {
+            let waited = self.opens.wait_timeout(gate, Duration::from_millis(100));
+            gate = waited.unwrap_or_else(PoisonError::into_inner).0;
+        }
+        if self.is_stopped() {
+            return false;
+        }
+        *gate = Gate::Passed;
+        true
     }
 
     /// They want something else, or something more.
@@ -64,6 +109,7 @@ impl Request {
 
     pub fn stop(&self) {
         self.stopped.store(true, SeqCst);
+        self.opens.notify_all();
     }
 
     /// What was added and nobody has heard.
@@ -136,6 +182,7 @@ impl Worker {
                 }
                 Order::Do(request) => {
                     let (end, used) = self.work_off(&request);
+                    self.seen.take_if(|_| request.has_begun()); // it looks different now
                     (self.tell)(request.number, What::Ends(end, used));
                 }
             }
@@ -151,7 +198,9 @@ impl Worker {
             self.desk.wants(&wish.0);
             wish.1 = true;
         }
-        let mut seen = self.seen.take().filter(|(_, at)| at.elapsed() < FRESH).map(|(seen, _)| seen);
+        // It stays for the next thought, when nothing comes of this one.
+        self.seen.take_if(|(_, at)| at.elapsed() >= FRESH);
+        let mut seen = self.seen.as_ref().map(|(seen, _)| seen.clone());
         let mut acted = false;
         if !request.steps.is_empty() {
             match self.by_hand(request) {
@@ -169,14 +218,19 @@ impl Worker {
             let Some((mind, _)) = self.minds.get_mut(at) else {
                 return (End::Trouble(Trouble::Key("there is none".into())), all);
             };
-            let mut parts = seen.take().unwrap_or_else(|| look(&*self.desk));
+            let mut parts = seen.take().unwrap_or_else(|| {
+                let seen = look(&*self.desk);
+                self.seen = Some((seen.clone(), Instant::now()));
+                seen
+            });
+            parts.insert(0, Part::Words(format!("({})", today())));
             parts.extend(std::mem::take(&mut self.before).into_iter().map(|what| Part::Words(format!("({what})"))));
             if acted {
                 parts.push(Part::Words(
                     "(Some of this is done already. Look at the screen, and go on from there.)".into(),
                 ));
             }
-            let hands = AtTheDesk { desk: &*self.desk, acted: AtomicBool::new(acted) };
+            let hands = AtTheDesk { desk: &*self.desk, request, acted: AtomicBool::new(acted) };
             let mut errand = Errand {
                 mind: &mut **mind,
                 hands: &hands,
@@ -223,6 +277,9 @@ impl Worker {
     /// Does what needs no thought. The error says what went wrong, and then a model has to find another way.
     fn by_hand(&mut self, request: &Request) -> Result<End, String> {
         self.desk.set_title(request.words.trim_end_matches(['.', '!', ' ']));
+        if !request.may_begin() {
+            return Ok(End::Stopped);
+        }
         (self.tell)(request.number, What::News(News::Acts));
         let steps = request.steps.iter().cloned().chain([json!({"finished": true})]);
         let done = self.desk.act(&mut steps.take_while(|_| !request.is_stopped()));
@@ -246,10 +303,15 @@ impl Worker {
 /// What a model gets to see of the desk, and how it works there.
 struct AtTheDesk<'a> {
     desk: &'a dyn Desk,
+    request: &'a Request,
     acted: AtomicBool,
 }
 
 impl AtTheDesk<'_> {
+    fn stopped(&self) -> Done {
+        Done { parts: vec![], failed: true, halted: true }
+    }
+
     fn no(&self, Halt(why): Halt) -> Done {
         Done { parts: vec![Part::Words(why)], failed: true, halted: self.desk.is_stopped() }
     }
@@ -261,6 +323,9 @@ impl Hands for AtTheDesk<'_> {
     }
 
     fn act(&self, steps: &mut dyn Iterator<Item = Value>) -> Done {
+        if !self.request.may_begin() {
+            return self.stopped();
+        }
         self.acted.store(true, SeqCst);
         match self.desk.act(steps) {
             Ok((content, well)) => Done { parts: parts(content), failed: !well, halted: false },
@@ -273,6 +338,9 @@ impl Hands for AtTheDesk<'_> {
             let finished = (args["finished"] == true).then(|| json!({"finished": true}));
             let steps = args["steps"].as_array().into_iter().flatten().cloned();
             return self.act(&mut steps.chain(finished));
+        }
+        if tool != "look" && !self.request.may_begin() {
+            return self.stopped();
         }
         self.acted.fetch_or(tool == "react", SeqCst);
         match self.desk.call(tool, args) {
@@ -302,10 +370,12 @@ fn parts(content: Vec<Value>) -> Vec<Part> {
 }
 
 /// What a model can call: the same that AI apps get, and with an act it says what that is about and whether it is the last.
+/// Besides, it can answer, or say that there is nothing to do.
 pub fn tools() -> Value {
     let mut tools: Value = serde_json::from_str(texts::TOOLS).expect("a test reads them");
     if let Some(all) = tools.as_array_mut() {
         all.retain(|tool| tool["name"] != "listen"); // it hears them anyway
+        all.extend(brain::replies());
     }
     for tool in tools.as_array_mut().into_iter().flatten() {
         let name = tool["name"].take();

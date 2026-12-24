@@ -79,6 +79,24 @@ fn now() -> String {
     String::new()
 }
 
+/// What day and time it is here, and in the time that is the same everywhere, for a model that has no clock.
+#[cfg(windows)]
+pub fn today() -> String {
+    use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
+    const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    // SAFETY: they only give back the time.
+    let [here, there] = unsafe { [GetLocalTime(), GetSystemTime()] }.map(|t| {
+        let day = DAYS[usize::from(t.wDayOfWeek) % 7];
+        format!("{day} {}-{:02}-{:02} {:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute)
+    });
+    format!("Here it is {here}. UTC is {there}.")
+}
+
+#[cfg(not(windows))]
+pub fn today() -> String {
+    String::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

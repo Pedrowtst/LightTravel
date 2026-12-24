@@ -134,7 +134,8 @@ struct Model(Arc<World>);
 impl Mind for Model {
     fn hear(&mut self, parts: Vec<Part>) {
         let words = parts.into_iter().filter_map(|part| if let Part::Words(words) = part { Some(words) } else { None });
-        lock(&self.0.heard).extend(words);
+        let is_no_clock = |words: &String| !words.starts_with("(Here it is ");
+        lock(&self.0.heard).extend(words.filter(is_no_clock));
     }
     fn learn(&mut self, outcomes: Vec<Outcome>, more: Vec<Part>) {
         outcomes.into_iter().for_each(|outcome| self.hear(outcome.parts));
@@ -168,6 +169,31 @@ fn acts(about: &'static str, targets: &'static [&'static str], finished: bool) -
             }
         }
         let args = Some(json!({"about": about, "steps": steps, "finished": finished}));
+        Ok(Thought { calls: vec![Call { id: "1".into(), tool: "act".into(), args }], ..Thought::default() })
+    })
+}
+
+/// Has nothing to say to that.
+fn silence() -> Thinks {
+    Box::new(|_| {
+        let call = Call { id: "1".into(), tool: "stay_silent".into(), args: Some(json!({})) };
+        Ok(Thought { calls: vec![call], ..Thought::default() })
+    })
+}
+
+/// So many steps, each a little later than the one before.
+fn slowly(about: &'static str, many: usize) -> Thinks {
+    Box::new(move |tell| {
+        tell(Said::Begins);
+        tell(Said::About(about.into()));
+        let step = |i: usize| json!({"do": "click", "target": i.to_string()});
+        for i in 0..many {
+            if !tell(Said::Step(0, i, step(i))) {
+                return Err(Trouble::Stopped);
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        let args = Some(json!({"about": about, "steps": (0..many).map(step).collect::<Vec<_>>(), "finished": true}));
         Ok(Thought { calls: vec![Call { id: "1".into(), tool: "act".into(), args }], ..Thought::default() })
     })
 }
@@ -261,12 +287,26 @@ impl Scene {
         self.presses(Event::UserText { text: text.into() });
     }
 
-    /// Somebody says something for so many blocks of 40 ms, in a quiet room.
-    fn speaks(&self, blocks: usize) {
-        for i in 0..blocks + 10 {
-            let level = if i < blocks { 0.3 } else { 0.003 };
+    /// So many blocks of 40 ms from the microphone. For LightTravel, time passes with them, and not by the clock.
+    fn hears(&self, blocks: usize, level: f64) {
+        for i in 0..blocks {
             self.door.send(News::Heard(Ear::Sound(vec![i as u8; 4], level))).unwrap();
         }
+    }
+
+    /// Somebody says something for as many blocks.
+    fn speaks(&self, blocks: usize) {
+        self.hears(blocks, 0.3);
+    }
+
+    /// And then nothing, in a quiet room.
+    fn pauses(&self, seconds: f64) {
+        self.hears((seconds / 0.04).round() as usize, 0.003);
+    }
+
+    /// Until a model has thought about these words.
+    fn thinks_about(&self, words: &str) {
+        self.until(words, |world| lock(&world.heard).iter().any(|heard| heard == words));
     }
 
     /// The newest line, once there are so many.
@@ -334,6 +374,10 @@ impl Wire {
     }
     fn hears(&self, words: &str) {
         self.says(json!({"serverContent": {"inputTranscription": {"text": words}}}));
+    }
+    /// What it has written down so far, while they still speak.
+    fn drafts(&self, words: &str) {
+        self.says(json!({"serverContent": {"interimInputTranscription": {"text": words}}}));
     }
     fn breaks(&self, why: &str) {
         lock(&self.tells)(In::Gone(why.into()));
@@ -409,17 +453,170 @@ fn a_sentence_is_heard_understood_and_done() {
     let scene = heard(settings(), vec![acts("Circle", &["Brush"], true)]);
     let line = scene.line(1);
     assert_eq!(line.setup["setup"]["model"], "models/gemini-transcribe-live-1");
+    scene.pauses(1.0);
     scene.speaks(20);
-    let sent = scene.sentence(&line);
-    assert_eq!((sent[0].as_str(), sent.last().unwrap().as_str()), (live::BEGINS, live::ENDS));
-    assert!((20..=30).contains(&sent.len()), "nothing goes out while nobody speaks: {}", sent.len());
-    assert_eq!(scene.world.warmed.load(SeqCst), 1);
-    line.says(json!({"serverContent": {"interimInputTranscription": {"text": "Draw a"}}}));
-    line.hears("Draw a circle.");
-    line.says(json!({"voiceActivity": {"type": "ACTIVITY_END"}}));
+    line.drafts("Draw a");
+    scene.pauses(0.5);
+    line.drafts("Draw a circle.");
+    scene.pauses(0.5);
     let did = scene.did_until("finish true");
     assert_eq!(did, ["wants \"\"", "look", "wants \"Draw a circle.\"", "title Circle", "click Brush", "finish true"]);
+    assert_eq!(scene.world.warmed.load(SeqCst), 1);
     scene.until_state("LISTENING");
+    // The line hears on for a while, because it loses words when it is cut too early.
+    assert!(!lock(&line.sent).iter().any(|sent| sent == live::ENDS));
+    scene.pauses(20.0);
+    let sent = scene.sentence(&line);
+    assert_eq!((sent[0].as_str(), sent.last().unwrap().as_str()), (live::BEGINS, live::ENDS));
+    assert!((80..=95).contains(&sent.len()), "nothing goes out while nobody speaks: {}", sent.len());
+    line.hears("Draw a circle.");
+    line.says(json!({"voiceActivity": {"type": "ACTIVITY_END"}}));
+    scene.speaks(10);
+    scene.until("the next sentence", |_| lock(&line.sent).first().is_some_and(|first| first == live::BEGINS));
+    assert_eq!(lock(&scene.world.did).len(), 0, "nothing is done twice");
+}
+
+#[test]
+fn whoever_pauses_in_a_sentence_is_not_interrupted() {
+    let scene = heard(
+        settings(),
+        vec![
+            acts("A circle", &["Circle"], true),
+            says("Of what?"),
+            acts("Both", &["Both"], true),
+            says("Canberra."),
+            says("It rains."),
+        ],
+    );
+    let line = scene.line(1);
+    // It has an idea already, and nobody sees that, because they go on.
+    scene.speaks(20);
+    line.drafts("Draw a circle.");
+    scene.pauses(0.7);
+    scene.thinks_about("Draw a circle.");
+    scene.until_state("LISTENING");
+    scene.speaks(20);
+    line.drafts("Draw a circle. What is the capital?");
+    scene.pauses(1.2);
+    scene.thinks_about("Draw a circle. What is the capital?");
+    scene.speaks(20);
+    line.drafts("Draw a circle and a house.");
+    scene.pauses(1.0);
+    let did = scene.did_until("finish true");
+    assert!(did.contains(&"click Both".to_owned()) && !did.contains(&"click Circle".to_owned()), "{did:?}");
+    assert_eq!(scene.wrote(), "");
+    // What was done does not come again, and what comes after it does.
+    scene.speaks(20);
+    line.drafts("Draw a circle and a house. And what is the capital of Australia?");
+    scene.pauses(1.0);
+    scene.thinks_about("And what is the capital of Australia?");
+    scene.pauses(0.2);
+    assert_eq!(scene.wrote(), "", "nobody wants to read while they may go on");
+    scene.pauses(0.4);
+    scene.until("the answer", |_| scene.wrote() == "Canberra.");
+}
+
+#[test]
+fn half_a_sentence_and_a_remark_get_no_answer() {
+    let scene =
+        heard(settings(), vec![silence(), acts("Find it", &["Andrew"], true), silence(), silence(), says("Yes.")]);
+    let line = scene.line(1);
+    scene.speaks(20);
+    line.drafts("I want you to");
+    scene.pauses(2.0);
+    assert!(lock(&scene.world.heard).is_empty(), "nobody has to think about that yet");
+    scene.pauses(0.5);
+    scene.thinks_about("I want you to");
+    scene.speaks(20);
+    line.drafts("I want you to find the mail from Andrew.");
+    scene.pauses(1.0);
+    let did = scene.did_until("finish true");
+    assert!(did.contains(&"click Andrew".to_owned()), "all of it was heard once more: {did:?}");
+    // Remarks. The same words are not thought about twice, and the next ones not without them.
+    scene.speaks(20);
+    line.drafts("I want you to find the mail from Andrew. It is not very smart.");
+    scene.pauses(1.0);
+    scene.thinks_about("It is not very smart.");
+    scene.until_state("LISTENING");
+    scene.pauses(1.0);
+    scene.speaks(20);
+    line.drafts("I want you to find the mail from Andrew. It is not very smart. Hm, or is it?");
+    scene.pauses(1.0);
+    scene.thinks_about("It is not very smart. Hm, or is it?");
+    assert_eq!(scene.wrote(), "");
+    assert_eq!(lock(&scene.world.heard).iter().filter(|heard| *heard == "It is not very smart.").count(), 1);
+}
+
+#[test]
+fn what_needs_no_thought_does_not_wait_for_the_rest() {
+    let scene = heard(settings(), vec![acts("A circle", &["Circle"], true)]);
+    let line = scene.line(1);
+    scene.speaks(20);
+    line.drafts("Open Paint.");
+    scene.pauses(0.7);
+    assert_eq!(scene.did_until("finish true").last().unwrap(), "finish true");
+    scene.speaks(20);
+    line.drafts("Open Paint and draw a circle.");
+    scene.pauses(1.0);
+    scene.did_until("click Circle");
+    let heard = lock(&scene.world.heard).join("\n");
+    assert!(heard.contains("(LightTravel has just done this for them: Open Paint.)"), "{heard}");
+    assert!(heard.contains("\nand draw a circle.") && !heard.contains("\nOpen Paint"), "{heard}");
+}
+
+#[test]
+fn more_words_go_to_what_is_being_done() {
+    let scene = heard(settings(), vec![slowly("Write", 40), acts("To Marta", &["Marta"], true)]);
+    let line = scene.line(1);
+    scene.speaks(20);
+    line.drafts("Write to Andrew.");
+    scene.pauses(1.0);
+    scene.did_until("click 0");
+    scene.speaks(20);
+    line.drafts("Write to Andrew. No, to Marta.");
+    scene.pauses(1.0);
+    let did = scene.did_until("finish true");
+    assert!(
+        did.contains(&"wants more \"No, to Marta.\"".to_owned()) && did.contains(&"click Marta".to_owned()),
+        "{did:?}"
+    );
+    assert!(!did.contains(&"click 39".to_owned()), "the other steps do not count any more");
+    scene.speaks(5);
+    line.drafts("Write to Andrew. No, to Marta. Stop!");
+    scene.until_state("LISTENING");
+}
+
+#[test]
+fn stop_is_heard_in_the_middle_of_everything() {
+    let scene = heard(settings(), vec![slowly("Write", 400)]);
+    let line = scene.line(1);
+    scene.speaks(20);
+    line.drafts("Write a book.");
+    scene.pauses(1.0);
+    scene.did_until("click 0");
+    scene.speaks(5);
+    line.drafts("Write a book. Stop.");
+    scene.did_until("halt");
+    scene.until_state("LISTENING");
+}
+
+#[test]
+fn a_new_sentence_waits_until_the_last_one_is_written_down() {
+    let scene = heard(settings(), vec![says("Yes."), says("No.")]);
+    let line = scene.line(1);
+    scene.speaks(20);
+    scene.pauses(3.0);
+    scene.sentence(&line);
+    scene.speaks(20);
+    scene.pauses(1.0);
+    scene.until_state("LISTENING");
+    assert!(lock(&line.sent).is_empty(), "or Google would lose it");
+    line.hears("Is it raining?");
+    line.says(json!({"voiceActivity": {"type": "ACTIVITY_END"}}));
+    scene.until("the rest", |_| lock(&line.sent).first().is_some_and(|first| first == live::BEGINS));
+    line.drafts("And tomorrow?");
+    scene.pauses(1.0);
+    scene.thinks_about("Is it raining? And tomorrow?");
 }
 
 #[test]
@@ -434,6 +631,7 @@ fn the_light_follows_voices_and_no_noise() {
         hears(level); // the room, and somebody who puts a cup on the table
     }
     scene.speaks(20);
+    scene.pauses(1.0);
     scene.sentence(&scene.line(1));
     scene.until("silence", |_| levels().last() == Some(&0.0));
     assert_eq!(levels(), [0.3, 0.003, 0.0], "from the first word to the end of the last one");
@@ -449,14 +647,17 @@ fn the_last_draft_counts_when_the_whole_sentence_never_comes() {
     let line = scene.line(1);
     for (draft, answer) in [("Is it raining", "Yes."), ("And tomorrow", "Yes.?")] {
         scene.speaks(10);
+        scene.pauses(3.0);
         scene.sentence(&line);
-        line.says(json!({"serverContent": {"interimInputTranscription": {"text": draft}}}));
+        line.drafts(draft);
         line.says(json!({"voiceActivity": {"type": "ACTIVITY_END"}}));
         scene.until(draft, |_| scene.wrote() == answer);
         scene.until_state("LISTENING");
     }
     // Only a noise, and a hum. The next real words are the only ones that anybody thinks about.
     scene.speaks(10);
+    scene.pauses(3.0);
+    scene.sentence(&line);
     line.says(json!({"voiceActivity": {"type": "ACTIVITY_END"}}));
     line.hears("Hmm...");
     line.hears("Thanks");
@@ -469,6 +670,7 @@ fn a_line_that_breaks_hears_it_all_once_more() {
     let first = scene.line(1);
     first.breaks("1000 bye"); // nobody has said anything, so nobody notices
     scene.speaks(20);
+    scene.pauses(3.0);
     let second = scene.line(2);
     let sent = scene.sentence(&second);
     second.breaks("1006 ");
@@ -478,6 +680,7 @@ fn a_line_that_breaks_hears_it_all_once_more() {
     scene.until("an answer", |_| scene.wrote() == "Yes.");
     // A key that is not good any more is said once, and not tried again.
     scene.speaks(20);
+    scene.pauses(3.0);
     scene.sentence(&third);
     third.breaks("401 UNAUTHENTICATED \"your key\"");
     scene.until("the reason", |_| scene.wrote().contains("does not know your key"));
@@ -524,6 +727,7 @@ fn it_talks_when_they_want_that() {
     let line = scene.line(1);
     assert_eq!(line.setup["setup"]["model"], "models/gemini-live-1");
     scene.speaks(20);
+    scene.pauses(1.0);
     scene.sentence(&line);
     line.hears("Do I have new");
     line.hears(" mails?");
@@ -559,7 +763,8 @@ fn an_ai_app_gets_what_they_say() {
     scene.world.has_partner.store(true, SeqCst);
     scene.types("draw a house");
     scene.speaks(20);
-    scene.line(1).hears("with a red roof");
+    scene.line(1).drafts("with a red roof");
+    scene.pauses(2.0);
     let did = scene.did_until("passes on \"with a red roof\" for \"with a red roof\"");
     assert_eq!(did.len(), 2, "and nobody looks at the screen for it: {did:?}");
     assert_eq!(did[0], "passes on \"draw a house\" for \"draw a house\"");
@@ -585,6 +790,7 @@ fn it_says_aloud_what_an_ai_app_has_to_say() {
     };
     let wants = |call: &str| {
         scene.speaks(20);
+        scene.pauses(1.0);
         scene.sentence(&line);
         line.hears("Open, uh, Paint");
         let call = json!({"id": call, "name": "do", "args": {"request": "Open Paint"}});
@@ -662,7 +868,7 @@ fn a_conversation_that_is_not_understood_begins_anew() {
 fn what_a_model_can_call_makes_sense() {
     let tools = tools();
     let names: Vec<_> = tools.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["look", "act", "react", "show"]);
+    assert_eq!(names, ["look", "act", "react", "show", "answer", "hear_on", "stay_silent"]);
     let act = &tools[1]["inputSchema"];
     assert_eq!(act["required"], json!(["about", "steps", "finished"]));
     assert!(

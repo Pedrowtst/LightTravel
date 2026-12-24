@@ -7,6 +7,9 @@
 //!
 //! When the person works with an AI app through the bar, that app gets what they say, and this only hears and speaks for it.
 //!
+//! While they speak, every pause is weighed: a breath, or the end? LightTravel thinks ahead in it, and shows nothing until they
+//! have finished. See turn.rs for how it knows.
+//!
 //! Everything that happens comes through one door and is worked off one after the other. So nothing in here has to be locked,
 //! and nothing waits where it could not be stopped.
 
@@ -21,17 +24,19 @@ use lighttravel_eyes::{norm, now};
 use lighttravel_policy::{STOP_WORDS, Simple, simple_request};
 use lighttravel_settings::Settings;
 use lighttravel_settings::log::note;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::around::Around;
 use crate::errands::{Errands, Minds, Request, What, excuse, summary};
 use crate::line::{In, Line};
 use crate::live::{self, from_base64};
 use crate::sound::{Ear, OpensSound, Silence, Sound};
-use crate::speech::{Heard, Speech, is_unfinished};
+use crate::speech::{BLOCK_S, Heard, LISTENS, Speech, TALKS, is_unfinished};
+use crate::turn::{LOOKS, NO_WORD, SLOW, Turn, WRITES, is_enough, patience};
 
 const CONNECT_S: f64 = 12.0;
-const WORDS_S: f64 = 3.0; // after a sentence, until its words have to be there
+const WORDS_S: f64 = 1.5; // after a sentence, until its last words have to be there
+const LONG_AGO_S: f64 = 8.0; // after that much quiet, they begin with something else
 const SPOKEN_S: f64 = 0.1; // between two looks whether it still speaks
 const TRIES: u32 = 3; // to get a sentence through on a line that breaks
 const MICROPHONE: &str = "microphone"; // the number of the question whether LightTravel may hear the person
@@ -79,6 +84,37 @@ struct Work {
     since: Instant,
     /// How long it took until something happened.
     first: Option<Duration>,
+    /// Nothing when they have typed it.
+    heard: Option<Said>,
+    /// It is over, but they have not seen its answer yet.
+    over: Option<(End, Used)>,
+}
+
+/// What somebody has said out loud, and it was thought about before anybody knew whether that was all.
+struct Said {
+    /// As norm() writes it.
+    plain: String,
+    /// Everything from the beginning of their sentence, word for word.
+    all: Vec<String>,
+    /// They have finished.
+    is_sure: bool,
+    /// It takes so long that they want to know whether it goes on. Before that, the bar says nothing of a mere thought.
+    is_slow: bool,
+    /// They have seen something of it, so it cannot be forgotten any more.
+    is_seen: bool,
+}
+
+impl Said {
+    fn is_shown(&self) -> bool {
+        self.is_seen || self.is_slow
+    }
+}
+
+impl Work {
+    /// Nobody has seen anything of it, so they can still change their mind.
+    fn is_only_a_thought(&self) -> bool {
+        self.heard.as_ref().is_some_and(|heard| !heard.is_seen) && !self.request.has_begun()
+    }
 }
 
 pub struct Agent {
@@ -94,6 +130,14 @@ pub struct Agent {
     /// Whether the microphone is on.
     hears: bool,
     speech: Speech,
+    /// What they say right now, for the model that only writes it down.
+    turn: Turn,
+    /// Seconds of sound since the microphone went on.
+    clock: f64,
+    /// It has looked at the screen in this pause.
+    looked: bool,
+    /// What they say while the last sentence is still being written down. Nothing would hear it now.
+    waiting: Vec<String>,
     silence: Silence,
     /// How loud the bar thinks that somebody speaks.
     level: f64,
@@ -136,6 +180,16 @@ fn fatal(words: &str) -> Option<&'static str> {
     }
 }
 
+impl Work {
+    fn plain(&self) -> &str {
+        self.heard.as_ref().map_or("", |heard| &heard.plain)
+    }
+}
+
+fn open(name: &str) -> Vec<Value> {
+    vec![json!({"do": "open", "target": name})]
+}
+
 impl Agent {
     pub fn new(around: Around, settings: &Settings, outside: Outside) -> Agent {
         let (tell, news) = channel();
@@ -157,7 +211,11 @@ impl Agent {
             tell,
             record,
             hears: false,
-            speech: Speech::default(),
+            speech: Speech::new(LISTENS),
+            turn: Turn::default(),
+            clock: 0.0,
+            looked: false,
+            waiting: vec![],
             silence: Silence::default(),
             level: 0.0,
             speaks: false,
@@ -242,6 +300,7 @@ impl Agent {
         }
         if self.ended_at.is_some_and(|at| now - at >= WORDS_S) {
             self.understood(); // there were none
+            self.weigh();
             self.show_state();
         }
     }
@@ -251,7 +310,7 @@ impl Agent {
         self.aloud.store(self.talks_now(), SeqCst);
         let state = match () {
             _ if self.speaks => "SPEAKING",
-            _ if self.work.is_some() => "ACTING",
+            _ if self.work.as_ref().is_some_and(|work| work.heard.as_ref().is_none_or(Said::is_shown)) => "ACTING",
             _ if self.hears => "LISTENING",
             _ => "READY",
         };
@@ -367,7 +426,8 @@ impl Agent {
             return self.stays_deaf("I cannot reach your microphone. You can still type.");
         }
         self.sound.iter().for_each(|sound| sound.mute(false));
-        (self.hears, self.speech) = (true, Speech::default());
+        self.hears = true;
+        self.speech = Speech::new(if self.settings.talks { TALKS } else { LISTENS });
         self.silence.begins(now());
         self.around.bar.send(Command::MicState { active: true });
         self.show_state();
@@ -378,7 +438,9 @@ impl Agent {
     fn hush(&mut self) {
         self.sound.iter().for_each(|sound| sound.clear());
         self.speaks = false;
-        self.speech.ends();
+        self.speech = Speech::new(if self.settings.talks { TALKS } else { LISTENS });
+        self.forget();
+        (self.turn, self.waiting) = Default::default();
         self.understood();
     }
 
@@ -417,9 +479,10 @@ impl Agent {
         // The light in the bar follows voices, theirs and LightTravel's own, and never a noise in the room.
         self.show_level(match &self.sound {
             Some(sound) if self.speaks => sound.loudness(),
-            _ if self.speech.speaks() => level,
+            _ if self.speech.quiet().is_some_and(|quiet| quiet < LOOKS) => level,
             _ => 0.0,
         });
+        self.clock += BLOCK_S;
         match heard {
             Heard::Nothing => {}
             Heard::Begins(all) => {
@@ -428,8 +491,17 @@ impl Agent {
                 if !self.around.desk.has_partner() {
                     (self.outside.warms_up)();
                 }
-                self.understood();
-                self.words.clear();
+                if self.settings.talks {
+                    self.understood();
+                    self.words.clear();
+                } else if self.ended_at.is_none() {
+                    // What they said long ago is no part of this any more. The model still knows it.
+                    let is_old = self.clock - self.turn.changed > LONG_AGO_S;
+                    if is_old || self.turn.fresh().is_empty() {
+                        self.turn = Turn::default();
+                    }
+                }
+                self.turn.changed = self.clock;
                 self.sentence_goes_on(live::BEGINS.into());
                 all.iter().for_each(|sound| self.sentence_goes_on(live::audio(sound)));
                 self.show_state();
@@ -438,10 +510,10 @@ impl Agent {
             Heard::Ends => {
                 self.sentence_goes_on(live::ENDS.into());
                 self.ended_at = Some(now);
-                if self.work.is_none() && !self.settings.talks && !self.around.desk.has_partner() {
-                    self.errands.look();
-                }
             }
+        }
+        if !self.settings.talks {
+            self.weigh();
         }
     }
 
@@ -452,6 +524,10 @@ impl Agent {
     }
 
     fn sentence_goes_on(&mut self, message: String) {
+        // What begins before the last sentence is written down is lost, so it has to wait until then.
+        if self.ended_at.is_some() && !self.settings.talks {
+            return self.waiting.push(message);
+        }
         self.sentence.push(message.clone());
         self.say(message);
     }
@@ -460,6 +536,107 @@ impl Agent {
     fn understood(&mut self) {
         self.sentence.clear();
         (self.ended_at, self.tries) = (None, 0);
+        for message in std::mem::take(&mut self.waiting) {
+            let ends = message == live::ENDS;
+            self.sentence_goes_on(message);
+            if ends {
+                self.ended_at = Some(now());
+            }
+        }
+    }
+
+    // --- whether they have finished ---------------------------------------------------------
+
+    /// For how many seconds they have been quiet. Music that goes on is quiet as well.
+    fn quiet(&self) -> f64 {
+        let no_word = self.clock - self.turn.changed - NO_WORD;
+        self.speech.quiet().map_or(f64::INFINITY, |quiet| quiet.max(no_word))
+    }
+
+    /// Have they finished, or do they only take a breath? That is weighed anew with every block of sound, 25 times a second.
+    fn weigh(&mut self) {
+        // Asked only once, because it can begin at any moment on its own thread.
+        let is_thought = self.work.as_ref().is_some_and(Work::is_only_a_thought);
+        if !is_thought {
+            self.is_seen();
+        }
+        let (fresh, quiet) = (self.turn.fresh(), self.quiet());
+        let plain = norm(&fresh);
+        self.looked &= quiet >= LOOKS;
+        if is_thought && self.work.as_ref().is_some_and(|work| work.plain() != plain) {
+            self.forget(); // they have gone on, so it was not all
+            if self.work.is_some() {
+                return; // it has just begun
+            }
+        } else if is_thought {
+            let is_simple = simple_request(&fresh, norm).is_some();
+            return self.weigh_thought(quiet >= patience(&fresh, is_simple), quiet);
+        }
+        if plain.is_empty() || HUMS.contains(&plain.as_str()) {
+            return;
+        }
+        let is_simple = simple_request(&fresh, norm);
+        let is_over = quiet >= patience(&fresh, is_simple.is_some());
+        let is_at_work = self.work.is_some() || self.around.desk.has_partner();
+        let ends_it = STOP_WORDS.contains(&plain.as_str());
+        if is_at_work || ends_it || matches!(is_simple, Some(Simple::MinimizeAll | Simple::Clear)) {
+            if is_over || is_at_work && ends_it {
+                self.turn.is_given(self.turn.list());
+                self.on_words(&fresh);
+            }
+            return;
+        }
+        if self.turn.nothing == plain {
+            return; // it has thought about that already
+        }
+        if quiet >= LOOKS && !is_unfinished(&fresh) && !std::mem::replace(&mut self.looked, true) {
+            self.errands.look();
+        }
+        if is_over || is_enough(&fresh, quiet) {
+            let steps = if let Some(Simple::Open(name)) = is_simple { open(&name) } else { vec![] };
+            let heard = Said { plain, all: self.turn.list(), is_sure: is_over, is_slow: false, is_seen: false };
+            self.begin(&fresh, &fresh, steps, None, Some(heard));
+        }
+    }
+
+    /// It has thought ahead. Now that may happen, or they go on after all.
+    fn weigh_thought(&mut self, is_over: bool, quiet: f64) {
+        let Some(work) = &mut self.work else { return };
+        let Some(heard) = &mut work.heard else { return };
+        if heard.is_sure != is_over {
+            heard.is_sure = is_over;
+            work.request.is_sure(is_over);
+        }
+        let is_slow = is_over && quiet >= SLOW;
+        if std::mem::replace(&mut heard.is_slow, is_slow) != is_slow {
+            self.show_state();
+        }
+        if is_over
+            && quiet >= WRITES
+            && let Some((end, used)) = self.work.as_mut().and_then(|work| work.over.take())
+        {
+            self.is_seen();
+            self.on_end(&end, &used);
+        }
+    }
+
+    /// Something of it can be seen, so these words are used up.
+    fn is_seen(&mut self) {
+        if let Some(heard) = self.work.as_mut().and_then(|work| work.heard.as_mut())
+            && !std::mem::replace(&mut heard.is_seen, true)
+        {
+            self.turn.is_given(heard.all.clone());
+            self.around.bar.send(Command::ClearAnswer);
+            self.show_state();
+        }
+    }
+
+    /// Nobody has seen what it thought, and nobody will.
+    fn forget(&mut self) {
+        if let Some(work) = self.work.take_if(|work| work.is_only_a_thought()) {
+            work.request.stop();
+            self.show_state();
+        }
     }
 
     /// Something that they have written, or said, and that a model has written down.
@@ -479,7 +656,7 @@ impl Agent {
             return work.request.add(words);
         }
         let steps = match simple_request(words, norm) {
-            Some(Simple::Open(name)) => vec![json!({"do": "open", "target": name})],
+            Some(Simple::Open(name)) => open(&name),
             Some(Simple::MinimizeAll) => return self.around.desk.minimize_all(),
             Some(Simple::Clear) => {
                 self.around.bar.send(Command::ClearAnswer);
@@ -487,7 +664,7 @@ impl Agent {
             }
             None => vec![],
         };
-        self.begin(words, words, steps, None);
+        self.begin(words, words, steps, None, None);
     }
 
     /// Whether the AI app that they work with gets it. What LightTravel itself is doing for them comes first.
@@ -508,12 +685,16 @@ impl Agent {
 
     // --- what is done for them --------------------------------------------------------------
 
-    fn begin(&mut self, words: &str, wish: &str, steps: Vec<serde_json::Value>, call: Option<String>) {
+    fn begin(&mut self, words: &str, wish: &str, steps: Vec<Value>, call: Option<String>, heard: Option<Said>) {
         self.numbers += 1;
-        self.around.bar.send(Command::ClearAnswer);
-        let request = Request::new(self.numbers, words, wish, steps);
+        if heard.is_none() {
+            self.around.bar.send(Command::ClearAnswer);
+        }
+        let is_sure = heard.as_ref().is_none_or(|heard| heard.is_sure);
+        let request = Request::new(self.numbers, words, wish, steps, is_sure);
         self.errands.begin(request.clone());
-        self.work = Some(Work { request, call, said: String::new(), since: Instant::now(), first: None });
+        let (said, since) = (String::new(), Instant::now());
+        self.work = Some(Work { request, call, said, since, first: None, heard, over: None });
         self.show_state();
     }
 
@@ -525,14 +706,41 @@ impl Agent {
             What::News(Tells::Words(text)) => {
                 work.first.get_or_insert(work.since.elapsed());
                 work.said += &text;
-                if work.call.is_none() {
+                if work.call.is_none() && work.heard.is_none() {
                     self.around.bar.send(Command::AssistantChunk { text });
                 }
             }
-            What::News(Tells::Acts) => _ = work.first.get_or_insert(work.since.elapsed()),
+            What::News(Tells::Acts) => {
+                work.first.get_or_insert(work.since.elapsed());
+                if work.request.has_begun() {
+                    self.is_seen();
+                }
+            }
             What::News(Tells::Title(_) | Tells::Thinks) => {}
-            What::Ends(end, used) => self.on_end(&end, &used),
+            What::Ends(end, used) => {
+                if work.request.has_begun() {
+                    self.is_seen();
+                } else if self.work.as_ref().is_some_and(Work::is_only_a_thought) {
+                    return self.on_thought(end, used);
+                }
+                self.on_end(&end, &used);
+            }
         }
+    }
+
+    /// It is through before they have seen anything of it.
+    fn on_thought(&mut self, end: End, used: Used) {
+        if end == End::Nothing {
+            let Some(work) = self.work.take() else { return };
+            note(&summary(&end, &used, work.since.elapsed(), work.first));
+            // It stays with the turn: when they go on, all of it is thought about once more.
+            self.turn.nothing = work.plain().to_owned();
+            return self.show_state();
+        }
+        if let Some(work) = &mut self.work {
+            work.over = Some((end, used));
+        }
+        self.weigh();
     }
 
     fn on_end(&mut self, end: &End, used: &Used) {
@@ -556,13 +764,14 @@ impl Agent {
             }
             None => match excuse {
                 Some(excuse) => self.around.notice(&excuse),
+                None if work.heard.is_some() && !work.said.is_empty() => self.around.notice(&work.said),
                 None => self.around.bar.send(Command::AssistantDone),
             },
         }
         if rest.is_empty() || *end == End::Stopped {
             self.show_state();
         } else {
-            self.begin(&rest, &rest, vec![], None); // they said more in the very moment when it was done
+            self.begin(&rest, &rest, vec![], None, None); // they said more in the very moment when it was done
         }
     }
 
@@ -648,21 +857,17 @@ impl Agent {
         self.leaves |= message.go_away.is_some();
         let heard = message.server_content;
         if !heard.interim_input_transcription.text.is_empty() {
-            self.words = heard.interim_input_transcription.text;
-            self.speech.is_pending(is_unfinished(&self.words));
+            self.turn.drafts(&heard.interim_input_transcription.text, self.clock);
         }
-        let is_whole = !heard.input_transcription.text.is_empty();
-        if is_whole {
-            self.words = heard.input_transcription.text;
+        let is_settled = !heard.input_transcription.text.is_empty();
+        if is_settled {
+            self.turn.settles(&heard.input_transcription.text, self.clock);
         }
-        // Now and then the whole sentence never comes, and only the end does. Then its last draft counts.
-        if is_whole || (message.voice_activity.kind == live::OVER && self.ended_at.is_some()) {
-            let words = std::mem::take(&mut self.words);
-            if !self.speech.speaks() {
-                self.understood();
-            }
-            self.on_words(&words);
+        // Now and then the last version never comes, and only the end does. Then the draft counts.
+        if self.ended_at.is_some() && (is_settled || message.voice_activity.kind == live::OVER) {
+            self.understood();
         }
+        self.weigh();
         self.may_leave();
     }
 
@@ -684,6 +889,7 @@ impl Agent {
         let heard = content.input_transcription.text;
         if !heard.is_empty() {
             self.words += &heard;
+            self.speech.is_pending(is_unfinished(&self.words));
             if STOP_WORDS.contains(&norm(&self.words).as_str()) {
                 self.understood();
                 let words = std::mem::take(&mut self.words);
@@ -734,7 +940,7 @@ impl Agent {
             }
             return self.show_state();
         }
-        self.begin(&request, &wish, vec![], Some(call.id.clone()));
+        self.begin(&request, &wish, vec![], Some(call.id.clone()), None);
     }
 
     /// Google closes every line after a while, and says so before. In a pause nobody notices.
