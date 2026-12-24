@@ -14,6 +14,7 @@ mod pieces;
 mod steps;
 #[cfg(test)]
 mod tests;
+mod whom;
 mod words;
 
 use std::fmt;
@@ -25,20 +26,22 @@ pub use claude::{Claude, TITLES as CLAUDE_TITLES, VERSION as CLAUDE_VERSION};
 pub use errand::{Done, End, Errand, Hands, News};
 pub use gemini::Gemini;
 pub use memory::Memory;
+pub use whom::Whom;
 pub use words::{instructions, replies};
 
 /// What a model calls when it has something to say. With every other of its replies, it has nothing to say.
 pub const ANSWER: &str = "answer";
 /// What a quick model calls when a request is too hard for it. Then one that thinks takes over.
 pub const DEEPER: &str = "take_time";
-const SILENT: [&str; 2] = ["hear_on", "stay_silent"];
+/// What a model calls when it has done something, and that was all.
+pub const SEEN: &str = "seen";
 
 /// What became of a call that a request has ended with, and whether that was a no. A model wants to hear it with the next one.
 fn left_open(tool: &str) -> (bool, &'static str) {
     match tool {
         ANSWER => (false, "They have read it."),
         DEEPER => (false, "That has been done."),
-        tool if SILENT.contains(&tool) => (false, "So be it."),
+        SEEN => (false, "So be it."),
         _ => (true, "The person stopped this."),
     }
 }

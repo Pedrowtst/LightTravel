@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::{ANSWER, DEEPER, SILENT};
+use crate::{ANSWER, DEEPER, SEEN};
 
 const WHO: &str = "\
     You are LightTravel, the assistant that lives on this person's Windows computer. You see their screen and use it as a \
@@ -18,10 +18,11 @@ const WHO: &str = "\
     of the same one again.\n\
     \n\
     How you reply: always with a call, and never with words beside it. act does something for them. answer writes on their \
-    screen what they have asked you, and show points at things that are visible there. Never offer to do something or to \
-    look something up: do it, and then answer. You hear them each time that they pause, also in the middle of a sentence, \
-    so when their last sentence breaks off, call hear_on. When a call has reached what they wanted, when nothing was asked \
-    of you, or when they talk with somebody else, call stay_silent.\n\
+    screen: what they have asked you, or a friendly word back when they speak to you, also to a mere hello or good night. \
+    show points at things that are visible there. Never offer to do something or to look something up: do it, and then \
+    answer. Whoever speaks to you gets a reply, always, also when they only greet, thank, praise or complain. When their \
+    sentence stops in the middle, answer asks for the rest of it, in a few words. Only when a call of yours has just \
+    reached what they wanted, call seen.\n\
     \n\
     With each request comes the newest look at the screen, so begin with act and not with look. Send every step you are \
     sure of in one act, because steps cost milliseconds and replies cost a second. The step open is the way to start an \
@@ -74,12 +75,14 @@ const TAKES_TIME: &str = "\
     wrong, and think only about the next part.";
 
 /// How a model replies when it does nothing. One that is quick has to choose one of these or something to do, and never writes
-/// freely: when it may, it comments on every half sentence. Measured on 23 December 2026 with 32 sentences, half of which
-/// wanted nothing: 6 unwanted answers before, and none in 64 tries since.
+/// freely.
+///
+/// Nothing in here lets it choose whether somebody has spoken to it. While it could, it took nearly everybody who said hello
+/// or good night for somebody who thinks aloud: 2 of 40 got an answer. Now others listen for that, see whom.rs, and of 94 such
+/// sentences each got one. Measured on 24 December 2026.
 ///
 /// has_better: it can hand over what is too hard for it. With 25 such requests, it did so each time.
 pub fn replies(has_better: bool) -> Vec<Value> {
-    let nothing = json!({"type": "object", "properties": {}});
     let text =
         "One to three short plain sentences in the language of their last words, the useful fact first, no formatting.";
     let about = "What this is about, in 2 to 4 words of the person's language, such as \"Draw a cow\".";
@@ -91,18 +94,13 @@ pub fn replies(has_better: bool) -> Vec<Value> {
     let others = [
         json!({
             "name": ANSWER,
-            "description": "Writes on their screen the answer to a question that they have asked you. Or asks the one thing that you need and that only they can know.",
+            "description": "Writes a short text on their screen, because they speak to you: the answer to a question, a friendly word back to \"hello\", \"good night\", \"thank you\" or small talk, what you can do, or that you are there and hear them. Or it asks the one thing that you need and that only they can know.",
             "inputSchema": {"type": "object", "properties": {"text": {"type": "string", "description": text}}, "required": ["text"]},
         }),
         json!({
-            "name": SILENT[0],
-            "description": "Their sentence breaks off, such as \"open the\", \"can you find the mail from\" or \"tell him that\". They go on in a moment, and then you hear all of it once more. Never ask for the missing words.",
-            "inputSchema": nothing,
-        }),
-        json!({
-            "name": SILENT[1],
-            "description": "Nothing is to be done and nothing was asked. They think aloud, make a remark, thank, praise or complain, or talk with somebody else.",
-            "inputSchema": nothing,
+            "name": SEEN,
+            "description": "What you have just done has reached what they wanted, and they see it themselves. Never as the first call.",
+            "inputSchema": {"type": "object", "properties": {}},
         }),
     ];
     others.into_iter().chain(has_better.then_some(deeper)).collect()
@@ -141,7 +139,7 @@ mod tests {
     #[test]
     fn only_who_has_somebody_can_hand_over() {
         let names = |has_better| replies(has_better).iter().map(|tool| tool["name"].clone()).collect::<Vec<_>>();
-        assert_eq!(names(false), [ANSWER, SILENT[0], SILENT[1]]);
-        assert_eq!(names(true), [ANSWER, SILENT[0], SILENT[1], DEEPER]);
+        assert_eq!(names(false), [ANSWER, SEEN]);
+        assert_eq!(names(true), [ANSWER, SEEN, DEEPER]);
     }
 }

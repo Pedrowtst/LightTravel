@@ -477,7 +477,7 @@ fn it_looks_again_after_more_than_a_few_steps() {
     };
     let (many, one) = (steps(&["Settings", "Colors", "Dark"]), steps(&["Apply"]));
     let act = |id, args| (200, claude(&[Tool(id, "act", args)], "tool_use"));
-    let silent = (200, claude(&[Tool("t9", "stay_silent", "{}")], "tool_use"));
+    let silent = (200, claude(&[Tool("t9", "seen", "{}")], "tool_use"));
     let mut scene = Scene::new(&[act("t1", &many), act("t2", &one), silent.clone()]);
     scene.has_better = true;
     assert_eq!(scene.run("dark mode"), End::Done);
@@ -517,7 +517,7 @@ fn one_that_thinks_says_so_and_goes_on_with_its_conversation() {
         "high",
         &[
             (200, claude(&[Thinks(&titles), Tool("t1", "act", DRAW)], "tool_use")),
-            (200, claude(&[Thinks(&[]), Tool("t2", "stay_silent", "{}")], "tool_use")),
+            (200, claude(&[Thinks(&[]), Tool("t2", "seen", "{}")], "tool_use")),
             (200, claude(&[Text("The legs are longer now.")], "end_turn")),
             (200, claude(&[Thinks(&["Hm\n"]), Tool("t4", "act", OPEN)], "tool_use")),
         ],
@@ -587,28 +587,28 @@ fn a_thought_without_an_end_is_no_answer() {
 }
 
 #[test]
-fn it_says_something_or_nothing_and_never_in_between() {
-    let answer = Tool("t1", "answer", r#"{"text": " Canberra. "}"#);
-    let mut scene = Scene::new(&[
-        (200, claude(&[answer], "tool_use")),
-        (200, claude(&[Tool("t2", "stay_silent", "{}")], "tool_use")),
-        (200, claude(&[Tool("t3", "hear_on", "")], "tool_use")),
-    ]);
+fn whoever_speaks_to_it_gets_an_answer() {
+    let answer = |id, text: &str| (200, claude(&[Tool(id, "answer", &json!({"text": text}).to_string())], "tool_use"));
+    let silent = |id| (200, claude(&[Tool(id, "seen", "{}")], "tool_use"));
+    let says = [answer("t1", " Canberra. "), silent("t2"), answer("t3", "Good night!"), silent("t4"), silent("t5")];
+    let mut scene = Scene::new(&says);
     assert_eq!(scene.run("what is the capital of australia"), End::Answered);
     assert_eq!(scene.told(), [News::Words("Canberra.".into())]);
     scene.news.lock().unwrap().clear();
     scene.mind.tidy();
-    assert_eq!((scene.run("oh, I see"), scene.run("and what is the")), (End::Nothing, End::Nothing));
-    assert_eq!((scene.told(), scene.did()), (vec![], vec![]));
+    // One that has nothing to say is asked once more, because somebody waits for it.
+    assert_eq!(scene.run("good night"), End::Answered);
+    assert_eq!((scene.told(), scene.did()), (vec![News::Words("Good night!".into())], vec![]));
+    let told = scene.heard()[2]["messages"][2]["content"][0]["content"][0]["text"].clone();
+    assert!(told.as_str().unwrap().starts_with("You have done nothing yet, and they wait for you."));
+    scene.mind.tidy();
+    assert_eq!((scene.run("well"), scene.heard().len()), (End::Nothing, 5), "but only once");
     let before = scene.heard()[1]["messages"][0]["content"][0]["text"].clone();
     assert_eq!(before, "What was before:\nThe person: what is the capital of australia\nYou: Canberra.");
 
     // Once it has done something, silence means that this was all.
     let look = r#"{"about": "Paint", "steps": [{"do": "open", "target": "Paint"}]}"#;
-    let mut scene = Scene::new(&[
-        (200, claude(&[Tool("t1", "act", look)], "tool_use")),
-        (200, claude(&[Tool("t2", "stay_silent", "{}")], "tool_use")),
-    ]);
+    let mut scene = Scene::new(&[(200, claude(&[Tool("t1", "act", look)], "tool_use")), silent("t2")]);
     assert_eq!(scene.run("open paint"), End::Done);
 
     // What they say before they could see the answer comes first.
@@ -619,6 +619,22 @@ fn it_says_something_or_nothing_and_never_in_between() {
     scene.more.lock().unwrap().push("of australia".into());
     assert_eq!(scene.run("what is the capital"), End::Answered);
     assert_eq!(scene.told(), [News::Words("Canberra.".into())]);
+}
+
+#[test]
+fn it_knows_whom_somebody_talks_to() {
+    let mut scene = Scene::new(&[]);
+    let mut whom = |kind: &str| {
+        scene.server.says.lock().unwrap().push_back((200, claude(&[Tool("t", kind, "{}")], "tool_use")));
+        Whom::of(&mut scene.mind, "Good night.", &|| false)
+    };
+    let kinds = ["for_it", "for_somebody_else", "for_themselves", "breaks_off", "something else"];
+    assert_eq!(kinds.map(&mut whom), [Whom::It, Whom::Others, Whom::Others, Whom::Nobody, Whom::It]);
+    let heard = scene.heard();
+    assert_eq!(heard[0]["messages"].as_array().unwrap().len(), 1, "it hears each sentence with an empty head");
+    assert_eq!(heard[4]["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(Whom::tools().as_array().unwrap().len(), 4);
+    assert_eq!(Whom::of(&mut scene.mind, "Hello?", &|| false), Whom::It, "when nobody can say, it is for LightTravel");
 }
 
 #[test]

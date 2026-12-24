@@ -59,6 +59,16 @@ impl Memory {
         }
     }
 
+    /// How much there is up to now, for forgets().
+    pub fn count(&self) -> u64 {
+        self.count
+    }
+
+    /// Nobody has seen what LightTravel had in mind since then, so it has not said it. What the person has said counts.
+    pub fn forgets(&mut self, since: u64) {
+        self.lines.retain(|(number, who, _)| *number <= since || *who == PERSON);
+    }
+
     fn add(&mut self, mind: &str, who: &'static str, what: &str) {
         self.count += 1;
         self.lines.push((self.count, who, what.to_owned()));
@@ -94,7 +104,7 @@ mod tests {
         assert_eq!(memory.hears("quick", false, "I want you to"), None);
         assert_eq!(memory.hears("quick", false, "I want you to open Paint."), None, "that is one sentence");
         memory.thinks("quick", &calls("act", json!({"about": "Open Paint", "steps": []})));
-        memory.thinks("quick", &calls("stay_silent", json!({})));
+        memory.thinks("quick", &calls("seen", json!({})));
         let before = "What was before:\nThe person: I want you to open Paint.\nYou did: Open Paint";
         assert_eq!(memory.hears("quick", false, "and now a circle").unwrap(), before);
         memory.thinks("quick", &calls("answer", json!({"text": " Which colour? "})));
@@ -102,6 +112,19 @@ mod tests {
         assert!(before.ends_with("The person: and now a circle\nYou: Which colour?"));
         (0..40).for_each(|i| memory.thinks("quick", &Thought { words: format!("{i}"), ..Thought::default() }));
         assert_eq!(memory.hears("quick", false, "well").unwrap().lines().count(), 1 + REMEMBERED);
+    }
+
+    #[test]
+    fn what_nobody_has_seen_was_not_said() {
+        let mut memory = Memory::default();
+        memory.did("Open Paint");
+        let since = memory.count();
+        memory.hears("quick", false, "My mother turns seventy on Friday,");
+        memory.thinks("quick", &calls("answer", json!({"text": "Congratulations!"})));
+        memory.forgets(since);
+        let before = "What was before:\nThe person: Open Paint\nYou did: Open Paint";
+        let all = "My mother turns seventy on Friday, so write her a card.";
+        assert_eq!(memory.hears("quick", false, all).unwrap(), before, "and the sentence goes on");
     }
 
     #[test]

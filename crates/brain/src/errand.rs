@@ -9,19 +9,21 @@ use std::thread;
 
 use serde_json::{Value, json};
 
-use crate::{ANSWER, Call, DEEPER, Memory, Mind, Outcome, Part, SILENT, Said, Thought, Trouble, Used};
+use crate::{ANSWER, Call, DEEPER, Memory, Mind, Outcome, Part, SEEN, Said, Thought, Trouble, Used};
 
 const ROUNDS: usize = 60; // of thinking for one request. Whoever needs more goes round in circles
 const TRIES: usize = 6; // that somebody quick has, before somebody cleverer takes over,
 const FAILS: usize = 2; // and how many of them may go wrong
 const TALK: usize = 170; // letters. What is longer is an answer, and not only talk before a call
 const TITLE: usize = 40; // letters, too
-const SEEN: usize = 1200; // letters of what came of a call, in a record
+const KEPT: usize = 1200; // letters of what came of a call, in a record
 const FEW: usize = 2; // steps, after which nobody has to look whether they worked. With more, one can go wrong without a word
 /// For a model that takes its request for done. Measured on 24 December 2026 with 40 looks at real programs: it always went on
 /// when something was missing, and never said a word when nothing was. Without this, it summed up in most cases what it had done.
 const LOOK_AGAIN: &str = "(LightTravel: Did it work? Look closely at the picture. If not, go on, but never send anything \
-                          twice. If yes, call stay_silent, because they see it themselves.)";
+                          twice. If yes, call seen, because they see it themselves.)";
+/// For a model that has nothing to say to somebody who has just spoken to it.
+const ANSWERS: &str = "You have done nothing yet, and they wait for you. Call answer, with a short friendly reply.";
 const BREAKS: usize = 3; // times that a line may break while something is done
 
 /// What it sees, and what it works with.
@@ -141,7 +143,7 @@ impl Errand<'_> {
         let before = self.memory.hears(&name, self.mind.remembers(), words);
         let hears = before.map(Part::Words).into_iter().chain(seen).chain([Part::Words(words.to_owned())]);
         self.mind.hear(hears.collect());
-        let (mut breaks, mut acted, mut fails, mut looked) = (0, false, 0, false);
+        let (mut breaks, mut acted, mut fails, mut looked, mut was_silent) = (0, false, 0, false, false);
         for round in 0..ROUNDS {
             if self.has_better && (round >= TRIES || fails >= FAILS) {
                 return End::TooHard;
@@ -211,7 +213,8 @@ impl Errand<'_> {
             {
                 // It has something to say, or nothing. Then it is their turn, unless they have said more meanwhile.
                 let more = self.hears_more(&name);
-                if more.is_empty() {
+                let is_silent = words.is_empty() && !acted && !std::mem::replace(&mut was_silent, true);
+                if more.is_empty() && !is_silent {
                     return match (words.is_empty(), acted) {
                         (true, true) => End::Done,
                         (true, false) => End::Nothing,
@@ -221,10 +224,11 @@ impl Errand<'_> {
                         }
                     };
                 }
-                let unseen = vec![Part::Words("They have gone on before they could see that.".into())];
-                let outcome = Outcome { id: reply.id.clone(), tool: reply.tool.clone(), parts: unseen, failed: false };
-                let hears = self.hands.look().into_iter().chain(more);
-                self.mind.learn(vec![outcome], hears.collect());
+                let what = if more.is_empty() { ANSWERS } else { "They have gone on before they could see that." };
+                let parts = vec![Part::Words(what.into())];
+                let outcome = Outcome { id: reply.id.clone(), tool: reply.tool.clone(), parts, failed: false };
+                let hears = if more.is_empty() { vec![] } else { self.hands.look() };
+                self.mind.learn(vec![outcome], hears.into_iter().chain(more).collect());
                 continue;
             }
             acted = true;
@@ -239,7 +243,7 @@ impl Errand<'_> {
             let failed = outcomes.iter().any(|outcome| outcome.failed);
             for part in outcomes.iter().flat_map(|outcome| &outcome.parts) {
                 if let Part::Words(words) = part {
-                    (self.tell)(News::Detail(format!("  {}", words.chars().take(SEEN).collect::<String>())));
+                    (self.tell)(News::Detail(format!("  {}", words.chars().take(KEPT).collect::<String>())));
                 }
             }
             fails += usize::from(failed);
@@ -369,7 +373,7 @@ fn is_simple(calls: &[Call]) -> bool {
 
 /// What the model says to them with this, which can be nothing. Nothing at all when it wants something done.
 fn said_in(call: &Call) -> Option<String> {
-    if SILENT.contains(&call.tool.as_str()) {
+    if call.tool == SEEN {
         return Some(String::new());
     }
     let text = call.args.as_ref().and_then(|args| args["text"].as_str()).unwrap_or_default();
