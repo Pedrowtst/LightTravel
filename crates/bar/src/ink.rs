@@ -14,6 +14,7 @@ use crate::text::{Fonts, Words};
 
 const MOST: usize = 12;
 const ANSWER: u64 = 0; // the number of the mark with the answer, of which there is only one
+const PER_S: f64 = 75.0; // letters that flow out of the pen in a second. It hurries when it has fallen behind
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
@@ -59,16 +60,27 @@ pub struct Mark {
     pub until: f64,
     pub note: Option<Area>,
     pub words: Option<Words>,
-    pub seen: f64, // how far its words have appeared
+    pub seen: f64,    // how far its words have appeared
+    pub written: f64, // and how many letters of them the light has written, in units of UTF-16
+}
+
+impl Mark {
+    fn letters(&self) -> f64 {
+        self.text.encode_utf16().count() as f64
+    }
+
+    /// The letter that is being written right now.
+    pub fn pen(&self) -> Option<usize> {
+        (self.words.is_some() && self.written < self.letters()).then_some(self.written as usize)
+    }
 }
 
 pub struct Ink {
     fonts: Rc<Fonts>,
     pub room: Room,
     pub marks: Vec<Mark>,
-    pub paper: Option<Color>,
-    pub ink: Option<Color>,
     pub now: f64,
+    ticked: f64,
     bar: Area, // where the bar is, with some space around it
     answer: String,
     answer_done: bool,
@@ -82,9 +94,8 @@ impl Ink {
             fonts,
             room: Room { width: w, height: h, full: None },
             marks: vec![],
-            paper: None,
-            ink: None,
             now: 0.0,
+            ticked: 0.0,
             bar: Area::new(w / 2.0 - 180.0, 0.0, 360.0, 100.0),
             answer: String::new(),
             answer_done: true,
@@ -116,6 +127,7 @@ impl Ink {
                 note: None,
                 words: None,
                 seen: 0.0,
+                written: 0.0,
             };
             let (w, h) = self.point(item.w, item.h);
             mark.rect = around(&mark.points).unwrap_or(Area::around(self.point(item.x, item.y), w, h));
@@ -162,7 +174,7 @@ impl Ink {
         if let Some(before) = before
             && let Some(mut now) = self.marks.pop()
         {
-            (now.started, now.seen) = (before.started, before.seen);
+            (now.started, now.seen, now.written) = (before.started, before.seen, before.written);
             if let (Some(old), Some(new)) = (before.note, now.note) {
                 now.note = Some(self.keep_place(&old, new));
             }
@@ -201,20 +213,6 @@ impl Ink {
         stage.cursor.go_home();
     }
 
-    pub fn restyle(&mut self, paper: &str, ink: &str) {
-        if !paper.is_empty() {
-            (self.paper, self.ink) = (Color::named(paper), Color::named(ink));
-        } else if !ink.is_empty() {
-            self.ink = Color::named(ink);
-        }
-        for m in &mut self.marks {
-            m.until = self.now + 16.0;
-            if let Some(color) = Color::named(paper) {
-                m.color = Some(color);
-            }
-        }
-    }
-
     /// The display has another size now.
     pub fn follow(&mut self, screen: Rect, stage: &mut Stage) {
         (self.room.width, self.room.height) = (screen.w as f64, screen.h as f64);
@@ -227,9 +225,12 @@ impl Ink {
         let mut molded = vec![];
         for m in &self.marks {
             let ring = (m.form.is_around() && m.color.is_none()).then(|| ring(m, k));
-            let card = m.note.filter(|_| self.paper.is_none());
-            let card =
-                card.map(|note| Place { x: note.center().0 * k, y: note.center().1 * k, w: note.w * k, h: note.h * k });
+            let card = m.note.map(|note| Place {
+                x: note.center().0 * k,
+                y: note.center().1 * k,
+                w: note.w * k,
+                h: note.h * k,
+            });
             if ring.is_none() && card.is_none() {
                 continue;
             }
@@ -268,11 +269,16 @@ impl Ink {
                 m.seen = m.seen.max((card[Opacity] * (card.arrived() - 0.80) / 0.16).min(1.0));
             }
         }
+        let passed = (self.now - std::mem::replace(&mut self.ticked, self.now)).clamp(0.0, 0.1);
+        for m in self.marks.iter_mut().filter(|m| m.seen > 0.2) {
+            let all = m.letters();
+            m.written = (m.written + passed * PER_S.max(3.0 * (all - m.written))).min(all);
+        }
     }
 
     /// Whether something here appears or fades right now.
     pub fn moving(&self) -> bool {
-        self.marks.iter().any(|m| self.now - m.started < 0.9 || m.until - self.now < 0.35)
+        self.marks.iter().any(|m| self.now - m.started < 0.9 || m.until - self.now < 0.35 || m.pen().is_some())
     }
 
     /// When the next one begins to fade.

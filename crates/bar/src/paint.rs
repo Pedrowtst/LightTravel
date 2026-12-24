@@ -2,19 +2,19 @@
 //! What the bar and the notes look like, apart from their glass.
 
 use crate::area::{Area, Rect};
-use crate::bar::{BAR, Bar, Button, CARD, Control, DOT, FIELD_EDGE, PILL, ROW, TOP, View, WORDS, step_text};
-use crate::color::{BLACK, Color, WHITE};
+use crate::bar::{BAR, Bar, Button, CARD, Control, FIELD_EDGE, LABEL, PILL, ROW, View, WORDS, step_text};
+use crate::color::{BLACK, Color, NIGHT, WHITE};
 use crate::field;
 use crate::ink::{Form, Ink, Mark, edge};
 use crate::pen::Pen;
 use crate::stage::Stage;
 use crate::text::{Font, Wrap};
 
-const NIGHT: Color = Color::of(0x0E141B); // dark words
-const PAPER: Color = Color::of(0x10161E); // and what stands on white
+const PAPER: Color = Color::of(0x10161E); // what stands on white
 const LIGHT: Color = Color::of(0x00BFF3); // the light, a little deeper than on glass so that it shows on white
 const TICK: [(f64, f64); 3] = [(-4.0, 0.0), (-1.0, 3.0), (5.0, -4.0)];
 const BLINK: f64 = 0.53; // seconds that a caret is there, and then not
+const GLEAM: f64 = 1.7; // seconds between two gleams that run over the words while something is going on
 
 /// Everything of the bar but its glass.
 pub fn bar(pen: &Pen, bar: &Bar) {
@@ -78,33 +78,32 @@ impl Brush<'_> {
         let (bar, r, ink) = (self.bar, self.bar.bar, self.ink());
         match bar.view {
             View::Busy | View::Plan => {
-                let row = Rect::new(r.x + 43, r.y, r.w - 84, PILL);
-                self.line(bar.name(), Font::Text(15), row, Side::Left, ink.at(0.96));
+                self.gleam(bar.name(), self.label(), ink);
                 if bar.view == View::Plan {
                     self.plan();
                 }
             }
-            View::Voice => self.voice(),
+            View::Voice => self.line(bar.name(), LABEL, self.label(), Side::Left, ink.at(0.92)),
             View::Done => {
                 let c = r.area().center();
-                let c = ((c.0 + 16.0).round(), c.1.round());
+                let c = (c.0.round(), c.1.round());
                 let tick = [(-6.0, 0.0), (-2.0, 5.0), (7.0, -5.0)].map(|(x, y)| (c.0 + x, c.1 + y));
                 self.pen.stroke(&[&tick], 2.2, ink.at(0.96));
             }
             View::Paused | View::Trouble => {
                 let text = if bar.view == View::Paused { bar.title() } else { bar.trouble.clone() };
-                let row = Rect::new(r.x + 46, r.y, r.w - 92, BAR);
+                let row = Rect::new(r.x + 18, r.y, r.w - 60, BAR);
                 self.line(&text, Font::Text(15), row, Side::Left, ink.at(0.96));
             }
             view if view.is_card() => {
-                let (x, width) = (r.x + WORDS, CARD - WORDS - 22);
+                let (x, width) = (r.x + WORDS, CARD - 2 * WORDS);
                 let height = bar.measure(&bar.title(), Font::Title);
-                self.lines(&bar.title(), Font::Title, Rect::new(x, r.y + 24, width, height + 4), ink.at(0.96));
-                self.lines(&bar.detail(), Font::Text(14), Rect::new(x, r.y + 29 + height, width, 110), ink.at(0.72));
+                self.lines(&bar.title(), Font::Title, Rect::new(x, r.y + 22, width, height + 4), ink.at(0.96));
+                self.lines(&bar.detail(), Font::Text(14), Rect::new(x, r.y + 27 + height, width, 110), ink.at(0.72));
                 if view == View::Apps {
                     self.apps();
                 } else if view == View::Key {
-                    self.pen.fill(Rect::new(x, r.y + bar.words(), width + 6, 38).area(), 19.0, ink.at(0.10));
+                    self.pen.fill(Rect::new(x - 6, r.y + bar.words(), width + 12, 38).area(), 19.0, ink.at(0.10));
                 }
             }
             _ => {}
@@ -129,10 +128,10 @@ impl Brush<'_> {
 
     fn plan(&self) {
         let (bar, ink) = (self.bar, self.ink());
-        let (x, y, at) = (bar.bar.x + 20, bar.bar.y + 46, bar.drive.at);
+        let (x, y, at) = (bar.bar.x + 18, bar.bar.y + PILL + 6, bar.drive.at);
         for (i, step) in bar.drive.steps.iter().enumerate() {
             let top = y + i as i32 * 28;
-            let row = Rect::new(x + 22, top, bar.bar.w - 54, 28);
+            let row = Rect::new(x + 22, top, bar.bar.w - 52, 28);
             let strong = if i == at {
                 0.98
             } else if i < at {
@@ -152,21 +151,30 @@ impl Brush<'_> {
         }
     }
 
-    /// Five dots, which grow with the voice of the person.
-    fn voice(&self) {
-        let (middle, lively) = (self.bar.bar.y as f64 + PILL as f64 / 2.0, lively(self.bar.level));
-        for (x, share) in self.bar.dots().into_iter().zip([0.5, 0.85, 1.0, 0.7, 0.4]) {
-            let h = 4.0 + 17.0 * share * lively;
-            self.pen.fill(Area::new(x, middle - h / 2.0, DOT, h), DOT / 2.0, self.ink().at(0.96));
-        }
+    /// Where the words of a label go, between its round end and the first button.
+    fn label(&self) -> Rect {
+        let r = self.bar.label();
+        let buttons = self.bar.shown.iter().filter(|button| button.control != Control::Close);
+        let end = buttons.map(|button| button.area.x).min().unwrap_or(r.right());
+        Rect::new(r.x + 15, r.y - 1, end - r.x - 21, PILL)
+    }
+
+    /// Words that a soft gleam runs over, so that everybody sees that something is going on.
+    fn gleam(&self, text: &str, row: Rect, color: Color) {
+        let Ok(words) = self.bar.fonts.lay_out(text, LABEL, Wrap::No, 1e5) else { return };
+        let row = row.area();
+        let at = (row.x, row.y + (row.h - words.height) / 2.0);
+        let wide = words.advance.min(row.w);
+        let where_ = (self.bar.now / GLEAM).fract() * (wide + 120.0) - 60.0;
+        self.pen.within(row, |pen| pen.gleaming(&words, at, color, row.x + where_));
     }
 
     fn stop(&self, area: Rect) {
         let c = area.area().center();
-        let strong = if self.bar.under == Some(Control::Stop) || self.has_keyboard(Control::Stop) { 1.0 } else { 0.94 };
-        self.pen.dot(c, 13.0, self.ink().at(strong));
+        let strong = if self.bar.under == Some(Control::Stop) || self.has_keyboard(Control::Stop) { 1.0 } else { 0.92 };
+        self.pen.dot(c, area.w.min(26) as f64 / 2.0, self.ink().at(strong));
         let inside = if self.bar.light { WHITE } else { PAPER };
-        self.pen.fill(Area::around(c, 9.0, 9.0), 2.2, inside);
+        self.pen.fill(Area::around(c, 8.0, 8.0), 2.0, inside);
     }
 
     fn has_keyboard(&self, control: Control) -> bool {
@@ -192,7 +200,10 @@ impl Brush<'_> {
             (true, false) => Color::of(0xDDE3E9),
         };
         let (font, radius, ground, color): (_, f64, _, _) = match control {
-            Control::Mic => (Font::Icon(16), 16.0, plain, self.ink()),
+            Control::Mic if bar.hears() => (Font::Icon(16), 16.0, solid, if bar.light { WHITE } else { PAPER }),
+            Control::Mode if bar.view == View::Voice => (Font::Icon(13), 12.0, plain, self.ink()),
+            Control::Close if bar.corner().is_some() => (Font::Icon(9), 12.0, plain, self.ink()),
+            Control::Mic | Control::Mode => (Font::Icon(16), 16.0, plain, self.ink()),
             Control::Close => (Font::Icon(12), 16.0, plain, self.ink()),
             Control::Allow => (Font::Text(14), 17.0, solid, if bar.light { WHITE } else { PAPER }),
             Control::Resume => (Font::Text(14), 15.0, solid, if bar.light { WHITE } else { PAPER }),
@@ -281,32 +292,29 @@ pub fn notes(pen: &Pen, ink: &Ink, stage: &Stage) {
         if m.color.is_some() || !m.form.is_around() {
             outline(pen, m, m.color.unwrap_or(LIGHT), progress, fade);
         }
-        note(pen, ink, m, stage, fade);
+        note(pen, m, stage, fade);
     }
 }
 
-fn note(pen: &Pen, ink: &Ink, m: &Mark, stage: &Stage, fade: f64) {
+fn note(pen: &Pen, m: &Mark, stage: &Stage, fade: f64) {
     let (Some(r), Some(words)) = (m.note, &m.words) else { return };
-    let on_glass = ink.paper.is_none();
-    let paper = ink.paper.unwrap_or(Color::of(0xF9FBFE).at(241.0 / 255.0));
-    let light = if on_glass {
-        stage.notes.iter().find(|(id, _)| *id == m.id).is_none_or(|(_, callout)| callout.card.light)
-    } else {
-        paper.lightness() > 140.0 / 255.0
-    };
-    let color = ink.ink.unwrap_or(if light { NIGHT } else { WHITE });
-    let seen = if on_glass { fade * m.seen } else { fade };
-    if !on_glass {
-        for i in (1..=5).rev() {
-            let i = i as f64;
-            let shadow = Area::new(r.x - i, r.y, r.w + 2.0 * i, r.h + i + 2.0);
-            pen.fill(shadow, 18.0 + i, BLACK.at(10.0 / 255.0 * fade));
+    let light = stage.notes.iter().find(|(id, _)| *id == m.id).is_none_or(|(_, callout)| callout.card.light);
+    let (color, seen) = (if light { NIGHT } else { WHITE }, fade * m.seen);
+    if seen <= 0.0 {
+        return;
+    }
+    let (at, color) = ((r.x + 16.0, r.y + 10.0), color.at(seen));
+    pen.within(r, |pen| {
+        let Some(letter) = m.pen() else { return pen.words(words, at, color) };
+        // The lines above are written. In this one, the light is as far as this letter.
+        let (x, y, high) = words.letter(letter);
+        pen.within(Area::new(r.x, r.y, r.w, 10.0 + y), |pen| pen.words(words, at, color));
+        pen.within(Area::new(r.x, at.1 + y, 16.0 + x, high), |pen| pen.words(words, at, color));
+        let tip = (at.0 + x + 4.0, at.1 + y + 0.56 * high);
+        for (size, alpha) in [(9.0, 0.14), (6.0, 0.30), (3.4, 1.0)] {
+            pen.dot(tip, size, if size < 4.0 && !light { WHITE } else { LIGHT }.at(alpha * seen));
         }
-        pen.fill(r, 18.0, paper.at(paper.a as f64 * fade));
-    }
-    if seen > 0.0 {
-        pen.within(r, |pen| pen.words(words, (r.x + 16.0, r.y + 10.0), color.at(color.a as f64 * seen)));
-    }
+    });
 }
 
 /// The shape of a mark as a line of light, as far as it has been drawn.
@@ -406,24 +414,6 @@ pub fn reach(bar: &Bar) -> Rect {
     if bar.view == View::Hidden {
         return Rect::default();
     }
-    let tip = if bar.tip().is_some() { 40 } else { 0 };
-    Rect::new(bar.bar.x - 40, 0, bar.bar.w + 80, TOP + bar.bar.h + 8 + tip).moved(bar.place)
-}
-/// How far the dots grow, from 0 to 1. Ears hear in steps of ten, so a quiet voice shows as well, and a silent room does not.
-fn lively(level: f64) -> f64 {
-    (1.0 + level.max(1e-6).log10() / 2.2).clamp(0.0, 1.0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::lively;
-
-    #[test]
-    fn the_dots_show_a_quiet_voice_and_no_silent_room() {
-        let level = |loudness: f64| loudness * 5.2; // as the assistant says it
-        assert_eq!((lively(0.0), lively(level(0.0008))), (0.0, 0.0));
-        assert!((0.25..0.4).contains(&lively(level(0.007))), "somebody far away");
-        assert!((0.5..0.7).contains(&lively(level(0.02))), "somebody who talks as usual");
-        assert!(lively(level(0.1)) > 0.8 && lively(1.0) <= 1.0);
-    }
+    let (whole, tip) = (bar.whole(), if bar.tip().is_some() { 40 } else { 0 });
+    Rect::new(whole.x - 40, 0, whole.w + 80, whole.bottom() + 8 + tip).moved(bar.place)
 }

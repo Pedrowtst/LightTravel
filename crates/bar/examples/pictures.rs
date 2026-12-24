@@ -47,6 +47,8 @@ fn main() {
         let text = |name: &str| scene[name].as_str().unwrap();
         let mut bar = Bar::new(fonts.clone(), screen.units(), k, scene["assistant"].as_bool().unwrap());
         let mut ink = Ink::new(fonts.clone(), screen.units());
+        bar.stage.nest = (f64::from(w) * 0.62, f64::from(h) - 24.0 * k); // as if it lived on a taskbar down there
+        bar.stage.symbol.sets_off(bar.stage.nest);
         let step = |bar: &mut Bar, ink: &mut Ink, seconds: f64| {
             for _ in 0..(seconds * 60.0) as i32 {
                 for _ in 0..4 {
@@ -71,6 +73,9 @@ fn main() {
             } else if let Some(words) = command.get("type") {
                 bar.field.insert(words.as_str().unwrap());
                 bar.written();
+            } else if let Some(away) = command.get("away") {
+                bar.away = away.as_bool().unwrap();
+                bar.set_talks(bar.talks);
             } else if command.get("select").is_some() {
                 bar.field.select_all();
             } else if let Some(light) = command.get("light") {
@@ -98,7 +103,7 @@ fn main() {
 
         let stage = &bar.stage;
         unsafe { studio.card.context.ClearRenderTargetView(&onto, &[0.0; 4]) };
-        studio.glass.draw(&onto, &studio.glass.groups(&stage.shapes()), stage.light(), &stage.helmet());
+        studio.glass.draw(&onto, &studio.glass.groups(&stage.shapes(), &stage.stone()), stage.light());
         let paint = |pen: &lightsuit_bar::pen::Pen| {
             paint::notes(pen, &ink, stage);
             paint::bar(pen, &bar);

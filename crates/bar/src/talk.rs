@@ -27,14 +27,6 @@ pub enum Command {
     },
     /// The person wants to type now, so take the keyboard.
     Focus,
-    Sharing {
-        active: bool,
-    },
-    /// The colours for the cards of the notes. Empty ones stay as they are.
-    Style {
-        bg: String,
-        fg: String,
-    },
     AssistantChunk {
         #[serde(default)]
         text: String,
@@ -185,21 +177,39 @@ pub struct Point {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
-    Ready { screen_w: i32, screen_h: i32, dpr: f64 },
+    Ready {
+        screen_w: i32,
+        screen_h: i32,
+        dpr: f64,
+    },
     ToggleMic,
     /// From writing to talking, or back.
     ToggleTalk,
-    UserText { text: String },
+    UserText {
+        text: String,
+    },
     StopAction,
-    ApprovalResponse { id: String, approved: bool },
-    DriveAnswer { id: String, answer: Answer },
+    ApprovalResponse {
+        id: String,
+        approved: bool,
+    },
+    DriveAnswer {
+        id: String,
+        answer: Answer,
+    },
     DriveStop,
     DriveResume,
     DriveShow,
     AppsOpen,
-    AppConnect { key: String },
-    AppDisconnect { key: String },
-    Key { value: String },
+    AppConnect {
+        key: String,
+    },
+    AppDisconnect {
+        key: String,
+    },
+    Key {
+        value: String,
+    },
     KeyPage,
     UpdateLook,
     UpdateNow,

@@ -113,7 +113,8 @@ impl Body for Real {
                     // The assistant hears it as well, and uses it from now on. What decides for the reflexes of AI apps is
                     // made only once.
                     let is_google = keys::service_of(&value) == Some(keys::GEMINI);
-                    let more = if is_google { " For AI apps it counts once you have opened Lightsuit again." } else { "" };
+                    let more =
+                        if is_google { " For AI apps it counts once you have opened Lightsuit again." } else { "" };
                     let note = save_key(&value).map_or_else(|why| why, |()| format!("Your key is saved.{more}"));
                     links.open(Press::Open, &note);
                 }
@@ -279,8 +280,12 @@ mod tests {
     #[test]
     fn a_key_turns_it_into_someone_to_talk_to() {
         let key = "sk-ant-made-up-for-this-test";
-        let events =
-            [Event::DriveStop, Event::Key { value: "oops".into() }, Event::Key { value: key.into() }, Event::DriveResume];
+        let events = [
+            Event::DriveStop,
+            Event::Key { value: "oops".into() },
+            Event::Key { value: key.into() },
+            Event::DriveResume,
+        ];
         let told = told(false, &[Event::ToggleMic], &events);
         let early = "[ToggleMic, DriveStop, DriveResume]";
         assert_eq!(told, ["apps ", "apps no key", "Assistant", &format!("talk with {key} after {early}")]);

@@ -16,6 +16,7 @@ pub const HEARD: usize = HEARS_HZ as usize / 25;
 pub const SPOKEN: usize = SPEAKS_HZ as usize / 25;
 
 const MOST_WAITING: usize = 320; // parts of what is still to be said
+const SHOWN: f64 = 5.2; // a voice as it usually is fills about half of the way from 0 to 1
 
 /// The microphone and the speaker.
 pub trait Sound: Send {
@@ -25,6 +26,8 @@ pub trait Sound: Send {
     /// Falls silent at once.
     fn clear(&self);
     fn is_playing(&self) -> bool;
+    /// How loud that is right now, from 0 to 1.
+    fn loudness(&self) -> f64;
 }
 
 /// What the microphone has to tell.
@@ -126,7 +129,7 @@ impl Mixer {
             loud = 0.0;
             return Some((vec![0; sound.len() * 2], loud));
         }
-        Some((sound.iter().flat_map(|n| n.to_le_bytes()).collect(), (loud * 5.2).min(1.0)))
+        Some((sound.iter().flat_map(|n| n.to_le_bytes()).collect(), (loud * SHOWN).min(1.0)))
     }
 
     pub fn play(&self, sound: Vec<u8>) {
@@ -167,6 +170,10 @@ impl Mixer {
     pub fn is_playing(&self, now: f64) -> bool {
         let state = lock(&self.state);
         now - state.speaks_at < 0.30 || !state.to_say.is_empty() || !state.saying.is_empty()
+    }
+
+    pub fn loudness(&self) -> f64 {
+        (lock(&self.state).speaks_loud * SHOWN).min(1.0)
     }
 }
 

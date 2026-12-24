@@ -30,6 +30,7 @@ crates/bar/src/ink.rs
 crates/bar/src/lib.rs
 crates/bar/src/main.rs
 crates/bar/src/motion.rs
+crates/bar/src/nest.rs
 crates/bar/src/paint.rs
 crates/bar/src/pen.rs
 crates/bar/src/picture.rs
@@ -37,6 +38,7 @@ crates/bar/src/screen.rs
 crates/bar/src/show.rs
 crates/bar/src/stage.rs
 crates/bar/src/surface.rs
+crates/bar/src/symbol.rs
 crates/bar/src/talk.rs
 crates/bar/src/text.rs
 crates/bar/src/times.rs

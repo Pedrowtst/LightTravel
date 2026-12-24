@@ -180,11 +180,7 @@ mod tests {
 
     #[test]
     fn settings_from_before_the_name_still_work() {
-        let set = [
-            ("NOCA_LIVE_VOICE", "Old"),
-            ("NOCA_QUICK_MODEL", "old-quick"),
-            ("LIGHTSUIT_VOICE", "New"),
-        ];
+        let set = [("NOCA_LIVE_VOICE", "Old"), ("NOCA_QUICK_MODEL", "old-quick"), ("LIGHTSUIT_VOICE", "New")];
         let outside = |name: &str| set.iter().find(|(other, _)| *other == name).map(|(_, value)| value.to_string());
         let settings = Settings::read("", outside);
         assert_eq!((&*settings.voice, &*settings.quick_model), ("New", "old-quick"));

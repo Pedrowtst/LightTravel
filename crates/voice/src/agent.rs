@@ -29,7 +29,6 @@ use crate::speech::{Heard, Speech, is_unfinished};
 
 const CONNECT_S: f64 = 12.0;
 const WORDS_S: f64 = 3.0; // after a sentence, until its words have to be there
-const LEVEL_S: f64 = 0.04; // the bar gets to know so often how loud it is
 const SPOKEN_S: f64 = 0.1; // between two looks whether it still speaks
 const TRIES: u32 = 3; // to get a sentence through on a line that breaks
 const MICROPHONE: &str = "microphone"; // the number of the question whether Lightsuit may hear the person
@@ -90,7 +89,8 @@ pub struct Agent {
     hears: bool,
     speech: Speech,
     silence: Silence,
-    level_at: f64,
+    /// How loud the bar thinks that somebody speaks.
+    level: f64,
     speaks: bool,
 
     phase: Phase,
@@ -145,7 +145,7 @@ impl Agent {
             hears: false,
             speech: Speech::default(),
             silence: Silence::default(),
-            level_at: 0.0,
+            level: 0.0,
             speaks: false,
             phase: Phase::Nothing,
             lines: 0,
@@ -258,7 +258,9 @@ impl Agent {
             Event::StopAction | Event::DriveStop => self.stop_work(),
             Event::ApprovalResponse { id, approved: true } if id == MICROPHONE && !self.hears => {
                 if let Err(why) = self.settings.allow_to_hear() {
-                    note(&format!("Lightsuit will ask for the microphone again, because this could not be saved: {why}"));
+                    note(&format!(
+                        "Lightsuit will ask for the microphone again, because this could not be saved: {why}"
+                    ));
                 }
                 self.toggle_voice();
             }
@@ -327,7 +329,7 @@ impl Agent {
             self.sound.iter().for_each(|sound| sound.mute(true));
             self.hush();
             self.hang_up();
-            self.around.bar.send(Command::AudioLevel { level: 0.0 });
+            self.show_level(0.0);
             self.around.bar.send(Command::MicState { active: false });
             return self.show_state();
         }
@@ -390,11 +392,14 @@ impl Agent {
                  settings of Windows?",
             );
         }
-        if now - self.level_at >= LEVEL_S {
-            self.level_at = now;
-            self.around.bar.send(Command::AudioLevel { level });
-        }
-        match self.speech.hear(sound, level) {
+        let heard = self.speech.hear(sound, level);
+        // The light in the bar follows voices, theirs and Lightsuit's own, and never a noise in the room.
+        self.show_level(match &self.sound {
+            Some(sound) if self.speaks => sound.loudness(),
+            _ if self.speech.speaks() => level,
+            _ => 0.0,
+        });
+        match heard {
             Heard::Nothing => {}
             Heard::Begins(all) => {
                 self.sound.iter().for_each(|sound| sound.clear()); // whoever is interrupted falls silent
@@ -414,6 +419,12 @@ impl Agent {
                     self.errands.look();
                 }
             }
+        }
+    }
+
+    fn show_level(&mut self, level: f64) {
+        if std::mem::replace(&mut self.level, level) != level {
+            self.around.bar.send(Command::AudioLevel { level });
         }
     }
 
@@ -580,7 +591,9 @@ impl Agent {
         if self.tries >= TRIES {
             self.hush();
             self.show_state();
-            return self.around.notice("There is no connection to Google right now, so I cannot hear you. You can still type.");
+            return self
+                .around
+                .notice("There is no connection to Google right now, so I cannot hear you. You can still type.");
         }
         self.dial();
         if let Phase::Opening(_, line) = &self.phase {
@@ -615,7 +628,9 @@ impl Agent {
     fn on_talker(&mut self, message: live::Message) {
         self.leaves |= message.go_away.is_some();
         match message.session_resumption_update {
-            live::Resumption { resumable: Some(true), new_handle } if !new_handle.is_empty() => self.handle = Some(new_handle),
+            live::Resumption { resumable: Some(true), new_handle } if !new_handle.is_empty() => {
+                self.handle = Some(new_handle)
+            }
             live::Resumption { resumable: Some(false), .. } => self.handle = None,
             _ => {}
         }

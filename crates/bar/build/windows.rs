@@ -1,8 +1,7 @@
 // Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What build.rs asks Windows for: the shader compiler, and pictures as pixels.
+//! What build.rs asks Windows for: the shader compiler.
 
 use std::ffi::{CStr, c_char, c_void};
-use std::path::Path;
 use std::{ptr, slice};
 
 /// The most shapes that are drawn in one go, as in src/glass.rs.
@@ -74,49 +73,5 @@ unsafe fn bytes(blob: *mut Blob) -> Vec<u8> {
     unsafe {
         let methods = &*(*blob).methods;
         slice::from_raw_parts((methods.data)(blob), (methods.size)(blob)).to_vec()
-    }
-}
-
-#[repr(C)]
-#[derive(Default)]
-struct Startup {
-    version: u32,
-    callback: usize,
-    no_thread: i32,
-    no_codecs: i32,
-}
-
-#[repr(C)]
-struct Locked {
-    width: u32,
-    height: u32,
-    stride: i32,
-    format: i32,
-    data: *const u8,
-    reserved: usize,
-}
-
-#[link(name = "gdiplus", kind = "raw-dylib")]
-unsafe extern "system" {
-    fn GdiplusStartup(token: *mut usize, input: *const Startup, output: *mut c_void) -> i32;
-    fn GdipCreateBitmapFromFile(name: *const u16, bitmap: *mut *mut c_void) -> i32;
-    fn GdipBitmapLockBits(bitmap: *mut c_void, area: *const i32, flags: u32, format: i32, data: *mut Locked) -> i32;
-}
-
-/// A picture as premultiplied blue, green, red and alpha, its rows from top to bottom.
-pub fn pixels(file: &Path) -> Vec<u8> {
-    const READ: u32 = 1;
-    const PREMULTIPLIED: i32 = 0xE200B;
-    let name: Vec<u16> = file.to_str().unwrap().encode_utf16().chain([0]).collect();
-    let (mut token, mut bitmap) = (0, ptr::null_mut());
-    // Safe: the picture is never let go of, and this program ends right after it.
-    unsafe {
-        let mut data: Locked = std::mem::zeroed();
-        assert_eq!(GdiplusStartup(&mut token, &Startup { version: 1, ..Default::default() }, ptr::null_mut()), 0);
-        assert_eq!(GdipCreateBitmapFromFile(name.as_ptr(), &mut bitmap), 0, "{}", file.display());
-        assert_eq!(GdipBitmapLockBits(bitmap, ptr::null(), READ, PREMULTIPLIED, &mut data), 0);
-        assert_eq!((data.width, data.height), (192, 192), "crates/bar/src/glass.rs counts on this size");
-        assert_eq!(data.stride, 4 * 192);
-        slice::from_raw_parts(data.data, 4 * 192 * 192).to_vec()
     }
 }

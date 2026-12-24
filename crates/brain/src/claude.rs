@@ -83,7 +83,9 @@ impl Claude {
     /// Two messages of the same side in a row are one.
     fn push(&mut self, content: Vec<Value>) {
         match self.talk.last_mut().filter(|last| last["role"] == "user") {
-            Some(last) => last["content"].as_array_mut().into_iter().for_each(|all| all.extend(content.iter().cloned())),
+            Some(last) => {
+                last["content"].as_array_mut().into_iter().for_each(|all| all.extend(content.iter().cloned()))
+            }
             None => self.talk.push(json!({"role": "user", "content": content})),
         }
         self.forget_pictures();
@@ -91,7 +93,8 @@ impl Claude {
 
     fn forget_pictures(&mut self) {
         let is_picture = |block: &Value| block["type"] == "image";
-        let inner = |block: &Value| block["content"].as_array().map_or(0, |all| all.iter().filter(|b| is_picture(b)).count());
+        let inner =
+            |block: &Value| block["content"].as_array().map_or(0, |all| all.iter().filter(|b| is_picture(b)).count());
         let blocks = |talk: &[Value]| -> usize {
             let all = talk.iter().filter_map(|message| message["content"].as_array()).flatten();
             all.map(|block| usize::from(is_picture(block)) + inner(block)).sum()
@@ -340,7 +343,8 @@ impl Hears {
         }
         let words = self.blocks.iter().filter(|block| block["type"] == "text");
         thought.words = words.filter_map(|block| block["text"].as_str()).collect();
-        self.blocks.retain(|block| block["type"] != "text" || !block["text"].as_str().unwrap_or_default().trim().is_empty());
+        self.blocks
+            .retain(|block| block["type"] != "text" || !block["text"].as_str().unwrap_or_default().trim().is_empty());
         Ok((thought, self.blocks))
     }
 }

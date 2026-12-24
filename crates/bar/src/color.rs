@@ -11,6 +11,7 @@ pub struct Color {
 
 pub const WHITE: Color = Color::of(0xFFFFFF);
 pub const BLACK: Color = Color::of(0x000000);
+pub const NIGHT: Color = Color::of(0x0E141B); // dark words
 
 impl Color {
     pub const fn of(rgb: u32) -> Color {

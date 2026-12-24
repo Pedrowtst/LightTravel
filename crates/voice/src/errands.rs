@@ -172,7 +172,9 @@ impl Worker {
             let mut parts = seen.take().unwrap_or_else(|| look(&*self.desk));
             parts.extend(std::mem::take(&mut self.before).into_iter().map(|what| Part::Words(format!("({what})"))));
             if acted {
-                parts.push(Part::Words("(Some of this is done already. Look at the screen, and go on from there.)".into()));
+                parts.push(Part::Words(
+                    "(Some of this is done already. Look at the screen, and go on from there.)".into(),
+                ));
             }
             let hands = AtTheDesk { desk: &*self.desk, acted: AtomicBool::new(acted) };
             let mut errand = Errand {
@@ -194,7 +196,9 @@ impl Worker {
             acted = hands.acted.load(SeqCst);
             mind.tidy();
             match end {
-                End::Trouble(why @ (Trouble::Key(_) | Trouble::Limit(_))) if self.minds.len() > 1 && self.other_is_awake(at) => {
+                End::Trouble(why @ (Trouble::Key(_) | Trouble::Limit(_)))
+                    if self.minds.len() > 1 && self.other_is_awake(at) =>
+                {
                     let (mind, rests) = &mut self.minds[at];
                     *rests = Some(Instant::now() + RESTS);
                     note(&format!("{} cannot help for a while, so another model does: {why}", mind.name()));
@@ -319,7 +323,8 @@ pub fn excuse(end: &End) -> Option<String> {
         End::Lost => "I could not get this done. Tell me how you would do it, and I try that.".into(),
         End::Trouble(Trouble::Refused) => "That is something I cannot do.".into(),
         End::Trouble(Trouble::Key(_)) => {
-            "The key for the model does not work any more. Right-click the helmet beside the clock and choose “Keys”.".into()
+            "The key for the model does not work any more. Right-click the helmet beside the clock and choose “Keys”."
+                .into()
         }
         End::Trouble(Trouble::Limit(_)) => {
             "The limit of your key is reached. With another key, or a little later, it goes on.".into()
@@ -338,5 +343,8 @@ pub fn summary(end: &End, used: &Used, took: Duration, first: Option<Duration>) 
         other => format!("{other:?}").to_lowercase(),
     };
     let brain::Used { read, again, written } = used;
-    format!("A request: {how} after {}{first}. Tokens: {read} read, {again} read again, {written} written.", seconds(took))
+    format!(
+        "A request: {how} after {}{first}. Tokens: {read} read, {again} read again, {written} written.",
+        seconds(took)
+    )
 }

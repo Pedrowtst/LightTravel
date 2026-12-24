@@ -54,7 +54,7 @@ fn words_stay_readable_where_a_card_lies_half_over_white() {
     assert!(!bar.stage.bar.light, "the words are white");
     settle(&mut bar);
 
-    studio.glass.draw(&onto, &studio.glass.groups(&bar.stage.shapes()), bar.stage.light(), &bar.stage.helmet());
+    studio.glass.draw(&onto, &studio.glass.groups(&bar.stage.shapes(), &bar.stage.stone()), bar.stage.light());
     let glass = studio.glass.read(&page).unwrap();
     let card = bar.bar.moved(bar.place);
     for x in [card.x + 30, card.x + card.w - 30] {

@@ -76,6 +76,11 @@ impl Tray {
         Tray { window, assistant, thread }
     }
 
+    /// The window that the icon belongs to, once it is there.
+    pub fn window(&self) -> Option<HWND> {
+        self.window.get().filter(|window| **window != 0).map(|window| HWND(*window as *mut _))
+    }
+
     /// The person can talk to it from now on.
     pub fn becomes_assistant(&self) {
         self.assistant.store(true, Relaxed);

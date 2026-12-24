@@ -195,6 +195,9 @@ impl Sound for Speaker {
     fn is_playing(&self) -> bool {
         self.0.plays.load(SeqCst)
     }
+    fn loudness(&self) -> f64 {
+        0.7
+    }
 }
 
 /// The assistant at work, until this is dropped.
@@ -212,7 +215,8 @@ impl Scene {
         let outside = Outside {
             dials: Box::new(move |_, setup, tell| {
                 tell(In::Ready);
-                let (setup, sent, closed) = (serde_json::from_str(&setup).unwrap(), Mutex::default(), AtomicBool::new(false));
+                let (setup, sent, closed) =
+                    (serde_json::from_str(&setup).unwrap(), Mutex::default(), AtomicBool::new(false));
                 let wire = Arc::new(Wire { setup, sent, tells: Mutex::new(tell), closed });
                 lock(&dials.lines).push(wire.clone());
                 wire
@@ -283,7 +287,8 @@ impl Scene {
     fn until_state(&self, state: &str) {
         self.until(state, |world| {
             let seen = lock(&world.seen);
-            let last = seen.iter().rev().find_map(|c| if let Command::Status { state, .. } = c { Some(state) } else { None });
+            let last =
+                seen.iter().rev().find_map(|c| if let Command::Status { state, .. } = c { Some(state) } else { None });
             last.is_some_and(|last| last == state)
         });
     }
@@ -291,7 +296,9 @@ impl Scene {
     /// All that it has written.
     fn wrote(&self) -> String {
         let seen = lock(&self.world.seen);
-        seen.iter().filter_map(|c| if let Command::AssistantChunk { text } = c { Some(text.as_str()) } else { None }).collect()
+        seen.iter()
+            .filter_map(|c| if let Command::AssistantChunk { text } = c { Some(text.as_str()) } else { None })
+            .collect()
     }
 }
 
@@ -398,6 +405,27 @@ fn a_sentence_is_heard_understood_and_done() {
 }
 
 #[test]
+fn the_light_follows_voices_and_no_noise() {
+    let scene = heard(Settings { talks: true, ..settings() }, vec![]);
+    let levels = || -> Vec<f64> {
+        let seen = lock(&scene.world.seen);
+        seen.iter().filter_map(|c| if let Command::AudioLevel { level } = c { Some(*level) } else { None }).collect()
+    };
+    let hears = |level: f64| scene.door.send(News::Heard(Ear::Sound(vec![0; 4], level))).unwrap();
+    for level in [0.004, 0.012, 0.3, 0.004, 0.006] {
+        hears(level); // the room, and somebody who puts a cup on the table
+    }
+    scene.speaks(20);
+    scene.sentence(&scene.line(1));
+    scene.until("silence", |_| levels().last() == Some(&0.0));
+    assert_eq!(levels(), [0.3, 0.003, 0.0], "from the first word to the end of the last one");
+    scene.line(1).says(json!({"serverContent": {"modelTurn": {"parts": [{"inlineData": {"data": "AAE="}}]}}}));
+    scene.until_state("SPEAKING");
+    hears(0.0);
+    scene.until("its own voice", |_| levels().last() == Some(&0.7));
+}
+
+#[test]
 fn the_last_draft_counts_when_the_whole_sentence_never_comes() {
     let scene = heard(settings(), vec![says("Yes.")]);
     let line = scene.line(1);
@@ -471,7 +499,10 @@ fn stop_means_now() {
 
 #[test]
 fn it_talks_when_they_want_that() {
-    let scene = heard(Settings { talks: true, ..settings() }, vec![says("Two from Marta."), acts("Close it", &["Close"], true)]);
+    let scene = heard(
+        Settings { talks: true, ..settings() },
+        vec![says("Two from Marta."), acts("Close it", &["Close"], true)],
+    );
     let line = scene.line(1);
     assert_eq!(line.setup["setup"]["model"], "models/gemini-live-1");
     scene.speaks(20);
@@ -484,7 +515,11 @@ fn it_talks_when_they_want_that() {
     let answer = &answer["toolResponse"]["functionResponses"][0];
     assert_eq!((&answer["id"], &answer["response"]["result"]), (&json!("a"), &json!("Two from Marta.")));
     assert_eq!(answer["scheduling"], "WHEN_IDLE");
-    assert_eq!(scene.did_until("finish false")[0], "wants \"Do I have new mails?\"", "only their own words are their yes");
+    assert_eq!(
+        scene.did_until("finish false")[0],
+        "wants \"Do I have new mails?\"",
+        "only their own words are their yes"
+    );
     assert_eq!(scene.wrote(), "", "it is said, and not written as well");
     // It says that, until somebody speaks.
     line.says(json!({"serverContent": {"modelTurn": {"parts": [{"inlineData": {"data": "AAE="}}]}}}));
@@ -542,6 +577,8 @@ fn what_a_model_can_call_makes_sense() {
     assert_eq!(names, ["look", "act", "react", "show"]);
     let act = &tools[1]["inputSchema"];
     assert_eq!(act["required"], json!(["about", "steps", "finished"]));
-    assert!(act["required"].as_array().unwrap().iter().all(|name| act["properties"][name.as_str().unwrap()].is_object()));
+    assert!(
+        act["required"].as_array().unwrap().iter().all(|name| act["properties"][name.as_str().unwrap()].is_object())
+    );
     assert!(tools[2]["inputSchema"]["properties"]["program"]["description"].as_str().unwrap().len() > 1000);
 }

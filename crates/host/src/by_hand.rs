@@ -224,7 +224,8 @@ fn best_match<'a>(items: &'a [Item], width: f64, wanted: &str, norm: impl Fn(&st
     sorted.sort_by(|a, b| middle(a).total_cmp(&middle(b)));
     let mut rows: Vec<Vec<&Item>> = vec![];
     for item in sorted {
-        let beside = |row: &&mut Vec<&Item>| (middle(row[0]) - middle(item)).abs() < 0.6 * row[0].height.max(item.height);
+        let beside =
+            |row: &&mut Vec<&Item>| (middle(row[0]) - middle(item)).abs() < 0.6 * row[0].height.max(item.height);
         match rows.last_mut().filter(beside) {
             Some(row) => row.push(item),
             None => rows.push(vec![item]),

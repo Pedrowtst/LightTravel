@@ -279,9 +279,7 @@ pub fn lay_out(text: &str, fonts: &Fonts) -> windows::core::Result<Words> {
 
 /// How far from the left a place in the text is.
 pub fn caret_at(words: &Words, place: usize) -> f64 {
-    let (mut x, mut y, mut hit) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
-    let done = unsafe { words.layout.HitTestTextPosition(place as u32, false, &mut x, &mut y, &mut hit) };
-    if done.is_ok() { x as f64 } else { 0.0 }
+    words.letter(place).0
 }
 
 #[derive(Clone, Copy, PartialEq)]

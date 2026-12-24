@@ -67,7 +67,7 @@ pub struct Windows {
     pub glass: HWND,
     pub bar: HWND,
     pub hidden_from_capture: bool, // else the glass would see itself
-    shape: Option<(RECT, i32)>,    // of the bar, and how round it is
+    shape: Vec<(RECT, i32)>,       // what of the bar can be pressed, and how round that is
     caret: Option<RECT>,
     glass_shows: bool,
 }
@@ -129,7 +129,7 @@ impl Windows {
                 glass,
                 bar,
                 hidden_from_capture: hidden.is_ok(),
-                shape: None,
+                shape: vec![],
                 caret: None,
                 glass_shows: false,
             })
@@ -138,7 +138,7 @@ impl Windows {
 
     pub fn follow(&mut self, screen: &Screen) {
         with(|post| post.scale = screen.scale);
-        self.shape = None;
+        self.shape.clear();
         let _ = unsafe {
             SetWindowPos(self.glass, None, 0, 0, screen.width, screen.height - 1, SWP_NOACTIVATE | SWP_NOZORDER)
         };
@@ -160,22 +160,33 @@ impl Windows {
         }
     }
 
-    /// The bar takes the mouse in this area, in pixels, and nowhere else.
-    pub fn mold(&mut self, shape: Option<(RECT, i32)>) {
+    /// The bar takes the mouse in these round areas, in pixels, and nowhere else.
+    pub fn mold(&mut self, shape: Vec<(RECT, i32)>) {
         if shape == self.shape {
             return;
         }
         let before = std::mem::replace(&mut self.shape, shape);
-        let Some((area, radius)) = shape else { return self.show(self.bar, false) };
-        let size = |r: &RECT| SIZE { cx: r.right - r.left, cy: r.bottom - r.top };
-        if before.is_some_and(|(old, round)| size(&old) == size(&area) && round == radius) {
+        let Some(area) = around(&self.shape) else { return self.show(self.bar, false) };
+        let inside = |parts: &[(RECT, i32)]| -> Vec<(RECT, i32)> {
+            let Some(all) = around(parts) else { return vec![] };
+            let moved = |r: RECT| RECT {
+                left: r.left - all.left,
+                top: r.top - all.top,
+                right: r.right - all.left,
+                bottom: r.bottom - all.top,
+            };
+            parts.iter().map(|(part, round)| (moved(*part), *round)).collect()
+        };
+        let parts = inside(&self.shape);
+        if inside(&before) == parts {
             let _ = unsafe {
                 SetWindowPos(self.bar, None, area.left, area.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER)
             };
             return;
         }
-        let _ = catch_clicks(self.bar, POINT { x: area.left, y: area.top }, size(&area), radius);
-        if before.is_none() {
+        let size = SIZE { cx: area.right - area.left, cy: area.bottom - area.top };
+        let _ = catch_clicks(self.bar, POINT { x: area.left, y: area.top }, size, &parts);
+        if before.is_empty() {
             self.show(self.bar, true);
         }
     }
@@ -280,6 +291,13 @@ pub fn set_clipboard(owner: HWND, text: &str) -> Result<()> {
     }
 }
 
+/// Where the mouse is, in pixels.
+pub fn mouse() -> Option<(f64, f64)> {
+    let mut at = POINT::default();
+    unsafe { GetCursorPos(&mut at) }.ok()?;
+    Some((at.x.into(), at.y.into()))
+}
+
 pub fn clipboard(owner: HWND) -> Option<String> {
     unsafe {
         open_clipboard(owner).ok()?;
@@ -378,10 +396,20 @@ fn set_pointer(pointer: Pointer) {
     unsafe { SetCursor(LoadCursorW(None, name).ok()) };
 }
 
+/// The smallest area that holds all of these.
+fn around(parts: &[(RECT, i32)]) -> Option<RECT> {
+    parts.iter().map(|(part, _)| *part).reduce(|a, b| RECT {
+        left: a.left.min(b.left),
+        top: a.top.min(b.top),
+        right: a.right.max(b.right),
+        bottom: a.bottom.max(b.bottom),
+    })
+}
+
 /// Windows lets a click through where a window like this is empty. So the bar is filled with the
 /// weakest black there is, one part of 255, which nobody can see.
-fn catch_clicks(window: HWND, at: POINT, size: SIZE, radius: i32) -> Result<()> {
-    let (w, h, r) = (size.cx, size.cy, radius as f64);
+fn catch_clicks(window: HWND, at: POINT, size: SIZE, parts: &[(RECT, i32)]) -> Result<()> {
+    let (w, h) = (size.cx, size.cy);
     let info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -397,12 +425,16 @@ fn catch_clicks(window: HWND, at: POINT, size: SIZE, radius: i32) -> Result<()> 
         let mut place: *mut c_void = std::ptr::null_mut();
         let picture = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut place, None, 0)?;
         let rows = std::slice::from_raw_parts_mut(place.cast::<u32>(), (w * h) as usize);
-        for (y, row) in rows.chunks_exact_mut(w as usize).enumerate() {
-            // How far the round corners reach into this row.
-            let middle = y as f64 + 0.5;
-            let up = (r - middle).max(middle - (h as f64 - r)).max(0.0);
-            let cut = (r - (r * r - up * up).max(0.0).sqrt()).round() as usize;
-            row[cut.min(w as usize / 2)..(w as usize - cut).max(w as usize / 2)].fill(1 << 24);
+        for (part, round) in parts {
+            let (r, wide, high) = (*round as f64, (part.right - part.left) as usize, (part.bottom - part.top) as f64);
+            let all = rows.chunks_exact_mut(w as usize).skip(part.top as usize).take(high as usize);
+            for (y, row) in all.enumerate() {
+                // How far the round corners reach into this row.
+                let middle = y as f64 + 0.5;
+                let up = (r - middle).max(middle - (high - r)).max(0.0);
+                let cut = ((r - (r * r - up * up).max(0.0).sqrt()).round() as usize).min(wide / 2);
+                row[part.left as usize..part.right as usize][cut..wide - cut].fill(1 << 24);
+            }
         }
         let from = CreateCompatibleDC(None);
         let old = SelectObject(from, picture.into());

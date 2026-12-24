@@ -613,7 +613,8 @@ mod tests {
         ] {
             assert_eq!(address(query).as_deref(), Some(typed), "{query}");
         }
-        for query in ["Paint", "notes.txt", "setup.exe", "Paint 3.5", "https://", "a b.com", ".com", "", "paint.net 5"] {
+        for query in ["Paint", "notes.txt", "setup.exe", "Paint 3.5", "https://", "a b.com", ".com", "", "paint.net 5"]
+        {
             assert_eq!(address(query), None, "{query}");
         }
         assert_eq!((full_name(" VS Code "), full_name("Paint")), ("visual studio code".into(), "Paint".into()));

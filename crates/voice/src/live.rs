@@ -49,7 +49,8 @@ pub fn ears(settings: &Settings) -> String {
 
 /// The first message to the model that talks. The handle is that of the conversation that this one goes on with.
 pub fn talker(settings: &Settings, handle: Option<&str>) -> String {
-    let request = "What they want, as one clear sentence in their language, with everything from the talk so far that it takes.";
+    let request =
+        "What they want, as one clear sentence in their language, with everything from the talk so far that it takes.";
     let mut how = json!({"responseModalities": ["AUDIO"], "thinkingConfig": {"thinkingLevel": "MINIMAL"}});
     if !settings.voice.is_empty() {
         how["speechConfig"] = json!({"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": settings.voice}}});
@@ -255,7 +256,8 @@ mod tests {
         }
         let said = br#"{"serverContent": {"interimInputTranscription": {"text": "Open"}, "newThing": 1}}"#;
         assert_eq!(read(said).ok().unwrap().server_content.interim_input_transcription.text, "Open");
-        let call = br#"{"toolCall": {"functionCalls": [{"id": "a", "name": "do", "args": {"request": "Open Paint"}}]}}"#;
+        let call =
+            br#"{"toolCall": {"functionCalls": [{"id": "a", "name": "do", "args": {"request": "Open Paint"}}]}}"#;
         assert_eq!(read(call).ok().unwrap().tool_call.function_calls[0].args["request"], "Open Paint");
     }
 }

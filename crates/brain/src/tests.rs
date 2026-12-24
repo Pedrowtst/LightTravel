@@ -235,7 +235,8 @@ fn an_answer_is_written_and_not_taken_for_a_title() {
         (200, claude(&[Text(" -\n")], "end_turn")),
     ]);
     assert_eq!(scene.run("what is the capital of australia"), End::Answered);
-    let said: String = scene.told().iter().map(|news| if let News::Words(more) = news { more.as_str() } else { "?" }).collect();
+    let said: String =
+        scene.told().iter().map(|news| if let News::Words(more) = news { more.as_str() } else { "?" }).collect();
     assert_eq!(said, long);
     scene.news.lock().unwrap().clear();
     assert_eq!(scene.run("again, short"), End::Answered);
@@ -268,7 +269,16 @@ fn the_person_stops_it_or_says_more() {
 
     let mut scene = Scene::new(&[
         (200, claude(&[Text("Paint"), Tool("t1", "act", OPEN)], "tool_use")),
-        (200, claude(&[Text("Word"), Tool("t2", "act", r#"{"steps": [{"do": "open", "target": "Word"}], "finished": true}"#)], "tool_use")),
+        (
+            200,
+            claude(
+                &[
+                    Text("Word"),
+                    Tool("t2", "act", r#"{"steps": [{"do": "open", "target": "Word"}], "finished": true}"#),
+                ],
+                "tool_use",
+            ),
+        ),
     ]);
     scene.more.lock().unwrap().push("no, Word".into());
     assert_eq!(scene.run("open paint"), End::Done);
@@ -286,7 +296,8 @@ fn every_no_of_the_server_has_a_name() {
     let no = |kind: &str, words: &str| json!({"type": "error", "error": {"type": kind, "message": words}}).to_string();
     let ends = |status: u16, no: String| Scene::new(&[(status, no)]).run("hello");
     assert!(matches!(ends(401, no("authentication_error", "invalid x-api-key")), End::Trouble(Trouble::Key(_))));
-    let whole = "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header";
+    let whole =
+        "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header";
     let End::Trouble(Trouble::Key(why)) = ends(400, no("invalid_request_error", whole)) else { panic!() };
     assert!(why.contains("one workspace"));
     let empty = "Your credit balance is too low to access the Claude API.";
@@ -336,10 +347,11 @@ fn gemini_does_the_same() {
     let act: Value = serde_json::from_str(OPEN).unwrap();
     let first = json!([{"text": "Paint"}, {"functionCall": {"name": "show", "args": {}}, "thoughtSignature": "s"}]);
     let server = Arc::new(Server::default());
-    server.says.lock().unwrap().extend([
-        says(first),
-        says(json!([{"functionCall": {"name": "act", "args": act, "id": "g7"}}])),
-    ]);
+    server
+        .says
+        .lock()
+        .unwrap()
+        .extend([says(first), says(json!([{"functionCall": {"name": "act", "args": act, "id": "g7"}}]))]);
     let tools = json!([{"name": "act", "description": "Does it", "inputSchema": {"type": "object"}}]);
     let mut mind = Gemini::new(server.clone(), "gemini-3.5-flash-lite", "quick", "Be good.", &tools);
     let (hands, news) = (Notes::default(), Mutex::new(vec![]));

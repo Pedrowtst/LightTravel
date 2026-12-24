@@ -426,7 +426,11 @@ fn it_never_runs_unseen_where_the_person_works() {
 fn what_is_typed_arrives() {
     alone("what_is_typed_arrives", || {
         let mut bar = Bar::start(&[]);
-        bar.reads(&["field: Ask Lightsuit or type an instruction *", "button: Turn on microphone"]);
+        bar.reads(&[
+            "field: Ask Lightsuit or type an instruction *",
+            "button: It writes. Let it talk",
+            "button: Turn on microphone",
+        ]);
         until("the keyboard and a caret", || bar.has_keyboard() == (true, true));
         bar.write("bom dia Marina");
         bar.key_with(VK_SHIFT, VK_HOME);
@@ -470,7 +474,11 @@ fn what_is_typed_arrives() {
         let (left, y) = (r.left + 8, (r.top + r.bottom) / 2);
         let twice = [WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDOWN, WM_LBUTTONUP];
         twice.into_iter().for_each(|message| bar.mouse(message, (left, y)));
-        bar.reads(&["field: Ask Lightsuit or type an instruction *", "button: Turn on microphone"]);
+        bar.reads(&[
+            "field: Ask Lightsuit or type an instruction *",
+            "button: It writes. Let it talk",
+            "button: Turn on microphone",
+        ]);
         sleep(Duration::from_millis(100));
         bar.write("close");
         bar.holds("close");
@@ -535,7 +543,7 @@ fn the_mouse_answers_and_leaves_the_keyboard_alone() {
         let here = bar.area();
         let act = |x: i32, y: i32| json!({"cmd": "act", "kind": "point", "x": x, "y": y, "w": 100, "h": 30, "press": true, "glide": 0.1});
         bar.tell(act((here.left + here.right) / 2, (here.top + here.bottom) / 2));
-        until("a step aside", || bar.area().top > here.bottom);
+        until("a step aside", || bar.area().top > (here.top + here.bottom) / 2 + 15);
         bar.tell(act(200, screen.1 - 60));
         until("the way back", || bar.area() == here);
 
@@ -648,15 +656,28 @@ fn a_screen_reader_finds_everything_but_cannot_press_allow() {
             (text(whole.CurrentName().unwrap()), text(whole.CurrentHelpText().unwrap()))
         };
         let help = |bar: &Bar, name: &str| text(unsafe { bar.find(name).CurrentHelpText() }.unwrap());
-        bar.reads(&["field: Ask Lightsuit or type an instruction *", "button: Turn on microphone"]);
-        assert_eq!(about(&bar), ("Lightsuit desktop assistant".into(), "Screen sharing off".into()));
-        bar.tell(json!({"cmd": "sharing", "active": true}));
-        until("the screen is shared", || about(&bar).1 == "Screen shared with Gemini");
+        bar.reads(&[
+            "field: Ask Lightsuit or type an instruction *",
+            "button: It writes. Let it talk",
+            "button: Turn on microphone",
+        ]);
+        assert_eq!(about(&bar), ("Lightsuit desktop assistant".into(), "The microphone is off".into()));
+        bar.tell(json!({"cmd": "mic_state", "active": true}));
+        until("it hears", || about(&bar).1 == "The microphone is on");
+        bar.tell(json!({"cmd": "mic_state", "active": false}));
+        until("it is deaf again", || about(&bar).1 == "The microphone is off");
+        bar.tell(json!({"cmd": "focus"}));
+        until("the keyboard again", || bar.has_keyboard() == (true, true));
         unsafe { bar.field().SetValue(&BSTR::from("abrir a calculadora")) }.unwrap();
         bar.holds("abrir a calculadora");
 
         bar.key(VK_TAB);
-        bar.reads(&["field: Ask Lightsuit or type an instruction", "button: Turn on microphone *"]);
+        bar.key(VK_TAB);
+        bar.reads(&[
+            "field: Ask Lightsuit or type an instruction",
+            "button: It writes. Let it talk",
+            "button: Turn on microphone *",
+        ]);
 
         // It is told when something else is there.
         let (give, heard) = channel();

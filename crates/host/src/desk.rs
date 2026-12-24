@@ -364,12 +364,7 @@ impl Desk {
         })
     }
 
-    fn with_turn<T>(
-        &self,
-        session: &Session,
-        ticket: &Ticket,
-        action: impl FnOnce(&mut Job) -> Done<T>,
-    ) -> Done<T> {
+    fn with_turn<T>(&self, session: &Session, ticket: &Ticket, action: impl FnOnce(&mut Job) -> Done<T>) -> Done<T> {
         let _turn = self.take_turn(&session.who, Some((session, ticket))).map_err(|Halt(text)| No::Halt(text))?;
         let _ending = Ending(self, session);
         self.parts.body.set_home(&session.home);

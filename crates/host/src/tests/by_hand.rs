@@ -24,8 +24,8 @@ fn words(all: &[(&str, i32, i32)]) -> Vec<(String, [i32; 4])> {
 
 /// A desktop with a taskbar and its search, which knows what stands in here.
 fn desktop(knows: &'static str) -> (Arc<Fake>, Arc<Desk>, Session) {
-    let mut taskbar =
-        Pane::new(TASKBAR, "", area(0, HEIGHT - 20, WIDTH, HEIGHT), 9).with(&[("StartButton", 40, 10), ("SearchButton", 200, 10)]);
+    let mut taskbar = Pane::new(TASKBAR, "", area(0, HEIGHT - 20, WIDTH, HEIGHT), 9)
+        .with(&[("StartButton", 40, 10), ("SearchButton", 200, 10)]);
     (taskbar.kind, taskbar.on_top) = ("Shell_TrayWnd".into(), true);
     let notes = Pane::new(NOTES, "Notes", area(50, 40, 400, 300), 5).with(&[("Send", 60, 200), ("Find", 120, 200)]);
     let fake = Fake::new(vec![taskbar, notes]);
@@ -77,7 +77,8 @@ fn it_opens_an_app_through_the_search_box_where_everybody_can_see_it() {
     assert!(text(&said).contains("“Untitled - Paint”, the window you work in"), "{}", text(&said));
     let did = fake.did();
     assert_eq!(did[0], Did::Click(TASKBAR, (200, HEIGHT - 10), "left".into(), 1));
-    let typed: String = did.iter().filter_map(|did| if let Did::Write(PANEL, more) = did { Some(&**more) } else { None }).collect();
+    let typed: String =
+        did.iter().filter_map(|did| if let Did::Write(PANEL, more) = did { Some(&**more) } else { None }).collect();
     assert_eq!((typed.as_str(), did.len() > 4), ("Paint", true), "letter by letter: {did:?}");
     assert!(matches!(did.last(), Some(Did::Click(PANEL, ..))), "{did:?}");
     assert!(fake.said().asked.is_empty(), "the request was the permission");

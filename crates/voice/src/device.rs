@@ -52,6 +52,9 @@ impl Sound for Devices {
     fn is_playing(&self) -> bool {
         self.mixer.is_playing(self.since.elapsed().as_secs_f64())
     }
+    fn loudness(&self) -> f64 {
+        self.mixer.loudness()
+    }
 }
 
 impl Drop for Devices {

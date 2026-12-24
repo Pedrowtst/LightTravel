@@ -17,7 +17,6 @@ use windows::core::{Interface, Result};
 
 const MAX_SHAPES: usize = 24; // in one go, as in build.rs
 const COARSE: u32 = 6; // a mip where one texel averages 64 by 64 pixels
-const PICTURE: usize = 192; // the side of the pictures that build.rs unpacks
 const WITH_LIGHT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/ps"));
 
 /// A rounded rectangle of glass, in physical pixels.
@@ -64,20 +63,28 @@ impl Default for Shape {
     }
 }
 
-/// The picture in the bar: its centre, its size, how visible it is, and how much of its light is home.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Helmet {
-    pub x: f64,
+/// The symbol, a drop of glass that a ray of light travels through, in physical pixels. The shader draws it from nothing but
+/// these numbers.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stone {
+    pub x: f64, // its centre
     pub y: f64,
-    pub side: f64,
+    pub half: f64, // of its width
     pub opacity: f64,
-    pub lit: f64,
+    pub lit: f64,          // how much of its light is home
+    pub turn: f64,         // in radians
+    pub loud: f64,         // a voice, from 0 to 1
+    pub thinks: f64,       // from 0 to 1
+    pub awake: f64,        // the same: otherwise it is frosted and pale
+    pub speed: (f64, f64), // in pixels a second
+    pub time: f64,         // its own, which stands still while it rests
 }
 
 /// Shapes that are drawn together, and the part of the screen they can reach.
 pub struct Group {
     pub area: RECT,
     shapes: Vec<Shape>,
+    stone: Option<Stone>,
 }
 
 impl Group {
@@ -98,8 +105,10 @@ struct Scene {
     look: [[f32; 4]; MAX_SHAPES],
     fill: [[f32; 4]; MAX_SHAPES],
     form: [[f32; 4]; MAX_SHAPES],
-    helmet: [f32; 4],
+    symbol: [f32; 4],
     more: [f32; 4],
+    mood: [f32; 4],
+    way: [f32; 4],
 }
 
 /// Draws glass over a desktop image into any render target of its size.
@@ -117,14 +126,13 @@ pub struct Glass {
     scissor: ID3D11RasterizerState,
     over: ID3D11BlendState,
     desk: ID3D11Texture2D,
-    pictures: [Option<ID3D11ShaderResourceView>; 4], // the desktop, the helmet twice, and the scene
+    pictures: [Option<ID3D11ShaderResourceView>; 4], // the desktop, and as the last one the scene
     probe: ID3D11Texture2D,
     small: (u32, u32),
 }
 
 impl Glass {
-    /// side: how many pixels the helmet takes up in each direction.
-    pub fn new(device: &ID3D11Device, width: u32, height: u32, scale: f64, side: f64) -> Result<Glass> {
+    pub fn new(device: &ID3D11Device, width: u32, height: u32, scale: f64) -> Result<Glass> {
         let small = ((width >> COARSE).max(1), (height >> COARSE).max(1));
         // Safe, like all calls in this file: Windows keeps nothing of what is lent to it here.
         unsafe {
@@ -187,16 +195,7 @@ impl Glass {
             (desc.MipLevels, desc.MiscFlags) = (COARSE + 1, D3D11_RESOURCE_MISC_GENERATE_MIPS.0 as u32);
             let desk = texture(device, &desc)?;
             let context = device.GetImmediateContext()?;
-            let side = side as u32;
-            let mut pictures = [Some(view(device, &desk)?), None, None, scene_view];
-            let lit = include_bytes!(concat!(env!("OUT_DIR"), "/helmet"));
-            let empty = include_bytes!(concat!(env!("OUT_DIR"), "/helmet-empty"));
-            for (slot, whole) in pictures[1..].iter_mut().zip([lit, empty]) {
-                let pixels = shrink(whole, PICTURE, side as usize);
-                let picture = texture(device, &picture_of(side, side, shown))?;
-                context.UpdateSubresource(&picture, 0, None, pixels.as_ptr().cast(), side * 4, 0);
-                *slot = Some(view(device, &picture)?);
-            }
+            let pictures = [Some(view(device, &desk)?), None, None, scene_view];
             let mut desc = picture_of(small.0, small.1, 0);
             (desc.Usage, desc.CPUAccessFlags) = (D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ.0 as u32);
             Ok(Glass {
@@ -258,20 +257,33 @@ impl Glass {
     }
 
     /// Shapes near enough to flow together are drawn together, and nothing else is drawn.
-    pub fn groups(&self, shapes: &[Shape]) -> Vec<Group> {
+    pub fn groups(&self, shapes: &[Shape], stone: &Stone) -> Vec<Group> {
         struct Near {
             box_: [f64; 4],
             tail: (f64, f64),
             members: Vec<Shape>,
+            stone: Option<Stone>,
         }
         let (margin, near) = (50.0 * self.scale, 12.0 * self.scale);
         let mut groups: Vec<Near> = vec![];
+        if stone.opacity > 0.0 {
+            // As it flies it is up to twice as long.
+            let fast = (stone.speed.0.hypot(stone.speed.1) / (2600.0 * self.scale)).min(1.0);
+            let (x, y, r) = (stone.x, stone.y, stone.half * (1.15 + fast));
+            groups.push(Near {
+                box_: [x - r, y - r, x + r, y + r],
+                tail: (0.0, 0.0),
+                members: vec![],
+                stone: Some(*stone),
+            });
+        }
         for s in shapes {
             let reach = if s.angle != 0.0 { s.w.max(s.h) / 2.0 } else { 0.0 };
             let reach = reach.max(s.arrow * s.arrow_size);
             let (cx, cy) = (s.x + s.w / 2.0, s.y + s.h / 2.0);
             let (hw, hh) = ((s.w / 2.0).max(reach), (s.h / 2.0).max(reach));
-            let mut one = Near { box_: [cx - hw, cy - hh, cx + hw, cy + hh], tail: s.trail, members: vec![*s] };
+            let box_ = [cx - hw, cy - hh, cx + hw, cy + hh];
+            let mut one = Near { box_, tail: s.trail, members: vec![*s], stone: None };
             let mut apart = vec![];
             for mut other in groups {
                 let (a, b) = (one.box_, other.box_);
@@ -286,6 +298,7 @@ impl Glass {
                     }
                     other.members.append(&mut one.members);
                     one.members = other.members;
+                    one.stone = one.stone.or(other.stone);
                 } else {
                     apart.push(other);
                 }
@@ -303,10 +316,11 @@ impl Glass {
             }
         };
         let seen = |a: &RECT| a.left < a.right && a.top < a.bottom;
-        groups.into_iter().map(|g| Group { area: area(&g), shapes: g.members }).filter(|g| seen(&g.area)).collect()
+        let group = |g: Near| Group { area: area(&g), shapes: g.members, stone: g.stone };
+        groups.into_iter().map(group).filter(|g| seen(&g.area)).collect()
     }
 
-    pub fn draw(&self, target: &ID3D11RenderTargetView, groups: &[Group], light: (f64, f64), helmet: &Helmet) {
+    pub fn draw(&self, target: &ID3D11RenderTargetView, groups: &[Group], light: (f64, f64)) {
         let to = &self.context;
         unsafe {
             to.OMSetRenderTargets(Some(&[Some(target.clone())]), None);
@@ -328,7 +342,7 @@ impl Glass {
                     group.has_light().then(|| self.with_light.get_or_init(|| pixel_shader(&self.device, WITH_LIGHT)));
                 to.PSSetShader(light_too.and_then(|shader| shader.as_ref().ok()).unwrap_or(&self.plain), None);
                 to.RSSetScissorRects(Some(&[group.area]));
-                let scene = self.describe(&group.shapes, light, helmet);
+                let scene = self.describe(group, light);
                 to.UpdateSubresource(&self.scene, 0, None, (&raw const scene).cast::<c_void>(), 0, 0);
                 to.Draw(3, 0);
             }
@@ -337,8 +351,9 @@ impl Glass {
         }
     }
 
-    fn describe(&self, shapes: &[Shape], light: (f64, f64), helmet: &Helmet) -> Scene {
-        let shapes = &shapes[..shapes.len().min(MAX_SHAPES)];
+    fn describe(&self, group: &Group, light: (f64, f64)) -> Scene {
+        let shapes = &group.shapes[..group.shapes.len().min(MAX_SHAPES)];
+        let h = group.stone.unwrap_or_default();
         let four = |v: [f64; 4]| v.map(|x| x as f32);
         let none = [[0.0; 4]; MAX_SHAPES];
         let mut scene = Scene {
@@ -349,8 +364,10 @@ impl Glass {
             look: none,
             fill: none,
             form: none,
-            helmet: four([helmet.x, helmet.y, helmet.side, helmet.opacity]),
-            more: [helmet.lit as f32, 0.0, 0.0, 0.0],
+            symbol: four([h.x, h.y, h.half.max(1.0), h.opacity]),
+            more: [h.lit as f32, 0.0, 0.0, 0.0],
+            mood: four([h.turn, h.loud, h.thinks, h.awake]),
+            way: four([h.speed.0, h.speed.1, h.time, 0.0]),
         };
         for (i, s) in shapes.iter().enumerate() {
             let (hw, hh) = ((s.w / 2.0).max(0.5), (s.h / 2.0).max(0.5));
@@ -448,29 +465,4 @@ pub fn target(device: &ID3D11Device, picture: &ID3D11Texture2D) -> Result<ID3D11
     let mut made = None;
     unsafe { device.CreateRenderTargetView(&picture.cast::<ID3D11Resource>()?, None, Some(&mut made))? };
     Ok(made.unwrap())
-}
-
-/// A square picture at another size. Every new pixel is the average of what it covers.
-pub fn shrink(pixels: &[u8], from: usize, to: usize) -> Vec<u8> {
-    let step = from as f32 / to as f32;
-    // Which old pixels lie under each new one, and how much of them.
-    let under: Vec<Vec<(usize, f32)>> = (0..to)
-        .map(|i| {
-            let (a, b) = (i as f32 * step, ((i + 1) as f32 * step).min(from as f32));
-            let share = |p: usize| (b.min(p as f32 + 1.0) - a.max(p as f32)) / step;
-            (a as usize..(b.ceil() as usize).min(from)).map(|p| (p, share(p))).collect()
-        })
-        .collect();
-    let mut out = Vec::with_capacity(to * to * 4);
-    for rows in &under {
-        for columns in &under {
-            for channel in 0..4 {
-                let row = |y: usize| {
-                    columns.iter().map(|&(x, s)| pixels[(y * from + x) * 4 + channel] as f32 * s).sum::<f32>()
-                };
-                out.push(rows.iter().map(|&(y, s)| row(y) * s).sum::<f32>().round() as u8);
-            }
-        }
-    }
-    out
 }
