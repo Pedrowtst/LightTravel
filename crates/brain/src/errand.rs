@@ -16,6 +16,11 @@ const TRIES: usize = 6; // that somebody quick has, before somebody cleverer tak
 const FAILS: usize = 2; // and how many of them may go wrong
 const TALK: usize = 170; // letters. What is longer is an answer, and not only talk before a call
 const TITLE: usize = 40; // letters, too
+const FEW: usize = 2; // steps, after which nobody has to look whether they worked. With more, one can go wrong without a word
+/// For a model that takes its request for done. Measured on 24 December 2026 with 40 looks at real programs: it always went on
+/// when something was missing, and never said a word when nothing was. Without this, it summed up in most cases what it had done.
+const LOOK_AGAIN: &str = "(LightTravel: Did it work? Look closely at the picture. If not, go on, but never send anything \
+                          twice. If yes, call stay_silent, because they see it themselves.)";
 const BREAKS: usize = 3; // times that a line may break while something is done
 
 /// What it sees, and what it works with.
@@ -133,7 +138,7 @@ impl Errand<'_> {
         let before = self.memory.hears(&name, self.mind.remembers(), words);
         let hears = before.map(Part::Words).into_iter().chain(seen).chain([Part::Words(words.to_owned())]);
         self.mind.hear(hears.collect());
-        let (mut breaks, mut acted, mut fails) = (0, false, 0);
+        let (mut breaks, mut acted, mut fails, mut looked) = (0, false, 0, false);
         for round in 0..ROUNDS {
             if self.has_better && (round >= TRIES || fails >= FAILS) {
                 return End::TooHard;
@@ -213,13 +218,19 @@ impl Errand<'_> {
                 continue;
             }
             acted = true;
-            let finished = thought.calls.iter().any(|call| finishes(call));
-            let (outcomes, halted) = self.carry_out(thought.calls, begun);
+            let finished = thought.calls.iter().any(finishes);
+            // Whoever thinks for longer decides by themselves when to look.
+            let looks_again = finished && self.has_better && !looked && !is_simple(&thought.calls);
+            looked |= looks_again;
+            let (mut outcomes, halted) = self.carry_out(thought.calls, begun);
+            if let Some(last) = outcomes.last_mut().filter(|_| looks_again) {
+                last.parts.push(Part::Words(LOOK_AGAIN.into()));
+            }
             let failed = outcomes.iter().any(|outcome| outcome.failed);
             fails += usize::from(failed);
             let more = self.hears_more(&name);
             let is_over = halted || (self.stopped)();
-            let is_done = finished && !failed && more.is_empty();
+            let is_done = finished && !failed && more.is_empty() && !looks_again;
             self.mind.learn(outcomes, more);
             if is_over {
                 return End::Stopped;
@@ -241,6 +252,7 @@ impl Errand<'_> {
     /// Thinks once. The steps of its first act are done meanwhile, and what came of them is the second half.
     fn think(&mut self, saying: &mut Saying) -> (Result<Thought, Trouble>, Option<Done>) {
         let (hands, tell, stopped, has_more) = (self.hands, self.tell, self.stopped, self.has_more);
+        let has_better = self.has_better;
         thread::scope(|scope| {
             let (mut steps, mut acting): (Option<Sender<Value>>, _) = (None, None);
             let mut first_acts = true;
@@ -272,6 +284,7 @@ impl Errand<'_> {
             if let (Some(steps), Ok(Thought { calls, .. })) = (&steps, &thought)
                 && let [only] = &calls[..]
                 && finishes(only)
+                && (!has_better || is_simple(calls))
             {
                 // Then nobody needs to look at what came of them, and it is over sooner.
                 let _ = steps.send(json!({"finished": true}));
@@ -331,6 +344,12 @@ fn finishes(call: &Call) -> bool {
     let Some(args) = &call.args else { return false };
     let steps = args["steps"].as_array().into_iter().flatten();
     args["finished"] == json!(true) || steps.last().is_some_and(|step| step["finished"] == json!(true))
+}
+
+/// Whether nothing can go wrong with these steps that would not be told as a failure.
+fn is_simple(calls: &[Call]) -> bool {
+    let steps = calls.iter().filter_map(|call| call.args.as_ref()?["steps"].as_array()).flatten();
+    steps.filter(|step| !["wait", "wait_for"].contains(&step["do"].as_str().unwrap_or("wait"))).count() <= FEW
 }
 
 /// What the model says to them with this, which can be nothing. Nothing at all when it wants something done.

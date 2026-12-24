@@ -470,6 +470,30 @@ fn what_is_too_hard_is_handed_over() {
 }
 
 #[test]
+fn it_looks_again_after_more_than_a_few_steps() {
+    let steps = |targets: &[&str]| {
+        let steps: Vec<_> = targets.iter().map(|target| json!({"do": "click", "target": target})).collect();
+        json!({"about": "Dark mode", "steps": steps, "finished": true}).to_string()
+    };
+    let (many, one) = (steps(&["Settings", "Colors", "Dark"]), steps(&["Apply"]));
+    let act = |id, args| (200, claude(&[Tool(id, "act", args)], "tool_use"));
+    let silent = (200, claude(&[Tool("t9", "stay_silent", "{}")], "tool_use"));
+    let mut scene = Scene::new(&[act("t1", &many), act("t2", &one), silent.clone()]);
+    scene.has_better = true;
+    assert_eq!(scene.run("dark mode"), End::Done);
+    assert_eq!(scene.did(), ["click Settings", "click Colors", "click Dark", "look", "click Apply"], "one was missing");
+    let result = scene.heard()[1]["messages"][2]["content"][0]["content"].clone();
+    assert_eq!(result[1]["type"], "image", "it sees what came of them");
+    assert!(result[2]["text"].as_str().unwrap().starts_with("(LightTravel: Did it work?"));
+    // It looks only once. And one that thinks decides by itself when to look.
+    let mut scene = Scene::new(&[act("t1", &many), act("t2", &many)]);
+    scene.has_better = true;
+    assert_eq!((scene.run("dark mode"), scene.heard().len()), (End::Done, 2));
+    let mut scene = Scene::with("high", &[act("t1", &many)]);
+    assert_eq!((scene.run("dark mode"), scene.heard().len()), (End::Done, 1));
+}
+
+#[test]
 fn who_fails_again_and_again_lets_somebody_else_try() {
     let click = r#"{"steps": [{"do": "click", "target": "Gone"}]}"#;
     let says = [
