@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Asks the quick model without standing still, so that the screen stays in sight.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 
-use lightsuit_judge::{Choice, Judge, Trouble};
+use lighttravel_judge::{Choice, Judge, Trouble};
 
 use crate::{BLINK_S, Eye, Run};
 

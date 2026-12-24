@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The bar without the rest of Lightsuit. Both sides say what they have to say in lines of JSON. crates/bar/src/talk.rs
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! The bar without the rest of LightTravel. Both sides say what they have to say in lines of JSON. crates/bar/src/talk.rs
 //! has all of them.
 
 use std::io::{BufRead, BufReader, Write};

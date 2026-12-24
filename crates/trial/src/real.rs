@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Works in real programs the way an AI app would: Notepad, Settings, Explorer and browsers.
 //!
 //! It starts the connector, which starts everything else, and looks at what comes of it from the outside, with nothing of
-//! Lightsuit in it. This opens windows, clicks and types, so it only runs on a test machine, where CI is set. There it runs
+//! LightTravel in it. This opens windows, clicks and types, so it only runs on a test machine, where CI is set. There it runs
 //! with every change. It needs no model and no key: the steps are written down here, the grid test is played by its colour,
 //! and for the races there is a stand-in for the quick model.
 
@@ -35,7 +35,7 @@ use crate::witness::{Witness, now};
 const BROWSERS: [&str; 3] = ["chrome.exe", "msedge.exe", "firefox.exe"];
 /// The first Windows in which Explorer has tabs, by the number of its build.
 const HAS_TABS: u32 = 22_621;
-/// So long after somebody has clicked or typed, Lightsuit works behind their windows.
+/// So long after somebody has clicked or typed, LightTravel works behind their windows.
 const BUSY: Duration = Duration::from_millis(10_500);
 /// So long after the last AI app is gone, the host waits for another one.
 const LEAVES: Duration = Duration::from_secs(180);
@@ -99,7 +99,7 @@ impl Trial {
                 return Ok(said);
             }
             sleep(Duration::from_secs(1));
-            // While a page looks the same, Lightsuit goes on with the names of its first look, unless it looks elsewhere.
+            // While a page looks the same, LightTravel goes on with the names of its first look, unless it looks elsewhere.
             self.app.call("look", json!({"window": "screen"}))?;
             self.app.call("look", json!({"window": title}))?;
         }
@@ -388,7 +388,7 @@ fn first_start(trial: &mut Trial, name: &str) -> Done {
 
 /// Until the page is there, and until its browser is done with its own first start.
 fn opened(trial: &mut Trial, title: &str) -> Done {
-    let _ = until("the page", PATIENCE, || page_called(title)).and_then(turn_to); // or Lightsuit says what is there instead
+    let _ = until("the page", PATIENCE, || page_called(title)).and_then(turn_to); // or LightTravel says what is there instead
     // No AI is quicker. And Firefox 162 never tells what is in a page when it was asked too early: within the first third
     // of a second in 11 of 30 tries, after a second in none of 16.
     seconds(1.0);
@@ -649,7 +649,7 @@ fn races(trial: &mut Trial, _: &str) -> Done {
             let (asked, guesses) = (trial.person.answers(), trial.model.shown().guesses);
             let score = rounds.play(&mut trial.app, mode, 6.0)?;
             trial.keep(&format!("race {mode}"))?;
-            let guesses = trial.model.shown().guesses - guesses; // those of the stand-in are no misses of Lightsuit
+            let guesses = trial.model.shown().guesses - guesses; // those of the stand-in are no misses of LightTravel
             let guessed =
                 if guesses > 0 { format!(" The stand-in had to guess {guesses} times.") } else { String::new() };
             println!("       {score}{guessed}");
@@ -709,7 +709,7 @@ fn races(trial: &mut Trial, _: &str) -> Done {
 
 // --- all of it --------------------------------------------------------------------------------------
 
-/// Says which computer this is, as for a report. In there is also where Lightsuit keeps its logs.
+/// Says which computer this is, as for a report. In there is also where LightTravel keeps its logs.
 fn about(programs: &Programs) -> Done<PathBuf> {
     let done = programs.command(COMMANDS).arg("check").stdout(Stdio::piped()).output()?;
     let said = String::from_utf8_lossy(&done.stdout);
@@ -717,7 +717,7 @@ fn about(programs: &Programs) -> Done<PathBuf> {
     let place = said.lines().find_map(|line| line.strip_prefix("Settings and logs are in "));
     match place.filter(|_| done.status.success()) {
         Some(place) => Ok(Path::new(place.trim()).join("logs")),
-        None => lost("Lightsuit does not say where its logs are."),
+        None => lost("LightTravel does not say where its logs are."),
     }
 }
 
@@ -732,7 +732,7 @@ fn tell_the_logs(folder: &Path) {
     }
 }
 
-/// Whether nothing of Lightsuit is there any more.
+/// Whether nothing of LightTravel is there any more.
 fn has_left() -> bool {
     !host_is_there() && !top_windows().into_iter().any(Window::is_ours)
 }
@@ -743,8 +743,8 @@ type Part = fn(&mut Trial, &str) -> Done;
 pub fn run(words: &[String]) -> Done<bool> {
     let [folder, only @ ..] = words else { return lost("Where do the pictures go?") };
     let (folder, model, mut programs) = (PathBuf::from(folder), Arc::new(Model::open()?), Programs::built()?);
-    programs.tell("LIGHTSUIT_QUICK_URL", model.address.clone());
-    programs.tell("LIGHTSUIT_QUICK_MODEL", "stand-in".into());
+    programs.tell("LIGHTTRAVEL_QUICK_URL", model.address.clone());
+    programs.tell("LIGHTTRAVEL_QUICK_MODEL", "stand-in".into());
     let logs = about(&programs)?;
     let papers = env::temp_dir().join(format!("papers{}", process::id()));
     fs::create_dir_all(&folder)?;

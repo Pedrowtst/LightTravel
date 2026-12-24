@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Requests and web sockets, with what Windows has for them (WinHTTP), so that no library is needed. Windows checks the
 //! certificates, and the proxy of the person counts. Only https and this computer itself can be reached, and any other
 //! address only when the person has chosen it by hand. Nothing in here ever writes a key into an error.
@@ -158,7 +158,7 @@ impl Client {
 }
 
 fn allowed(address: Option<Address>) -> Result<Address, Trouble> {
-    address.ok_or_else(|| Trouble::say("Lightsuit only uses safe connections, or servers on this computer"))
+    address.ok_or_else(|| Trouble::say("LightTravel only uses safe connections, or servers on this computer"))
 }
 
 fn lines(headers: &[(&str, &str)]) -> Result<String, Trouble> {

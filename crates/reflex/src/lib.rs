@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Loops fast enough to live beside a window: see a change, decide, click. The world of the programs that an AI writes
 //! itself is in program.rs.
 //!
@@ -21,8 +21,8 @@ pub use rule::{by_look, by_rule};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use lightsuit_eyes::{Item, Part, Unseen};
-use lightsuit_sight::{Image, Picture, Thing};
+use lighttravel_eyes::{Item, Part, Unseen};
+use lighttravel_sight::{Image, Picture, Thing};
 
 const NEXT_S: f64 = 0.05; // how long a click may take to show, before the next thing in sight gets its own
 const BLINK_S: f64 = 0.0004; // between two looks at whether there is a new picture
@@ -41,7 +41,7 @@ pub struct Run {
     pub trouble: String,
 }
 
-/// A click that Lightsuit will not make on its own. The text says why.
+/// A click that LightTravel will not make on its own. The text says why.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Refused(pub String);
 

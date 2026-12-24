@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What only Windows can tell or do about the mouse and the keyboard, one question at a time. The logic asks through this
 //! trait, so the tests run through all of it with a made-up computer, on which nothing real is clicked.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use lightsuit_windows::{Area, Desktop, Window};
+use lighttravel_windows::{Area, Desktop, Window};
 
 use crate::No;
 

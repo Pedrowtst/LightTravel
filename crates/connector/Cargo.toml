@@ -1,7 +1,7 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit-connector"
-description = "What AI apps start: it passes their calls on to Lightsuit"
+name = "lighttravel-connector"
+description = "What AI apps start: it passes their calls on to LightTravel"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -9,7 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "lightsuit-mcp"
+name = "lighttravel-mcp"
 path = "src/main.rs"
 
 [dependencies.windows]
@@ -25,7 +25,7 @@ features = [
 ]
 
 [dev-dependencies]
-lightsuit-settings = { path = "../settings" }
+lighttravel-settings = { path = "../settings" }
 serde_json.workspace = true
 
 [dev-dependencies.windows] # for the made-up host

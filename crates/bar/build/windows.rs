@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What build.rs asks Windows for: the shader compiler.
 
 use std::ffi::{CStr, c_char, c_void};

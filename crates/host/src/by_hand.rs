@@ -1,14 +1,14 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! How Lightsuit's own assistant opens something: as a person does it, where they can watch. The light goes to the
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! How LightTravel's own assistant opens something: as a person does it, where they can watch. The light goes to the
 //! taskbar, to the search box or to a new tab, clicks there, and types letter by letter.
 //!
 //! What the search has found is read from its picture, because Windows tells no other program what is in there.
 
-use lightsuit_bar::talk::Kind;
-use lightsuit_eyes::{Control, Item};
-use lightsuit_hands as hands;
-use lightsuit_policy::names_a_terminal;
-use lightsuit_windows::{Area, Listed, Window};
+use lighttravel_bar::talk::Kind;
+use lighttravel_eyes::{Control, Item};
+use lighttravel_hands as hands;
+use lighttravel_policy::names_a_terminal;
+use lighttravel_windows::{Area, Listed, Window};
 
 use crate::acting::BROWSERS;
 use crate::asked::Done;

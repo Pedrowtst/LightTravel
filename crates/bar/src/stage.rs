@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Everything made of glass: the bar, the light with its cursor, and the notes. In physical pixels.
 
 use std::f64::consts::TAU;
@@ -39,7 +39,7 @@ pub struct Stage {
     pub symbol: Symbol,
     pub cursor: Cursor,
     pub notes: Vec<(u64, Callout)>, // each with the number of its mark
-    /// Where Lightsuit lives while nobody needs it, and where the person has just called it.
+    /// Where LightTravel lives while nobody needs it, and where the person has just called it.
     pub nest: (f64, f64),
     pub called: Option<(f64, f64)>,
     /// How loud somebody speaks, and whether anything happens, for the light in the symbol.

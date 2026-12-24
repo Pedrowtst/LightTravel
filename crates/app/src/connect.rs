@@ -1,7 +1,7 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Connects Lightsuit to the AI apps on this computer, and disconnects it again.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Connects LightTravel to the AI apps on this computer, and disconnects it again.
 //!
-//! Each app keeps its own list of tools in a file. Lightsuit adds one entry called "lightsuit", keeps a copy of the file as
+//! Each app keeps its own list of tools in a file. LightTravel adds one entry called "lighttravel", keeps a copy of the file as
 //! it was, and changes nothing else in it.
 
 use std::io::ErrorKind;
@@ -11,16 +11,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
-use lightsuit_bar::talk::{self, Command, Event};
-use lightsuit_settings::place;
+use lighttravel_bar::talk::{self, Command, Event};
+use lighttravel_settings::place;
 
 use crate::json::{Json, quoted};
 use crate::toml::{self, Table, Toml};
 use crate::{Bar, Tell, Trouble, sys};
 
-const NAME: &str = "lightsuit";
+const NAME: &str = "lighttravel";
 
-/// Where apps keep their settings on this computer, and where Lightsuit's part for them is.
+/// Where apps keep their settings on this computer, and where LightTravel's part for them is.
 #[derive(Clone, Debug)]
 pub struct Places {
     pub home: PathBuf,
@@ -41,7 +41,7 @@ impl Places {
             local: folder("LOCALAPPDATA"),
             claude_code: folder("CLAUDE_CONFIG_DIR"),
             claude: which("claude"),
-            connector: place::own("lightsuit-mcp.exe"),
+            connector: place::own("lighttravel-mcp.exe"),
             home,
         }
     }
@@ -51,7 +51,7 @@ impl Places {
         if self.connector.is_file() {
             return Ok(self.connector.display().to_string());
         }
-        Err(Trouble::new("Lightsuit is not fully installed. Install it again to repair it."))
+        Err(Trouble::new("LightTravel is not fully installed. Install it again to repair it."))
     }
 
     /// The AI apps on this computer that can use tools.
@@ -135,7 +135,7 @@ impl App {
     }
 
     fn unreadable(&self) -> Trouble {
-        Trouble(format!("Lightsuit cannot read {}'s settings, so it changed nothing.", self.name))
+        Trouble(format!("LightTravel cannot read {}'s settings, so it changed nothing.", self.name))
     }
 
     fn read_toml(&self, text: &str) -> Result<Table, Trouble> {
@@ -167,7 +167,7 @@ impl App {
         Ok(entry.map(|entry| entry.get("command").map(Json::text).unwrap_or_default()))
     }
 
-    /// True when the app starts this copy of Lightsuit.
+    /// True when the app starts this copy of LightTravel.
     pub fn is_connected(&self) -> bool {
         matches!((self.started(), self.places.command()), (Ok(Some(started)), Ok(command)) if started == command)
     }
@@ -225,7 +225,7 @@ impl App {
         if after == wanted {
             return Ok(new);
         }
-        Err(Trouble(format!("{}'s settings are written in an unusual way, so Lightsuit changed nothing.", self.name)))
+        Err(Trouble(format!("{}'s settings are written in an unusual way, so LightTravel changed nothing.", self.name)))
     }
 
     fn new_json(&self, text: &str, command: Option<&str>) -> Result<String, Trouble> {
@@ -254,11 +254,11 @@ impl App {
             name.push(end);
             file.with_file_name(name)
         };
-        let part = beside(".lightsuit-new");
+        let part = beside(".lighttravel-new");
         let write = || {
             file.parent().map_or(Ok(()), fs::create_dir_all)?;
             if keep {
-                fs::copy(&file, beside(".before-lightsuit"))?;
+                fs::copy(&file, beside(".before-lighttravel"))?;
             }
             fs::write(&part, text)?;
             fs::rename(&part, &file)
@@ -310,7 +310,7 @@ fn without_ours(text: &str) -> String {
     kept + &comments
 }
 
-/// The rest of a header: mcp_servers.lightsuit] or mcp_servers."lightsuit".tools]
+/// The rest of a header: mcp_servers.lighttravel] or mcp_servers."lighttravel".tools]
 fn is_ours(header: &str) -> bool {
     let name = |text: &str, name: &str| {
         let text = text.trim_start();
@@ -432,7 +432,7 @@ impl Connections {
     }
 }
 
-/// lightsuit connect [app ...] [--remove]
+/// lighttravel connect [app ...] [--remove]
 pub fn main(words: &[String], places: &Places, say: Tell) -> u8 {
     let remove = words.iter().any(|word| word == "--remove");
     let keys: Vec<String> =
@@ -459,8 +459,8 @@ pub fn main(words: &[String], places: &Places, say: Tell) -> u8 {
         say(&format!("{:<12} {:<18} {state}{note}", app.key, app.name));
     }
     if keys.is_empty() {
-        say("\nTo connect one:   lightsuit connect claude");
-        say("To disconnect it: lightsuit connect claude --remove");
+        say("\nTo connect one:   lighttravel connect claude");
+        say("To disconnect it: lighttravel connect claude --remove");
         match places.command() {
             Ok(command) => say(&format!("Any other app that speaks MCP can start this program: {command}")),
             Err(trouble) => {
@@ -486,7 +486,7 @@ mod tests {
             local: folder.join("local"),
             claude_code: folder.to_path_buf(),
             claude: None,
-            connector: folder.put("Lightsuit/lightsuit-mcp.exe", ""),
+            connector: folder.put("LightTravel/lighttravel-mcp.exe", ""),
         }
     }
 
@@ -561,7 +561,7 @@ mod tests {
             left.retain(|name| !["x.toml", "x.json"].contains(&name.as_str()));
             let changed = before.2.as_ref().is_some_and(|text| !text.is_empty()) || once.1.is_empty();
             assert!(
-                left.is_empty() || changed && left.len() == 1 && left[0].ends_with(".before-lightsuit"),
+                left.is_empty() || changed && left.len() == 1 && left[0].ends_with(".before-lighttravel"),
                 "{left:?}"
             );
         }
@@ -569,12 +569,12 @@ mod tests {
 
     #[test]
     fn what_the_person_wrote_around_our_entry_stays() {
-        let ours = "[mcp_servers.lightsuit]\ncommand = 'a.exe'\n# started by hand\nargs = []\n";
+        let ours = "[mcp_servers.lighttravel]\ncommand = 'a.exe'\n# started by hand\nargs = []\n";
         let other = "# my notes\n\n# about the next one\n[mcp_servers.other]\ncommand = 'b'\n";
         for (text, left) in [
             (format!("model = 'x'\n{ours}\n{other}"), format!("model = 'x'\n{other}")),
-            (format!("{ours}[mcp_servers.lightsuit.env]\nA = '1'\n# until May\n"), "# until May\n".into()),
-            (format!("{ours}\n# about ours\n[mcp_servers.lightsuit.tools]\n{other}"), other.into()),
+            (format!("{ours}[mcp_servers.lighttravel.env]\nA = '1'\n# until May\n"), "# until May\n".into()),
+            (format!("{ours}\n# about ours\n[mcp_servers.lighttravel.tools]\n{other}"), other.into()),
             (format!("{other}\n{ours}"), format!("{other}\n")),
         ] {
             assert_eq!(without_ours(&text), left, "{text}");
@@ -587,12 +587,12 @@ mod tests {
         let places = places(&folder);
         let file = folder.put(".cursor/mcp.json", "{\"a\":1}");
         places.apps()[0].connect().unwrap();
-        assert_eq!(folder.names(".cursor"), ["mcp.json", "mcp.json.before-lightsuit"]);
-        assert_eq!(fs::read(file.with_file_name("mcp.json.before-lightsuit")).unwrap(), b"{\"a\":1}");
+        assert_eq!(folder.names(".cursor"), ["mcp.json", "mcp.json.before-lighttravel"]);
+        assert_eq!(fs::read(file.with_file_name("mcp.json.before-lighttravel")).unwrap(), b"{\"a\":1}");
         fs::remove_file(&places.connector).unwrap();
         assert!(!places.apps()[0].is_connected());
         let why = places.apps()[0].connect().unwrap_err();
-        assert_eq!(why.0, "Lightsuit is not fully installed. Install it again to repair it.");
+        assert_eq!(why.0, "LightTravel is not fully installed. Install it again to repair it.");
     }
 
     #[test]
@@ -604,7 +604,7 @@ mod tests {
             std::os::windows::fs::OpenOptionsExt::share_mode(fs::OpenOptions::new().read(true), 1).open(&file).unwrap();
         let why = places.apps()[0].connect().unwrap_err();
         assert_eq!(why.0, "Cursor is using its settings right now. Close it and try again.");
-        assert!(!folder.names(".cursor").contains(&"mcp.json.lightsuit-new".into()));
+        assert!(!folder.names(".cursor").contains(&"mcp.json.lighttravel-new".into()));
         drop(held);
         places.apps()[0].connect().unwrap();
     }
@@ -615,14 +615,14 @@ mod tests {
         let mut places = places(&folder);
         let script = "@echo %* >> \"%~dp0said.txt\"\r\n@if exist \"%~dp0refuse\" exit /b 1\r\n";
         places.claude = Some(folder.put("bin/claude.cmd", script));
-        folder.put(".claude.json", "{\"mcpServers\": {\"lightsuit\": {\"command\": \"old\"}}}");
+        folder.put(".claude.json", "{\"mcpServers\": {\"lighttravel\": {\"command\": \"old\"}}}");
         let app = places.apps().pop().unwrap();
         app.connect().unwrap();
         app.disconnect().unwrap();
         let said = fs::read_to_string(folder.join("bin/said.txt")).unwrap().replace(['"', '\r'], "");
         let said: Vec<&str> = said.lines().map(str::trim).collect();
-        let add = format!("mcp add --scope user lightsuit -- {}", places.command().unwrap());
-        assert_eq!(said, ["mcp remove --scope user lightsuit", &add, "mcp remove --scope user lightsuit"]);
+        let add = format!("mcp add --scope user lighttravel -- {}", places.command().unwrap());
+        assert_eq!(said, ["mcp remove --scope user lighttravel", &add, "mcp remove --scope user lighttravel"]);
         folder.put("bin/refuse", "");
         assert_eq!(app.connect().unwrap_err().0, "Claude Code did not accept the change.");
     }
@@ -654,7 +654,7 @@ mod tests {
         assert_eq!(shown(Press::Disconnect("cursor".into()), None), (cursor(false), "Cursor is disconnected.".into()));
         assert_eq!(shown(Press::Connect("nobody".into()), None), (cursor(false), "".into()));
         folder.put(".cursor/mcp.json", "[]");
-        let why = "Lightsuit cannot read Cursor's settings, so it changed nothing.";
+        let why = "LightTravel cannot read Cursor's settings, so it changed nothing.";
         assert_eq!(shown(Press::Connect("cursor".into()), None), (cursor(false), why.into()));
         let both = [cursor(false), vec![("voice".into(), true)]].concat();
         assert_eq!(shown(Press::Open, Some(|| true)), (both, "".into()));
@@ -684,7 +684,7 @@ mod tests {
         let (code, all) = said(&["cursor", "--remove"]);
         assert_eq!((code, all.lines().last()), (0, Some("cursor       Cursor             not connected")));
         let (code, all) = said(&["chatgpt"]);
-        let why = "chatgpt      ChatGPT and Codex  not connected  Lightsuit cannot read ChatGPT and Codex's settings, so it changed nothing.";
+        let why = "chatgpt      ChatGPT and Codex  not connected  LightTravel cannot read ChatGPT and Codex's settings, so it changed nothing.";
         assert_eq!((code, all.lines().next()), (1, Some(why)));
     }
 }

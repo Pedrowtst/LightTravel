@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Stories with a made-up desktop, and what the desk said and did in each.
 //! Version 0.5 (commit c815b32) wrote it down.
 
@@ -7,12 +7,12 @@ use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::{mem, thread};
 
-use lightsuit_bar::talk::{Answer, Command, Event};
-use lightsuit_eyes::Item;
-use lightsuit_hands::{No, Opened, Way};
-use lightsuit_reflex::Run;
-use lightsuit_reflex::program::Played;
-use lightsuit_sight::Image;
+use lighttravel_bar::talk::{Answer, Command, Event};
+use lighttravel_eyes::Item;
+use lighttravel_hands::{No, Opened, Way};
+use lighttravel_reflex::Run;
+use lighttravel_reflex::program::Played;
+use lighttravel_sight::Image;
 use serde_json::{Value, json};
 
 use super::fake::{Desktop, Did, Does, Fake, Pane, Stage, area};
@@ -42,7 +42,7 @@ fn yes(value: &Value) -> bool {
     value.as_bool().unwrap()
 }
 
-fn sides(value: &Value) -> lightsuit_windows::Area {
+fn sides(value: &Value) -> lighttravel_windows::Area {
     let sides: Vec<_> = list(value).iter().map(whole).collect();
     area(sides[0], sides[1], sides[2], sides[3])
 }

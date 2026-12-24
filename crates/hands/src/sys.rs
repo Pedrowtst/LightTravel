@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What Windows says and does. All of the unsafe code of this crate is here.
 //!
 //! SAFETY for all calls: Windows checks every handle, also one of a window that is gone by now, and whatever gets a pointer
@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, Once};
 use std::thread;
 use std::time::Duration;
 
-use lightsuit_windows::{Area, Desktop, MARKER, Window, this_desktop};
+use lighttravel_windows::{Area, Desktop, MARKER, Window, this_desktop};
 use windows::Win32::Foundation::*;
 use windows::Win32::Globalization::{NormalizationKD, NormalizeString};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
@@ -197,7 +197,7 @@ impl Computer for Real {
                 what();
             }
         };
-        match thread::Builder::new().name("lightsuit-later".into()).spawn(run.clone()) {
+        match thread::Builder::new().name("lighttravel-later".into()).spawn(run.clone()) {
             Ok(thread) => Box::new(move || drop(thread.join())),
             Err(_) => {
                 run(); // there is no thread to be had, so whoever wants it waits
@@ -207,7 +207,7 @@ impl Computer for Real {
     }
 }
 
-/// What brings up again the real keys and buttons that are down because of Lightsuit.
+/// What brings up again the real keys and buttons that are down because of LightTravel.
 static DOWN: Mutex<Vec<Event>> = Mutex::new(vec![]);
 static LET_GO_IN_A_PANIC: Once = Once::new();
 
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn shortcuts_are_read_by_windows() {
-        let file = env::temp_dir().join(format!("Lightsuit test ã {}.lnk", std::process::id()));
+        let file = env::temp_dir().join(format!("LightTravel test ã {}.lnk", std::process::id()));
         let (target, arguments) = (r"%SystemRoot%\notepad.exe", "\"a file.txt\" /x");
         let its_file = file.clone();
         let read = beside(move |shell| unsafe {

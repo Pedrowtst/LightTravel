@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The little that is needed of SQLite, with the one that Windows has. All unsafe code about it is here.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
@@ -56,7 +56,7 @@ impl Database {
         if done != OK {
             return Err(db.trouble());
         }
-        // SAFETY: it is open. This long another Lightsuit may write.
+        // SAFETY: it is open. This long another LightTravel may write.
         unsafe { sqlite3_busy_timeout(db.0, 10_000) };
         Ok(db)
     }

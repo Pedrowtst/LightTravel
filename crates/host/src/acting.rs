@@ -1,15 +1,15 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The steps of a plan: each finds its place, asks the person where it has to, waits until they leave that window alone,
 //! and looks once more right before it does something.
 
 use std::collections::HashMap;
 
-use lightsuit_bar::talk::{Command, Kind, State};
-use lightsuit_eyes::{Item, Shot, Unseen};
-use lightsuit_hands::{self as hands, Way};
-use lightsuit_policy::{blocked, is_a_chat, is_letter, is_space, needs_a_yes, quoted, sensitive, stands_for};
-use lightsuit_sight::{self as sight, Steps, Watcher, same_spot, what_changed};
-use lightsuit_windows::{Listed, Window};
+use lighttravel_bar::talk::{Command, Kind, State};
+use lighttravel_eyes::{Item, Shot, Unseen};
+use lighttravel_hands::{self as hands, Way};
+use lighttravel_policy::{blocked, is_a_chat, is_letter, is_space, needs_a_yes, quoted, sensitive, stands_for};
+use lighttravel_sight::{self as sight, Steps, Watcher, same_spot, what_changed};
+use lighttravel_windows::{Listed, Window};
 use serde_json::{Value, json};
 
 use crate::asked::{
@@ -91,7 +91,7 @@ pub fn describe(step: &Value) -> Done<String> {
         "type" => format!("Type “{short}”"),
         "press" if long => format!("Hold {keys}"),
         "press" => format!("Press {keys}"),
-        "scroll" => format!("Scroll {}", step.get("direction").map_or("down".into(), lightsuit_policy::said)),
+        "scroll" => format!("Scroll {}", step.get("direction").map_or("down".into(), lighttravel_policy::said)),
         "drag" if is_there(step, "path") => "Draw a line".into(),
         "drag" => format!("Drag {at}"),
         "wait_for" => format!("Wait for “{short}”"),
@@ -163,7 +163,7 @@ impl Job<'_> {
                 problem = Some("Ran out of time. Send the remaining steps in a new call.".into());
                 break;
             }
-            let what = step.get("do").map_or("None".into(), lightsuit_policy::said);
+            let what = step.get("do").map_or("None".into(), lighttravel_policy::said);
             let record = desk.audit.start(&desk.record, &self.session.who, &format!("step:{what}"), &json!({}));
             if record == 0 {
                 return Err(No::Broken("OperationalError")); // what cannot be written down is not done
@@ -218,7 +218,7 @@ impl Job<'_> {
         Ok(self.report(view, notes.join("\n"), vec![]))
     }
 
-    /// The same for Lightsuit's own assistant, whose steps still come while the first ones are done. A last one that only
+    /// The same for LightTravel's own assistant, whose steps still come while the first ones are done. A last one that only
     /// says "finished" means that nobody needs to see what came of them.
     pub fn act_along(&mut self, steps: &mut dyn Iterator<Item = Value>) -> Done<(Vec<Value>, bool)> {
         let desk = self.desk;
@@ -234,7 +234,7 @@ impl Job<'_> {
             desk.set_plan(plan.clone(), number - 1);
             desk.tell(State::Working);
             let started = desk.parts.eyes.now();
-            let what = step.get("do").map_or("None".into(), lightsuit_policy::said);
+            let what = step.get("do").map_or("None".into(), lighttravel_policy::said);
             let record = desk.audit.start(&desk.record, &self.session.who, &format!("step:{what}"), &json!({}));
             if record == 0 {
                 return Err(No::Broken("OperationalError")); // what cannot be written down is not done
@@ -333,7 +333,7 @@ impl Job<'_> {
 
     pub fn allow(&self, window: Window, by_title: bool) -> Done<()> {
         if self.desk.parts.windows.is_terminal(window, by_title) {
-            return halt("Lightsuit does not use terminals or the Run box. Do not try another way.");
+            return halt("LightTravel does not use terminals or the Run box. Do not try another way.");
         }
         Ok(())
     }
@@ -479,7 +479,7 @@ impl Job<'_> {
             let what = json!({"target_description": place.name()});
             self.allow(place.window, false)?;
             if blocked("click_visual_target", &what) {
-                return halt(format!("Lightsuit does not open “{}”.", place.name()));
+                return halt(format!("LightTravel does not open “{}”.", place.name()));
             }
             let asks = match self.session.wish() {
                 Some(wish) => needs_a_yes(place.name(), &wish),
@@ -512,7 +512,7 @@ impl Job<'_> {
             }
         }
         self.desk.parts.bar.send(Command::Rest);
-        halt("That spot kept changing, so Lightsuit did not click.")
+        halt("That spot kept changing, so LightTravel did not click.")
     }
 
     /// Where keys go: the window it works in, or else the one in front.
@@ -524,7 +524,7 @@ impl Job<'_> {
             return halt("There is no window that could get it. Use open to start an app or a website.");
         }
         if parts.windows.is_start_menu(window) {
-            return halt("Lightsuit does not type into the Start menu. To start an app, use open with its name.");
+            return halt("LightTravel does not type into the Start menu. To start an app, use open with its name.");
         }
         if self.own.sure == 0.0 {
             return halt("You have not seen any window yet. Look first.");
@@ -548,7 +548,7 @@ impl Job<'_> {
         }
         let (window, parts, what) = (self.here()?, &self.desk.parts, json!({"text": text}));
         if blocked("type_text", &what) {
-            return halt("Lightsuit does not type into terminals or the Run box.");
+            return halt("LightTravel does not type into terminals or the Run box.");
         }
         let asks = match self.session.wish() {
             // There, every line is sent by itself.
@@ -587,7 +587,7 @@ impl Job<'_> {
         }
         let what = json!({"keys": keys});
         if blocked("press_hotkey", &what) {
-            return halt("Lightsuit does not use that shortcut. To start an app, use open with its name.");
+            return halt("LightTravel does not use that shortcut. To start an app, use open with its name.");
         }
         let window = self.here()?;
         let asks = match self.session.wish() {
@@ -617,7 +617,7 @@ impl Job<'_> {
 
     fn open(&mut self, target: &str) -> Done<String> {
         if blocked("open_app", &json!({"target": target})) {
-            return halt(format!("Lightsuit does not open “{target}”."));
+            return halt(format!("LightTravel does not open “{target}”."));
         }
         if self.session.wish().is_some()
             && let Some(hint) = self.open_by_hand(target)?
@@ -630,7 +630,7 @@ impl Job<'_> {
         let titles = self.titles();
         let result = parts.body.open_app(target);
         if result.denied {
-            return halt("Lightsuit does not allow that. Do not try it another way.");
+            return halt("LightTravel does not allow that. Do not try it another way.");
         }
         if !result.ok {
             // It may be a window or a tab that is there already.

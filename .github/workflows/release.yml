@@ -1,5 +1,5 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-# A tag such as v0.4.1 becomes a release that every installed Lightsuit can update itself to.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# A tag such as v0.4.1 becomes a release that every installed LightTravel can update itself to.
 # Before that, a computer that has never seen it installs it, updates to it and removes it.
 # With [package] in the message of a commit, a branch is packed and tried in the same way, and nothing is published.
 name: Release
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         if: github.ref_type == 'tag'
         with:
-          subject-path: dist/Lightsuit-Windows.zip
+          subject-path: dist/LightTravel-Windows.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package
@@ -63,15 +63,15 @@ jobs:
           path: dist
       - name: Build the trial, which is no part of the download
         shell: bash
-        run: bash tools/told.sh "cargo build" cargo build --release --locked -p lightsuit-trial
+        run: bash tools/told.sh "cargo build" cargo build --release --locked -p lighttravel-trial
       - name: A screen as large as most people have
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
         continue-on-error: true
       - name: Install it, use it, update to it, go back, remove it
         shell: bash
         env:
-          LIGHTSUIT_PICTURES: pictures
-        run: bash tools/told.sh "the trial of the download" target/release/lightsuit-trial package dist
+          LIGHTTRAVEL_PICTURES: pictures
+        run: bash tools/told.sh "the trial of the download" target/release/lighttravel-trial package dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -105,8 +105,8 @@ jobs:
           cat >> notes.md <<'END'
 
           ---
-          **To install:** download `Lightsuit-Windows.zip`, unpack it and open `Install Lightsuit`.
-          **To update:** an open Lightsuit offers it by itself, or choose "Check for updates" beside the clock.
+          **To install:** download `LightTravel-Windows.zip`, unpack it and open `Install LightTravel`.
+          **To update:** an open LightTravel offers it by itself, or choose "Check for updates" beside the clock.
           END
-          gh release create "$GITHUB_REF_NAME" dist/Lightsuit-Windows.zip dist/latest.json \
-            --title "Lightsuit $version (beta)" --notes-file notes.md --verify-tag
+          gh release create "$GITHUB_REF_NAME" dist/LightTravel-Windows.zip dist/latest.json \
+            --title "LightTravel $version (beta)" --notes-file notes.md --verify-tag

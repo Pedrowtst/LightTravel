@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What an AI asks for is JSON of any shape. This makes the best of it, such as a number out of "12", and has a word for
 //! what makes no sense.
 
-use lightsuit_eyes::Unseen;
-use lightsuit_hands as hands;
-use lightsuit_policy::{is_something, is_space, one_of, said};
+use lighttravel_eyes::Unseen;
+use lighttravel_hands as hands;
+use lighttravel_policy::{is_something, is_space, one_of, said};
 use serde_json::Value;
 
 /// Why a call or a step does not go on.

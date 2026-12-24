@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What the tests of several parts need.
 
 use std::ops::Deref;
@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use std::{env, fs, mem, thread};
 
-use lightsuit_bar::talk::Command;
+use lighttravel_bar::talk::Command;
 
 use crate::Bar;
 
@@ -18,7 +18,7 @@ pub struct Folder(PathBuf);
 impl Folder {
     pub fn new() -> Folder {
         static MANY: AtomicU32 = AtomicU32::new(0);
-        let name = format!("lightsuit test {} {}", std::process::id(), MANY.fetch_add(1, Ordering::Relaxed));
+        let name = format!("lighttravel test {} {}", std::process::id(), MANY.fetch_add(1, Ordering::Relaxed));
         let folder = env::temp_dir().join(name);
         fs::create_dir_all(&folder).unwrap();
         Folder(crate::sys::plain(fs::canonicalize(folder).unwrap()))

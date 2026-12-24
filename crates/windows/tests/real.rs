@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The same with real windows, on GitHub's machine.
 #![cfg(windows)]
 
@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use app::{App, a_desktop_for_us, a_window_nobody_serves, until};
-use lightsuit_windows::*;
+use lighttravel_windows::*;
 
 #[test]
 fn an_app() {
@@ -22,9 +22,9 @@ fn middle(area: Area) -> (f64, f64) {
 #[test]
 fn what_windows_says_about_a_window() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("LightsuitTest", " Some page ", &["Edit", "Button"]);
+    let app = App::start("LightTravelTest", " Some page ", &["Edit", "Button"]);
     let (window, field) = (app.window, app.parts[0]);
-    assert_eq!((title_of(window).as_str(), class_of(window).as_str()), ("Some page", "LightsuitTest"));
+    assert_eq!((title_of(window).as_str(), class_of(window).as_str()), ("Some page", "LightTravelTest"));
     assert_eq!((class_of(field).as_str(), main_window(field), root_window(field)), ("Edit", window, window));
     assert_eq!((program_of(window), parts_of(window)), (app.id(), app.parts.clone()));
     assert!(stands_alone(window) && !is_ours(window) && !is_shell(window) && !is_terminal(window, true));
@@ -57,7 +57,7 @@ fn what_windows_says_about_a_window() {
 #[test]
 fn windows_go_where_they_are_put() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let (one, two) = (App::start("LightsuitTest", "One", &[]), App::start("LightsuitTest", "Two", &[]));
+    let (one, two) = (App::start("LightTravelTest", "One", &[]), App::start("LightTravelTest", "Two", &[]));
     raise_window(two.window);
     until("the second one is in front", || front_window() == two.window);
     assert_eq!(visible_share(one.window), 0.0);
@@ -70,10 +70,10 @@ fn windows_go_where_they_are_put() {
     place_window(one.window, None, two.window);
     until("it is behind the other one", || covers(one.window).iter().any(|(window, _)| *window == two.window));
 
-    write_note(one.window, "Lightsuit test", (1 << 44) + 7);
-    assert_eq!(note_on(one.window, "Lightsuit test"), (1 << 44) + 7);
-    write_note(one.window, "Lightsuit test", 0);
-    assert_eq!(note_on(one.window, "Lightsuit test"), 0);
+    write_note(one.window, "LightTravel test", (1 << 44) + 7);
+    assert_eq!(note_on(one.window, "LightTravel test"), (1 << 44) + 7);
+    write_note(one.window, "LightTravel test", 0);
+    assert_eq!(note_on(one.window, "LightTravel test"), 0);
 
     let said = window_control("minimize", Some("One"));
     assert_eq!(said["ok"], true, "{said}");
@@ -93,7 +93,7 @@ fn windows_go_where_they_are_put() {
 #[test]
 fn a_menu_belongs_to_its_window() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("LightsuitTest", "Page", &[]);
+    let app = App::start("LightTravelTest", "Page", &[]);
     raise_window(app.window);
     until("it is in front", || front_window() == app.window);
     let menu = app.open_menu();
@@ -107,9 +107,9 @@ fn a_menu_belongs_to_its_window() {
 #[test]
 fn the_bar_is_out_of_reach() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    for kind in ["QtLightsuitBar", "QtLightsuitTray", "Qt6112QWindowToolSaveBits"] {
-        let page = App::start("LightsuitTest", "Page", &[]);
-        let bar = App::start(kind, "Lightsuit", &[]);
+    for kind in ["QtLightTravelBar", "QtLightTravelTray", "Qt6112QWindowToolSaveBits"] {
+        let page = App::start("LightTravelTest", "Page", &[]);
+        let bar = App::start(kind, "LightTravel", &[]);
         place_window(page.window, Some((60, 40)), Window::NONE);
         place_window(bar.window, Some((300, 200)), Window::NONE); // most of the page shows beside it
         raise_window(bar.window);
@@ -120,14 +120,14 @@ fn the_bar_is_out_of_reach() {
         assert_eq!((window_at(x, y), front_app()), (page.window, page.window), "seen past the bar");
         assert!(!showing().iter().any(|(window, _)| [menu, bar.window].contains(window)));
         assert!(!open_windows().contains(&bar.window) && menus_of(bar.window).is_empty());
-        assert_eq!(window_control("close", Some("Lightsuit"))["ok"], false);
+        assert_eq!(window_control("close", Some("LightTravel"))["ok"], false);
     }
 }
 
 #[test]
 fn an_app_that_hangs_holds_nobody_up() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("LightsuitTest", "Hangs", &["Edit"]);
+    let app = App::start("LightTravelTest", "Hangs", &["Edit"]);
     window_control("minimize", Some("Hangs"));
     until("it is minimized", || why_unseen(app.window) == "is minimized");
     app.hang(20_000);

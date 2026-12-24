@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The icon beside the clock, and its menu. They have a thread of their own, because Windows comes back
 //! from a menu only when it is closed, and because the bar shall not wait for the taskbar.
 
@@ -24,7 +24,7 @@ use crate::talk::{Command, Event};
 
 const PRESSED: u32 = WM_APP + 1;
 const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY; // the same with the keyboard
-const ICONS: &[u8] = include_bytes!("../../../assets/lightsuit.ico");
+const ICONS: &[u8] = include_bytes!("../../../assets/lighttravel.ico");
 
 /// A line of the menu: what it says, whether it is only for a bar that the person can talk to, and
 /// what choosing it does.
@@ -39,7 +39,7 @@ const fn line(says: &'static str, talk: bool, does: fn() -> Word) -> Line {
 }
 
 const LINES: [Line; 9] = [
-    line("Ask Lightsuit", true, || Word::Hear(Command::Focus)),
+    line("Ask LightTravel", true, || Word::Hear(Command::Focus)),
     line("Microphone on or off", true, || Word::Say(Event::ToggleMic)),
     line("Let it talk, or write", true, || Word::Say(Event::ToggleTalk)),
     line("Connect AI apps", false, || Word::Say(Event::AppsOpen)),
@@ -47,7 +47,7 @@ const LINES: [Line; 9] = [
     line("Check for updates", false, || Word::Say(Event::UpdateLook)),
     line("Give feedback", false, || Word::Say(Event::FeedbackPage)),
     line("", false, || Word::Close), // only a line between the others, nobody can choose it
-    line("Quit Lightsuit", false, || Word::Close),
+    line("Quit LightTravel", false, || Word::Close),
 ];
 
 const GROUND: COLORREF = COLORREF(0x25_1D_1A); // blue, green and red
@@ -68,11 +68,11 @@ impl Tray {
         let work = move || {
             count_in_pixels();
             if let Err(why) = serve(mail, talks, &there) {
-                eprintln!("Lightsuit has no icon beside the clock: {why}");
+                eprintln!("LightTravel has no icon beside the clock: {why}");
             }
             let _ = there.set(0);
         };
-        let thread = thread::Builder::new().name("lightsuit-tray".into()).spawn(work).ok();
+        let thread = thread::Builder::new().name("lighttravel-tray".into()).spawn(work).ok();
         Tray { window, assistant, thread }
     }
 
@@ -115,14 +115,14 @@ fn serve(mail: Mail, assistant: Arc<AtomicBool>, there: &OnceLock<usize>) -> Res
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(on_message),
             hInstance: GetModuleHandleW(None)?.into(),
-            lpszClassName: w!("QtLightsuitTray"), // see CLASS in window.rs
+            lpszClassName: w!("QtLightTravelTray"), // see CLASS in window.rs
             ..Default::default()
         };
         RegisterClassExW(&class);
         let window = CreateWindowExW(
             WS_EX_TOOLWINDOW,
             class.lpszClassName,
-            w!("Lightsuit"),
+            w!("LightTravel"),
             WS_POPUP,
             0,
             0,
@@ -142,7 +142,7 @@ fn serve(mail: Mail, assistant: Arc<AtomicBool>, there: &OnceLock<usize>) -> Res
             hIcon: icon()?,
             ..Default::default()
         };
-        for (to, from) in data.szTip.iter_mut().zip("Lightsuit".encode_utf16()) {
+        for (to, from) in data.szTip.iter_mut().zip("LightTravel".encode_utf16()) {
             *to = from;
         }
         data.Anonymous.uVersion = NOTIFYICON_VERSION_4;

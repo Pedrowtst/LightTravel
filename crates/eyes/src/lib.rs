@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Seeing windows and the screen, and reading what is in them.
 
 mod scale;
@@ -33,7 +33,7 @@ mod elsewhere;
 use std::sync::LazyLock;
 use std::time::Instant;
 
-use lightsuit_windows::Area;
+use lighttravel_windows::Area;
 
 pub use scale::{Way, copy_of, reduced, resized};
 pub use shot::{Looks, Shot, settled, side_by_side, small};
@@ -77,7 +77,7 @@ pub struct Control {
     pub area: Area,
 }
 
-/// Seconds since this program began. Whatever waits or measures in Lightsuit uses this clock.
+/// Seconds since this program began. Whatever waits or measures in LightTravel uses this clock.
 pub fn now() -> f64 {
     static BEGAN: LazyLock<Instant> = LazyLock::new(Instant::now);
     BEGAN.elapsed().as_secs_f64()

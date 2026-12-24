@@ -1,11 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Any chat model: Ollama, LM Studio, vLLM, Groq, OpenAI and so on.
 
 use std::sync::Mutex;
 use std::time::Duration;
 
-use lightsuit_eyes::norm;
-use lightsuit_web::Client;
+use lighttravel_eyes::norm;
+use lighttravel_web::Client;
 use serde::{Deserialize, Serialize};
 
 use crate::map::Map;

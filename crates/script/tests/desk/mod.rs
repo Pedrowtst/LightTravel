@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A made-up host with a few words for the programs of the tests.
 
 use std::rc::Rc;
 use std::time::Instant;
 
-use lightsuit_script::{Args, End, Fault, Script, Steps, Thing, Value, World, briefly, in_words};
+use lighttravel_script::{Args, End, Fault, Script, Steps, Thing, Value, World, briefly, in_words};
 
 const WORDS: [&str; 9] = ["note", "print", "small", "look", "thing", "fail", "end", "spots", "echo"];
 

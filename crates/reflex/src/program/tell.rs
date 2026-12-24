@@ -1,13 +1,13 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What an AI gets back about its program, which it could not see while it ran.
 
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use lightsuit_eyes::Part;
-use lightsuit_script::{Value, briefly};
-use lightsuit_sight::{ColorMask, Image, Mask, Patch, Rgb, Watcher, apart, name, nearest_color, patches};
+use lighttravel_eyes::Part;
+use lighttravel_script::{Value, briefly};
+use lighttravel_sight::{ColorMask, Image, Mask, Patch, Rgb, Watcher, apart, name, nearest_color, patches};
 
 use super::{EFFECT_S, World};
 
@@ -93,11 +93,11 @@ impl World<'_> {
             self.steps.rest(&self.eye.image);
         }
         let scene = self.eye.scene;
-        let read = |picture: lightsuit_sight::Picture| {
+        let read = |picture: lighttravel_sight::Picture| {
             let items = scene.read(picture).unwrap_or_default().into_iter();
-            let item = |item: lightsuit_eyes::Item| {
+            let item = |item: lighttravel_eyes::Item| {
                 let (left, top, width, height) = (item.left, item.top, item.width, item.height);
-                lightsuit_sight::Item { text: item.text, left, top, width, height }
+                lighttravel_sight::Item { text: item.text, left, top, width, height }
             };
             items.map(item).collect()
         };

@@ -1,6 +1,6 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Just enough JSON to pass it on. Nothing is turned into objects: a value is the part of a text that holds it.
-//! It is written as AI apps have always got it from Lightsuit, with a space after each comma and each colon.
+//! It is written as AI apps have always got it from LightTravel, with a space after each comma and each colon.
 
 const DEEPEST: usize = 500; // lists inside each other. A text can ask for any number of them
 const SPACE: [char; 4] = [' ', '\t', '\n', '\r'];

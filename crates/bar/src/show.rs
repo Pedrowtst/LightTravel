@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The loop that keeps it all together: what arrives, what follows from it, and the next picture.
 //!
 //! While nothing moves and nothing changes behind the glass, it sleeps. Nothing is drawn then.
@@ -42,16 +42,16 @@ const LATER: f64 = 10.0; // but never longer
 const FIRST_STEP: f64 = 1.0 / 144.0; // of a motion that starts from rest
 const TRIES: u32 = 3; // before it gives up at the very beginning
 const NEST: f64 = 20.0; // between two looks for its place on the taskbar
-const FAREWELL: f64 = 0.8; // so long it may take to fly there when Lightsuit ends
+const FAREWELL: f64 = 0.8; // so long it may take to fly there when LightTravel ends
 
 /// What reaches the bar from other threads.
 #[derive(Debug, PartialEq)]
 pub enum Word {
-    /// From the rest of Lightsuit.
+    /// From the rest of LightTravel.
     Hear(Command),
-    /// The person has chosen something that only the rest of Lightsuit can do.
+    /// The person has chosen something that only the rest of LightTravel can do.
     Say(Event),
-    /// The person wants to end Lightsuit.
+    /// The person wants to end LightTravel.
     Close,
     /// From a screen reader: a button, the control that shall have the keyboard, and a text for the field.
     Press(Control),
@@ -80,7 +80,7 @@ impl Mail {
     }
 }
 
-/// What the rest of Lightsuit says, as far as it needs no window.
+/// What the rest of LightTravel says, as far as it needs no window.
 pub fn hear(command: Command, bar: &mut Bar, ink: &mut Ink) {
     match command {
         Command::Status { state, detail } => bar.set_status(&state, &detail),
@@ -478,7 +478,7 @@ impl<'a> Show<'a> {
                 self.stale = true;
             }
             Err(why) => {
-                eprintln!("Lightsuit cannot draw: {why}");
+                eprintln!("LightTravel cannot draw: {why}");
                 self.lose_card();
                 if self.failed >= TRIES && self.pictures == 0 {
                     self.end = Some(Err(why)); // what nobody can see must not happen
@@ -582,7 +582,7 @@ impl<'a> Show<'a> {
         let (glass, changed) = match drawn {
             Ok(drawn) => drawn,
             Err(why) => {
-                eprintln!("Lightsuit has lost the graphics card: {why}");
+                eprintln!("LightTravel has lost the graphics card: {why}");
                 self.lose_card();
                 return Next::At(now); // which tells when to go on
             }

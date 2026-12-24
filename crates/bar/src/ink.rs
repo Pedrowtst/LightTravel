@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Drawings and answers on the screen, placed beside what they are about, where there is room.
 //!
 //! A scene is one batch of up to twelve marks. Their places come in thousandths of the screen.
@@ -54,7 +54,7 @@ pub struct Mark {
     pub form: Form,
     pub rect: Area,
     pub text: String,
-    pub color: Option<Color>, // one that somebody asked for. Else it is Lightsuit's own light
+    pub color: Option<Color>, // one that somebody asked for. Else it is LightTravel's own light
     pub points: Vec<(f64, f64)>,
     pub started: f64,
     pub until: f64,
@@ -507,7 +507,7 @@ mod tests {
 
     #[test]
     fn it_reads_base64() {
-        for text in ["", "a", "ab", "abc", "Lightsuit!"] {
+        for text in ["", "a", "ab", "abc", "LightTravel!"] {
             assert_eq!(decode(&encode(text.as_bytes())).unwrap(), text.as_bytes());
         }
         assert_eq!(decode("Zm9v*"), None);

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! One connection to Google. One thread reads from it and another one writes, so a slow line holds nobody up.
 
 use std::collections::VecDeque;
@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 
-use lightsuit_web::{Socket, Trouble};
+use lighttravel_web::{Socket, Trouble};
 
 use crate::live;
 use crate::lock;

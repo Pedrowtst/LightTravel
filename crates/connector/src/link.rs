@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! How the connector reaches the host. Both sides prove that they know the same key before anything else is said.
 //! crates/host/src/line.rs has the other end.
 
@@ -53,7 +53,7 @@ impl fmt::Display for Problem {
 
 /// A connection to the host, starting it first when it is not running.
 pub fn connect(who: &str) -> Result<Pipe, Problem> {
-    let name = env::var("LIGHTSUIT_PIPE").unwrap_or_else(|_| r"\\.\pipe\lightsuit-desktop".into());
+    let name = env::var("LIGHTTRAVEL_PIPE").unwrap_or_else(|_| r"\\.\pipe\lighttravel-desktop".into());
     reach(|| greet(&name, who), launch, PATIENCE)
 }
 
@@ -119,8 +119,8 @@ fn host_key() -> Result<Vec<u8>, Problem> {
 
 /// The small host. It is the same program that people open, which lies beside this one.
 fn launch() -> Result<Process, Problem> {
-    let command = env::var_os("LIGHTSUIT_HOST");
-    let command = command.unwrap_or_else(|| format!("\"{}\" host", place::beside("lightsuit.exe").display()).into());
+    let command = env::var_os("LIGHTTRAVEL_HOST");
+    let command = command.unwrap_or_else(|| format!("\"{}\" host", place::beside("lighttravel.exe").display()).into());
     Ok(Process::start(&command, &place::data())?)
 }
 

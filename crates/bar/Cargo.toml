@@ -1,7 +1,7 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit-bar"
-description = "Everything of Lightsuit that a person sees: the bar, the glass, the notes and the light"
+name = "lighttravel-bar"
+description = "Everything of LightTravel that a person sees: the bar, the glass, the notes and the light"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

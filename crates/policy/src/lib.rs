@@ -1,6 +1,6 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What no AI may do, and what needs the person's OK, independent of what a model says. The words for it are found sign by
-//! sign, by rules of our own, so that every version of Lightsuit refuses the same.
+//! sign, by rules of our own, so that every version of LightTravel refuses the same.
 
 mod letters;
 mod request;
@@ -48,7 +48,7 @@ const CHATS: &[&str] =
     &["whatsapp", "telegram", "discord", "slack", "teams", "signal", "messenger", "skype", "instagram", "wechat"];
 /// What a file can end with that starts a program or a script.
 const RUNS: &[&str] = &[".ps1", ".cmd", ".bat", ".vbs", ".com", ".msi", ".exe", ".lnk", ".url"];
-/// What a person says to stop Lightsuit's own assistant, as norm() writes it.
+/// What a person says to stop LightTravel's own assistant, as norm() writes it.
 #[rustfmt::skip]
 pub const STOP_WORDS: &[&str] = &[
     "stop", "cancel", "never mind", "nevermind", "stop now", "cancel that", "pare", "parar", "para", "cancela", "cancelar",

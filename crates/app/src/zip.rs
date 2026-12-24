@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Unpacks a download. Windows can do that only by starting another program, and an update must not depend on one: whoever
-//! has a Lightsuit that cannot unpack gets no newer one, either.
+//! has a LightTravel that cannot unpack gets no newer one, either.
 //!
-//! The format is that of RFC 1951 and of PKWARE's APPNOTE, as far as a package of Lightsuit uses it. Whoever calls this has
+//! The format is that of RFC 1951 and of PKWARE's APPNOTE, as far as a package of LightTravel uses it. Whoever calls this has
 //! compared the fingerprint of the file before, so it does not have to be clever about damaged ones, only never crash.
 
 use std::io;
@@ -251,7 +251,7 @@ mod tests {
 
     #[test]
     fn nothing_leaves_the_folder() {
-        let place = std::env::temp_dir().join(format!("lightsuit-zip-{}", std::process::id()));
+        let place = std::env::temp_dir().join(format!("lighttravel-zip-{}", std::process::id()));
         std::fs::create_dir_all(&place).unwrap();
         for name in ["../out.txt", "/out.txt", "a/../../out.txt", "C:/out.txt", "a:b"] {
             let mut zip =

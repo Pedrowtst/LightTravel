@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What needs real windows. They run only on GitHub's machine, or wherever CI is set, and each test in a program of its
 //! own.
 
@@ -12,8 +12,8 @@ use std::sync::{Mutex, RwLock};
 use std::thread::{self, sleep};
 use std::time::Duration;
 
-use lightsuit_sight::{Image, Picture, Rgb};
-use lightsuit_windows::{Area, Window, frame_of, menus_of, outline_of, title_of, window_at};
+use lighttravel_sight::{Image, Picture, Rgb};
+use lighttravel_windows::{Area, Window, frame_of, menus_of, outline_of, title_of, window_at};
 use windows::Media::Ocr::OcrEngine;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -43,7 +43,7 @@ const BY_THEMSELVES: [&str; 3] =
 
 /// Once more in a program of its own, where nothing else has touched COM, the graphics card or the desktop.
 fn alone(name: &str, test: fn()) {
-    const TOLD: &str = "LIGHTSUIT_TEST";
+    const TOLD: &str = "LIGHTTRAVEL_TEST";
     if env::var_os("CI").is_none() {
         return;
     }
@@ -90,7 +90,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
                 if w.0 & 0xFFFF == ONLY_ONCE {
                     _ = DestroyWindow(HWND(l.0 as *mut _));
                 }
-                if env::var("LIGHTSUIT_WINDOW").as_deref() == Ok("slow") {
+                if env::var("LIGHTTRAVEL_WINDOW").as_deref() == Ok("slow") {
                     static COUNT: AtomicUsize = AtomicUsize::new(1);
                     let title = HSTRING::from(format!("pressed {}", COUNT.fetch_add(1, Ordering::Relaxed)));
                     _ = SetWindowTextW(window, &title);
@@ -257,8 +257,8 @@ fn it_outlives_the_thread_that_warmed_it_up() {
         let moved = on_a_thread(|| eye.grab()).unwrap();
         assert_eq!((moved.left, moved.top), (160, 110), "it knows where the window is now");
         eye.close();
-        assert_eq!(why(eye.grab()), "Lightsuit has stopped looking at “A test window”.");
-        assert_eq!(why(eye.watch((0, 0, 9, 9), 0)), "Lightsuit has stopped looking at “A test window”.");
+        assert_eq!(why(eye.grab()), "LightTravel has stopped looking at “A test window”.");
+        assert_eq!(why(eye.watch((0, 0, 9, 9), 0)), "LightTravel has stopped looking at “A test window”.");
         close(window);
         assert_eq!(why(WindowScreen::new(window).map(drop)), "“” was closed.");
     });
@@ -531,8 +531,8 @@ fn an_open_menu_is_in_the_picture() {
 }
 
 #[test]
-fn the_screen_is_seen_without_lightsuit() {
-    alone("the_screen_is_seen_without_lightsuit", || {
+fn the_screen_is_seen_without_lighttravel() {
+    alone("the_screen_is_seen_without_lighttravel", || {
         let look = |n| Look { place: (100 + 150 * n, 520, 100, 100), how: QUIET | WS_EX_TOPMOST, ..PLAIN };
         let [plain, layered, hidden] = stage(move || {
             let layered = open(Look { how: look(1).how | WS_EX_LAYERED, ..look(1) }, Window::NONE, 0);
@@ -549,7 +549,7 @@ fn the_screen_is_seen_without_lightsuit() {
         let shot = screen.grab().unwrap();
         let size = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
         assert_eq!((shot.width() as i32, shot.height() as i32, shot.left, shot.top), (size.0, size.1, 0, 0));
-        // This is how Lightsuit's own windows stay out of every picture.
+        // This is how LightTravel's own windows stay out of every picture.
         unsafe { SetWindowDisplayAffinity(handle(hidden), WDA_EXCLUDEFROMCAPTURE) }.unwrap();
         let shot = within(3.0, || Some(screen.grab().unwrap()).filter(|shot| middle(shot, 2) != color));
         assert_eq!([middle(&shot, 0), middle(&shot, 1)], [color, color]);
@@ -708,14 +708,18 @@ fn controls_are_read_and_pressed() {
         assert_eq!(reader.tabs(form).unwrap(), [""; 0]);
         assert_eq!(reader.choose(form, "Save").unwrap(), "");
 
-        let bar = Look { class: "Qt of Lightsuit", title: "Lightsuit", how: QUIET, place: (500, 60, 200, 60), ..PLAIN };
+        let bar =
+            Look { class: "Qt of LightTravel", title: "LightTravel", how: QUIET, place: (500, 60, 200, 60), ..PLAIN };
         let allow = part("BUTTON", "Allow", BS_PUSHBUTTON, 10);
         let (bar, allow) = stage(move || {
             let bar = open(bar, Window::NONE, 0);
             (bar, open(allow, bar, 15))
         });
         let (x, y) = middle(allow);
-        assert_eq!(reader.press(bar, x, y, false, true), Err("Lightsuit's own window is for the person alone.".into()));
+        assert_eq!(
+            reader.press(bar, x, y, false, true),
+            Err("LightTravel's own window is for the person alone.".into())
+        );
         assert!(reader.write(bar, x, y, "yes").is_err() && reader.choose(bar, "Allow").is_err());
         sleep(Duration::from_millis(200));
         assert_ne!(CLICKED.load(Ordering::Acquire), 15, "no AI can press Allow");
@@ -728,7 +732,7 @@ const OPEN_MENU: u32 = CHANGE + 1; // at 40, 40 in a window like PLAIN
 /// In a program of its own: opens a window, says which one it is, and answers for it, or does nothing any more.
 #[test]
 fn another_app() {
-    let Ok(hangs) = env::var("LIGHTSUIT_WINDOW") else { return };
+    let Ok(hangs) = env::var("LIGHTTRAVEL_WINDOW") else { return };
     count_in_pixels();
     let kind = if hangs == "dialog" { QUIET } else { LISTED };
     let form = Look { title: "Another app", style: SHOWN | WS_CAPTION, how: kind, place: (60, 60, 900, 600), ..PLAIN };
@@ -758,7 +762,7 @@ struct App(Child, Window);
 impl App {
     fn start(how: &str) -> App {
         let mut command = Command::new(env::current_exe().unwrap());
-        command.args(["--exact", "tests::another_app", "--nocapture"]).env("LIGHTSUIT_WINDOW", how);
+        command.args(["--exact", "tests::another_app", "--nocapture"]).env("LIGHTTRAVEL_WINDOW", how);
         let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
         let said = BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok);
         let window = said.filter_map(|line| line.split("window ").nth(1)?.trim().parse().ok()).next();
@@ -845,7 +849,7 @@ fn change(eye: &WindowScreen, window: Window, shade: usize) -> f64 {
 
 /// Not a test, but numbers for docs/tests.md.
 ///
-///     cargo test --release -p lightsuit-eyes how_long -- --nocapture        on Windows, with CI set
+///     cargo test --release -p lighttravel-eyes how_long -- --nocapture        on Windows, with CI set
 ///
 /// A first look is a picture, then the words and the controls at the same time, and then the file for the AI. "reader" is
 /// the part of the words that Windows needs. "change" begins when the window is told to look different, "arrival" when

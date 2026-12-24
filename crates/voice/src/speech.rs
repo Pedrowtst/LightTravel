@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Notices when somebody begins to speak, and when they are done, from how loud it is.
 //!
 //! Whoever waits for Google to notice that waits half a second longer. And nothing goes out while nobody speaks.
@@ -52,7 +52,7 @@ impl Speech {
         let quietest = self.room.iter().copied().fold(f64::INFINITY, f64::min);
         let loud = (quietest * ABOVE).max(LEAST);
         if level > 0.0 {
-            // Nothing at all only means that Lightsuit speaks itself.
+            // Nothing at all only means that LightTravel speaks itself.
             keep(&mut self.room, level, ROOM);
         }
         if self.speaks {

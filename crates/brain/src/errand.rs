@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Carries one request through: think, do, look at what came of it, and on until it is reached.
 //!
 //! The first step begins while the model still writes the others. When the person says something meanwhile, that comes
@@ -264,5 +264,5 @@ fn told(words: &str, failed: bool) -> Done {
 }
 
 fn broke() -> Done {
-    told("Lightsuit hit a problem. Look at the screen again before going on.", true)
+    told("LightTravel hit a problem. Look at the screen again before going on.", true)
 }

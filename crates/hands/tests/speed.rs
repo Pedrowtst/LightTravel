@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! How long the hands take. It opens windows, clicks and types, so it runs only on GitHub's machine. The table is in the
 //! log of each run there.
 #![cfg(windows)]
@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use app::{App, a_desktop_for_us, until};
-use lightsuit_hands::*;
-use lightsuit_windows::*;
+use lighttravel_hands::*;
+use lighttravel_windows::*;
 
 #[test]
 fn an_app() {
@@ -46,10 +46,10 @@ fn middle(times: usize, mut does: impl FnMut()) -> f64 {
 #[test]
 fn how_long_they_take() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let page = App::start("Chrome_LightsuitTest", "Page", &[]);
-    let old = App::start("LightsuitDraws", "Old app", &[]);
+    let page = App::start("Chrome_LightTravelTest", "Page", &[]);
+    let old = App::start("LightTravelDraws", "Old app", &[]);
     place_window(old.window, Some((620, 80)), Window::NONE);
-    let theirs = App::start("LightsuitTheirs", "Their letter", &[]);
+    let theirs = App::start("LightTravelTheirs", "Their letter", &[]);
     raise_window(theirs.window);
     until("their window is in front", || front_window() == theirs.window);
 

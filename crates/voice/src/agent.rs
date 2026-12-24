@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The assistant itself: it hears or reads what the person wants, has it done, and answers.
 //!
 //! It answers in one of two ways, and the person chooses which. Either it writes: then a model only writes down what they say,
@@ -12,12 +12,12 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-use lightsuit_bar::talk::{Command, Event};
-use lightsuit_brain::{End, News as Tells, Used};
-use lightsuit_eyes::{norm, now};
-use lightsuit_policy::{STOP_WORDS, Simple, simple_request};
-use lightsuit_settings::Settings;
-use lightsuit_settings::log::note;
+use lighttravel_bar::talk::{Command, Event};
+use lighttravel_brain::{End, News as Tells, Used};
+use lighttravel_eyes::{norm, now};
+use lighttravel_policy::{STOP_WORDS, Simple, simple_request};
+use lighttravel_settings::Settings;
+use lighttravel_settings::log::note;
 use serde_json::json;
 
 use crate::around::Around;
@@ -31,7 +31,7 @@ const CONNECT_S: f64 = 12.0;
 const WORDS_S: f64 = 3.0; // after a sentence, until its words have to be there
 const SPOKEN_S: f64 = 0.1; // between two looks whether it still speaks
 const TRIES: u32 = 3; // to get a sentence through on a line that breaks
-const MICROPHONE: &str = "microphone"; // the number of the question whether Lightsuit may hear the person
+const MICROPHONE: &str = "microphone"; // the number of the question whether LightTravel may hear the person
 /// What people say while they think, as norm() writes it.
 const HUMS: [&str; 12] = ["hm", "hmm", "hum", "uh", "uhm", "um", "ah", "eh", "er", "oh", "mm", "mhm"];
 
@@ -196,10 +196,10 @@ impl Agent {
             News::Escaped => self.stop_work(),
             News::Heard(Ear::Sound(sound, level)) => self.on_sound(sound, level),
             News::Heard(Ear::TurnedUp { was_off: true, .. }) => {
-                self.around.notice("Your microphone was off in Windows. Lightsuit has switched it on.");
+                self.around.notice("Your microphone was off in Windows. LightTravel has switched it on.");
             }
             News::Heard(Ear::TurnedUp { before, now, .. }) => self.around.notice(&format!(
-                "Your microphone was at {before} % in Windows. Lightsuit has turned it up to {now} %."
+                "Your microphone was at {before} % in Windows. LightTravel has turned it up to {now} %."
             )),
             News::Line(number, what) if number == self.lines => self.on_line(what),
             News::Line(..) => {} // one that was closed already
@@ -259,7 +259,7 @@ impl Agent {
             Event::ApprovalResponse { id, approved: true } if id == MICROPHONE && !self.hears => {
                 if let Err(why) = self.settings.allow_to_hear() {
                     note(&format!(
-                        "Lightsuit will ask for the microphone again, because this could not be saved: {why}"
+                        "LightTravel will ask for the microphone again, because this could not be saved: {why}"
                     ));
                 }
                 self.toggle_voice();
@@ -282,7 +282,7 @@ impl Agent {
     fn toggle_talk(&mut self) {
         let talks = !self.settings.talks;
         if let Err(why) = self.settings.set_talks(talks) {
-            note(&format!("Whether Lightsuit talks could not be saved: {why}"));
+            note(&format!("Whether LightTravel talks could not be saved: {why}"));
         }
         self.hush();
         self.hang_up();
@@ -311,9 +311,9 @@ impl Agent {
         self.around.bar.send(Command::MicState { active: false });
         self.around.bar.send(Command::ApprovalRequest {
             id: MICROPHONE.into(),
-            summary: "May Lightsuit hear you?".into(),
+            summary: "May LightTravel hear you?".into(),
             detail: "Only while the microphone in the bar is on. What you say goes to Google, which writes it down. If Windows \
-                     has turned your microphone down too far or off, Lightsuit turns it up."
+                     has turned your microphone down too far or off, LightTravel turns it up."
                 .into(),
         });
     }
@@ -338,7 +338,7 @@ impl Agent {
         }
         if self.settings.gemini_key.is_empty() {
             return self.stays_deaf(
-                "To hear you, Lightsuit needs a key from Google, too. A free one is enough. Until then you can type.",
+                "To hear you, LightTravel needs a key from Google, too. A free one is enough. Until then you can type.",
             );
         }
         if !self.settings.may_hear {
@@ -393,7 +393,7 @@ impl Agent {
             );
         }
         let heard = self.speech.hear(sound, level);
-        // The light in the bar follows voices, theirs and Lightsuit's own, and never a noise in the room.
+        // The light in the bar follows voices, theirs and LightTravel's own, and never a noise in the room.
         self.show_level(match &self.sound {
             Some(sound) if self.speaks => sound.loudness(),
             _ if self.speech.speaks() => level,

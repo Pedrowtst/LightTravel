@@ -1,15 +1,15 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The real bar, desk, sound and models, for what the assistant asks of them. It only passes on.
 
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_bar::talk::Command;
-use lightsuit_brain::{CLAUDE_VERSION, Claude, Gemini, Mind, Reply, Wire, instructions};
-use lightsuit_host::{self as host, Audit, Halt, Overlay, Session};
-use lightsuit_settings::Settings;
-use lightsuit_web::{Client, Trouble};
+use lighttravel_bar::talk::Command;
+use lighttravel_brain::{CLAUDE_VERSION, Claude, Gemini, Mind, Reply, Wire, instructions};
+use lighttravel_host::{self as host, Audit, Halt, Overlay, Session};
+use lighttravel_settings::Settings;
+use lighttravel_web::{Client, Trouble};
 use serde_json::Value;
 
 use crate::agent::Outside;
@@ -67,7 +67,7 @@ impl Desk for Real {
         self.desk.finish_own(&self.session, done);
     }
     fn minimize_all(&self) {
-        lightsuit_windows::window_control("minimize_all", None);
+        lighttravel_windows::window_control("minimize_all", None);
     }
 }
 

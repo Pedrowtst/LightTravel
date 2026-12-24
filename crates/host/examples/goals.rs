@@ -1,15 +1,15 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Goals in everyday words, about things that no AI has seen before: does it find its own way?
 //!
-//!     cargo run --release -p lightsuit-host --example goals -- gemini-helium[@low] [fox] [rain:3] [paint] [booking:11-13]
-//!     cargo run --release -p lightsuit-host --example goals -- qwen3.5:4b@http://127.0.0.1:11434/v1
+//!     cargo run --release -p lighttravel-host --example goals -- gemini-helium[@low] [fox] [rain:3] [paint] [booking:11-13]
+//!     cargo run --release -p lighttravel-host --example goals -- qwen3.5:4b@http://127.0.0.1:11434/v1
 //!
-//! The AI gets one sentence, as a person would say it, with the instructions and the tools that Lightsuit gives to every
+//! The AI gets one sentence, as a person would say it, with the instructions and the tools that LightTravel gives to every
 //! AI app. Nobody tells it the rules of a game, or that the short way does not work. Each goal is a page of
 //! tests/goals.html, which knows by itself whether it was reached: fox, rain, paint, office and booking. The number after a
 //! goal is how often it is tried, each time with another arrangement; 11-13 are just those three. Number 1 is for practice:
-//! Lightsuit was improved while watching it. The word after the model is how much it thinks before each step. Behind an
-//! address other than Google's, the key is LIGHTSUIT_QUICK_KEY. The time in which the service is too busy to answer does
+//! LightTravel was improved while watching it. The word after the model is how much it thinks before each step. Behind an
+//! address other than Google's, the key is LIGHTTRAVEL_QUICK_KEY. The time in which the service is too busy to answer does
 //! not count.
 //!
 //! Nobody sees any of it: the pages are in a browser of their own beyond the edge of the screen, and use neither the mouse
@@ -31,14 +31,14 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, process, thread};
 
-use lightsuit_bar::talk::{Answer, Command, Drive, Event, Kind};
-use lightsuit_eyes::{self as eyes, Control, Item, Shot, Unseen};
-use lightsuit_hands::{Awake, Hands, HumanWatch, No, Opened, Step, Way};
-use lightsuit_host::Halt;
-use lightsuit_settings::{Settings, limit_memory};
-use lightsuit_sight::{Image, Picture};
-use lightsuit_web::Client;
-use lightsuit_windows::{Area, Listed, Window};
+use lighttravel_bar::talk::{Answer, Command, Drive, Event, Kind};
+use lighttravel_eyes::{self as eyes, Control, Item, Shot, Unseen};
+use lighttravel_hands::{Awake, Hands, HumanWatch, No, Opened, Step, Way};
+use lighttravel_host::Halt;
+use lighttravel_settings::{Settings, limit_memory};
+use lighttravel_sight::{Image, Picture};
+use lighttravel_web::Client;
+use lighttravel_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::JobObjects::*;
@@ -169,8 +169,8 @@ impl Browser {
 
 impl Drop for Browser {
     fn drop(&mut self) {
-        let its = |window: &Window| lightsuit_windows::program_of(*window) == self.program;
-        for Window(window) in lightsuit_windows::open_windows().into_iter().filter(its) {
+        let its = |window: &Window| lighttravel_windows::program_of(*window) == self.program;
+        for Window(window) in lighttravel_windows::open_windows().into_iter().filter(its) {
             // SAFETY: as with its close button. A window that has gone meanwhile is only an error.
             let _ = unsafe { PostMessageW(Some(HWND(window as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
         }
@@ -273,12 +273,12 @@ impl OnlyTheGoal {
     }
 
     fn has(&self, window: Window) -> bool {
-        let program = lightsuit_windows::program_of(window);
+        let program = lighttravel_windows::program_of(window);
         locked(&self.browser).as_ref().is_some_and(|browser| browser.program == program)
     }
 
     fn listed(&self) -> Vec<Listed> {
-        lightsuit_windows::list_top_windows().into_iter().filter(|listed| self.has(listed.window)).collect()
+        lighttravel_windows::list_top_windows().into_iter().filter(|listed| self.has(listed.window)).collect()
     }
 
     fn begin(&self, goal: &str, seed: u32) -> Result<(), String> {
@@ -367,10 +367,10 @@ impl Windows for World {
         self.only.listed()
     }
     fn open_windows(&self) -> Vec<Window> {
-        lightsuit_windows::open_windows().into_iter().filter(|window| self.only.has(*window)).collect()
+        lighttravel_windows::open_windows().into_iter().filter(|window| self.only.has(*window)).collect()
     }
     fn front_app(&self) -> Window {
-        Some(lightsuit_windows::front_app()).filter(|window| self.only.has(*window)).unwrap_or(Window::NONE)
+        Some(lighttravel_windows::front_app()).filter(|window| self.only.has(*window)).unwrap_or(Window::NONE)
     }
     fn showing(&self) -> Vec<(Window, Area)> {
         vec![]
@@ -483,7 +483,7 @@ fn desk_for(only: &Arc<OnlyTheGoal>, settings: &Settings) -> Arc<Desk> {
         eyes: world.clone(),
         body: world,
         reflexes: computer.clone(),
-        judge: lightsuit_judge::judge_of(settings),
+        judge: lighttravel_judge::judge_of(settings),
     };
     let audit = Arc::new(Audit::at(&out().join("goals.sqlite3")));
     let desk = Desk::new(parts, stop, audit, Some(computer), LIMITS);
@@ -568,7 +568,7 @@ fn patient(driver: &mut dyn Driver, used: &mut Used) -> Result<(String, Vec<Call
 /// What the app would read from its connector.
 fn ask(desk: &Desk, app: &Session, call: &Call) -> (String, Vec<String>) {
     let args = serde_json::from_slice(&line::with_whole_letters(call.args.as_bytes())).unwrap_or(Value::Null);
-    let args = if lightsuit_policy::is_something(&args) { args } else { json!({}) };
+    let args = if lighttravel_policy::is_something(&args) { args } else { json!({}) };
     let content = desk.call(app, &call.tool, &args).unwrap_or_else(|Halt(text)| vec![seeing::say(text)]);
     let all = |kind: &str, name: &str| -> Vec<String> {
         let these = content.iter().filter(|part| part["type"] == kind);
@@ -642,7 +642,7 @@ struct Gemini {
 impl Gemini {
     fn new(model: &str, level: &str, key: &str) -> Result<Gemini, String> {
         if key.is_empty() {
-            return Err("There is no key from Google in Lightsuit's settings.".into());
+            return Err("There is no key from Google in LightTravel's settings.".into());
         }
         // The same name as in Google's own library.
         let google = env::var("GOOGLE_GEMINI_BASE_URL").unwrap_or("https://generativelanguage.googleapis.com".into());
@@ -823,7 +823,7 @@ fn driver_for(name: &str, settings: &Settings) -> Result<Box<dyn Driver>, String
 
 /// Where the drawings go, and what was done.
 fn out() -> PathBuf {
-    env::temp_dir().join("lightsuit-goals")
+    env::temp_dir().join("lighttravel-goals")
 }
 
 /// What stands in an address that holds the data itself.
@@ -878,7 +878,7 @@ fn one(
     seed: u32,
 ) -> Result<(bool, String), Stop> {
     only.begin(goal, seed).map_err(Stop::Broken)?;
-    let app = Session::new("Claude", lightsuit_windows::family_of(process::id()));
+    let app = Session::new("Claude", lighttravel_windows::family_of(process::id()));
     let mut work = || {
         while !only.is_ready().map_err(Stop::Broken)? {
             thread::sleep(Duration::from_millis(100));
@@ -975,7 +975,7 @@ fn main() {
     limit_memory(); // for the programs that the AI writes
     // As much room as the host gives to each call.
     let work = thread::Builder::new().stack_size(4 << 20).spawn(run).map(|work| work.join());
-    lightsuit_hands::let_go();
+    lighttravel_hands::let_go();
     let is_fine = match work {
         Ok(Ok(Ok(()))) => true,
         Ok(Ok(Err(why))) => {

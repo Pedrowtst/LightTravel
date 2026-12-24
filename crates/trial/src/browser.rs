@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A browser with a folder of its own, so it has nothing of the person's in it. All that belongs to it ends with it.
 
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ user_pref("termsofuse.bypassNotification", true);
 "#;
 
 /// How their folders are called, among those that nobody needs for long. Behind it stands whose they are.
-const NAME: &str = "lightsuit-trial-";
+const NAME: &str = "lighttravel-trial-";
 
 pub struct Browser {
     job: Job,

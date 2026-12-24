@@ -1,12 +1,12 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What a person asks Lightsuit's own assistant for, when that is so plain that no model is needed.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What a person asks LightTravel's own assistant for, when that is so plain that no model is needed.
 
 /// What needs no thought.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Simple {
     Open(String),
     MinimizeAll,
-    /// Whatever Lightsuit has written or drawn on the screen goes.
+    /// Whatever LightTravel has written or drawn on the screen goes.
     Clear,
 }
 
@@ -28,7 +28,7 @@ const KNOWN: &[&str] = &[
 ];
 
 /// Only for a whole, unambiguous command: a launch is never guessed from a question.
-/// norm: the one of lightsuit_eyes, which writes a text without accents, capitals and signs.
+/// norm: the one of lighttravel_eyes, which writes a text without accents, capitals and signs.
 pub fn simple_request(text: &str, norm: impl Fn(&str) -> String) -> Option<Simple> {
     if text.contains(['?', '\n']) {
         return None;

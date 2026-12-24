@@ -1,6 +1,6 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit-script"
+name = "lighttravel-script"
 description = "The small language in which an AI writes its own reflexes"
 version.workspace = true
 edition.workspace = true

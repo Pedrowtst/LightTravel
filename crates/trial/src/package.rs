@@ -1,9 +1,9 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Does with a finished download what people do with it: install it, open it, let an AI app use it, update to it, go back,
 //! and remove it. In the end, nothing of it is left.
 //!
 //! This changes the computer it runs on and takes over its mouse, so it only runs on a test machine, where CI is set, and
-//! only where there is no Lightsuit yet.
+//! only where there is no LightTravel yet.
 
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
@@ -24,11 +24,11 @@ use crate::programs::{CONNECTOR, quietly};
 use crate::server::{Answer, Server};
 use crate::witness::{Witness, now};
 
-const PACKAGE: &str = "Lightsuit-Windows.zip";
+const PACKAGE: &str = "LightTravel-Windows.zip";
 const LATEST: &str = "latest.json";
 const RELEASE: &str = "https://github.com/Pedrowtst/lightsuit/releases/latest/download";
 const TOOLS: [&str; 4] = ["look", "act", "react", "show"];
-/// Lightsuit looks for a new version 25 seconds after it was opened, and then the person has to read what it says.
+/// LightTravel looks for a new version 25 seconds after it was opened, and then the person has to read what it says.
 const LONG: Duration = Duration::from_secs(180);
 /// Whatever hangs, the end of this is not to wait for. All of it usually takes three minutes.
 const LIMIT: Duration = Duration::from_secs(15 * 60);
@@ -134,15 +134,15 @@ fn unpack(package: &Path, place: &Path) -> Done<PathBuf> {
     fs::create_dir_all(place)?;
     let tar = PathBuf::from(env::var_os("SystemRoot").unwrap_or_default()).join("System32").join("tar.exe");
     run(quietly(tar).arg("-xf").arg(package).arg("-C").arg(place), "", 0)?;
-    Ok(place.join("Lightsuit"))
+    Ok(place.join("LightTravel"))
 }
 
-/// As with a double click on "Install Lightsuit".
+/// As with a double click on "Install LightTravel".
 fn install(download: &Path) -> Done<String> {
     let version = version_in(download)?;
     println!("Installing {version}");
     let began = Instant::now();
-    let said = run(quietly("cmd").arg("/c").arg(download.join("Install Lightsuit.cmd")), "", 0)?;
+    let said = run(quietly("cmd").arg("/c").arg(download.join("Install LightTravel.cmd")), "", 0)?;
     let took = began.elapsed().as_secs_f64();
     println!("  {} ({took:.1} s, {:.1} MB)", indented(&said), size_of_folder(&home()));
     Ok(version)
@@ -151,21 +151,22 @@ fn install(download: &Path) -> Done<String> {
 /// Whether this version is there, and does what it should.
 fn check(download: &Path, version: &str, black: usize) -> Done {
     is_same("the version in use", current()?, version.into())?;
-    for part in ["lightsuit.exe", CONNECTOR, "assets/lightsuit.ico", "LICENSE", "NOTICE", "README.md", "THIRD-PARTY.md"]
+    for part in
+        ["lighttravel.exe", CONNECTOR, "assets/lighttravel.ico", "LICENSE", "NOTICE", "README.md", "THIRD-PARTY.md"]
     {
         is_true(
             &format!("{part} is the one of the download"),
             fs::read(download.join(part))? == fs::read(program(part))?,
         )?;
     }
-    is_same("what it calls itself", lightsuit(&["--version"])?, format!("Lightsuit {version}"))?;
+    is_same("what it calls itself", lighttravel(&["--version"])?, format!("LightTravel {version}"))?;
     let mut app = app()?;
     is_same("what the connector calls itself", &*app.version, version)?;
     let tools = app.ask("tools/list", json!({}))?;
     let names: Vec<_> =
         tools["tools"].as_array().into_iter().flatten().filter_map(|tool| tool["name"].as_str()).collect();
     is_same("the list of tools", &names[..], &TOOLS[..])?;
-    for name in ["lightsuit.exe", CONNECTOR] {
+    for name in ["lighttravel.exe", CONNECTOR] {
         is_true(&format!("{name} opens no black window"), !opens_a_console(&program(name))?)?;
     }
     is_same("the version in the list of apps", listed().as_deref(), Some(version))?;
@@ -176,9 +177,9 @@ fn check(download: &Path, version: &str, black: usize) -> Done {
     photo(&format!("{version} after a look"));
     is_same("the number of black windows", black_windows(), black)?;
     let said = in_a_console("--version")?;
-    is_true(&format!("a console shows the version: {said}"), said.contains(&format!("Lightsuit {version}")))?;
+    is_true(&format!("a console shows the version: {said}"), said.contains(&format!("LightTravel {version}")))?;
     app.close()?;
-    is_same("what Windows says about it", about(&program("lightsuit.exe"))?, format!("Lightsuit {version}"))?;
+    is_same("what Windows says about it", about(&program("lighttravel.exe"))?, format!("LightTravel {version}"))?;
     println!("  {version} works: version, connector, tools, shortcuts, list of apps");
     Ok(())
 }
@@ -186,25 +187,25 @@ fn check(download: &Path, version: &str, black: usize) -> Done {
 /// It makes room for a newer one that wants to open.
 fn close_it() -> Done {
     knock("WAKE 999\n");
-    until("it closes", PATIENCE, || (running(&home(), "lightsuit.exe") == 0).then_some(()))
+    until("it closes", PATIENCE, || (running(&home(), "lighttravel.exe") == 0).then_some(()))
 }
 
 fn open_it() -> Command {
-    let mut command = quietly(program("lightsuit.exe"));
+    let mut command = quietly(program("lighttravel.exe"));
     command.current_dir(home());
     command
 }
 
-/// An AI app needs the desktop, and Lightsuit is not open. A small host comes by itself, and leaves when it is opened.
+/// An AI app needs the desktop, and LightTravel is not open. A small host comes by itself, and leaves when it is opened.
 fn without_it() -> Done {
     close_it()?;
     let mut app = app()?;
     println!("  while it is not open, an AI app looks: {}", look(&mut app)?);
-    is_true("a small host came, and nothing else", !is_open() && running(&home(), "lightsuit.exe") == 1)?;
+    is_true("a small host came, and nothing else", !is_open() && running(&home(), "lighttravel.exe") == 1)?;
     // As with a double click on the desktop.
     let Some(shortcut) = shortcuts().into_iter().next() else { return lost("There is no shortcut.") };
     quietly("cmd").raw_arg(format!("/c start \"\" \"{}\"", shortcut.display())).status()?;
-    comes("opened by its shortcut, it takes over", PATIENCE, || is_open() && running(&home(), "lightsuit.exe") == 1)?;
+    comes("opened by its shortcut, it takes over", PATIENCE, || is_open() && running(&home(), "lighttravel.exe") == 1)?;
     println!("  and the AI app looks again: {}", look(&mut app)?);
     app.close()
 }
@@ -212,17 +213,17 @@ fn without_it() -> Done {
 /// Whether this version can get a newer one over the internet some day, which nobody could repair later. It asks the real
 /// address, and downloads the real newest release, which it then has to refuse, because it is told another number.
 fn ask_github(site: &Site) -> Done {
-    println!("  the real address says: {}", lightsuit(&["update", "--check"])?);
+    println!("  the real address says: {}", lighttravel(&["update", "--check"])?);
     let curl = PathBuf::from(env::var_os("SystemRoot").unwrap_or_default()).join("System32").join("curl.exe");
     let real = run(quietly(curl).args(["-sSfL", "--retry", "5", &format!("{RELEASE}/{LATEST}")]), "", 0)?;
     let real: Value = serde_json::from_str(&real)?;
     let told = json!({"version": "99.0", "url": format!("{RELEASE}/{PACKAGE}"), "sha256": real["sha256"]});
     site.put("/real.json", told.to_string().into_bytes());
-    let mut update = quietly(program("lightsuit.exe"));
-    let said = run(update.arg("update").env("LIGHTSUIT_NEWEST", site.address("/real.json")), "", 1)?;
+    let mut update = quietly(program("lighttravel.exe"));
+    let said = run(update.arg("update").env("LIGHTTRAVEL_NEWEST", site.address("/real.json")), "", 1)?;
     let said = said.lines().last().unwrap_or_default();
     let refusals = [
-        "The download is not a Lightsuit package.", // 0.5 was one in another form
+        "The download is not a LightTravel package.", // 0.5 was one in another form
         "The download is another version than promised, so it was not used.",
     ];
     is_true(&format!("it refuses the real download: {said}"), refusals.contains(&said))?;
@@ -237,7 +238,7 @@ fn measure() -> Done {
         close_it()?;
         sleep(Duration::from_secs(1));
         let began = Instant::now();
-        open_it().env("LIGHTSUIT_TIMES", "1").spawn()?;
+        open_it().env("LIGHTTRAVEL_TIMES", "1").spawn()?;
         while !can_be_seen() {
             is_true("its bar can be seen", began.elapsed() < PATIENCE)?;
             sleep(Duration::from_millis(2));
@@ -275,12 +276,12 @@ fn update(dist: &Path, site: &Site, person: &Person) -> Done {
     }
     // As on every computer: some time after it was opened, it offers the new one, and the person presses "Update".
     person.presses(&["Update", "Allow for this task", "Allow"]);
-    open_it().env("LIGHTSUIT_NEWEST", site.address("/latest.json")).spawn()?;
+    open_it().env("LIGHTTRAVEL_NEWEST", site.address("/latest.json")).spawn()?;
     let is_new = || current().is_ok_and(|version| version == new);
     comes("the person has pressed Update, and the new one is laid out", LONG, is_new)?;
-    let opens = || running(&folder_of(&new), "lightsuit.exe") > 0;
+    let opens = || running(&folder_of(&new), "lighttravel.exe") > 0;
     comes("the new one has opened itself", PATIENCE, opens)?;
-    let is_alone = || running(&folder_of(&old), "lightsuit.exe") == 0 && is_open();
+    let is_alone = || running(&folder_of(&old), "lighttravel.exe") == 0 && is_open();
     comes(&format!("{old} has made room for it"), PATIENCE, is_alone)?;
     sleep(Duration::from_secs(2));
     photo(&format!("{new} right after the update"));
@@ -295,9 +296,9 @@ fn update(dist: &Path, site: &Site, person: &Person) -> Done {
 /// To the version from before the update, and from there to this one again.
 fn back_and_forth(old: &str, new: &str) -> Done {
     for version in [old, new] {
-        lightsuit(&["update", "--back"])?;
+        lighttravel(&["update", "--back"])?;
         is_same("the version in use", &*current()?, version)?;
-        is_same("what it calls itself", lightsuit(&["--version"])?, format!("Lightsuit {version}"))?;
+        is_same("what it calls itself", lighttravel(&["--version"])?, format!("LightTravel {version}"))?;
         let mut app = app()?;
         is_same("what the connector calls itself", &*app.version, version)?;
         let tools = app.ask("tools/list", json!({}))?;
@@ -310,7 +311,7 @@ fn back_and_forth(old: &str, new: &str) -> Done {
 
 fn remove() -> Done {
     println!("Removing it");
-    let said = run(quietly(program("lightsuit.exe")).arg("remove"), "y\n", 0)?;
+    let said = run(quietly(program("lighttravel.exe")).arg("remove"), "y\n", 0)?;
     println!("  {}", indented(&said));
     comes("its folder is gone", LONG, || !home().exists())?;
     comes("it is closed", PATIENCE, || !is_open())?;
@@ -371,11 +372,11 @@ fn explain(witness: &Witness) {
     }
 }
 
-/// What Lightsuit has put into the folder for things that nobody needs for long.
+/// What LightTravel has put into the folder for things that nobody needs for long.
 fn left_overs() -> Vec<String> {
     let entries = fs::read_dir(env::temp_dir()).into_iter().flatten().flatten();
     let names = entries.map(|entry| entry.file_name().to_string_lossy().into_owned());
-    names.filter(|name| name.starts_with("lightsuit")).collect()
+    names.filter(|name| name.starts_with("lighttravel")).collect()
 }
 
 fn try_all(dist: &Path, place: &Path, witness: &Arc<Witness>, person: &Person) -> Done {
@@ -390,7 +391,7 @@ fn try_all(dist: &Path, place: &Path, witness: &Arc<Witness>, person: &Person) -
     measure()?;
     remove()?;
 
-    let old = place.join("old").join("Lightsuit");
+    let old = place.join("old").join("LightTravel");
     let lower = older(&new, &old, &version)?;
     install(&old)?;
     check(&old, &lower, black)?;
@@ -408,7 +409,7 @@ pub fn run_all(words: &[String]) -> Done<bool> {
     if home().exists() {
         return lost(format!("{} is already there.", home().display()));
     }
-    let place = env::temp_dir().join(format!("try lightsuit {}", process::id()));
+    let place = env::temp_dir().join(format!("try lighttravel {}", process::id()));
     let witness = Witness::come();
     let person = Person::sit_down(&witness);
     let own = witness.clone();
@@ -436,7 +437,7 @@ mod tests {
 
     #[test]
     fn an_older_one_differs_only_in_its_number() {
-        let place = env::temp_dir().join(format!("lightsuit-older-{}", process::id()));
+        let place = env::temp_dir().join(format!("lighttravel-older-{}", process::id()));
         let (new, old) = (place.join("new"), place.join("old"));
         let wide = |text: &str| text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>();
         let program =

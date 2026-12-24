@@ -1,18 +1,18 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The bar as a program of its own: it reads commands and writes events, each a line of JSON.
 #![windows_subsystem = "windows"]
 
 use std::io::{ErrorKind, Write, stdin, stdout};
 use std::process::ExitCode;
 
-use lightsuit_bar::talk::{Command, Event};
-use lightsuit_bar::{Options, desktop, run, times};
+use lighttravel_bar::talk::{Command, Event};
+use lighttravel_bar::{Options, desktop, run, times};
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows::core::w;
 
 fn main() -> ExitCode {
     times::done("main begins");
-    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(w!("Lightsuit.Desktop")) };
+    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(w!("LightTravel.Desktop")) };
     let has = |name: &str| std::env::args().any(|argument| argument == name);
     let options = Options { guest: has("--guest"), calm: has("--calm"), undrawn: has("--undrawn") };
     match run(options, commands(), say) {
@@ -38,7 +38,7 @@ fn commands() -> impl Iterator<Item = Command> + Send {
                 }
                 Err(why) if why.kind() == ErrorKind::InvalidData => {}
                 _ => {
-                    desktop::rescue(); // Lightsuit itself has ended, perhaps without a goodbye
+                    desktop::rescue(); // LightTravel itself has ended, perhaps without a goodbye
                     return None;
                 }
             }

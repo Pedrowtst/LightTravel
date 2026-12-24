@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What the hands do, and their manners.
 //!
 //! A click goes straight to the window it is meant for. The person keeps their pointer, their keyboard
@@ -13,8 +13,8 @@ use std::cell::Cell;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-use lightsuit_eyes::Reader;
-use lightsuit_windows::Window;
+use lighttravel_eyes::Reader;
+use lighttravel_windows::Window;
 
 use crate::computer::{Button, Computer, Finally, Later, open, unreachable};
 use crate::input::TAP_S;
@@ -45,7 +45,7 @@ const MOVING: &str = "A drag needs the real mouse, and the person is moving it."
 const CROSSING: &str = "The person is moving their mouse across that place. Try again in a moment.";
 const HOLDING: &str = "The person is holding down a key.";
 const CARRIED: &str = "A line of places draws or slides, but here it picked something up to carry it away, so \
-                       Lightsuit put it back. Use drag with a target and to for that.";
+                       LightTravel put it back. Use drag with a target and to for that.";
 const LATE: &str = "The person was busy for a moment, so look again.";
 const NOT_IN_FRONT: &str = "Windows did not let that window come to the front.";
 
@@ -612,7 +612,7 @@ impl Hands {
     /// An AI must never be able to press Allow, whatever it is made to ask for.
     fn permit(&self, windows: &[Window]) -> Result<(), No> {
         if windows.iter().any(|window| self.on.desk().is_ours(*window)) {
-            return Err(unreachable("Lightsuit's own window is for the person alone."));
+            return Err(unreachable("LightTravel's own window is for the person alone."));
         }
         Ok(())
     }
@@ -696,7 +696,7 @@ impl Hands {
         desk.main_window(desk.under(x, y)) == window && desk.on_screen(x as f64, y as f64)
     }
 
-    /// The person may have moved another window there while Lightsuit waited for them.
+    /// The person may have moved another window there while LightTravel waited for them.
     fn still_shows(&self, window: Window, at: (i32, i32)) -> Result<(), No> {
         if self.shows(window, at) { Ok(()) } else { Err(No::Late(LATE.into())) }
     }
@@ -711,7 +711,7 @@ impl Hands {
         ))
     }
 
-    /// The real mouse can only reach what shows. Lightsuit's bar steps aside by itself.
+    /// The real mouse can only reach what shows. LightTravel's bar steps aside by itself.
     fn need(&self, window: Window, at: (i32, i32)) -> Result<(), No> {
         let desk = self.on.desk();
         let (mut end, mut raised, place) = (desk.now() + 0.4, None, desk.frame_of(window));

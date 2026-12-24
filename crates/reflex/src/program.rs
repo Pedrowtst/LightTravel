@@ -1,9 +1,9 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The world of a script: what it can see in one window, and what the AI's hands can do there.
 //!
 //! A script looks, decides and acts in a loop, up to the speed of the display and without any model. So an AI that needs
 //! seconds for a thought can still play a game it has never seen: it works out the rules, writes them down once, and
-//! Lightsuit carries them out. What a script can reach is what stands in WORDS below, and nothing else.
+//! LightTravel carries them out. What a script can reach is what stands in WORDS below, and nothing else.
 
 mod act;
 mod card;
@@ -20,12 +20,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use lightsuit_eyes::{Item, Part};
-use lightsuit_hands::No;
-use lightsuit_judge::{Choice, Judge};
-use lightsuit_script::{Args, End, Fault, Map, Script, Steps, Value};
-use lightsuit_sight::{Image, Likeness, Mask, SameColors};
-use lightsuit_windows::Window;
+use lighttravel_eyes::{Item, Part};
+use lighttravel_hands::No;
+use lighttravel_judge::{Choice, Judge};
+use lighttravel_script::{Args, End, Fault, Map, Script, Steps, Value};
+use lighttravel_sight::{Image, Likeness, Mask, SameColors};
+use lighttravel_windows::Window;
 
 use crate::needs::memory_used;
 use crate::questions::Questions;
@@ -170,7 +170,7 @@ static WORDS: &[Word] = &[
     timed("type", "text", 1, 1, |w, args| w.write(&text_of(args, 0, "text")).map(Value::Bool)),
     timed("wait", "seconds", 1, 1, wait),
     word("note", "values", 0, ANY, |w, args| {
-        w.note(&args.given.iter().map(lightsuit_script::in_words).collect::<Vec<_>>().join(" "));
+        w.note(&args.given.iter().map(lighttravel_script::in_words).collect::<Vec<_>>().join(" "));
         Ok(Value::None)
     }),
     word("stop", "why", 0, 1, |w, args| {
@@ -256,7 +256,7 @@ struct World<'a> {
     seen: f64, // when it looked last
     new: bool, // whether that was something new, and nothing was done about it yet
     held: Vec<String>,
-    steps: lightsuit_sight::Steps,
+    steps: lighttravel_sight::Steps,
     mask: Mask,
     samples: HashMap<[u64; 4], (Likeness, SameColors)>,
     written: Vec<(Part, Image, Rc<Vec<Item>>)>, // what was read, and in which picture
@@ -270,7 +270,7 @@ struct World<'a> {
 pub fn play(script: &Script, memory: &mut Map, start: Start) -> Played {
     let (mut world, kept) = (World::new(start), Value::dict(std::mem::take(memory)));
     let words = world.words_of_a_script(&kept);
-    // A mistake of Lightsuit itself ends only this program, where panics unwind.
+    // A mistake of LightTravel itself ends only this program, where panics unwind.
     let ended = catch_unwind(AssertUnwindSafe(|| script.run(words, &mut world)));
     let _ = world.release();
     let (broke, values) = match ended {
@@ -281,7 +281,7 @@ pub fn play(script: &Script, memory: &mut Map, start: Start) -> Played {
             (run.broke, run.values)
         }
         Err(_) => {
-            world.run.trouble = "Lightsuit itself made a mistake in this program, so it ended.".into();
+            world.run.trouble = "LightTravel itself made a mistake in this program, so it ended.".into();
             (0, Vec::new())
         }
     };
@@ -332,7 +332,7 @@ impl<'a> World<'a> {
             seen: start,
             new: false,
             held: Vec::new(),
-            steps: lightsuit_sight::Steps::new(area),
+            steps: lighttravel_sight::Steps::new(area),
             mask: Mask::default(),
             samples: HashMap::new(),
             written: Vec::new(),
@@ -481,7 +481,7 @@ impl<'a> World<'a> {
     }
 }
 
-impl lightsuit_script::World for World<'_> {
+impl lighttravel_script::World for World<'_> {
     fn over(&mut self) -> Result<bool, Fault> {
         if memory_used() > self.full {
             return Err(Fault::called("", "it keeps far too much in its lists"));

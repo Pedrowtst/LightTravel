@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The picture that a model gets, with a ruler around it.
 
-use lightsuit_eyes::{base64, copy_of, jpeg, reduced, with_texts};
-use lightsuit_sight::{Image, Picture};
+use lighttravel_eyes::{base64, copy_of, jpeg, reduced, with_texts};
+use lighttravel_sight::{Image, Picture};
 
 const MAP_FIELDS: f64 = 16.0; // along the longer side of a picture
 const MAP_PIXELS: usize = 256; // the same

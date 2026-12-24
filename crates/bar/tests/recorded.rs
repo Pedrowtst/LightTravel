@@ -1,15 +1,15 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Small stories, and what came of them: how a spring moves, and where notes find room.
 //! Version 0.5 (commit 139ec54) wrote it down.
 
 use std::rc::Rc;
 
-use lightsuit_bar::area::{Area, Rect};
-use lightsuit_bar::ink::Ink;
-use lightsuit_bar::motion::Spring;
-use lightsuit_bar::stage::Stage;
-use lightsuit_bar::talk::Item;
-use lightsuit_bar::text::Fonts;
+use lighttravel_bar::area::{Area, Rect};
+use lighttravel_bar::ink::Ink;
+use lighttravel_bar::motion::Spring;
+use lighttravel_bar::stage::Stage;
+use lighttravel_bar::talk::Item;
+use lighttravel_bar::text::Fonts;
 use serde_json::Value;
 
 const K: f64 = 1.25;

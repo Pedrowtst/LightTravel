@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Keeps the window an AI works in awake while the person's own windows cover it.
 //!
 //! A browser puts a page to sleep once nobody can see any of it: it stops drawing, and clicks can get
@@ -10,14 +10,14 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use lightsuit_eyes::Unseen;
-use lightsuit_windows::{Area, Desktop, NOT_ON_TOP, ON_TOP, Window, uncovered};
+use lighttravel_eyes::Unseen;
+use lighttravel_windows::{Area, Desktop, NOT_ON_TOP, ON_TOP, Window, uncovered};
 
 use crate::Tells;
 use crate::computer::{Computer, open};
 
 pub const DOT: i32 = 2; // pixels of the window that stay on the screen, across and down
-const NOTE: &str = "Lightsuit place"; // kept on the window itself, for when Lightsuit ends without a goodbye
+const NOTE: &str = "LightTravel place"; // kept on the window itself, for when LightTravel ends without a goodbye
 const HALF: i64 = 1 << 20; // places left of the main screen or above it are negative
 
 #[derive(Clone, Copy)]
@@ -83,7 +83,7 @@ impl Awake {
             if !state.is_watched {
                 // Without somebody who brings it back, it stays where it is.
                 let its = keeper.clone();
-                let watch = thread::Builder::new().name("lightsuit-awake".into()).spawn(move || its.watch());
+                let watch = thread::Builder::new().name("lighttravel-awake".into()).spawn(move || its.watch());
                 if watch.is_err() {
                     return Ok(false);
                 }
@@ -197,7 +197,7 @@ fn would_show(desk: &dyn Desktop, window: Window, was: &Moved) -> bool {
     desk.screens().iter().any(|(screen, _)| uncovered(was.area, *screen, &solid) > 0)
 }
 
-/// Puts back what a Lightsuit that ended without a goodbye has left in a corner.
+/// Puts back what a LightTravel that ended without a goodbye has left in a corner.
 pub fn rescue_on(desk: &dyn Desktop) {
     for window in desk.top_windows() {
         let note = desk.note_on(window, NOTE);
@@ -266,7 +266,7 @@ fn corner(desk: &dyn Desktop, window: Window) -> ((i32, i32), Window) {
 
 #[cfg(test)]
 mod tests {
-    use lightsuit_windows::fake::{HEIGHT, Look, Made, Pane, WIDTH};
+    use lighttravel_windows::fake::{HEIGHT, Look, Made, Pane, WIDTH};
 
     use super::*;
     use crate::fake::Fake;
@@ -472,7 +472,7 @@ mod tests {
         let it = Covered::new();
         for minimized in [false, true] {
             it.keep(1).unwrap();
-            open(&it.awake.0.state).moved.clear(); // Lightsuit is gone
+            open(&it.awake.0.state).moved.clear(); // LightTravel is gone
             it.made.change(1, |page| page.minimized = minimized);
             rescue_on(&*it.made);
             assert_eq!((it.page().area, it.page().on_top), (area(HOME), false));

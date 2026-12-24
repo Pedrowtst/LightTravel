@@ -1,6 +1,6 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit-eyes"
+name = "lighttravel-eyes"
 description = "Seeing windows and the screen, and reading what is in them"
 version.workspace = true
 edition.workspace = true
@@ -9,8 +9,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-lightsuit-sight = { path = "../sight" }
-lightsuit-windows = { path = "../windows" }
+lighttravel-sight = { path = "../sight" }
+lighttravel-windows = { path = "../windows" }
 
 [dev-dependencies]
 serde_json.workspace = true

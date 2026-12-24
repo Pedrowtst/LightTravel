@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The assistant with a made-up bar, desk, model, microphone and line, so that every way a request can go is gone once.
 
 use std::collections::VecDeque;
@@ -8,10 +8,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_bar::talk::{Command, Event};
-use lightsuit_brain::{Call, Mind, Outcome, Part, Said, Thought, Trouble};
-use lightsuit_host::Halt;
-use lightsuit_settings::Settings;
+use lighttravel_bar::talk::{Command, Event};
+use lighttravel_brain::{Call, Mind, Outcome, Part, Said, Thought, Trouble};
+use lighttravel_host::Halt;
+use lighttravel_settings::Settings;
 use serde_json::{Value, json};
 
 use crate::agent::{Agent, News, Outside};
@@ -324,7 +324,7 @@ impl Wire {
 
 /// With a key, and nothing on the disk of whoever runs the tests.
 fn settings() -> Settings {
-    let data = std::env::temp_dir().join("lightsuit-no-such-folder");
+    let data = std::env::temp_dir().join("lighttravel-no-such-folder");
     Settings { data, gemini_key: "made-up".into(), may_hear: true, ..Settings::default() }
 }
 
@@ -370,7 +370,7 @@ fn what_needs_no_thought_gets_none() {
     assert!(lock(&scene.world.heard).is_empty());
     scene.types("is it open?");
     scene.did_until("finish false");
-    assert_eq!(lock(&scene.world.heard)[1], "(Lightsuit has just done this for them: Open Paint!)");
+    assert_eq!(lock(&scene.world.heard)[1], "(LightTravel has just done this for them: Open Paint!)");
 }
 
 #[test]
@@ -382,7 +382,7 @@ fn what_does_not_work_by_itself_gets_a_thought() {
     assert_eq!(did[2..], ["look", "title Open Paint", "click Photopea", "finish true"]);
     assert_eq!(
         lock(&scene.world.heard)[1..3],
-        ["(Lightsuit has tried “open paint” by itself. 1. Not done: open paint.)", "open paint"]
+        ["(LightTravel has tried “open paint” by itself. 1. Not done: open paint.)", "open paint"]
     );
 }
 

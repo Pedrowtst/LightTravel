@@ -1,11 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Opens apps, games, shortcuts, folders and web pages, and never a terminal.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use lightsuit_windows::{names_terminal, quoted};
+use lighttravel_windows::{names_terminal, quoted};
 
 /// What came of opening an app, a file or a page.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -300,7 +300,7 @@ impl dyn Shell + '_ {
             let low = name.to_lowercase();
             if !["lnk", "url"].contains(&kind.as_str())
                 || name.is_empty()
-                || low.starts_with("lightsuit")
+                || low.starts_with("lighttravel")
                 || low.contains("uninstall")
             {
                 continue;
@@ -496,7 +496,7 @@ mod tests {
 
     impl Made {
         fn new(name: &str, expected: &Value) -> Made {
-            let root = std::env::temp_dir().join(format!("lightsuit-{name}-{}", std::process::id()));
+            let root = std::env::temp_dir().join(format!("lighttravel-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&root);
             for (file, what) in expected["files"].as_object().unwrap() {
                 write(&root.join(file), what);

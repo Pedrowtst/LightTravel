@@ -1,4 +1,4 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [workspace]
 members = ["crates/*"]
 resolver = "3"
@@ -25,5 +25,5 @@ opt-level = 2
 lto = "fat"
 codegen-units = 1
 strip = true
-# A panic unwinds, so that a program of an AI cannot end Lightsuit. In the bar it ends everything all the same, see
+# A panic unwinds, so that a program of an AI cannot end LightTravel. In the bar it ends everything all the same, see
 # crates/host/src/overlay.rs.

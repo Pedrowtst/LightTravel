@@ -1,7 +1,7 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Liquid glass: shapes that bend the live desktop behind them, drawn on the graphics card.
 //!
-//! Lightsuit's windows are hidden from screen capture, so the captured desktop is exactly what lies
+//! LightTravel's windows are hidden from screen capture, so the captured desktop is exactly what lies
 //! behind them. Each shape is a lens over that image. Its flat middle stays clear, its curved
 //! edge bends light, and shapes that come close flow together like drops.
 

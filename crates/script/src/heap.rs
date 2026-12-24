@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Memory. A value goes when nobody holds it any more. Three things need help with that.
 //!
 //! Lists in lists in lists would be taken apart one inside the other, and a script could use up Rust's own stack like

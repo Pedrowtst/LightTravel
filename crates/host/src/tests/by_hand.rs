@@ -1,11 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The person's own assistant on the made-up computer: it works where they can watch, and their words are its permission.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 
-use lightsuit_bar::talk::{Answer, State};
-use lightsuit_hands::{Opened, Way};
+use lighttravel_bar::talk::{Answer, State};
+use lighttravel_hands::{Opened, Way};
 use serde_json::{Value, json};
 
 use super::fake::{Did, Does, Fake, HEIGHT, Pane, WIDTH, area};

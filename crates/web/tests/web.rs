@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Against a small server on this computer, which is as slow, wrong and unfriendly as any on the internet.
 
 mod server;
@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{scope, sleep};
 use std::time::{Duration, Instant};
 
-use lightsuit_web::{Client, Reply, Socket, Trouble};
+use lighttravel_web::{Client, Reply, Socket, Trouble};
 use server::{BINARY, CLOSE, PING, PONG, Peer, Server, TEXT, say};
 
 const PATIENCE: Duration = Duration::from_secs(20); // with a computer that is busy
@@ -39,9 +39,9 @@ fn it_sends_and_brings_everything() {
     let client = Client::new(&(server.at("http") + "/v1"), &[("x-goog-api-key", KEY)], PATIENCE);
     let text = |reply: Result<Reply, Trouble>| String::from_utf8(reply.unwrap().body).unwrap();
     let said = text(client.get("/models/a:b?c=d%20e"));
-    assert_eq!(said, format!(r#"GET /v1/models/a:b?c=d%20e ["lightsuit", "{KEY}", "-"] "#));
+    assert_eq!(said, format!(r#"GET /v1/models/a:b?c=d%20e ["lighttravel", "{KEY}", "-"] "#));
     let said = text(client.post("/ask", "{\"é\": \"日本\"}"));
-    assert_eq!(said, format!("POST /v1/ask [\"lightsuit\", \"{KEY}\", \"application/json\"] {{\"é\": \"日本\"}}"));
+    assert_eq!(said, format!("POST /v1/ask [\"lighttravel\", \"{KEY}\", \"application/json\"] {{\"é\": \"日本\"}}"));
 }
 
 #[test]

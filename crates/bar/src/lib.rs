@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Everything of Lightsuit that a person sees: the bar, the glass, the notes and the light.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Everything of LightTravel that a person sees: the bar, the glass, the notes and the light.
 //!
 //! It runs on one thread, which owns two windows and sleeps while nothing happens. A second one
 //! watches the desktop behind the glass, and a third one has the icon beside the clock. Nothing here
@@ -61,7 +61,7 @@ pub fn run(
     count_in_pixels();
     let mail = Mail::new()?;
     let show = Show::new(options, mail.clone(), &say)?;
-    thread::Builder::new().name("lightsuit-commands".into()).spawn(move || {
+    thread::Builder::new().name("lighttravel-commands".into()).spawn(move || {
         for command in commands {
             mail.send(Word::Hear(command));
         }

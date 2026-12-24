@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The shared desktop: what AIs may do in it, what they are told, and what they must never do.
 
 use std::collections::HashSet;
@@ -8,14 +8,14 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_bar::talk::{Answer, Command, Event, State};
-use lightsuit_eyes::{Control, Item, Shot};
-use lightsuit_hands::{No, Opened, Way};
-use lightsuit_reflex::Run;
-use lightsuit_reflex::program::Played;
-use lightsuit_script::{Args, End, Fault, Map, Script, Steps, Value as Of, World};
-use lightsuit_sight::Image;
-use lightsuit_windows::Window;
+use lighttravel_bar::talk::{Answer, Command, Event, State};
+use lighttravel_eyes::{Control, Item, Shot};
+use lighttravel_hands::{No, Opened, Way};
+use lighttravel_reflex::Run;
+use lighttravel_reflex::program::Played;
+use lighttravel_script::{Args, End, Fault, Map, Script, Steps, Value as Of, World};
+use lighttravel_sight::Image;
+use lighttravel_windows::Window;
 use serde_json::{Value, json};
 
 use super::fake::{Desktop, Did, FORM, HEIGHT, Pane, Stage, WIDTH, area, norm, played};
@@ -485,7 +485,7 @@ fn a_reflex_leaves_what_needs_the_person_to_them() {
     let said = stage.say("react", json!({"when": {"color": "red"}, "seconds": 3}));
     has!(
         said,
-        "Lightsuit made 1 clicks in 1.2 seconds. Typically 12 ms from a change on the display to the click. “Send” needs \
+        "LightTravel made 1 clicks in 1.2 seconds. Typically 12 ms from a change on the display to the click. “Send” needs \
          the person's OK. Click it with act.\nScreenshot"
     );
     assert_eq!(stage.fake.clicked(), [(1, 30, 18)]);
@@ -657,7 +657,7 @@ impl World for Small {
             2 => self.run.keys += args.get(1, "times").and_then(Of::as_whole).unwrap_or(1) as u32,
             3 => self.run.clicks += 1,
             5 => {}
-            _ => self.notes.push(args.given.iter().map(lightsuit_script::in_words).collect::<Vec<_>>().join(" ")),
+            _ => self.notes.push(args.given.iter().map(lighttravel_script::in_words).collect::<Vec<_>>().join(" ")),
         }
         self.did.fetch_add(1, SeqCst);
         Ok(Of::Bool(self.looks < 5))
@@ -858,12 +858,12 @@ fn a_function_that_nothing_calls() {
     let (stage, _) = programs();
     let said = play(&stage, "def run():\n    press(\"left\")");
     has!(&said, "pressed 1 keys");
-    has!(&said, " Nothing in it called run(), so Lightsuit did.");
+    has!(&said, " Nothing in it called run(), so LightTravel did.");
     let said = play(&stage, "look()\ndef run():\n    press(\"left\")");
     has!(&said, "pressed 0 keys");
     has!(&said, " Nothing in it calls run().");
     let said = play(&stage, "def explore():\n    pass\ndef distance(a, b):\n    return 1\nexplore()\ndistance(1, 2)");
-    has!(&said, " It has its own explore(), so Lightsuit's was not used.");
+    has!(&said, " It has its own explore(), so LightTravel's was not used.");
     lacks!(&said, "Nothing in it");
 }
 
@@ -918,12 +918,12 @@ fn so_does_the_report_after_a_program() {
 }
 
 #[test]
-fn a_program_that_breaks_lightsuit_breaks_only_itself() {
+fn a_program_that_breaks_lighttravel_breaks_only_itself() {
     let (stage, did) = programs();
     has!(play(&stage, "memory[\"a\"] = 1\nnote(memory)"), "{'a': 1}");
     *locked(&stage.fake.plays) = Some(Box::new(|_, _, _| panic!("a mistake in the language")));
     let said = play(&stage, "look()");
-    assert_eq!(said, "Lightsuit hit a problem (Panic). Look at the screen again before going on.");
+    assert_eq!(said, "LightTravel hit a problem (Panic). Look at the screen again before going on.");
     assert_eq!(stage.fake.did(), [Did::Press(1, vec![])], "whatever it held down is up again");
     let count = did.clone();
     *locked(&stage.fake.plays) = Some(Box::new(move |script, memory, _| play_in_small(script, memory, &count)));
@@ -935,7 +935,7 @@ fn a_program_that_breaks_lightsuit_breaks_only_itself() {
 fn so_does_any_other_mistake_in_here() {
     let stage = Stage::new();
     *locked(&stage.fake.blinks) = Some(Box::new(|_| panic!("a mistake in seeing")));
-    let problem = "Lightsuit hit a problem (Panic). Look at the screen again before going on.";
+    let problem = "LightTravel hit a problem (Panic). Look at the screen again before going on.";
     assert_eq!(stage.say("look", json!({"window": "form"})), problem);
     *locked(&stage.fake.blinks) = None;
     has!(stage.say("look", json!({"window": "form"})), "Screenshot");
@@ -1519,13 +1519,13 @@ fn one_ai_at_a_time() {
     has!(stage.say("look", json!({})), "Gemini is using the computer.");
     drop(turn);
     has!(stage.say("look", json!({})), "Screenshot");
-    has!(stage.say("dance", json!({})), "Lightsuit has no tool called dance.");
+    has!(stage.say("dance", json!({})), "LightTravel has no tool called dance.");
 }
 
 #[test]
 fn turns_come_in_the_order_in_which_they_were_asked_for() {
     let stage = Stage::with(false, |limits| limits.turn = 5.0);
-    let turn = stage.desk.turn("Lightsuit").unwrap();
+    let turn = stage.desk.turn("LightTravel").unwrap();
     let (tell, told) = mpsc::channel();
     for n in 0..5 {
         let (desk, tell) = (stage.desk.clone(), tell.clone());
@@ -1602,9 +1602,9 @@ fn without_a_bar_nothing_happens() {
     let stage = slowly();
     let call = in_a_long_step(&stage);
     stage.fake.lose_the_bar(); // without a word
-    has!(ends(&call), "The person closed Lightsuit. Stop, and ask them before you do anything else.");
-    has!(stage.act(json!([{"do": "click", "target": "Save"}])), "The person closed Lightsuit.");
-    has!(stage.say("look", json!({})), "The person closed Lightsuit.");
+    has!(ends(&call), "The person closed LightTravel. Stop, and ask them before you do anything else.");
+    has!(stage.act(json!([{"do": "click", "target": "Save"}])), "The person closed LightTravel.");
+    has!(stage.say("look", json!({})), "The person closed LightTravel.");
     assert_eq!(stage.fake.did(), []);
 }
 
@@ -1646,7 +1646,7 @@ fn what_cannot_be_written_down_is_not_done() {
         ("react", json!({"when": {"color": "#969696"}})),
         ("react", json!({"program": "press('a')"})),
     ] {
-        has!(stage.say(tool, args), "Lightsuit hit a problem (OperationalError).");
+        has!(stage.say(tool, args), "LightTravel hit a problem (OperationalError).");
     }
     assert_eq!((stage.fake.did().len(), did.load(SeqCst)), (0, 0));
 }

@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Opens Lightsuit: the bar, the host for all AI apps, and the assistant as soon as there is a key for it. What shortcuts
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Opens LightTravel: the bar, the host for all AI apps, and the assistant as soon as there is a key for it. What shortcuts
 //! start, and what an update starts again.
 
 use std::fs;
@@ -9,15 +9,15 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::{env, thread};
 
-use lightsuit_bar::talk::{Command, Event, News};
-use lightsuit_host::{Desk, Host, More, Overlay};
-use lightsuit_settings::{Settings, keys, limit_memory, log, place};
+use lighttravel_bar::talk::{Command, Event, News};
+use lighttravel_host::{Desk, Host, More, Overlay};
+use lighttravel_settings::{Settings, keys, limit_memory, log, place};
 
 use crate::connect::{Connections, Places, Press};
 use crate::update::{Installed, Updates};
 use crate::{Bar, door, sys};
 
-const LOG: &str = "lightsuit.log";
+const LOG: &str = "lighttravel.log";
 
 /// updated: right after an update, so it does not get in the way of what the person does.
 pub fn open(version: &'static str, settings: Settings, updated: bool) -> u8 {
@@ -29,9 +29,9 @@ pub fn open(version: &'static str, settings: Settings, updated: bool) -> u8 {
     let file = settings.data.join("logs").join(LOG);
     let done = catch_unwind(AssertUnwindSafe(|| run(version, settings, held, updated)));
     let Err(why) = done.unwrap_or_else(|_| Err("it fell over, as said above".into())) else { return 0 };
-    log::note(&format!("Lightsuit {version} has stopped: {why}"));
+    log::note(&format!("LightTravel {version} has stopped: {why}"));
     sys::warn(&format!(
-        "Lightsuit has stopped. Please open it again.\n\nIf that does not help, the end of this file says why:\n{}",
+        "LightTravel has stopped. Please open it again.\n\nIf that does not help, the end of this file says why:\n{}",
         file.display()
     ));
     1
@@ -49,7 +49,7 @@ fn run(version: &'static str, settings: Settings, held: TcpListener, updated: bo
     for event in &early {
         more.on_event(event); // the host did not listen yet
     }
-    // Opening Lightsuit again, or its keys, brings the bar that is already there.
+    // Opening LightTravel again, or its keys, brings the bar that is already there.
     let (bar, links, leaving) = (overlay.clone(), more.links.clone(), overlay.clone());
     let on_wake = move || if bar.is_assistant() { bar.send(Command::Focus) } else { links.open(Press::Open, "") };
     door::mind(held, version, on_wake, move || leaving.close());
@@ -70,7 +70,7 @@ fn listen(overlay: &Overlay) -> Receiver<Event> {
     events
 }
 
-/// What the session does with the rest of Lightsuit. The tests have a made-up one.
+/// What the session does with the rest of LightTravel. The tests have a made-up one.
 trait Body {
     fn show(&self, command: Command);
     fn open_apps(&self, note: &str);
@@ -103,7 +103,7 @@ impl Body for Real {
         save_key(key)
     }
     fn talk(&self, settings: &Settings, early: Vec<Event>) {
-        lightsuit_voice::talk(settings, self.overlay.clone(), self.desk.clone(), early);
+        lighttravel_voice::talk(settings, self.overlay.clone(), self.desk.clone(), early);
     }
     fn while_talking(&self, events: Receiver<Event>) {
         let links = self.links.clone();
@@ -114,7 +114,7 @@ impl Body for Real {
                     // made only once.
                     let is_google = keys::service_of(&value) == Some(keys::GEMINI);
                     let more =
-                        if is_google { " For AI apps it counts once you have opened Lightsuit again." } else { "" };
+                        if is_google { " For AI apps it counts once you have opened LightTravel again." } else { "" };
                     let note = save_key(&value).map_or_else(|why| why, |()| format!("Your key is saved.{more}"));
                     links.open(Press::Open, &note);
                 }
@@ -145,7 +145,7 @@ fn session(
         return;
     }
     if !settings.has_a_key() {
-        // Every AI app can use Lightsuit without a key. The person can add one anyway.
+        // Every AI app can use LightTravel without a key. The person can add one anyway.
         if !updated {
             body.open_apps("");
         }
@@ -208,15 +208,15 @@ impl More for Extras {
     }
 }
 
-/// The names of the AI apps that start this copy of Lightsuit.
+/// The names of the AI apps that start this copy of LightTravel.
 pub fn connected() -> Vec<String> {
     let apps = Places::here().apps().into_iter();
     apps.filter(|app| app.is_connected()).map(|app| app.name.to_string()).collect()
 }
 
-/// The small host, which runs when an AI needs the desktop and Lightsuit is not open. The connector starts it.
+/// The small host, which runs when an AI needs the desktop and LightTravel is not open. The connector starts it.
 pub fn serve(version: &'static str) -> u8 {
-    let served = lightsuit_host::serve(|host, overlay, settings| Extras::new(host, overlay, settings, version, None));
+    let served = lighttravel_host::serve(|host, overlay, settings| Extras::new(host, overlay, settings, version, None));
     u8::from(served.is_err())
 }
 

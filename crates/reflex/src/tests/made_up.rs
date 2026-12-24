@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A window that a test has made up, with a small game in it, hands that write down what they do, and a clock that only
 //! goes on when somebody waits. So every test is over at once and always ends the same way, whatever the computer is
 //! doing meanwhile. The recorded runs come from the same window, so a change to it needs new ones.
@@ -9,11 +9,11 @@ use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use lightsuit_eyes::{Item, Part, Shot, Unseen};
-use lightsuit_hands::{No, Step, Way};
-use lightsuit_judge::{Apart, Choice, Judge, Map, Trouble};
-use lightsuit_sight::{Image, Picture, Rgb};
-use lightsuit_windows::Window;
+use lighttravel_eyes::{Item, Part, Shot, Unseen};
+use lighttravel_hands::{No, Step, Way};
+use lighttravel_judge::{Apart, Choice, Judge, Map, Trouble};
+use lighttravel_sight::{Image, Picture, Rgb};
+use lighttravel_windows::Window;
 use serde::Deserialize;
 
 use crate::{Fingers, Scene};

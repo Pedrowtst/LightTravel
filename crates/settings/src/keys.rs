@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Keys of the person for the services that Lightsuit asks. They lie in the Credential Manager of Windows, which locks them
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Keys of the person for the services that LightTravel asks. They lie in the Credential Manager of Windows, which locks them
 //! with the person's own Windows account, and shows and deletes them, too.
 
 use std::ptr;
@@ -14,7 +14,7 @@ pub const GEMINI: &str = "Gemini";
 const LONGEST: usize = 512; // bytes
 
 fn place(service: &str) -> HSTRING {
-    HSTRING::from(format!("Lightsuit/{service}"))
+    HSTRING::from(format!("LightTravel/{service}"))
 }
 
 /// Whose key it is, by how it begins. Nothing for what is no key at all.
@@ -39,7 +39,7 @@ pub fn read(service: &str) -> String {
 }
 
 pub fn save(service: &str, key: &str) -> Result<(), String> {
-    let (mut place, mut user) = (wide(&place(service)), wide(&HSTRING::from("Lightsuit")));
+    let (mut place, mut user) = (wide(&place(service)), wide(&HSTRING::from("LightTravel")));
     let mut bytes = key.as_bytes().to_vec();
     let new = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,

@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The whole main screen, for when an AI starts or asks for it.
 //!
 //! The bar has the one quick recording of the screen that Windows allows each program. So this copies the screen in the
-//! old way, which takes some milliseconds more. Lightsuit's own windows are not in it, because they ask Windows for that
+//! old way, which takes some milliseconds more. LightTravel's own windows are not in it, because they ask Windows for that
 //! themselves (WDA_EXCLUDEFROMCAPTURE), and that counts for every way to take a picture.
 
 use std::sync::{Mutex, PoisonError};
@@ -40,7 +40,7 @@ impl Screen {
 }
 
 /// The main screen begins at zero.
-fn copied() -> Option<lightsuit_sight::Image> {
+fn copied() -> Option<lighttravel_sight::Image> {
     // Safe: these calls only look things up.
     let (width, height) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
     let mut paper = Paper::new(width.max(1) as usize, height.max(1) as usize)?;

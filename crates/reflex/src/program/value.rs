@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What a script gives to a word, and the things that it gets back.
 
 use std::rc::Rc;
 
-use lightsuit_script::{Args, Fault, Thing, Value, in_words};
-use lightsuit_sight::Rgb;
+use lighttravel_script::{Args, Fault, Thing, Value, in_words};
+use lighttravel_sight::Rgb;
 
 pub fn number(value: &Value) -> Result<f64, Fault> {
     value.as_f64().ok_or_else(|| Fault::new(format!("must be real number, not {}", value.kind())))

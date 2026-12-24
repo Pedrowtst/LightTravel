@@ -1,12 +1,12 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Lightsuit's one control: a bar of glass that changes shape instead of opening windows.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! LightTravel's one control: a bar of glass that changes shape instead of opening windows.
 //!
 //! It never narrates. The symbol, a drop of glass that a ray of light travels through, sits on its upper edge. What the AI
 //! does is visible in that light, which leaves the glass, touches things on the screen and comes home. The label under it
 //! says in a few words what it is about, and the plan shows to whoever points at it.
 //!
 //! This file knows no windows and no graphics card. It gets what the person and the rest of
-//! Lightsuit do, decides what to show and where, and leaves behind what it wants to happen.
+//! LightTravel do, decides what to show and where, and leaves behind what it wants to happen.
 
 use std::rc::Rc;
 
@@ -31,7 +31,7 @@ pub const WORDS: i32 = 26;
 pub const ROW: i32 = 38; // one app in the list
 pub const FIELD_EDGE: f64 = 2.0; // the space inside of the field on its left and right
 const SHOW: i32 = 50; // the button that brings the window of an AI into sight
-const OURS: &str = "Lightsuit"; // who it is when no app has sent it
+const OURS: &str = "LightTravel"; // who it is when no app has sent it
 const TOO_SOON: f64 = 0.35; // a card has only just appeared under a hand that meant something else
 const FADE: f64 = 0.23;
 const TIP_AFTER: f64 = 0.7;
@@ -94,14 +94,14 @@ pub struct Button {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Deed {
     Nothing,
-    /// Tells it to the rest of Lightsuit, which does the rest.
+    /// Tells it to the rest of LightTravel, which does the rest.
     Say(Event),
     /// Answers an AI that asks, or that wants to do something.
     Answer {
         id: String,
         answer: Answer,
     },
-    /// Answers Lightsuit itself, when it works for the person.
+    /// Answers LightTravel itself, when it works for the person.
     Approve {
         id: String,
         approved: bool,
@@ -119,7 +119,7 @@ pub enum Deed {
 }
 
 impl Deed {
-    /// Whether it gives an AI, or Lightsuit itself, more than it had before.
+    /// Whether it gives an AI, or LightTravel itself, more than it had before.
     pub fn takes_a_hand(&self) -> bool {
         match self {
             Deed::Say(event) => matches!(event, Event::ToggleMic | Event::ToggleTalk),
@@ -187,22 +187,22 @@ pub enum Pointer {
 fn news_words(news: News) -> (&'static str, &'static str) {
     match news {
         News::New => {
-            ("Lightsuit {} is out", "Updating takes a moment. Your settings stay, and your AI apps stay connected.")
+            ("LightTravel {} is out", "Updating takes a moment. Your settings stay, and your AI apps stay connected.")
         }
         News::Source => (
-            "Lightsuit {} is out",
+            "LightTravel {} is out",
             "This one runs from its source code, so bring it up to date with git pull and cargo build.",
         ),
-        News::Busy => ("Updating Lightsuit", ""),
-        News::Wait => ("Lightsuit {} is ready", "It starts as soon as the AI has finished."),
-        News::Done => ("Lightsuit is up to date again", "This is version {}."),
-        News::Same => ("Lightsuit is up to date", "Version {} is the newest one."),
-        News::Trouble => ("Lightsuit has not changed", ""),
+        News::Busy => ("Updating LightTravel", ""),
+        News::Wait => ("LightTravel {} is ready", "It starts as soon as the AI has finished."),
+        News::Done => ("LightTravel is up to date again", "This is version {}."),
+        News::Same => ("LightTravel is up to date", "Version {} is the newest one."),
+        News::Trouble => ("LightTravel has not changed", ""),
     }
 }
 
-const ABOUT_APPS: &str = "They can then use this computer while you watch. Lightsuit asks you each time one starts.";
-const ABOUT_NO_APPS: &str = "No AI app was found on this computer yet. Any app that speaks MCP can use Lightsuit.";
+const ABOUT_APPS: &str = "They can then use this computer while you watch. LightTravel asks you each time one starts.";
+const ABOUT_NO_APPS: &str = "No AI app was found on this computer yet. Any app that speaks MCP can use LightTravel.";
 const ABOUT_THE_KEY: &str = "Paste one from Google AI Studio, which is free, or one from Anthropic for Claude. With both, Google \
     hears you and Claude thinks, which is the fastest. They receive what you say and pictures of your screen. On the free \
     plan, Google may use that to improve its products.";
@@ -479,7 +479,7 @@ impl Bar {
         };
         let news = self.news.0;
         match (self.view, control) {
-            (_, Field) => made("", "Ask Lightsuit or type an instruction", Deed::Nothing),
+            (_, Field) => made("", "Ask LightTravel or type an instruction", Deed::Nothing),
             (_, Mode) if self.talks => made("\u{e767}", "It talks. Let it write", Deed::Say(Event::ToggleTalk)),
             (_, Mode) => made("\u{e70f}", "It writes. Let it talk", Deed::Say(Event::ToggleTalk)),
             (_, Mic) if self.mic_on => made("\u{e720}", "Mute microphone", Deed::Say(Event::ToggleMic)),
@@ -638,7 +638,7 @@ impl Bar {
             View::News => news_words(self.news.0).0.replace("{}", &self.news.1),
             View::Paused => "Paused".to_owned(),
             View::Apps => "Connect your AI apps".to_owned(),
-            View::Key => "Talk or write to Lightsuit yourself".to_owned(),
+            View::Key => "Talk or write to LightTravel yourself".to_owned(),
             _ => self.drive.question.clone(),
         }
     }
@@ -1155,7 +1155,7 @@ impl Bar {
         }
     }
 
-    /// Lightsuit ends, whoever has said so.
+    /// LightTravel ends, whoever has said so.
     pub fn leave(&mut self) {
         (self.closed, self.assistant, self.card, self.approval) = (true, false, None, None);
         self.set_drive(Drive::default());
@@ -1170,7 +1170,7 @@ impl Bar {
         }
     }
 
-    // --- what the rest of Lightsuit tells the bar -----------------------------------
+    // --- what the rest of LightTravel tells the bar -----------------------------------
 
     pub fn set_drive(&mut self, drive: Drive) {
         self.done_at = (drive.state == State::Done).then_some(self.now + 1.1);
@@ -1213,7 +1213,7 @@ impl Bar {
         self.busy = matches!(state, "ACTING" | "SPEAKING" | "APPROVAL" | "THINKING");
         self.speaks = state == "SPEAKING";
         if state == "ERROR" {
-            self.trouble = if detail.is_empty() { "Lightsuit lost its connection" } else { detail }.to_owned();
+            self.trouble = if detail.is_empty() { "LightTravel lost its connection" } else { detail }.to_owned();
         } else if matches!(state, "LISTENING" | "ACTING") {
             self.trouble.clear();
         }
@@ -1230,7 +1230,7 @@ impl Bar {
         self.sync();
     }
 
-    /// How loud somebody speaks, the person or Lightsuit itself.
+    /// How loud somebody speaks, the person or LightTravel itself.
     pub fn set_level(&mut self, level: f64) {
         self.level = level.clamp(0.0, 1.0);
         self.stage.level = symbol::lively(self.level);

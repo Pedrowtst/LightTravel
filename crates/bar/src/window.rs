@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The two windows. One lies over the whole screen, shows everything, and lets every click through.
 //! The other shows nothing. It lies where the bar is, takes the mouse and the keyboard, and turns
 //! what Windows tells it into what the bar understands.
@@ -30,13 +30,13 @@ use crate::area::Area;
 use crate::bar::{Input, Pointer};
 use crate::screen::Screen;
 
-/// "LSUT": Lightsuit's own mouse and keyboard carry it. An AI must never press the buttons of the bar,
+/// "LSUT": LightTravel's own mouse and keyboard carry it. An AI must never press the buttons of the bar,
 /// and what it types must never end up in there.
 const MARKER: u32 = 0x4C53_5554;
 
-/// Lightsuit knows its own bar by its title and by how the name of its class begins, also that of a version before 0.6.
-const CLASS: PCWSTR = w!("QtLightsuitBar");
-const TITLE: PCWSTR = w!("Lightsuit");
+/// LightTravel knows its own bar by its title and by how the name of its class begins, also that of a version before 0.6.
+const CLASS: PCWSTR = w!("QtLightTravelBar");
+const TITLE: PCWSTR = w!("LightTravel");
 
 thread_local! {
     static POST: RefCell<Post> = RefCell::default();
@@ -91,7 +91,7 @@ impl Windows {
             let glass = CreateWindowExW(
                 through | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
                 w!("STATIC"),
-                w!("Lightsuit glass"),
+                w!("LightTravel glass"),
                 WS_POPUP,
                 0,
                 0,
@@ -123,7 +123,7 @@ impl Windows {
             let hide = |window| SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
             let hidden = hide(glass).and(hide(bar));
             if let Err(why) = &hidden {
-                eprintln!("Lightsuit shows in pictures of the screen: {why}");
+                eprintln!("LightTravel shows in pictures of the screen: {why}");
             }
             Ok(Windows {
                 glass,

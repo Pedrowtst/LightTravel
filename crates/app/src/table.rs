@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The window of the matching game. The processor draws it, so no graphics card is woken up for it. All sizes are in the
 //! units of the desktop, not in pixels.
 
@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::time::Instant;
 
-use lightsuit_bar::screen::count_in_pixels;
+use lighttravel_bar::screen::count_in_pixels;
 use windows::Foundation::Numerics::Vector2;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -49,7 +49,7 @@ thread_local! {
 /// Until the person closes it.
 pub fn open(race: Race) -> Result<()> {
     count_in_pixels();
-    let (unseen, name) = (race.unseen, w!("LightsuitPairs"));
+    let (unseen, name) = (race.unseen, w!("LightTravelPairs"));
     let brush = Brush::new()?;
     let table = Table { race, game: None, opened: Instant::now(), began: 0.0, ended: 0.0, brush };
     TABLE.set(Some(table));

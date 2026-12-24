@@ -1,11 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What goes to a service and what comes back. The order of the parts belongs to the question, so it stays as it was when
 //! the models were measured.
 
 use std::collections::BTreeSet;
 use std::fmt;
 
-use lightsuit_web::{Client, Reply, Trouble as Lost};
+use lighttravel_web::{Client, Reply, Trouble as Lost};
 use serde::de::{DeserializeOwned, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 

@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Lightsuit's own assistant, which the person talks or writes to. It uses the same desk as every AI app, and the same tools.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! LightTravel's own assistant, which the person talks or writes to. It uses the same desk as every AI app, and the same tools.
 
 mod agent;
 mod around;
@@ -15,20 +15,20 @@ mod sound;
 mod speech;
 #[cfg(test)]
 mod tests;
-/// What AI apps read of Lightsuit as well. It lies with the program that they start.
+/// What AI apps read of LightTravel as well. It lies with the program that they start.
 #[path = "../../connector/src/texts.rs"]
 #[allow(dead_code)]
 mod texts;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use lightsuit_bar::talk::Event;
-use lightsuit_host::{Desk, Overlay};
-use lightsuit_settings::Settings;
+use lighttravel_bar::talk::Event;
+use lighttravel_host::{Desk, Overlay};
+use lighttravel_settings::Settings;
 
 use agent::{Agent, News};
 
-/// Until the person closes it. early: what the person did while Lightsuit was still starting.
+/// Until the person closes it. early: what the person did while LightTravel was still starting.
 pub fn talk(settings: &Settings, overlay: Arc<Overlay>, desk: Arc<Desk>, early: Vec<Event>) {
     let around = real::around(settings, overlay.clone(), desk.clone());
     let agent = Agent::new(around, settings, real::outside());

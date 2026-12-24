@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What the desk needs from the rest of Lightsuit, as small traits. Behind them is this computer, and in the tests a
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What the desk needs from the rest of LightTravel, as small traits. Behind them is this computer, and in the tests a
 //! made-up one.
 
 use std::collections::HashSet;
@@ -7,15 +7,15 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use lightsuit_bar::talk::{Command, Kind};
-use lightsuit_eyes::{self as eyes, Control, Item, Looks, Part, Reader, Screen, Shot, Unseen, WindowScreen};
-use lightsuit_hands::{self as hands, Awake, Hands, HumanWatch, No, Opened, Step, Way};
-use lightsuit_judge::Judge;
-use lightsuit_reflex::program::{self, Played};
-use lightsuit_reflex::{self as reflex, Act, Find, Limits, Run, Theirs};
-use lightsuit_script::{Map, Script};
-use lightsuit_sight::{Image, Picture};
-use lightsuit_windows::{Area, Listed, Window};
+use lighttravel_bar::talk::{Command, Kind};
+use lighttravel_eyes::{self as eyes, Control, Item, Looks, Part, Reader, Screen, Shot, Unseen, WindowScreen};
+use lighttravel_hands::{self as hands, Awake, Hands, HumanWatch, No, Opened, Step, Way};
+use lighttravel_judge::Judge;
+use lighttravel_reflex::program::{self, Played};
+use lighttravel_reflex::{self as reflex, Act, Find, Limits, Run, Theirs};
+use lighttravel_script::{Map, Script};
+use lighttravel_sight::{Image, Picture};
+use lighttravel_windows::{Area, Listed, Window};
 
 use crate::Overlay;
 
@@ -99,12 +99,12 @@ impl Looks for Looking<'_> {
 
 macro_rules! windows {
     ($(fn $name:ident($($arg:ident: $kind:ty),*) $(-> $gives:ty)?;)*) => {
-        /// What is where on the desktop, by the names that it has in lightsuit_windows.
+        /// What is where on the desktop, by the names that it has in lighttravel_windows.
         pub trait Windows: Send + Sync {
             $(fn $name(&self, $($arg: $kind),*) $(-> $gives)?;)*
         }
         impl Windows for Computer {
-            $(fn $name(&self, $($arg: $kind),*) $(-> $gives)? { lightsuit_windows::$name($($arg),*) })*
+            $(fn $name(&self, $($arg: $kind),*) $(-> $gives)? { lighttravel_windows::$name($($arg),*) })*
         }
     };
 }
@@ -196,7 +196,7 @@ pub trait Body: Send + Sync {
     fn last_used(&self) -> (Window, f64);
     fn since_used(&self, window: Window) -> f64;
     fn stop_watching(&self);
-    /// Puts back what a Lightsuit that ended without a goodbye has left in a corner.
+    /// Puts back what a LightTravel that ended without a goodbye has left in a corner.
     fn rescue(&self);
 
     /// Whether the app of a window is ready for more.
@@ -225,7 +225,7 @@ pub struct Rule<'a> {
     pub guess: bool,
 }
 
-/// What a program of an AI begins with, as in lightsuit_reflex::program::Start.
+/// What a program of an AI begins with, as in lighttravel_reflex::program::Start.
 pub struct Start<'a> {
     pub sight: Sight<'a>,
     pub window: Window,
@@ -282,7 +282,7 @@ impl Eyes for Computer {
         match eyes::read_labels(picture) {
             Ok(rows) => eyes::phrases(&rows, picture),
             Err(why) => {
-                lightsuit_settings::log::note(&format!("Windows did not read a picture: {why}"));
+                lighttravel_settings::log::note(&format!("Windows did not read a picture: {why}"));
                 vec![]
             }
         }

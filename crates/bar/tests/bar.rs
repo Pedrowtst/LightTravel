@@ -1,14 +1,14 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What the bar does when somebody presses, points and types. Without a window and with a clock of its own.
 
 use std::rc::Rc;
 
-use lightsuit_bar::area::Rect;
-use lightsuit_bar::bar::{Bar, Control, Input, Pointer, TOP, View, Wish};
-use lightsuit_bar::motion::Of;
-use lightsuit_bar::symbol::lively;
-use lightsuit_bar::talk::{Answer, App, Drive, Event, News, State};
-use lightsuit_bar::text::Fonts;
+use lighttravel_bar::area::Rect;
+use lighttravel_bar::bar::{Bar, Control, Input, Pointer, TOP, View, Wish};
+use lighttravel_bar::motion::Of;
+use lighttravel_bar::symbol::lively;
+use lighttravel_bar::talk::{Answer, App, Drive, Event, News, State};
+use lighttravel_bar::text::Fonts;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 struct Person {
@@ -222,14 +222,14 @@ fn the_card_about_updates() {
     p.bar.show_news(News::New, "0.5.0", "");
     assert_eq!(p.bar.view, View::Hidden, "a new version is no reason to disturb a game");
     p.bar.set_quiet(false);
-    assert_eq!((p.bar.view, p.bar.title().as_str()), (View::News, "Lightsuit 0.5.0 is out"));
+    assert_eq!((p.bar.view, p.bar.title().as_str()), (View::News, "LightTravel 0.5.0 is out"));
     p.click(Control::Allow);
     assert_eq!(p.said(), [], "it has only just appeared under the hand");
     p.wait(1.0);
     p.click(Control::Always);
     p.click(Control::Allow);
     assert_eq!(p.said(), [Event::UpdatePage, Event::UpdateNow]);
-    assert_eq!((p.bar.title().as_str(), p.says(Control::Deny)), ("Updating Lightsuit", "Hide"));
+    assert_eq!((p.bar.title().as_str(), p.says(Control::Deny)), ("Updating LightTravel", "Hide"));
     assert_eq!(p.bar.shown.len(), 1);
     p.bar.show_news(News::Busy, "", "Trying it out");
     assert_eq!(p.bar.detail(), "Trying it out");
@@ -471,7 +471,7 @@ fn it_writes_or_talks() {
     assert_eq!((p.bar.view, p.bar.name()), (View::Busy, "Talking"));
     p.bar.set_status("ACTING", "");
     assert_eq!(p.bar.name(), "Working");
-    p.bar.set_drive(Drive { who: "Lightsuit".into(), title: "Open Paint".into(), ..drive(State::Working, "") });
+    p.bar.set_drive(Drive { who: "LightTravel".into(), title: "Open Paint".into(), ..drive(State::Working, "") });
     assert_eq!(p.bar.name(), "Open Paint");
 }
 

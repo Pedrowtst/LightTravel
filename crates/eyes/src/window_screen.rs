@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The picture of one window, also while other windows cover it.
 //!
 //! Windows hands over a new picture each time the window draws, with its open menus and lists in it. No other window can
@@ -11,8 +11,8 @@ use std::thread::sleep;
 use std::time::Duration;
 use std::{mem, slice};
 
-use lightsuit_sight::Image;
-use lightsuit_windows::{Area, Window, app_inside, frame_of, menus_of, title_of, why_unseen};
+use lighttravel_sight::Image;
+use lighttravel_windows::{Area, Window, app_inside, frame_of, menus_of, title_of, why_unseen};
 use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::Graphics::Capture::{
     Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
@@ -342,7 +342,7 @@ impl Eye {
 
 impl Now {
     fn stopped(&self) -> Unseen {
-        Unseen::new(format!("Lightsuit has stopped looking at “{}”.", self.title))
+        Unseen::new(format!("LightTravel has stopped looking at “{}”.", self.title))
     }
 
     fn part(&self, part: Part) -> Result<Image, Unseen> {

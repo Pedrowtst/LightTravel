@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Stands in for Claude, ChatGPT and so on. It knows nothing but the connector, and speaks with it as they do: each message
 //! is a line of JSON.
 
@@ -61,7 +61,7 @@ impl App {
         lost("The connector has ended.")
     }
 
-    /// Uses one of Lightsuit's tools. What it says is also kept.
+    /// Uses one of LightTravel's tools. What it says is also kept.
     pub fn call(&mut self, tool: &str, arguments: Value) -> Done<String> {
         let result = self.ask("tools/call", json!({"name": tool, "arguments": arguments}))?;
         let parts = result["content"].as_array().map_or(&[][..], Vec::as_slice);

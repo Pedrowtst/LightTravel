@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Lightsuit as a computer-use tool for any AI app that speaks MCP, over stdio.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! LightTravel as a computer-use tool for any AI app that speaks MCP, over stdio.
 //!
 //! It only translates. The desktop belongs to the host, which starts at the first tool call, so an app with
-//! Lightsuit connected pays nothing until it uses it.
+//! LightTravel connected pays nothing until it uses it.
 #![windows_subsystem = "windows"] // or a black window opens beside every AI app
 
 mod json;
@@ -85,7 +85,7 @@ impl Server {
                 send(
                     &key,
                     &format!(
-                        r#""result": {{"protocolVersion": "{version}", "capabilities": {{"tools": {{}}}}, "serverInfo": {{"name": "lightsuit", "title": "Lightsuit", "version": "{VERSION}"}}, "instructions": {instructions}}}"#
+                        r#""result": {{"protocolVersion": "{version}", "capabilities": {{"tools": {{}}}}, "serverInfo": {{"name": "lighttravel", "title": "LightTravel", "version": "{VERSION}"}}, "instructions": {instructions}}}"#
                     ),
                 );
             }
@@ -134,7 +134,7 @@ impl Server {
                 continue; // the host has just left, and it never got this
             }
             if self.waiting.lock().unwrap().remove(key).is_some() {
-                fail(key, &format!("Lightsuit is not available: {problem}"));
+                fail(key, &format!("LightTravel is not available: {problem}"));
             }
             return;
         }
@@ -187,7 +187,7 @@ impl Server {
     }
 }
 
-const LEFT: &str = "Lightsuit closed. Try again to start it.";
+const LEFT: &str = "LightTravel closed. Try again to start it.";
 
 /// One line for the app. If it does not listen any more, there is nobody to tell.
 fn send(key: &str, rest: &str) {

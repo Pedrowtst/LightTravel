@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! How well a sample fits every place of a picture, worked out for all places at once by way of waves.
 //!
 //! A picture can be taken apart into waves, by the fast Fourier transform. To move the sample over all places and add

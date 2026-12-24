@@ -1,7 +1,7 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit-voice"
-description = "Lightsuit's own assistant, which the person talks or writes to"
+name = "lighttravel-voice"
+description = "LightTravel's own assistant, which the person talks or writes to"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -9,14 +9,14 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-lightsuit-bar = { path = "../bar" }
-lightsuit-brain = { path = "../brain" }
-lightsuit-eyes = { path = "../eyes" }
-lightsuit-host = { path = "../host" }
-lightsuit-policy = { path = "../policy" }
-lightsuit-settings = { path = "../settings" }
-lightsuit-web = { path = "../web" }
-lightsuit-windows = { path = "../windows" }
+lighttravel-bar = { path = "../bar" }
+lighttravel-brain = { path = "../brain" }
+lighttravel-eyes = { path = "../eyes" }
+lighttravel-host = { path = "../host" }
+lighttravel-policy = { path = "../policy" }
+lighttravel-settings = { path = "../settings" }
+lighttravel-web = { path = "../web" }
+lighttravel-windows = { path = "../windows" }
 serde.workspace = true
 serde_json.workspace = true
 

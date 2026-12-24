@@ -1,12 +1,12 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! explore(): presses each key once for a moment, moves the mouse, and notes what each of them moves.
 //!
 //! Whoever does not know a game begins like this. An AI rarely thinks of it, and the few pictures that it gets do not
 //! show it.
 
-use lightsuit_eyes::Part;
-use lightsuit_script::{Fault, Value, in_words};
-use lightsuit_sight::{Change, Image, Moved, Steps, Watcher, in_both, what_changed, what_moved};
+use lighttravel_eyes::Part;
+use lighttravel_script::{Fault, Value, in_words};
+use lighttravel_sight::{Change, Image, Moved, Steps, Watcher, in_both, what_changed, what_moved};
 
 use super::World;
 

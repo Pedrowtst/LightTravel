@@ -1,9 +1,9 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What Lightsuit and its bar say to each other. As a program of its own, each is a line of JSON.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What LightTravel and its bar say to each other. As a program of its own, each is a line of JSON.
 
 use serde::{Deserialize, Serialize};
 
-/// What the rest of Lightsuit tells the bar.
+/// What the rest of LightTravel tells the bar.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
@@ -173,7 +173,7 @@ pub struct Point {
     pub y: f64,
 }
 
-/// What the bar tells the rest of Lightsuit, most of it because the person pressed something.
+/// What the bar tells the rest of LightTravel, most of it because the person pressed something.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {

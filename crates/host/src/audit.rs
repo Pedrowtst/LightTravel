@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Which AI did what kind of step, when, and whether it worked. It stays on this computer.
 //!
 //! Never what was typed, clicked or seen: only the names of the fields are kept.
@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use lightsuit_settings::{Settings, log};
+use lighttravel_settings::{Settings, log};
 use serde_json::{Value, json};
 
 use crate::locked;
@@ -44,7 +44,7 @@ pub struct Audit(Mutex<Option<Database>>);
 
 impl Audit {
     pub fn open(settings: &Settings) -> Audit {
-        Audit::at(&settings.data.join("lightsuit_audit.sqlite3"))
+        Audit::at(&settings.data.join("lighttravel_audit.sqlite3"))
     }
 
     /// Without a database, start() says so each time, and then nothing is done.
@@ -129,7 +129,7 @@ mod tests {
     /// Only the SQLite that Windows has can say whether this is right. Elsewhere something may stand in for it.
     #[test]
     fn it_says_who_did_what_and_never_what_it_was() {
-        let folder = std::env::temp_dir().join(format!("lightsuit-audit-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("lighttravel-audit-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let settings = Settings { data: folder.clone(), ..Settings::default() };
         let audit = Audit::open(&settings);
@@ -158,7 +158,7 @@ mod tests {
             [["completed", "shared-desktop", "local", "1"]]
         );
         assert_eq!(rows("PRAGMA journal_mode"), [["wal"]]);
-        // Another Lightsuit goes on in the same file, with the next number.
+        // Another LightTravel goes on in the same file, with the next number.
         assert_eq!(Audit::open(&settings).start(&session, "Cursor", "step:click", &json!({})), second + 1);
         drop(audit);
         std::fs::remove_dir_all(&folder).unwrap();

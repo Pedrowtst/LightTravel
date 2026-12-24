@@ -1,14 +1,14 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Programs that an AI writes for one window: what they see, what they may do, and how they end.
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use lightsuit_eyes::Part;
-use lightsuit_hands::No;
-use lightsuit_judge::{Choice, Trouble};
-use lightsuit_script::{Map, Script, Value};
-use lightsuit_windows::Window;
+use lighttravel_eyes::Part;
+use lighttravel_hands::No;
+use lighttravel_judge::{Choice, Trouble};
+use lighttravel_script::{Map, Script, Value};
+use lighttravel_windows::Window;
 use serde_json::json;
 
 use super::made_up::{Made, Oracle, choice, stop_after};
@@ -587,11 +587,11 @@ fn no_key_stays_down_however_it_ends() {
 }
 
 #[test]
-fn not_even_when_lightsuit_itself_makes_a_mistake() {
+fn not_even_when_lighttravel_itself_makes_a_mistake() {
     let (made, mut how) = (table(), How::default());
     let played = play_as(&made, "memory[1] = 2\nhold(\"left\")\nwait(0.05)\nscroll(\"down\", 13)", &mut how);
     assert_eq!(did(&made), ["hold left", "hold"]);
-    assert_eq!(played.run.trouble, "Lightsuit itself made a mistake in this program, so it ended.");
+    assert_eq!(played.run.trouble, "LightTravel itself made a mistake in this program, so it ended.");
     assert_eq!(how.memory.len(), 1);
 }
 
@@ -748,7 +748,7 @@ fn notes_stay_short() {
 }
 
 #[test]
-fn an_own_word_goes_before_that_of_lightsuit() {
+fn an_own_word_goes_before_that_of_lighttravel() {
     let script =
         Script::new("def look(): return 1\ndef distance(a, b): return 2\ndef click(x): pass\nlook()\nclick(1)")
             .unwrap();

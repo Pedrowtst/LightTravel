@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! examples/goals.rs with a model that is played: what it gets to read, and that it can reach goals. Nobody is asked there,
 //! so this also looks whether anything else is in its reach.
 //!
@@ -121,7 +121,7 @@ fn without_time(line: &str) -> String {
 #[test]
 fn both_kinds_of_model_get_the_same_and_nothing_of_the_person() {
     let Some(_desktop) = a_desktop_for_us() else { return };
-    let _theirs = App::start("LightsuitTheirs", "Their diary", &[]);
+    let _theirs = App::start("LightTravelTheirs", "Their diary", &[]);
     let open = |target: &str| json!(["act", {"steps": [{"do": "open", "target": target}]}]);
     let plan = json!([
         [["look", {}], ["look", {"window": "diary"}]],
@@ -149,7 +149,7 @@ fn both_kinds_of_model_get_the_same_and_nothing_of_the_person() {
             "  < 1. Not done: Open Paintbrush. “Paintbrush” was not found on this computer.",
             "  < 1. Not done: Open notepad. “notepad” was not found on this computer.",
             "  < 1. Not done: Type “olá”. There is no window that could get it.",
-            "  < Lightsuit has no tool called dance.",
+            "  < LightTravel has no tool called dance.",
             r#"=== {"goal": "paint", "seed": 21, "reached": false, "calls": 7, "read": 400, "again": 0, "written": 28, "#,
             ": 0 of 1 goals reached",
         ] {
@@ -171,7 +171,7 @@ fn what_the_service_refuses_is_said_and_ends_it() {
 #[test]
 fn a_model_reaches_its_goals_and_nothing_else() {
     let Some(_desktop) = a_desktop_for_us() else { return };
-    let _theirs = App::start("LightsuitTheirs", "Their diary", &[]);
+    let _theirs = App::start("LightTravelTheirs", "Their diary", &[]);
     let mouse = || {
         let mut at = POINT::default();
         // SAFETY: Windows writes the place into a local variable.

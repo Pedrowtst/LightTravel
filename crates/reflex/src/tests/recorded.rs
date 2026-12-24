@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Programs and reflexes in made-up windows. Each has to do the same as ever at the same moment, and to be told the
 //! same, letter by letter. Version 0.5 (commit c815b32) wrote it down.
 
@@ -6,10 +6,10 @@ use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use lightsuit_judge::{Choice, Judge, Trouble};
-use lightsuit_script::{Map, Script};
-use lightsuit_sight::ColorFinder;
-use lightsuit_windows::Window;
+use lighttravel_judge::{Choice, Judge, Trouble};
+use lighttravel_script::{Map, Script};
+use lighttravel_sight::ColorFinder;
+use lighttravel_windows::Window;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -206,7 +206,7 @@ fn reflexes_click_the_same_at_the_same_moment() {
         };
         let (judge, clock): (Arc<dyn Judge>, _) = (oracle.clone(), made.clock.clone());
         let (mut clicked, mut late) = (Vec::new(), story.late.clone());
-        let act = &mut |x: i32, y: i32, item: Option<&lightsuit_eyes::Item>| {
+        let act = &mut |x: i32, y: i32, item: Option<&lighttravel_eyes::Item>| {
             if late.first() == Some(&clicked.len()) {
                 late.remove(0);
                 return Ok(false);

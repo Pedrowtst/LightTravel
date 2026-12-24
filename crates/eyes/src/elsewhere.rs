@@ -1,11 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Other systems have none of this. It is here so that whatever needs no Windows can be tested on them, in this crate and
 //! in those that build on it.
 
 use std::time::Duration;
 
-use lightsuit_sight::{Image, Picture};
-use lightsuit_windows::Window;
+use lighttravel_sight::{Image, Picture};
+use lighttravel_windows::Window;
 
 use crate::{Control, Label, Looks, Part, Shot, Unseen};
 

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Works off what the person wants, one request after the other, on a thread of its own: a model thinks, and the desk does
 //! it. What needs no thought is done without a model.
 
@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_brain::{self as brain, Done, End, Errand, Hands, Mind, News, Part, Trouble, Used};
-use lightsuit_host::Halt;
-use lightsuit_settings::log::note;
+use lighttravel_brain::{self as brain, Done, End, Errand, Hands, Mind, News, Part, Trouble, Used};
+use lighttravel_host::Halt;
+use lighttravel_settings::log::note;
 use serde_json::{Value, json};
 
 use crate::around::Desk;
@@ -157,7 +157,7 @@ impl Worker {
             match self.by_hand(request) {
                 Ok(end) => return (end, Used::default()),
                 Err(why) => {
-                    self.before.push(format!("Lightsuit has tried “{}” by itself. {why}", request.words));
+                    self.before.push(format!("LightTravel has tried “{}” by itself. {why}", request.words));
                     seen = None;
                 }
             }
@@ -224,7 +224,7 @@ impl Worker {
         let done = self.desk.act(&mut steps.take_while(|_| !request.is_stopped()));
         let end = match done {
             Ok((_, true)) => {
-                self.before.push(format!("Lightsuit has just done this for them: {}", request.words));
+                self.before.push(format!("LightTravel has just done this for them: {}", request.words));
                 End::Done
             }
             Err(_) if self.desk.is_stopped() => End::Stopped,

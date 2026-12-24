@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What Windows does for the host: pipes, proofs, and who is at the other end. Apart from SQLite, all unsafe code of this
 //! crate is here.
 
@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn only_this_user_may_use_the_pipe() {
-        let door = Door::open(&format!(r"\\.\pipe\lightsuit-rust-who-{}", std::process::id())).unwrap();
+        let door = Door::open(&format!(r"\\.\pipe\lighttravel-rust-who-{}", std::process::id())).unwrap();
         let (pipe, mut about) = (locked(&door.next).clone().unwrap(), PSECURITY_DESCRIPTOR::default());
         let (which, what) = (DACL_SECURITY_INFORMATION, SE_KERNEL_OBJECT);
         // SAFETY: the handle is open. What Windows makes stays until the end of the test.

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What is where on the desktop, and moving windows without taking anything from the person.
 //!
 //! Each function asks the real desktop. The logic is in desktop.rs, and all that talks to Windows is in sys.rs. Between
@@ -21,7 +21,7 @@ pub use names::{names_terminal, quoted};
 #[cfg(windows)]
 pub use sys::this_desktop;
 
-/// "LSUT": all mouse and keyboard input of Lightsuit carries it.
+/// "LSUT": all mouse and keyboard input of LightTravel carries it.
 pub const MARKER: usize = 0x4C53_5554;
 
 /// A window of Windows by its handle. NONE is no window, as Windows itself writes it.
@@ -112,7 +112,7 @@ on_this_desktop! {
     fn list_top_windows() -> Vec<Listed>;
     fn title_of(window: Window) -> String;
     fn class_of(window: Window) -> String;
-    /// Lightsuit's own bar and drawings. An AI must never be able to press Allow.
+    /// LightTravel's own bar and drawings. An AI must never be able to press Allow.
     fn is_ours(window: Window) -> bool;
     fn program_of(window: Window) -> u32;
     /// A process, the one that started it, and so on up to the app that the person sees.
@@ -122,7 +122,7 @@ on_this_desktop! {
     /// The window that a dialog or a menu was opened from, however many are in between.
     fn root_window(window: Window) -> Window;
     fn front_window() -> Window;
-    /// The window in front, seen past Lightsuit's own bar.
+    /// The window in front, seen past LightTravel's own bar.
     fn front_app() -> Window;
     /// The dialog that a window has just opened, or the one it is waiting for.
     fn dialog_of(window: Window, now: &[Window], new: &[Window]) -> Window;
@@ -144,7 +144,7 @@ on_this_desktop! {
     fn is_start_menu(window: Window) -> bool;
     /// Whether what is typed there can run as a command. A title only hints at it.
     fn is_terminal(window: Window, by_title: bool) -> bool;
-    /// The window that shows at a place on the screen, seen past Lightsuit's own bar.
+    /// The window that shows at a place on the screen, seen past LightTravel's own bar.
     fn window_at(x: f64, y: f64) -> Window;
     /// The window itself, or the menu, list or dialog it has open at that place.
     fn part_at(window: Window, x: f64, y: f64) -> Window;

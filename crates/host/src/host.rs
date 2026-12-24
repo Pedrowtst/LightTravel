@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The one process that owns the desktop, the bar and the rules, for every AI app.
 //!
 //! Apps never touch the desktop themselves. Each starts a small connector that talks to this host over a named pipe. Both
 //! ends prove that they know a key that only this user can read.
 //!
-//! The host lives in the Lightsuit app. When an AI needs the desktop and the app is not open, a small host starts on its
+//! The host lives in the LightTravel app. When an AI needs the desktop and the app is not open, a small host starts on its
 //! own, and leaves again when it is idle or when the app opens.
 
 use std::collections::HashMap;
@@ -12,10 +12,10 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_bar::talk::Event;
-use lightsuit_eyes as eyes;
-use lightsuit_hands::{self as hands, Awake, Hands, HumanWatch};
-use lightsuit_settings::{PAGE, Settings, feedback_page, limit_memory, log};
+use lighttravel_bar::talk::Event;
+use lighttravel_eyes as eyes;
+use lighttravel_hands::{self as hands, Awake, Hands, HumanWatch};
+use lighttravel_settings::{PAGE, Settings, feedback_page, limit_memory, log};
 use serde_json::{Value, json};
 use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
 
@@ -28,7 +28,7 @@ use crate::{Audit, Desk, Halt, Overlay, line, locked};
 const IDLE: Duration = Duration::from_secs(180); // after the last app is gone
 const LARGEST: usize = 4_000_000; // bytes of a message
 const AGAIN: Duration = Duration::from_millis(300); // between two looks whether the small host has left
-const ANOTHER: &str = "Another Lightsuit host is already running.";
+const ANOTHER: &str = "Another LightTravel host is already running.";
 
 /// What the app adds to a host: connecting AI apps, and updating. The host knows nothing about either.
 pub trait More: Send + Sync {
@@ -36,9 +36,9 @@ pub trait More: Send + Sync {
     fn on_event(&self, event: &Event);
     /// With something the person waits for, such as half an update.
     fn is_busy(&self) -> bool;
-    /// The names of the AI apps that start this copy of Lightsuit, for a report.
+    /// The names of the AI apps that start this copy of LightTravel, for a report.
     fn connected(&self) -> Vec<String>;
-    /// Lightsuit ends.
+    /// LightTravel ends.
     fn close(&self) {}
 }
 
@@ -108,7 +108,7 @@ impl Host {
             eyes: computer.clone(),
             body: computer.clone(),
             reflexes: computer.clone(),
-            judge: lightsuit_judge::judge_of(settings),
+            judge: lighttravel_judge::judge_of(settings),
         };
         let made = Desk::new(parts, stop, Arc::new(Audit::open(settings)), Some(computer), LIMITS);
         let _ = desk.set(Arc::downgrade(&made));
@@ -153,7 +153,7 @@ impl Host {
                 match inside.clone().serve() {
                     Ok(()) => return,
                     Err(no) if is(&no, ERROR_ACCESS_DENIED) => line::ask_to_leave(&inside.name, &inside.key),
-                    Err(no) => log::note(&format!("AI apps cannot reach Lightsuit yet: {no}")),
+                    Err(no) => log::note(&format!("AI apps cannot reach LightTravel yet: {no}")),
                 }
                 thread::sleep(AGAIN);
             }
@@ -267,7 +267,7 @@ impl Inside {
             }
         }
         self.changed.notify_all();
-        thread::Builder::new().name("lightsuit-host".into()).spawn(move || {
+        thread::Builder::new().name("lighttravel-host".into()).spawn(move || {
             while !door.is_closed() {
                 match door.accept() {
                     Ok(pipe) => {
@@ -325,7 +325,7 @@ impl Inside {
                 }
             };
             // An AI can write a program that calls itself again and again, so there is more room than usual.
-            if thread::Builder::new().name("lightsuit-call".into()).stack_size(4 << 20).spawn(work).is_err() {
+            if thread::Builder::new().name("lighttravel-call".into()).stack_size(4 << 20).spawn(work).is_err() {
                 break;
             }
         }
@@ -336,12 +336,12 @@ impl Inside {
 
     fn run(&self, session: &Session, message: &Value, ticket: &Ticket) -> Result<Vec<Value>, Halt> {
         let none = json!({});
-        let args = message.get("args").filter(|args| lightsuit_policy::is_something(args)).unwrap_or(&none);
-        let tool = message.get("tool").map_or("None".into(), lightsuit_policy::said);
+        let args = message.get("args").filter(|args| lighttravel_policy::is_something(args)).unwrap_or(&none);
+        let tool = message.get("tool").map_or("None".into(), lighttravel_policy::said);
         self.desk.call_with(session, &tool, args, ticket)
     }
 
-    /// False when Lightsuit is about to end.
+    /// False when LightTravel is about to end.
     fn arrive(&self, pipe: &Arc<Pipe>) -> bool {
         let mut state = locked(&self.state);
         if state.done {
@@ -368,7 +368,7 @@ impl Inside {
         }
         thread::spawn(move || {
             while !locked(&self.state).done {
-                if let Ok(turn) = self.desk.turn("Lightsuit") {
+                if let Ok(turn) = self.desk.turn("LightTravel") {
                     self.end();
                     std::mem::forget(turn); // nothing else begins here any more
                 }

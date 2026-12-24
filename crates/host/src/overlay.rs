@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The bar, from the side of the rest of Lightsuit. It runs on a thread of this process.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! The bar, from the side of the rest of LightTravel. It runs on a thread of this process.
 //!
 //! Without it nobody can see or stop what an AI does. So whenever it goes away, for whatever reason, nothing more may
-//! happen, and Lightsuit ends.
+//! happen, and LightTravel ends.
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex, Once, OnceLock, Weak};
 use std::time::Duration;
 use std::{panic, process, thread};
 
-use lightsuit_bar::Options;
-use lightsuit_bar::talk::{Command, Event, Kind};
-use lightsuit_settings::log;
+use lighttravel_bar::Options;
+use lighttravel_bar::talk::{Command, Event, Kind};
+use lighttravel_settings::log;
 
 use crate::locked;
 
@@ -22,7 +22,7 @@ const LAST: Duration = Duration::from_millis(2500); // for the bar to end when i
 
 pub type Hears = Box<dyn Fn(&Event) + Send + Sync>;
 type Ear = Arc<dyn Fn(&Event) + Send + Sync>;
-/// lightsuit_bar::run(), or what stands in for it in a test.
+/// lighttravel_bar::run(), or what stands in for it in a test.
 type Runs = fn(Options, Receiver<Command>, Sender<Event>) -> Result<(), String>;
 
 pub struct Overlay {
@@ -44,7 +44,7 @@ struct Line {
     stopping: AtomicBool,
     stops: Mutex<Vec<Arc<AtomicBool>>>,
     ears: Mutex<Ears>,
-    /// What makes sure that Lightsuit ends without a bar. A test must not end that way.
+    /// What makes sure that LightTravel ends without a bar. A test must not end that way.
     end: OnceLock<fn()>,
 }
 
@@ -52,7 +52,7 @@ struct Line {
 fn end_soon() {
     thread::spawn(|| {
         thread::sleep(GOODBYE);
-        lightsuit_hands::let_go(); // no key stays down after it
+        lighttravel_hands::let_go(); // no key stays down after it
         process::exit(1);
     });
 }
@@ -65,7 +65,7 @@ struct Ears {
 }
 
 /// The threads that the bar starts for itself, as far as they have a name.
-const ITS_THREADS: &[&str] = &["lightsuit-commands", "lightsuit-desktop", "lightsuit-tray"];
+const ITS_THREADS: &[&str] = &["lighttravel-commands", "lighttravel-desktop", "lighttravel-tray"];
 static LINES: Mutex<Vec<Weak<Line>>> = Mutex::new(vec![]);
 
 /// A panic ends only its thread. In the bar that may be the one that makes the pictures, and then nobody would see any
@@ -113,7 +113,7 @@ impl Line {
         if !self.opened.load(SeqCst) || self.stopping.swap(true, SeqCst) {
             return;
         }
-        log::note("The bar has gone, so Lightsuit ends.");
+        log::note("The bar has gone, so LightTravel ends.");
         self.end.get().copied().unwrap_or(end_soon)();
         self.say(&Event::Close);
     }
@@ -132,7 +132,7 @@ impl Line {
 
 fn run_the_bar(options: Options, commands: Receiver<Command>, events: Sender<Event>) -> Result<(), String> {
     let say = move |event| _ = events.send(event);
-    lightsuit_bar::run(options, commands.into_iter(), say).map_err(|why| why.to_string())
+    lighttravel_bar::run(options, commands.into_iter(), say).map_err(|why| why.to_string())
 }
 
 impl Overlay {
@@ -173,7 +173,7 @@ impl Overlay {
                 log::note(&format!("The bar has ended: {why}"));
             }
         };
-        let started = thread::Builder::new().name("lightsuit-bar".into()).stack_size(4 << 20).spawn(bar);
+        let started = thread::Builder::new().name("lighttravel-bar".into()).stack_size(4 << 20).spawn(bar);
         started.map_err(|why| (format!("did not start: {why}"), false))?;
         let early = loop {
             match said.recv_timeout(HANGS) {
@@ -192,7 +192,7 @@ impl Overlay {
         }
         let its = Watched(line.clone());
         let hears = move || said.into_iter().for_each(|event| its.0.say(&event));
-        let ears = thread::Builder::new().name("lightsuit-events".into()).spawn(hears);
+        let ears = thread::Builder::new().name("lighttravel-events".into()).spawn(hears);
         ears.map_err(|why| (format!("cannot be heard: {why}"), false))?;
         Ok(Arc::new(Overlay {
             commands: Mutex::new(commands),
@@ -215,7 +215,7 @@ impl Overlay {
         }
     }
 
-    /// Another part of Lightsuit that wants to know what the person pressed. It comes on a thread of its own, one after
+    /// Another part of LightTravel that wants to know what the person pressed. It comes on a thread of its own, one after
     /// the other, so whoever listens must not keep it for long: the next one may be Stop.
     pub fn listen(&self, hears: Hears) {
         let hears: Ear = hears.into();

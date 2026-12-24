@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The symbol: a drop of glass that a ray of light travels through. Here is where it is, where its ray points, and how much
 //! its light is alive. What it looks like is in glass.hlsl.
 //!

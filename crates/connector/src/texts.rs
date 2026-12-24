@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What AIs read of Lightsuit before they use it. These words were found by measuring how well AIs work with them, so
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What AIs read of LightTravel before they use it. These words were found by measuring how well AIs work with them, so
 //! change them only for a reason, and measure again.
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -19,16 +19,16 @@ pub const NAMES: &[(&str, &str)] = &[
 
 /// Some apps cut this off after 2,000 letters, and a test keeps it shorter.
 pub const INSTRUCTIONS: &str = "\
-    Lightsuit lets you use the person's Windows computer while they watch, or work on something else.\n\
+    LightTravel lets you use the person's Windows computer while they watch, or work on something else.\n\
     \n\
     Take what they ask for as a goal and carry it through to the end by yourself. Find the window, browser tab, app, \
     file or website that fits, even when they name it only roughly. When one way is missing or blocked, take \
     another: a different app, or a website that does the same. When something is new to you, such as a game, look \
     closely, try it, watch what changes, work out its rules, then use them. Ask only what you can neither see nor \
     find out, or what only they can decide. Look at the result before you say that it is done. Never send, buy, \
-    publish or delete anything they did not ask for. Lightsuit asks them itself before a click on such a button.\n\
+    publish or delete anything they did not ask for. LightTravel asks them itself before a click on such a button.\n\
     \n\
-    Call look once, then prefer one act call with several steps over many small calls: Lightsuit runs steps in \
+    Call look once, then prefer one act call with several steps over many small calls: LightTravel runs steps in \
     milliseconds, finds targets by their visible name, waits for them to appear, and returns the settled picture, so \
     do not call look again after act. You work in one window at a time and see only that one, even behind others. \
     For anything fast or repeated, use react: with a rule, or with a program that you write, which can play a game. \
@@ -134,7 +134,7 @@ pub const TOOLS: &str = r##"[
   {
     "name": "react",
     "title": "React instantly",
-    "description": "Give Lightsuit a reflex that runs on its own, without asking you each time. With rule, a quick model reads the words in the area whenever they change and clicks what your rule calls for, in about a third of a second. With rule and see, it looks at the picture instead, for things without words. With when, Lightsuit clicks or presses a key within milliseconds of seeing a colour or a look-alike. With program, it follows your own code, for anything the others cannot do. For games, quizzes, queues, repeated pop-ups and anything that will not wait for you. Choose a small area when you can. Returns when the time or the count runs out, or earlier when it needs your decision.",
+    "description": "Give LightTravel a reflex that runs on its own, without asking you each time. With rule, a quick model reads the words in the area whenever they change and clicks what your rule calls for, in about a third of a second. With rule and see, it looks at the picture instead, for things without words. With when, LightTravel clicks or presses a key within milliseconds of seeing a colour or a look-alike. With program, it follows your own code, for anything the others cannot do. For games, quizzes, queues, repeated pop-ups and anything that will not wait for you. Choose a small area when you can. Returns when the time or the count runs out, or earlier when it needs your decision.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -223,7 +223,7 @@ pub const TOOLS: &str = r##"[
 ]"##;
 
 pub const PROGRAM: &str = "\
-    For games and all else with rules of its own: a reflex that you write yourself. Lightsuit runs it many times a \
+    For games and all else with rules of its own: a reflex that you write yourself. LightTravel runs it many times a \
     second, without you and without a model. When the game is new to you, and once it has begun, send only explore() \
     first: it presses the arrow keys and Space, moves the mouse, and tells you what each of them moves and what \
     moves by itself, in exact colours and pixels. Then work out the rules. To try things out, use settle() after \

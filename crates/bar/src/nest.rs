@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Where Lightsuit lives while nobody needs it, and where its symbol flies when somebody closes it: its own button on the
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Where LightTravel lives while nobody needs it, and where its symbol flies when somebody closes it: its own button on the
 //! taskbar, if the person has pinned it there, or else its icon beside the clock.
 
 use std::sync::{Arc, Mutex, PoisonError};

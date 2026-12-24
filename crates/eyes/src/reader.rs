@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The controls in a window, through the interface that Windows has for screen readers: their names and places, and
 //! pressing them.
 //!
@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use lightsuit_windows::{Area, Window, is_ours};
+use lighttravel_windows::{Area, Window, is_ours};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Accessibility::*;
@@ -23,7 +23,7 @@ use crate::words::{meant, split};
 
 const ANSWER: Duration = Duration::from_secs(4);
 const PATIENCE_MS: u32 = 600; // of Windows with an app, for each question
-const NOT_OURS: &str = "Lightsuit's own window is for the person alone.";
+const NOT_OURS: &str = "LightTravel's own window is for the person alone.";
 const NO_ANSWER: &str = "That app has not answered yet and may still do it, so look before you repeat that.";
 
 fn kind_of(id: UIA_CONTROLTYPE_ID) -> &'static str {
@@ -129,7 +129,7 @@ impl Reader {
             let asker = Asker::new();
             next.iter().for_each(|job| job(&asker));
         };
-        _ = thread::Builder::new().name("lightsuit-uia".into()).spawn(work);
+        _ = thread::Builder::new().name("lighttravel-uia".into()).spawn(work);
         Reader { jobs: Mutex::new(jobs), reading: Arc::default() }
     }
 

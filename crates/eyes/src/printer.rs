@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Prints a window into memory, for what Windows does not record.
 //!
 //! Many versions of Windows record only windows that have a button in the taskbar. A dialog such as "Save as" has none,
@@ -6,8 +6,8 @@
 //! itself, though. That takes some milliseconds instead of none. It also works while other windows cover it, and nothing
 //! but this window can get into the picture.
 
-use lightsuit_sight::{Image, Picture, Pixel};
-use lightsuit_windows::{Area, Window, frame_of, menus_of, outline_of};
+use lighttravel_sight::{Image, Picture, Pixel};
+use lighttravel_windows::{Area, Window, frame_of, menus_of, outline_of};
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};

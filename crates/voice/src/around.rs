@@ -1,14 +1,14 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What the assistant needs of the bar, the desk and the record of what was done. Nothing else in here touches them, so tests
 //! can put something in their place.
 
 use std::sync::Arc;
 
-use lightsuit_bar::talk::Command;
-use lightsuit_host::Halt;
+use lighttravel_bar::talk::Command;
+use lighttravel_host::Halt;
 use serde_json::Value;
 
-/// What the person sees of Lightsuit.
+/// What the person sees of LightTravel.
 pub trait Bar: Send + Sync {
     fn send(&self, command: Command);
 }

@@ -1,14 +1,14 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What a script sees in its window: colours, look-alikes, words, and what the quick model says about it.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lightsuit_eyes::{Item, Part};
-use lightsuit_judge::{Choice, Map};
-use lightsuit_script::{Fault, Value, briefly, in_words};
-use lightsuit_sight::{ColorMask, Image, Likeness, Rgb, SameColors, apart, name, patches};
+use lighttravel_eyes::{Item, Part};
+use lighttravel_judge::{Choice, Map};
+use lighttravel_script::{Fault, Value, briefly, in_words};
+use lighttravel_sight::{ColorMask, Image, Likeness, Rgb, SameColors, apart, name, patches};
 
 use super::World;
 use super::value::{Spot, number, place, rgb, row, side};
@@ -288,7 +288,7 @@ impl World<'_> {
     fn think(&mut self, about: Vec<String>, picture: &Image, question: Question) -> Result<Option<Choice>, Fault> {
         self.use_eyes()?;
         let Some(asks) = &self.asks else {
-            return Err(Fault::called("", "find() and ask() need the quick model, and Lightsuit has none yet"));
+            return Err(Fault::called("", "find() and ask() need the quick model, and LightTravel has none yet"));
         };
         let mut hash = DefaultHasher::new();
         (picture.width, picture.height).hash(&mut hash);

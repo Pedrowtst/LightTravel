@@ -1,6 +1,6 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Tries Lightsuit from the outside: in real programs, in races, and as a finished download. It is no part of Lightsuit and
-//! of no download, and it uses nothing of Lightsuit to find out whether Lightsuit is right.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Tries LightTravel from the outside: in real programs, in races, and as a finished download. It is no part of LightTravel and
+//! of no download, and it uses nothing of LightTravel to find out whether LightTravel is right.
 
 mod app;
 mod bar;
@@ -26,20 +26,20 @@ mod witness;
 use std::env;
 use std::process::ExitCode;
 
-const HELP: &str = "usage: lightsuit-trial clicks [--unseen] [look:60] [color:60] [one:30] [board:11]
-       lightsuit-trial real FOLDER [parts]
-       lightsuit-trial package FOLDER
+const HELP: &str = "usage: lighttravel-trial clicks [--unseen] [look:60] [color:60] [one:30] [board:11]
+       lighttravel-trial real FOLDER [parts]
+       lighttravel-trial package FOLDER
 
 clicks  How many clicks a minute, the way another AI app would make them. The number is how many seconds a round takes.
           look   the grid test, as OpenAI shows it for Skydive: the quick model sees each new square and says where it is
-          color  the same page, but Lightsuit is told the colour once and no model looks again
+          color  the same page, but LightTravel is told the colour once and no model looks again
           one    Pairs, a card at a time: every click needs a thought
           board  Pairs, everything on the table at once
-        Lightsuit asks you whether this test may use your computer, and once more for each kind of round. Then you can go
+        LightTravel asks you whether this test may use your computer, and once more for each kind of round. Then you can go
         on working: it uses neither your mouse nor your keyboard, and in the end it says how much you used them. With
         --unseen, Pairs lies behind the window that you work in, and the page beyond the edge of your screen.
         No model gets to see anything but the race.
-        It needs Lightsuit's own programs beside it: cargo build --release --bins
+        It needs LightTravel's own programs beside it: cargo build --release --bins
 
 real    Works in Notepad, Settings, Explorer, Paint and browsers, and puts the pictures into that folder. With names behind
         it, only in these, such as Paint chrome.exe. It takes over mouse and keyboard, so it only runs where CI is set.

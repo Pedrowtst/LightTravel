@@ -1,11 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What goes over the web socket to Google and back. At the other end is a model that only writes down what the person says,
 //! or one that talks with them. Neither gets to see the screen.
 //!
-//! Lightsuit itself says when somebody begins to speak and when they are done, so nobody waits for Google to notice it.
+//! LightTravel itself says when somebody begins to speak and when they are done, so nobody waits for Google to notice it.
 
-use lightsuit_eyes::base64;
-use lightsuit_settings::Settings;
+use lighttravel_eyes::base64;
+use lighttravel_settings::Settings;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -15,7 +15,7 @@ pub const PATH: &str = "/ws/google.ai.generativelanguage.v1beta.GenerativeServic
 pub const DO: &str = "do";
 
 const TALKS: &str = "\
-    You are Lightsuit, the assistant that lives on this person's Windows computer, and you talk with them. Speak their \
+    You are LightTravel, the assistant that lives on this person's Windows computer, and you talk with them. Speak their \
     language, warmly and briefly, as a friend at the next desk would: a few words when that is enough, two sentences at \
     most unless they want more. No greeting at the start.\n\
     \n\

@@ -1,7 +1,7 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! One desktop shared by every AI: it looks, acts in steps, reacts, and works beside the person.
 //!
-//! An AI sends a plan. Lightsuit runs it here, where a step costs milliseconds instead of a round trip: it finds each
+//! An AI sends a plan. LightTravel runs it here, where a step costs milliseconds instead of a round trip: it finds each
 //! target by name, waits for it to appear, checks it once more before touching it, and returns the picture after it has
 //! settled. The AI works in one window at a time and sees only that one. The person keeps their mouse, their keyboard and
 //! all their other windows.
@@ -17,10 +17,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_bar::talk::{Answer, Command, Drive, Event, State};
-use lightsuit_eyes::{Shot, Unseen};
-use lightsuit_hands::Hands;
-use lightsuit_windows::Window;
+use lighttravel_bar::talk::{Answer, Command, Drive, Event, State};
+use lighttravel_eyes::{Shot, Unseen};
+use lighttravel_hands::Hands;
+use lighttravel_windows::Window;
 use serde_json::Value;
 
 use crate::asked::{Done, No, halt};
@@ -30,7 +30,7 @@ use crate::seeing::View;
 use crate::{Audit, Halt, locked};
 
 const HARDLY: f64 = 0.3; // with less than this of the AI's window in sight, the person can ask to see it
-const CLOSED: &str = "The person closed Lightsuit.";
+const CLOSED: &str = "The person closed LightTravel.";
 
 /// How long things may take, in seconds.
 #[derive(Clone, Copy)]
@@ -113,10 +113,10 @@ impl Session {
         }))
     }
 
-    /// For Lightsuit's own assistant, and for nothing else. The person has asked Lightsuit itself, so it needs no other yes
+    /// For LightTravel's own assistant, and for nothing else. The person has asked LightTravel itself, so it needs no other yes
     /// to begin, and it does everything where they can watch. No app can get here, because this never leaves the program.
     pub fn of_the_person() -> Session {
-        let session = Session::new("Lightsuit", HashSet::new());
+        let session = Session::new("LightTravel", HashSet::new());
         session.wants("");
         session
     }
@@ -320,7 +320,7 @@ impl Desk {
         self.call_with(session, tool, args, &Ticket::default())
     }
 
-    /// The steps of an act while they still come, for Lightsuit's own assistant. Also whether all of them worked.
+    /// The steps of an act while they still come, for LightTravel's own assistant. Also whether all of them worked.
     pub fn act_along(
         &self,
         session: &Session,
@@ -354,7 +354,7 @@ impl Desk {
 
     fn run(&self, session: &Session, tool: &str, args: &Value, ticket: &Ticket) -> Done<Vec<Value>> {
         if !["look", "act", "react", "show"].contains(&tool) {
-            return halt(format!("Lightsuit has no tool called {tool}."));
+            return halt(format!("LightTravel has no tool called {tool}."));
         }
         self.with_turn(session, ticket, |job| match tool {
             "look" => job.look(args),
@@ -505,14 +505,14 @@ impl Desk {
         session.rest();
     }
 
-    /// The hands themselves, for Lightsuit's own assistant.
+    /// The hands themselves, for LightTravel's own assistant.
     pub fn hands(&self) -> &Hands {
         &self.computer.as_ref().expect("only a desk with made-up parts has none").hands
     }
 
     // --- the person -----------------------------------------------------------------
 
-    /// Escape was held: for Lightsuit's own assistant.
+    /// Escape was held: for LightTravel's own assistant.
     pub fn on_escape(&self, hears: Box<dyn Fn() + Send + Sync>) {
         *locked(&self.on_escape) = Some(hears.into());
     }
@@ -755,7 +755,7 @@ impl Desk {
             return if self.parts.windows.in_full_screen(&session.home) {
                 // Where the bar does not disturb them.
                 halt(
-                    "The person uses something in full screen, such as a game or a film, so Lightsuit keeps its question \
+                    "The person uses something in full screen, such as a game or a film, so LightTravel keeps its question \
                      until they are done. Call this again later.",
                 )
             } else {
@@ -810,10 +810,10 @@ impl Job<'_> {
     }
 }
 
-/// What an AI reads when something went wrong inside of Lightsuit.
+/// What an AI reads when something went wrong inside of LightTravel.
 fn problem(what: &str) -> String {
-    lightsuit_settings::log::note(&format!("A tool failed: {what}"));
-    format!("Lightsuit hit a problem ({what}). Look at the screen again before going on.")
+    lighttravel_settings::log::note(&format!("A tool failed: {what}"));
+    format!("LightTravel hit a problem ({what}). Look at the screen again before going on.")
 }
 
 #[cfg(test)]

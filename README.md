@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="assets/lightsuit.png" width="120" alt="Lightsuit's helmet, with a cursor of light inside">
+  <img src="assets/lighttravel.png" width="120" alt="LightTravel's helmet, with a cursor of light inside">
 </p>
-<h1 align="center">Lightsuit</h1>
+<h1 align="center">LightTravel</h1>
 <p align="center">
   <b>Computer use for every AI app.</b><br>
   The AI you already have works on your Windows desktop, while you watch or do something else.<br>
   Developed by <a href="https://github.com/Pedrowtst"><b>Pedro</b></a>
 </p>
 <p align="center">
-  <a href="https://github.com/Pedrowtst/lightsuit/releases/latest/download/Lightsuit-Windows.zip"><b>Download for Windows</b></a>
+  <a href="https://github.com/Pedrowtst/lightsuit/releases/latest/download/LightTravel-Windows.zip"><b>Download for Windows</b></a>
   &nbsp;|&nbsp;
   <a href="https://github.com/Pedrowtst/lightsuit/releases/latest">What is new</a>
   &nbsp;|&nbsp;
@@ -17,23 +17,23 @@
 
 ![An AI writes and sends a mail in one window while the person goes on writing in another](docs/film.webp)
 
-<sub>Drawn with Lightsuit's real interface, because it keeps itself out of screen recordings. The apps
+<sub>Drawn with LightTravel's real interface, because it keeps itself out of screen recordings. The apps
 are made up, and it is slowed down so that you can follow. <a href="https://pedrowtst.github.io/lightsuit/">Watch it in full quality</a>.</sub>
 
 > [!IMPORTANT]
-> **This is a beta, and a lot is still to be tested.** Lightsuit works on the computer it was made on and on
+> **This is a beta, and a lot is still to be tested.** LightTravel works on the computer it was made on and on
 > a test machine at GitHub. Whether it works on yours is something you can help find out:
 > [see what is still open](#a-lot-is-still-to-be-tested).
 
 ## Get it
 
-1. **[Download Lightsuit-Windows.zip](https://github.com/Pedrowtst/lightsuit/releases/latest/download/Lightsuit-Windows.zip)**.
+1. **[Download LightTravel-Windows.zip](https://github.com/Pedrowtst/lightsuit/releases/latest/download/LightTravel-Windows.zip)**.
    This link always gives you the newest version.
-2. Right-click the file, choose **Extract All**, and open **Install Lightsuit** in the new folder.
+2. Right-click the file, choose **Extract All**, and open **Install LightTravel** in the new folder.
    It gets what it needs by itself, needs no administrator and keeps everything in one folder.
-3. Lightsuit lists the AI apps it finds on your computer. Press **Connect** beside yours, then close
+3. LightTravel lists the AI apps it finds on your computer. Press **Connect** beside yours, then close
    that app completely and open it again.
-4. Ask your AI: *"Use Lightsuit to open Notepad and write a shopping list."*
+4. Ask your AI: *"Use LightTravel to open Notepad and write a shopping list."*
 
 Windows will warn you in step 2, because the download is not signed yet. Choose **Run**, or **More info**
 and then **Run anyway**. If Smart App Control is switched on in Windows 11, it will probably refuse.
@@ -47,7 +47,7 @@ and that is the source you find here. It is being tried out.
 
 ### Always the newest version
 
-- Once a day, Lightsuit looks for a newer version and offers it once. Press **Update** and go on
+- Once a day, LightTravel looks for a newer version and offers it once. Press **Update** and go on
   working. It gets ready beside the old one and takes over when the AI has a pause. Your settings and
   your connected apps stay.
 - You can also right-click the helmet beside the clock and choose **Check for updates**.
@@ -58,7 +58,7 @@ and that is the source you find here. It is being tried out.
 <table>
 <tr>
 <td width="50%"><img src="docs/pictures/permission.webp" alt="A glass card asks: Let Claude use this computer?"><br>
-<b>It asks before it starts.</b> Nothing happens until you press Allow, and Lightsuit never lets an AI press that button.</td>
+<b>It asks before it starts.</b> Nothing happens until you press Allow, and LightTravel never lets an AI press that button.</td>
 <td width="50%"><img src="docs/pictures/plan.webp" alt="A list of steps, some of them done, beside a mail that is being written"><br>
 <b>You see every step.</b> The light in the window is the AI's own cursor. Hold Esc and it stops.</td>
 </tr>
@@ -81,11 +81,11 @@ your windows cover it, so both of you can work at the same time. A few kinds of 
 real mouse. For those it borrows yours for an instant while you pause, and puts it back.
 
 **It does not ask the AI after every click.** The AI looks once, sends a plan of many steps, and
-Lightsuit carries it out. In the tests, a plan of nine steps took 0.3 seconds.
+LightTravel carries it out. In the tests, a plan of nine steps took 0.3 seconds.
 
 **It has reflexes.** For anything too fast for a big model, the AI states a rule once, such as "the
 first line is a question, click the right answer". A small, quick model then applies it to every new screen.
-Or the AI writes a small program for it, and Lightsuit runs that about a hundred times a second without any model.
+Or the AI writes a small program for it, and LightTravel runs that about a hundred times a second without any model.
 
 **It draws.** In Paint or on a web page, straight and round lines. If the program you ask for is not there, a good
 model looks for another way.
@@ -97,8 +97,8 @@ model looks for another way.
 <sub>A real run, replayed from its log, in a game that was made for the test. The six minutes in which the AI was thinking are
 cut out. <a href="https://pedrowtst.github.io/lightsuit/">Watch it in full quality</a>.</sub>
 
-Say "play my fox game for me and win it", and nothing more. The AI tries the keys, and Lightsuit tells it what each
-of them has moved. It works out the rules, writes a small program, and Lightsuit plays it. In practice runs, other models
+Say "play my fox game for me and win it", and nothing more. The AI tries the keys, and LightTravel tells it what each
+of them has moved. It works out the rules, writes a small program, and LightTravel plays it. In practice runs, other models
 also got through a booking full of traps and a list of 58 invoices. How far it goes depends on the model:
 [five goals to try, and who has reached them](docs/tests.md#goals-that-no-ai-has-seen-before).
 
@@ -107,13 +107,13 @@ also got through a booking full of traps and a list of 58 invoices. How far it g
 OpenAI shows [how fast Skydive is](https://openai.com/index/meet-skydive/) with a simple game. In a grid of
 256 squares, one is lit. Hit it, and the light jumps to another one. How many can you hit in a minute?
 
-This is the same test, rebuilt after its rules. Lightsuit plays it the way an AI app would use it: a
-model looks at a picture for every single square, and Lightsuit clicks in a real Chrome window.
+This is the same test, rebuilt after its rules. LightTravel plays it the way an AI app would use it: a
+model looks at a picture for every single square, and LightTravel clicks in a real Chrome window.
 
 <a href="docs/tests.md">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/grid-dark.svg">
-  <img src="docs/pictures/grid-light.svg" alt="Squares hit in 60 seconds: Skydive Fastest 322, Skydive Default 210, Lightsuit 92, ChatGPT Computer Use 12">
+  <img src="docs/pictures/grid-light.svg" alt="Squares hit in 60 seconds: Skydive Fastest 322, Skydive Default 210, LightTravel 92, ChatGPT Computer Use 12">
 </picture>
 </a>
 
@@ -121,19 +121,19 @@ model looks at a picture for every single square, and Lightsuit clicks in a real
 |---|---:|---:|
 | Skydive, Fastest | 322 | 178 ms |
 | Skydive, Default | 210 | 276 ms |
-| **Lightsuit** with Gemini Decision 2, free plan | **92** | **553 ms** |
+| **LightTravel** with Gemini Decision 2, free plan | **92** | **553 ms** |
 | ChatGPT Computer Use, before Skydive | 12 | 4,656 ms |
 
-**Skydive is clearly faster in this test.** Lightsuit is more than seven times as fast as the computer use
+**Skydive is clearly faster in this test.** LightTravel is more than seven times as fast as the computer use
 that ChatGPT had before. What lies behind the numbers:
 
-- Lightsuit asks a model over the internet for every square, and the answer takes about half a second.
+- LightTravel asks a model over the internet for every square, and the answer takes about half a second.
 - Google's free plan allows roughly 90 such looks a minute, so 92 is close to its limit. A paid key
   should be faster. Nobody has measured that yet.
 - 92 is the middle one of five runs, from 80 to 104. In all of them, not one click missed.
 - OpenAI's numbers are from its own video, on another computer. So take the comparison as a rough one.
 
-Where words are enough and no picture is needed, Lightsuit gets further. In a matching game in which every
+Where words are enough and no picture is needed, LightTravel gets further. In a matching game in which every
 click needs a thought (which card belongs with *France*?), it found **149** partners a minute one at a
 time. Claude, planning whole boards by itself, reached **214** a minute without a mistake.
 
@@ -144,7 +144,7 @@ how far do *you* get in a minute?
 
 As of 22 December 2026. What Skydive does is taken from [OpenAI's page](https://openai.com/index/meet-skydive/).
 
-| | Skydive | Lightsuit |
+| | Skydive | LightTravel |
 |---|---|---|
 | Which AI | OpenAI's | the AI app of your choice |
 | What it costs | part of ChatGPT Pro and Business Premium, with a number of hours a week | free and open source. You pay for your AI app, and for the quick model if you want more than its free plan |
@@ -158,7 +158,7 @@ As of 22 December 2026. What Skydive does is taken from [OpenAI's page](https://
 
 ## Which models work best
 
-Lightsuit works with any model. It can use up to three, each for another job. "Measured" means that
+LightTravel works with any model. It can use up to three, each for another job. "Measured" means that
 there is a result in [docs/tests.md](docs/tests.md). Everything else is a tip, not a promise.
 
 **1. The one that plans.** This is the model you choose in your AI app. It has to be able to see pictures. It decides
@@ -192,26 +192,26 @@ about 20 requests a day for its strong models. That is enough for one or two job
 
 A model on your own computer keeps everything private. Small chat models are not good enough for this: on a laptop
 with 6 GB of graphics memory, `qwen3:4b` got 72 % of the words right and `qwen3.5:4b` 12 of 16 squares. But there is a
-new kind that only decides and does not write, and Lightsuit speaks its language, too.
+new kind that only decides and does not write, and LightTravel speaks its language, too.
 [d1-2B](https://huggingface.co/LiquidAI/d1-2B-GGUF) is one of them. It found the lit square 20 out of 20 times on
 GitHub's machine. That has no graphics card, so each answer took 13 seconds. How fast it is with one has not been
-measured with Lightsuit yet, and it is one of the most interesting open questions.
+measured with LightTravel yet, and it is one of the most interesting open questions.
 
-**3. The voice**, if you want to talk to Lightsuit yourself: `gemini-4-live`. Only this one works for now.
+**3. The voice**, if you want to talk to LightTravel yourself: `gemini-4-live`. Only this one works for now.
 
 To measure another model, get the source ([see below](#for-developers)) and run one of these. The first is for the quick
 ones, the second for those that plan:
 
 ```
-cargo run --release -p lightsuit-judge --example models -- model-name@http://127.0.0.1:11434/v1
-cargo run --release -p lightsuit-host --example goals -- model-name@http://127.0.0.1:11434/v1
+cargo run --release -p lighttravel-judge --example models -- model-name@http://127.0.0.1:11434/v1
+cargo run --release -p lighttravel-host --example goals -- model-name@http://127.0.0.1:11434/v1
 ```
 
 ## A lot is still to be tested
 
-So far, **one person** has used Lightsuit, on one computer: Windows 11 in English, one screen at 125 %, Intel
+So far, **one person** has used LightTravel, on one computer: Windows 11 in English, one screen at 125 %, Intel
 graphics. Besides, every change has to prove itself [on a machine at GitHub](docs/tests.md#on-a-machine-at-github).
-There, Lightsuit writes and saves a list in Notepad, finds its way through Settings and Explorer, draws a house in
+There, LightTravel writes and saves a list in Notepad, finds its way through Settings and Explorer, draws a house in
 Paint, and fills in forms, plays and finds hidden tabs in three browsers. Every line here is still an open question,
 and a few minutes of your time can answer one.
 
@@ -219,7 +219,7 @@ and a few minutes of your time can answer one.
 simply worked. Or right-click the helmet beside the clock and choose **Give feedback**: that fills in the
 facts about your computer for you, and nothing about you.
 
-**AI apps.** They are connected as their makers describe it, but nobody has yet used Lightsuit from the real app:
+**AI apps.** They are connected as their makers describe it, but nobody has yet used LightTravel from the real app:
 - [ ] Claude
 - [ ] ChatGPT and Codex
 - [ ] Cursor
@@ -248,44 +248,44 @@ facts about your computer for you, and nothing about you.
 - [ ] Working in a window that yours cover, for a long time
 - [ ] Films and games in full screen while an AI works
 - [ ] Two AI apps at the same time
-- [ ] Talking to Lightsuit with your voice, since its new look
+- [ ] Talking to LightTravel with your voice, since its new look
 
 **Comparisons**
 - [ ] OSWorld: how many everyday jobs succeed, and how long do they take?
 - [ ] The Skydive test with a paid key, and with other models
 - [ ] The Skydive test with a model that only decides, such as d1-2B, on a good graphics card
 - [ ] [The goals](docs/tests.md#goals-that-no-ai-has-seen-before) with Claude, the models of ChatGPT and others
-- [ ] Skydive and Lightsuit side by side on the same computer
+- [ ] Skydive and LightTravel side by side on the same computer
 
 ## What leaves your computer
 
-Lightsuit has no account, no statistics and no server of its own.
+LightTravel has no account, no statistics and no server of its own.
 
 | When | What | To whom |
 |---|---|---|
-| An AI app uses Lightsuit | First one picture of the whole screen with the names of your windows, then only the window it works in | The maker of that AI app, like everything else you give it |
+| An AI app uses LightTravel | First one picture of the whole screen with the names of your windows, then only the window it works in | The maker of that AI app, like everything else you give it |
 | It uses a reflex | The words in the area it watches, or a picture of that area. A program that the AI has written sends nothing, unless it asks the quick model, and then the card says so | The maker of the quick model, which is Google unless you change it |
-| You talk to Lightsuit yourself | Pictures of your screen, and your voice once you have allowed the microphone | Google |
-| Lightsuit looks for a newer version | Nothing about you. It gets one small file | GitHub |
+| You talk to LightTravel yourself | Pictures of your screen, and your voice once you have allowed the microphone | Google |
+| LightTravel looks for a newer version | Nothing about you. It gets one small file | GitHub |
 
 > [!WARNING]
 > **With a free Google key, Google may use what is sent to improve its products, and people may read it.**
 > That is what [its terms](https://ai.google.dev/gemini-api/terms) say. So keep private things away from reflexes
-> and the voice, or use a key with billing. Without any key, Lightsuit works with your AI apps and sends Google nothing.
+> and the voice, or use a key with billing. Without any key, LightTravel works with your AI apps and sends Google nothing.
 
 On your computer, a small log notes which AI did what kind of step and when. It never holds what was typed.
 After an error, it can name the window.
 
 ## Safety
 
-An AI at your computer can make mistakes. Lightsuit makes them smaller, but it cannot prevent all of them.
+An AI at your computer can make mistakes. LightTravel makes them smaller, but it cannot prevent all of them.
 
 - It asks before sending, buying, deleting and the like. It recognises these by the words on the
   button, in English and Portuguese. **It can miss one.**
 - Terminals and the Run box are closed to every AI. So are scripts and program files, as far as their names tell.
 - An AI works in one window at a time and gets pictures only of that one.
 - Hold **Esc**, or press **Stop** in the bar, and everything stops at once.
-- A website or a mail can contain text that tries to give the AI orders. Lightsuit tells it not to follow
+- A website or a mail can contain text that tries to give the AI orders. LightTravel tells it not to follow
   them, but no AI is safe from this. Stay near when it works there, and keep it away from your bank.
 
 Found a hole? [Please report it in private](SECURITY.md).
@@ -296,42 +296,42 @@ You need [Rust](https://rustup.rs), with the C++ build tools that its installer 
 
 ```
 git clone https://github.com/Pedrowtst/lightsuit
-cd lightsuit
+cd lighttravel
 cargo build --release
-target\release\lightsuit
+target\release\lighttravel
 ```
 
-`target\release\lightsuit connect` shows the AI apps, `target\release\lightsuit pairs` starts the matching game, and
+`target\release\lighttravel connect` shows the AI apps, `target\release\lighttravel pairs` starts the matching game, and
 `cargo test --workspace` runs the tests, without a model or a key.
 
-Any other app that speaks [MCP](https://modelcontextprotocol.io) can use Lightsuit, too. Give it this program:
+Any other app that speaks [MCP](https://modelcontextprotocol.io) can use LightTravel, too. Give it this program:
 
 ```json
 {
   "mcpServers": {
-    "lightsuit": {
-      "command": "C:\\Users\\YOUR NAME\\AppData\\Local\\Programs\\Lightsuit\\current\\lightsuit-mcp.exe"
+    "lighttravel": {
+      "command": "C:\\Users\\YOUR NAME\\AppData\\Local\\Programs\\LightTravel\\current\\lighttravel-mcp.exe"
     }
   }
 }
 ```
 
 Google's Gemini app only takes [connections that have a web address](https://support.google.com/gemini/answer/17209137)
-and no programs on your computer, so it cannot use Lightsuit yet. Antigravity, also from Google, can.
+and no programs on your computer, so it cannot use LightTravel yet. Antigravity, also from Google, can.
 
 [How it works](docs/how-it-works.md) | [All settings](.env.example) | [How to help](CONTRIBUTING.md) | [What is new](CHANGELOG.md)
 
 ## Licence
 
-Lightsuit was developed by [Pedro](https://github.com/Pedrowtst). Copyright © 2026.
+LightTravel was developed by [Pedro](https://github.com/Pedrowtst). Copyright © 2026.
 
 [Apache 2.0](LICENSE): use it, change it and share it, also in products that you sell. In return, **the credit
 to Pedro stays.** It is in the first line of every file and in [NOTICE](NOTICE), and section 4 of the licence says
 that both have to stay, also in a changed version. Say which files you have changed, too. A copy that has lost
 the credit breaks the licence, and it can neither be built nor started.
 
-The name Lightsuit does not come with the licence, so a version of your own needs its own name. What
-Lightsuit is built on is in [THIRD-PARTY.md](THIRD-PARTY.md).
+The name LightTravel does not come with the licence, so a version of your own needs its own name. What
+LightTravel is built on is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
-Lightsuit is an independent project. It has nothing to do with OpenAI, Anthropic, Google or Microsoft, and
+LightTravel is an independent project. It has nothing to do with OpenAI, Anthropic, Google or Microsoft, and
 contains nothing from their programs. Skydive, ChatGPT, Claude, Gemini and Windows are names of their owners.

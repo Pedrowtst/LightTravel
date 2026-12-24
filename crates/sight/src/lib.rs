@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Finds colours, small pictures and what has moved, many times a second.
 //!
 //! Nothing in here looks at a screen or a window. It gets pictures as rows of pixels, and says what is in them.

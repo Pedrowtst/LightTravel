@@ -1,11 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The hands on a made-up computer: nothing here moves a real mouse or presses a real key.
 //! Version 0.5 (commit c815b32) wrote all that is in tests/expected.
 
 use std::sync::Arc;
 
-use lightsuit_windows::fake::{BEGAN, Look, Pane};
-use lightsuit_windows::{Area, Desktop, Window};
+use lighttravel_windows::fake::{BEGAN, Look, Pane};
+use lighttravel_windows::{Area, Desktop, Window};
 use serde_json::{Value, json};
 
 use crate::fake::*;
@@ -339,7 +339,7 @@ fn keys(names: &str) -> Vec<String> {
 fn a_real_key_does_not_go_to_the_window_they_have_turned_to() {
     let (fake, hands) = at_work([old_app(), letter(), page()]);
     fake.with(|state| state.held.insert(LEFT));
-    fake.later(0.3, |fake| fake.made.raise(2)); // while Lightsuit waits until they let go of the mouse
+    fake.later(0.3, |fake| fake.made.raise(2)); // while LightTravel waits until they let go of the mouse
     fake.later(0.4, |fake| fake.with(|state| state.held.clear()));
     assert_eq!(hands.press(Window(3), &keys("left")), Ok(Way::Real));
     let fronts = fake.with(|state| {
@@ -359,7 +359,7 @@ fn text_stops_when_they_turn_to_another_window() {
     assert_eq!(sent(&fake, "sends"), 0);
 }
 
-/// Lightsuit has looked what is there, and then waits until they let go of the mouse. But that is how windows are moved.
+/// LightTravel has looked what is there, and then waits until they let go of the mouse. But that is how windows are moved.
 #[test]
 fn a_window_that_they_have_moved_there_gets_nothing() {
     for (moved, let_go) in [(0.3, 0.4), (0.05, 0.1)] {

@@ -1,6 +1,6 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Installing and updating, with small releases of our own from a server on this computer. This test is also each of those
-//! releases: under the name of Lightsuit it is Lightsuit, in the version that the file beside it says.
+//! releases: under the name of LightTravel it is LightTravel, in the version that the file beside it says.
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -16,8 +16,8 @@ use std::{env, thread};
 fn main() -> ExitCode {
     let own = env::current_exe().unwrap();
     match own.file_stem().unwrap().to_str() {
-        Some("lightsuit") => play_lightsuit(&own),
-        Some("lightsuit-mcp") => play_the_connector(&own),
+        Some("lighttravel") => play_lighttravel(&own),
+        Some("lighttravel-mcp") => play_the_connector(&own),
         _ => try_all(),
     }
 }
@@ -55,19 +55,19 @@ fn version_of(own: &Path) -> String {
     fs::read_to_string(own.with_file_name("version.txt")).unwrap()
 }
 
-fn play_lightsuit(own: &Path) -> ExitCode {
+fn play_lighttravel(own: &Path) -> ExitCode {
     let notes = fs::read_to_string(own.with_file_name("NOTICE")).unwrap_or_default();
     if notes.contains("broken") && env::args().any(|word| word == "--try") {
         println!("a part of it is missing");
         return ExitCode::FAILURE;
     }
-    lightsuit::main(version_of(own).leak())
+    lighttravel::main(version_of(own).leak())
 }
 
 fn play_the_connector(own: &Path) -> ExitCode {
     for _ in stdin().lines() {
         println!(
-            r#"{{"jsonrpc": "2.0", "id": 1, "result": {{"serverInfo": {{"name": "lightsuit", "version": "{}"}}}}}}"#,
+            r#"{{"jsonrpc": "2.0", "id": 1, "result": {{"serverInfo": {{"name": "lighttravel", "version": "{}"}}}}}}"#,
             version_of(own)
         );
     }
@@ -78,14 +78,14 @@ fn play_the_connector(own: &Path) -> ExitCode {
 fn package(about: &str) -> Vec<u8> {
     let own = fs::read(env::current_exe().unwrap()).unwrap();
     let files: [(&str, &[u8]); 8] = [
-        ("Lightsuit/lightsuit.exe", &own),
-        ("Lightsuit/lightsuit-mcp.exe", &own),
-        ("Lightsuit/version.txt", about.split(' ').next().unwrap().as_bytes()),
-        ("Lightsuit/assets/lightsuit.ico", b"a picture"),
-        ("Lightsuit/LICENSE", b"free"),
-        ("Lightsuit/NOTICE", about.as_bytes()),
-        ("Lightsuit/README.md", b"read"),
-        ("Lightsuit/THIRD-PARTY.md", b"others"),
+        ("LightTravel/lighttravel.exe", &own),
+        ("LightTravel/lighttravel-mcp.exe", &own),
+        ("LightTravel/version.txt", about.split(' ').next().unwrap().as_bytes()),
+        ("LightTravel/assets/lighttravel.ico", b"a picture"),
+        ("LightTravel/LICENSE", b"free"),
+        ("LightTravel/NOTICE", about.as_bytes()),
+        ("LightTravel/README.md", b"read"),
+        ("LightTravel/THIRD-PARTY.md", b"others"),
     ];
     let (mut zip, mut list) = (vec![], vec![]);
     let number = |number: usize| (number as u32).to_le_bytes();
@@ -101,7 +101,7 @@ fn package(about: &str) -> Vec<u8> {
     zip
 }
 
-// --- a computer with Lightsuit ------------------------------------------------------------------
+// --- a computer with LightTravel ------------------------------------------------------------------
 
 type Files = Arc<Mutex<HashMap<String, Vec<u8>>>>;
 
@@ -123,7 +123,7 @@ impl Computer {
     fn new() -> Computer {
         let temp = fs::canonicalize(env::temp_dir()).unwrap(); // which may have a short name such as RUNNER~1
         let temp = PathBuf::from(temp.to_str().unwrap().trim_start_matches(r"\\?\"));
-        let root = temp.join(format!("lightsuit update {} é", std::process::id()));
+        let root = temp.join(format!("lighttravel update {} é", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("temp")).unwrap();
         let (server, site) = (TcpListener::bind("127.0.0.1:0").unwrap(), Files::default());
@@ -141,12 +141,12 @@ impl Computer {
                 let _ = caller.write_all(head.as_bytes()).and_then(|()| caller.write_all(&data));
             }
         });
-        Computer { home: root.join("Lightsuit"), root, site, address }
+        Computer { home: root.join("LightTravel"), root, site, address }
     }
 
     fn publish(&self, version: &str, about: &str, damaged: bool) {
         let mut data = package(about);
-        let sum = lightsuit::fingerprint(&data);
+        let sum = lighttravel::fingerprint(&data);
         data.truncate(data.len() - if damaged { 9 } else { 0 });
         let told = format!(r#"{{"version": "{version}", "url": "{}/l.zip", "sha256": "{sum}"}}"#, self.address);
         self.site.lock().unwrap().extend([("/l.zip".into(), data), ("/latest.json".into(), told.into())]);
@@ -163,9 +163,9 @@ impl Computer {
     fn start(&self, program: &Path, words: &[&str]) -> Child {
         let mut command = Command::new(program);
         command.args(words).stdin(Stdio::piped()).stdout(Stdio::piped()).current_dir(&self.root);
-        command.env("LIGHTSUIT_PORTABLE", "1").env("LIGHTSUIT_NEWEST", format!("{}/latest.json", self.address));
+        command.env("LIGHTTRAVEL_PORTABLE", "1").env("LIGHTTRAVEL_NEWEST", format!("{}/latest.json", self.address));
         command
-            .env("LIGHTSUIT_FOLDER", &self.home)
+            .env("LIGHTTRAVEL_FOLDER", &self.home)
             .env("TEMP", self.root.join("temp"))
             .env("TMP", self.root.join("temp"));
         command.spawn().unwrap()
@@ -181,32 +181,32 @@ impl Computer {
         let folder = self.root.join("download");
         let _ = fs::remove_dir_all(&folder);
         for (name, data) in [
-            ("lightsuit.exe", fs::read(env::current_exe().unwrap()).unwrap()),
-            ("lightsuit-mcp.exe", fs::read(env::current_exe().unwrap()).unwrap()),
+            ("lighttravel.exe", fs::read(env::current_exe().unwrap()).unwrap()),
+            ("lighttravel-mcp.exe", fs::read(env::current_exe().unwrap()).unwrap()),
             ("version.txt", version.into()),
-            ("assets/lightsuit.ico", b"a picture".into()),
+            ("assets/lighttravel.ico", b"a picture".into()),
             ("LICENSE", vec![]),
             ("NOTICE", vec![]),
             ("README.md", vec![]),
             ("THIRD-PARTY.md", vec![]),
-            ("Install Lightsuit.cmd", vec![]),
+            ("Install LightTravel.cmd", vec![]),
         ] {
             fs::create_dir_all(folder.join(name).parent().unwrap()).unwrap();
             fs::write(folder.join(name), data).unwrap();
         }
-        folder.join("lightsuit.exe")
+        folder.join("lighttravel.exe")
     }
 
     fn program(&self, name: &str) -> PathBuf {
         self.home.join("current").join(name)
     }
 
-    fn lightsuit(&self, words: &[&str]) -> (i32, String) {
-        self.run(&self.program("lightsuit.exe"), words, "")
+    fn lighttravel(&self, words: &[&str]) -> (i32, String) {
+        self.run(&self.program("lighttravel.exe"), words, "")
     }
 
     fn update(&self) -> (i32, String) {
-        self.lightsuit(&["update"])
+        self.lighttravel(&["update"])
     }
 
     fn versions(&self) -> Vec<String> {
@@ -232,31 +232,34 @@ fn last(said: &(i32, String)) -> (i32, &str) {
 
 fn an_update_leaves_the_running_version_alone() {
     let pc = Computer::new();
-    assert_eq!(pc.install("1.0"), (0, "Trying it out\nLightsuit 1.0 is ready. You find it in the Start menu.".into()));
+    assert_eq!(
+        pc.install("1.0"),
+        (0, "Trying it out\nLightTravel 1.0 is ready. You find it in the Start menu.".into())
+    );
     assert_eq!((pc.in_use(), pc.versions()), ("1.0".into(), vec!["1.0".to_string()]));
     fs::write(pc.home.join("data/.env"), "KEY=mine").unwrap();
     let shared = fs::read(pc.home.join("data/host-key")).unwrap();
     assert_eq!(shared.len(), 32);
-    let mut running = pc.start(&pc.program("lightsuit-mcp.exe"), &[]);
+    let mut running = pc.start(&pc.program("lighttravel-mcp.exe"), &[]);
 
     pc.publish("1.1", "1.1", false);
     assert_eq!(
-        pc.lightsuit(&["update", "--check"]).1,
-        format!("Lightsuit 1.1 is out, this is 1.0. {}", "https://github.com/Pedrowtst/lightsuit")
+        pc.lighttravel(&["update", "--check"]).1,
+        format!("LightTravel 1.1 is out, this is 1.0. {}", "https://github.com/Pedrowtst/lightsuit")
     );
     let said = pc.update();
     assert_eq!(
         said,
         (
             0,
-            "Downloading Lightsuit 1.1\nGetting it ready. You can go on working.\nLightsuit 1.1 is ready. \
+            "Downloading LightTravel 1.1\nGetting it ready. You can go on working.\nLightTravel 1.1 is ready. \
         Open it again to use it. AI apps use it after their next start."
                 .into()
         )
     );
     assert_eq!((pc.in_use(), pc.versions()), ("1.1".into(), vec!["1.0".into(), "1.1".to_string()]));
-    assert_eq!(pc.update(), (0, "Lightsuit 1.1 is the newest version.".into()));
-    assert_eq!(pc.lightsuit(&["update", "--check"]), (0, "Lightsuit 1.1 is the newest version.".into()));
+    assert_eq!(pc.update(), (0, "LightTravel 1.1 is the newest version.".into()));
+    assert_eq!(pc.lighttravel(&["update", "--check"]), (0, "LightTravel 1.1 is the newest version.".into()));
 
     pc.publish("1.10", "1.10", false);
     assert_eq!(pc.update().0, 0);
@@ -271,7 +274,7 @@ fn an_update_leaves_the_running_version_alone() {
     assert_eq!(pc.versions(), ["1.10", "1.11"]);
     assert_eq!(fs::read_to_string(pc.home.join("data/.env")).unwrap(), "KEY=mine");
     assert_eq!(fs::read(pc.home.join("data/host-key")).unwrap(), shared);
-    assert_eq!(last(&pc.lightsuit(&["update", "--back"])).0, 0);
+    assert_eq!(last(&pc.lighttravel(&["update", "--back"])).0, 0);
     assert_eq!(pc.in_use(), "1.10");
     assert_eq!(names(&pc.root.join("temp")), Vec::<String>::new(), "it leaves nothing behind");
 }
@@ -298,18 +301,18 @@ fn a_bad_version_changes_nothing() {
 fn installing_the_same_version_again_repairs_it() {
     let pc = Computer::new();
     assert_eq!(pc.install("1.0").0, 0);
-    let icon = pc.home.join("current/assets/lightsuit.ico");
+    let icon = pc.home.join("current/assets/lighttravel.ico");
     fs::write(&icon, "broken").unwrap();
     // The programs, too, even while one of them runs.
-    let mut running = pc.start(&pc.program("lightsuit-mcp.exe"), &[]);
-    let moved = pc.program("lightsuit.exe.moved");
-    fs::rename(pc.program("lightsuit.exe"), &moved).unwrap();
-    fs::write(pc.program("lightsuit.exe"), "broken").unwrap();
+    let mut running = pc.start(&pc.program("lighttravel-mcp.exe"), &[]);
+    let moved = pc.program("lighttravel.exe.moved");
+    fs::rename(pc.program("lighttravel.exe"), &moved).unwrap();
+    fs::write(pc.program("lighttravel.exe"), "broken").unwrap();
     assert_eq!(pc.install("1.0").0, 0);
     assert_eq!(fs::read(icon).unwrap(), b"a picture");
     assert!(running.try_wait().unwrap().is_none());
     let whole = fs::metadata(env::current_exe().unwrap()).unwrap().len();
-    for name in ["lightsuit.exe", "lightsuit-mcp.exe"] {
+    for name in ["lighttravel.exe", "lighttravel-mcp.exe"] {
         assert_eq!(fs::metadata(pc.program(name)).unwrap().len(), whole, "{name}");
     }
     drop(running.stdin.take());
@@ -327,7 +330,7 @@ fn only_one_update_at_a_time() {
     fs::create_dir_all(&pc.home).unwrap();
     let lock = OpenOptions::new().read(true).append(true).create(true).open(pc.home.join("update.lock")).unwrap();
     File::try_lock(&lock).unwrap();
-    assert_eq!(pc.install("1.0"), (1, "Another update of Lightsuit is already running.".into()));
+    assert_eq!(pc.install("1.0"), (1, "Another update of LightTravel is already running.".into()));
     drop(lock);
     assert_eq!(pc.install("1.0").0, 0);
 }
@@ -337,29 +340,29 @@ fn what_it_says_when_nobody_answers() {
     assert_eq!(pc.install("1.0").0, 0);
     assert_eq!(pc.update(), (1, "GitHub did not have an answer (404). Try again later.".into()));
     pc.site.lock().unwrap().insert("/latest.json".into(), "<html>".into());
-    assert_eq!(pc.update(), (1, "Lightsuit could not reach GitHub to look for a new version.".into()));
+    assert_eq!(pc.update(), (1, "LightTravel could not reach GitHub to look for a new version.".into()));
     let odd = r#"{"version": "../../x", "url": "https://x", "sha256": "0"}"#;
     pc.site.lock().unwrap().insert("/latest.json".into(), odd.into());
     assert_eq!(pc.update(), (1, "GitHub's answer about the newest version makes no sense.".into()));
     pc.publish("1.1", "1.1", false);
     pc.site.lock().unwrap().remove("/l.zip");
     assert_eq!(last(&pc.update()), (1, "The download broke off. Try again."));
-    assert_eq!(pc.lightsuit(&["update", "--back"]), (1, "There is no earlier version to go back to.".into()));
-    assert_eq!(pc.lightsuit(&["update", "--check", "--back"]).0, 2);
+    assert_eq!(pc.lighttravel(&["update", "--back"]), (1, "There is no earlier version to go back to.".into()));
+    assert_eq!(pc.lighttravel(&["update", "--check", "--back"]).0, 2);
     assert_eq!(pc.in_use(), "1.0");
 }
 
 /// 2 is a program with windows, 3 is one for a console, which Windows opens for it.
 fn it_opens_no_black_window() {
-    let data = fs::read(env!("CARGO_BIN_EXE_lightsuit")).unwrap();
+    let data = fs::read(env!("CARGO_BIN_EXE_lighttravel")).unwrap();
     assert_eq!(data[u32::from_le_bytes(data[0x3C..0x40].try_into().unwrap()) as usize + 92], 2);
 }
 
 fn the_finished_program_says_who_it_is() {
     let pc = Computer::new();
-    let program = Path::new(env!("CARGO_BIN_EXE_lightsuit"));
+    let program = Path::new(env!("CARGO_BIN_EXE_lighttravel"));
     let own = env!("CARGO_PKG_VERSION");
-    assert_eq!(pc.run(program, &["--version"], ""), (0, format!("Lightsuit {own}")));
+    assert_eq!(pc.run(program, &["--version"], ""), (0, format!("LightTravel {own}")));
     let (code, said) = pc.run(program, &["update"], "");
     assert!(code == 1 && said.contains("git pull"), "{said}");
 }
@@ -368,9 +371,9 @@ fn removing_deletes_only_its_own_things() {
     let pc = Computer::new();
     assert_eq!(pc.install("1.0").0, 0);
     fs::write(pc.home.join("holiday.jpg"), "not ours").unwrap();
-    assert_eq!(last(&pc.run(&pc.program("lightsuit.exe"), &["remove"], "n\n")), (1, "Nothing has changed."));
-    let said = pc.run(&pc.program("lightsuit.exe"), &["remove"], "y\n");
-    assert_eq!(last(&said), (0, "Lightsuit is gone. AI apps notice when they are opened again."));
+    assert_eq!(last(&pc.run(&pc.program("lighttravel.exe"), &["remove"], "n\n")), (1, "Nothing has changed."));
+    let said = pc.run(&pc.program("lighttravel.exe"), &["remove"], "y\n");
+    assert_eq!(last(&said), (0, "LightTravel is gone. AI apps notice when they are opened again."));
     let end = Instant::now() + Duration::from_secs(60);
     while names(&pc.home).len() > 1 && Instant::now() < end {
         thread::sleep(Duration::from_millis(100));

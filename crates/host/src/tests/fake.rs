@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A made-up computer. Its windows follow the rules of real ones, and it draws a picture of each. The hands only write
 //! down what they are asked to do.
 
@@ -10,16 +10,16 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
-use lightsuit_bar::talk::{self, Answer, Command, Drive, Event, Kind};
-use lightsuit_eyes::{Control, Item, Shot, Unseen};
-use lightsuit_hands::{No, Opened, Step, Way};
-use lightsuit_judge::{Apart, Choice, Judge, Map as Ruler, Trouble};
-use lightsuit_policy::{is_letter, names_a_terminal};
-use lightsuit_reflex::program::Played;
-use lightsuit_reflex::{Act, Find, Limits as Bounds, Refused, Run};
-use lightsuit_script::{Map, Script};
-use lightsuit_sight::{Image, Picture};
-use lightsuit_windows::{Area, Listed, Window};
+use lighttravel_bar::talk::{self, Answer, Command, Drive, Event, Kind};
+use lighttravel_eyes::{Control, Item, Shot, Unseen};
+use lighttravel_hands::{No, Opened, Step, Way};
+use lighttravel_judge::{Apart, Choice, Judge, Map as Ruler, Trouble};
+use lighttravel_policy::{is_letter, names_a_terminal};
+use lighttravel_reflex::program::Played;
+use lighttravel_reflex::{Act, Find, Limits as Bounds, Refused, Run};
+use lighttravel_script::{Map, Script};
+use lighttravel_sight::{Image, Picture};
+use lighttravel_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 
 use crate::desk::{LIMITS, Limits, Session};
@@ -103,7 +103,7 @@ impl Pane {
     }
 
     fn is_ours(&self) -> bool {
-        ["Lightsuit", "Lightsuit Canvas"].contains(&self.title.trim()) && self.kind.starts_with("Qt")
+        ["LightTravel", "LightTravel Canvas"].contains(&self.title.trim()) && self.kind.starts_with("Qt")
     }
 
     fn takes_clicks(&self) -> bool {

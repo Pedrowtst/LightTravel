@@ -1,12 +1,12 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Clicks that need a thought: a quick model decides what the rule of the AI in charge calls for, by the words in an
 //! area or by its picture.
 
 use std::sync::Arc;
 
-use lightsuit_eyes::Item;
-use lightsuit_judge::{Apart, Choice, Judge, Map};
-use lightsuit_sight::Image;
+use lighttravel_eyes::Item;
+use lighttravel_judge::{Apart, Choice, Judge, Map};
+use lighttravel_sight::Image;
 
 use crate::questions::{Question, Questions};
 use crate::words::{Beside, lay_out};

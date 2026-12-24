@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Who developed Lightsuit. That stays in every copy of it.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Who developed LightTravel. That stays in every copy of it.
 //!
 //! The licence allows almost everything: use it, change it, share it, sell it. In return it asks (section 4) that the
-//! lines with the developer's name stay in the files. So whoever builds Lightsuit has the build look for them first, and
+//! lines with the developer's name stay in the files. So whoever builds LightTravel has the build look for them first, and
 //! the finished program looks once more each time it starts. A copy that has lost them says so and goes no further.
 //!
 //! Only the files listed in credit.txt are looked at. What others add to a version of their own carries their own names.
@@ -10,10 +10,10 @@
 use std::fs;
 use std::path::Path;
 
-pub const LINE: &str = "Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.";
-pub const GONE: &str = "This copy of Lightsuit no longer says who developed it. Its licence does not allow that, so it goes no \
-                        further.\n\nLightsuit was developed by Pedro. The original: https://github.com/Pedrowtst/lightsuit";
-const SEAL: u64 = 0x4E5A_98A2_19D4_B756;
+pub const LINE: &str = "LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.";
+pub const GONE: &str = "This copy of LightTravel no longer says who developed it. Its licence does not allow that, so it goes no \
+                        further.\n\nLightTravel was developed by Pedro. The original: https://github.com/Pedrowtst/lightsuit";
+const SEAL: u64 = 0xBD35_5621_3774_14C1;
 
 const fn seal_of(text: &str) -> u64 {
     let (bytes, mut seal, mut i) = (text.as_bytes(), 0xCBF2_9CE4_8422_2325, 0);
@@ -24,7 +24,7 @@ const fn seal_of(text: &str) -> u64 {
     seal
 }
 
-const _: () = assert!(seal_of(LINE) == SEAL, "This copy of Lightsuit no longer says who developed it.");
+const _: () = assert!(seal_of(LINE) == SEAL, "This copy of LightTravel no longer says who developed it.");
 
 /// Whether this program still says so itself.
 #[allow(dead_code)] // the build script does not need it
@@ -32,7 +32,7 @@ pub fn is_there() -> bool {
     seal_of(std::hint::black_box(LINE)) == SEAL
 }
 
-/// The first of Lightsuit's files that no longer names its developer. A version of somebody else may do without some.
+/// The first of LightTravel's files that no longer names its developer. A version of somebody else may do without some.
 #[allow(dead_code)] // the finished program has none of them any more
 pub fn lost<'a>(root: &Path, files: &'a str) -> Option<&'a str> {
     let names_nobody = |file: &&str| {
@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn so_do_the_tools_the_trials_and_the_pages() {
-        let mut found = vec!["Cargo.toml".to_owned(), "Install Lightsuit.cmd".to_owned()];
+        let mut found = vec!["Cargo.toml".to_owned(), "Install LightTravel.cmd".to_owned()];
         for folder in ["assets", "docs", "tests", "tools", ".github/workflows"] {
             files(&root().join(folder), &["ps1", "sh", "html", "yml"], &mut found);
         }
@@ -92,7 +92,7 @@ mod tests {
         let read = |name: &str| fs::read_to_string(root().join(name)).unwrap().replace("\r\n", "\n");
         let readme = read("README.md");
         assert!(readme[..900].contains(r#"Developed by <a href="https://github.com/Pedrowtst"><b>Pedro</b></a>"#));
-        assert!(readme.split("## Licence").nth(1).unwrap().contains("Lightsuit was developed by [Pedro]"));
+        assert!(readme.split("## Licence").nth(1).unwrap().contains("LightTravel was developed by [Pedro]"));
         assert!(read("NOTICE").starts_with(LINE));
         assert!(read("LICENSE")[..200].contains("Version 2.0, January 2004"));
         assert!(["'LICENSE'", "'NOTICE'"].iter().all(|name| read("tools/pack.ps1").contains(name)));

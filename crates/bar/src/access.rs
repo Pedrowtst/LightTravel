@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What people get who do not see the bar: its words, its buttons and its field, through the interface
 //! that Windows has for screen readers.
 //!
@@ -190,7 +190,7 @@ impl IRawElementProviderSimple_Impl for Whole_Impl {
         let hears = if self.shared.told().hears { "The microphone is on" } else { "The microphone is off" };
         Ok(match property {
             UIA_ControlTypePropertyId => VARIANT::from(UIA_PaneControlTypeId.0),
-            UIA_NamePropertyId => VARIANT::from("Lightsuit desktop assistant"),
+            UIA_NamePropertyId => VARIANT::from("LightTravel desktop assistant"),
             UIA_FullDescriptionPropertyId | UIA_HelpTextPropertyId => VARIANT::from(hears),
             _ => VARIANT::default(),
         })

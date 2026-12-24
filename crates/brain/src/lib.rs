@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What thinks for Lightsuit's own assistant: a model that hears what the person wants, sees what is on their screen, and
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What thinks for LightTravel's own assistant: a model that hears what the person wants, sees what is on their screen, and
 //! says what to do next.
 //!
 //! It answers in pieces, and every piece counts. The title of a task shows while the model still writes, and a step is

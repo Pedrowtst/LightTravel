@@ -1,6 +1,6 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit-host"
+name = "lighttravel-host"
 description = "The one process that owns the desktop, the bar and the rules, for every AI app"
 version.workspace = true
 edition.workspace = true
@@ -9,16 +9,16 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-lightsuit-bar = { path = "../bar" }
-lightsuit-eyes = { path = "../eyes" }
-lightsuit-hands = { path = "../hands" }
-lightsuit-judge = { path = "../judge" }
-lightsuit-policy = { path = "../policy" }
-lightsuit-reflex = { path = "../reflex" }
-lightsuit-script = { path = "../script" }
-lightsuit-settings = { path = "../settings" }
-lightsuit-sight = { path = "../sight" }
-lightsuit-windows = { path = "../windows" }
+lighttravel-bar = { path = "../bar" }
+lighttravel-eyes = { path = "../eyes" }
+lighttravel-hands = { path = "../hands" }
+lighttravel-judge = { path = "../judge" }
+lighttravel-policy = { path = "../policy" }
+lighttravel-reflex = { path = "../reflex" }
+lighttravel-script = { path = "../script" }
+lighttravel-settings = { path = "../settings" }
+lighttravel-sight = { path = "../sight" }
+lighttravel-windows = { path = "../windows" }
 serde_json.workspace = true
 
 [dependencies.windows]
@@ -36,7 +36,7 @@ features = [
 ]
 
 [dev-dependencies]
-lightsuit-web = { path = "../web" } # for examples/goals.rs, which asks a model
+lighttravel-web = { path = "../web" } # for examples/goals.rs, which asks a model
 
 [dev-dependencies.windows] # for the tests with real windows, and the browser in examples/goals.rs
 workspace = true

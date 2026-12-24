@@ -1,6 +1,6 @@
-# How Lightsuit works
+# How LightTravel works
 
-An AI model has no eyes, no hands and no place on a computer. Lightsuit is the suit it puts on: it shows the
+An AI model has no eyes, no hands and no place on a computer. LightTravel is the suit it puts on: it shows the
 AI a window, gives it a mouse and a keyboard of its own, and shows you what it does. This page explains how,
 without any code. The table at the end says where to find each part in the source.
 
@@ -10,16 +10,16 @@ flowchart LR
     B["ChatGPT, Cursor<br>and others"] --> C
     C["Connector<br>(speaks MCP)"] -->|"private line on<br>this computer"| L
     Y(["You"]) -->|"Allow, Stop"| L
-    L["Lightsuit<br>one for the whole desktop"] --> W["The window<br>the AI works in"]
+    L["LightTravel<br>one for the whole desktop"] --> W["The window<br>the AI works in"]
     L --> G["The glass bar<br>and the light"]
     L <-->|"only for reflexes"| Q["Quick model"]
 ```
 
-**There is one Lightsuit for the whole desktop, however many AI apps you use.** Each AI app starts a small
-connector, which does nothing but pass messages on. The rules live in Lightsuit itself, so no app can get
+**There is one LightTravel for the whole desktop, however many AI apps you use.** Each AI app starts a small
+connector, which does nothing but pass messages on. The rules live in LightTravel itself, so no app can get
 around them. The line between the two is protected by a key that only your Windows user can read.
 
-If you only use it through an AI app, you never have to open Lightsuit. It starts when the app needs it, and
+If you only use it through an AI app, you never have to open LightTravel. It starts when the app needs it, and
 leaves again some minutes after the last one is gone.
 
 ## Four abilities
@@ -31,10 +31,10 @@ big model costs seconds.
 |---|---|
 | `look` | A picture of the window, with a numbered list of everything in it that has a name. Or one part of it in full detail, with its exact colours |
 | `act` | Up to 40 steps in a row: open, focus, click, type, press or hold a key, scroll, draw, wait. It stops at the first one that fails, and returns the new picture |
-| `react` | Something that Lightsuit goes on doing by itself until time is up: a rule for the quick model, a colour to click, or a small program that the AI has written |
+| `react` | Something that LightTravel goes on doing by itself until time is up: a rule for the quick model, a colour to click, or a small program that the AI has written |
 | `show` | Circles, arrows and notes on your screen, without clicking anything |
 
-Targets have names: *click "Save"*. Lightsuit finds the place, waits up to four seconds for it to appear, and
+Targets have names: *click "Save"*. LightTravel finds the place, waits up to four seconds for it to appear, and
 looks at it once more right before the click. If the place has changed since the AI saw it, there is no click.
 
 ## How it sees
@@ -42,23 +42,23 @@ looks at it once more right before the click. If the place has changed since the
 - **The window it works in**, through Windows' own way to record a single window. That also works while other
   windows cover it, and it can never show anything but this window.
 - **Dialogs and menus**, such as "Save as". Many versions of Windows do not let other programs record them. There
-  Lightsuit asks the window to print itself, which takes some milliseconds more and is just as private.
+  LightTravel asks the window to print itself, which takes some milliseconds more and is just as private.
 - **The whole screen**, only when the AI starts or asks for it, straight from the graphics card.
-- **Once the program is done.** After a step, Lightsuit waits until the window stops moving. But a program that is busy
-  with saving, for example, stands still as well. So Lightsuit also asks Windows whether it takes messages again. If that
+- **Once the program is done.** After a step, LightTravel waits until the window stops moving. But a program that is busy
+  with saving, for example, stands still as well. So LightTravel also asks Windows whether it takes messages again. If that
   takes longer than five seconds, the AI is told that the picture may be old, and does not do the same thing twice.
 - **Names and places** of buttons and fields come from the interface that Windows has for screen readers. Where
   a program tells nothing, Windows' own text recognition reads the picture. Both happen on your computer.
 
 ## How it clicks without taking your mouse
 
-Windows has one mouse pointer and one keyboard for everybody. So Lightsuit does not use them. Windows
-programs learn about clicks through messages, and Lightsuit sends these messages directly to the window
+Windows has one mouse pointer and one keyboard for everybody. So LightTravel does not use them. Windows
+programs learn about clicks through messages, and LightTravel sends these messages directly to the window
 the AI works in. Your pointer stays where it is, and so does the window in front.
 
 Programs are built in different ways, so there are three ways to do it:
 
-| How the program is built | How Lightsuit works in it | Takes |
+| How the program is built | How LightTravel works in it | Takes |
 |---|---|---:|
 | Chrome, Edge, Firefox, everything made like Chrome (such as Discord and VS Code), Qt, classic Windows programs | It sends the click or the key as a message | under 1 ms |
 | WPF and the apps of Windows 10 and 11 | It uses the button itself, through the interface for screen readers | 35 to 80 ms |
@@ -71,9 +71,9 @@ Two things that sound like details, and are not:
 - **A key stays down for 40 milliseconds.** Many small games look at the keyboard only once for each picture. Of
   20 keys that went up again at once, such a game saw none, and from 10 milliseconds on it saw all 20.
 - **A line must not carry anything away.** Where something can be dragged, the same movement would pick it up and
-  drop it where *your* mouse is. Lightsuit notices that, puts the thing back and tells the AI.
+  drop it where *your* mouse is. LightTravel notices that, puts the thing back and tells the AI.
 
-**When both of you want the same window**, you go first. Lightsuit waits until you have finished, up to 20
+**When both of you want the same window**, you go first. LightTravel waits until you have finished, up to 20
 seconds, and then tells the AI. Text never goes to a window that you have used since the AI last saw it.
 
 **When your windows cover the one it works in**, it works on. Browsers put a page to sleep once nobody can
@@ -84,7 +84,7 @@ and goes back to its place afterwards.
 
 A big model is clever and slow: one answer takes seconds. For a game, a quiz or a queue, that is too late. So
 the work is shared. The big model says **what** to do, once: "The first line is a question. Click the right
-answer." From then on, a small and quick model decides for every new screen, and Lightsuit clicks.
+answer." From then on, a small and quick model decides for every new screen, and LightTravel clicks.
 
 - It reads the words in one area, or looks at a picture of it, only when something has changed there.
 - The quick model has to choose from what is really there. It cannot invent a place.
@@ -94,7 +94,7 @@ answer." From then on, a small and quick model decides for every new screen, and
 
 ## Programs that the AI writes itself
 
-A rule needs somebody who knows it. In a game that the AI has never seen, nobody does. So Lightsuit helps it to find
+A rule needs somebody who knows it. In a game that the AI has never seen, nobody does. So LightTravel helps it to find
 out like a person would. With the one word `explore()` it presses the arrow keys and Space for a moment each, moves
 its mouse, and compares what is on the screen. In a game with falling drops, the AI gets this after ten seconds:
 
@@ -115,7 +115,7 @@ down: nothing moved; “Hearts:” looks different.
 left: #8b4fd8 58x64 went left by 88 to 358,295.
 ```
 
-Then the AI writes its own reflex, and Lightsuit runs it about a hundred times a second, on your computer, without
+Then the AI writes its own reflex, and LightTravel runs it about a hundred times a second, on your computer, without
 any model and without any cost. For the falling drops it can look like this:
 
 ```python
@@ -151,12 +151,12 @@ four pictures from while it ran.
 
 **AIs count in different ways.** Some name a place in pixels, others from 0 to 1000, whatever the size of the picture.
 Telling them does not help: the cheapest model we tried gave the same wrong place four times in a row. So when
-Lightsuit notices that an AI counts like that, its pictures are exactly 1000 x 1000 from then on, and both ways to
+LightTravel notices that an AI counts like that, its pictures are exactly 1000 x 1000 from then on, and both ways to
 count are the same.
 
 **What such a program can do is little, on purpose:**
 
-- It looks like Python, but Lightsuit reads and runs it itself. It knows no files, no internet and no other
+- It looks like Python, but LightTravel reads and runs it itself. It knows no files, no internet and no other
   programs, and there is no way from it to any of them.
 - It sees only the one window it was started in, and acts only there.
 - The card that asks you names the keys it can press. It cannot press any others. If Enter or Delete is among them,
@@ -170,14 +170,14 @@ The bar, the cards and the notes bend and blur what is really behind them, at th
 The helmet is home for the AI's light: when it works, the light leaves the helmet and flies to the place
 where it clicks, and when it is done, it comes home. An empty helmet means that somebody is out working.
 
-Lightsuit is left out of every screenshot and recording, or the AI would see its own notes. That is
+LightTravel is left out of every screenshot and recording, or the AI would see its own notes. That is
 why the [film and the pictures](../README.md) had to be drawn, with the same code that draws the real thing.
 
 During films, games and presentations in full screen, nothing of it shows, and questions wait until you are done.
 
 ## Rules that no AI can change
 
-- Nothing happens before you press **Allow**. Lightsuit knows real clicks from its own, so an AI cannot press it.
+- Nothing happens before you press **Allow**. LightTravel knows real clicks from its own, so an AI cannot press it.
 - Holding **Esc**, or pressing it four times quickly, stops the AI. So does **Stop** in the bar.
 - If the bar goes away for any reason, the AI loses its hands: what nobody can see must not happen.
 - Terminals, the Run box and typing into the Start menu are out of reach, and so is every script or program file
@@ -195,7 +195,7 @@ name *current* lead to it. That is why an update cannot break what you have, and
 Not because of the model. In [the grid test](tests.md#the-test-from-the-skydive-page), a hit takes 553 ms with a model
 and 14 ms without one, so nearly all of the time goes to the model and to the way there and back. No language changes that.
 
-But Lightsuit should be there the moment you need it, and take next to nothing from your computer while it waits. In Rust it
+But LightTravel should be there the moment you need it, and take next to nothing from your computer while it waits. In Rust it
 is one program and a small connector, and nothing has to be fetched while it is installed. On a machine at GitHub, which has
 no graphics card:
 
@@ -208,7 +208,7 @@ no graphics card:
 | Memory while it waits | 28 MB |
 | The first answer to an AI app | 7 ms |
 
-[Working on Lightsuit](working-on-it.md) has the rules by which it stays like that.
+[Working on LightTravel](working-on-it.md) has the rules by which it stays like that.
 
 ## Where to find it in the source
 
@@ -225,7 +225,7 @@ and [crates/trial](../crates/trial) works in real programs.
 | Reflexes and the quick model | `reflex`, `sight`, `judge` |
 | Programs that the AI writes | `script` is the language, `reflex/src/program` is what they can see and do, `sight/src/explore.rs` finds out what moves when |
 | The bar, the glass and the notes | `bar` |
-| Talking to Lightsuit yourself | `voice` |
+| Talking to LightTravel yourself | `voice` |
 | The way to the internet | `web` |
 | The matching game | `app/src/pairs.rs` |
 | Who developed it | `app/src/credit.rs`: a copy whose files no longer say so can neither be built nor started |

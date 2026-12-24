@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What a person can set, where everything of Lightsuit lies, and what this computer is like.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What a person can set, where everything of LightTravel lies, and what this computer is like.
 
 #[cfg(windows)]
 mod about;
@@ -29,7 +29,7 @@ pub struct Settings {
     pub data: PathBuf,
     pub gemini_key: String,
     pub claude_key: String,
-    /// What thinks for Lightsuit's own assistant, what writes down what the person says to it, and what talks with them.
+    /// What thinks for LightTravel's own assistant, what writes down what the person says to it, and what talks with them.
     pub brain_model: String,
     pub ears_model: String,
     pub talk_model: String,
@@ -81,7 +81,7 @@ impl Settings {
         Settings { browser: browser(settings.browser), may_hear, talks, ..settings }
     }
 
-    /// The keys that the person has given Lightsuit itself. Whoever starts it with GEMINI_API_KEY set to nothing wants none
+    /// The keys that the person has given LightTravel itself. Whoever starts it with GEMINI_API_KEY set to nothing wants none
     /// at all.
     #[cfg(windows)]
     fn take_kept_keys(&mut self) {
@@ -96,7 +96,7 @@ impl Settings {
         }
     }
 
-    /// Whether there is anything that can think for Lightsuit's own assistant.
+    /// Whether there is anything that can think for LightTravel's own assistant.
     pub fn has_a_key(&self) -> bool {
         !self.gemini_key.is_empty() || !self.claude_key.is_empty()
     }
@@ -104,7 +104,7 @@ impl Settings {
     /// From now on, also after a new start. Only an answer of the person may lead here.
     pub fn allow_to_hear(&mut self) -> io::Result<()> {
         self.may_hear = true;
-        fs::write(self.data.join(MAY_HEAR), "The person has allowed Lightsuit to use the microphone.\r\n")
+        fs::write(self.data.join(MAY_HEAR), "The person has allowed LightTravel to use the microphone.\r\n")
     }
 
     /// From now on it talks, or it writes, also after a new start.
@@ -112,7 +112,7 @@ impl Settings {
         self.talks = talks;
         let file = self.data.join(TALKS);
         if talks {
-            return fs::write(file, "Lightsuit answers aloud. Without this file it writes.\r\n");
+            return fs::write(file, "LightTravel answers aloud. Without this file it writes.\r\n");
         }
         fs::remove_file(file).or_else(|why| if why.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(why) })
     }
@@ -125,9 +125,9 @@ impl Settings {
             file.iter().find_map(|(other, value)| value.clone().filter(|_| other.eq_ignore_ascii_case(name)))
         };
         let of = |name: &str| outside(name).or_else(|| in_file(name));
-        // Files from before the product was called Lightsuit still work.
+        // Files from before the product was called LightTravel still work.
         let set =
-            |name: &str| ["LIGHTSUIT", "NOCA_LIVE", "NOCA"].iter().find_map(|before| of(&format!("{before}_{name}")));
+            |name: &str| ["LIGHTTRAVEL", "NOCA_LIVE", "NOCA"].iter().find_map(|before| of(&format!("{before}_{name}")));
         let word = |name: &str, default: &str| strip(&set(name).unwrap_or(default.into())).to_owned();
         let filled =
             |name: &str, default: &str| Some(word(name, default)).filter(|w| !w.is_empty()).unwrap_or(default.into());
@@ -163,7 +163,7 @@ fn strip(text: &str) -> &str {
     text.trim_matches(is_space)
 }
 
-/// The one that somebody has chosen, or one that Lightsuit knows.
+/// The one that somebody has chosen, or one that LightTravel knows.
 fn browser(chosen: Option<PathBuf>) -> Option<PathBuf> {
     let folder = |name: &str| env::var_os(name).map(PathBuf::from);
     let programs = folder("ProgramFiles").unwrap_or(r"C:\Program Files".into());
@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn settings_from_before_the_name_still_work() {
-        let set = [("NOCA_LIVE_VOICE", "Old"), ("NOCA_QUICK_MODEL", "old-quick"), ("LIGHTSUIT_VOICE", "New")];
+        let set = [("NOCA_LIVE_VOICE", "Old"), ("NOCA_QUICK_MODEL", "old-quick"), ("LIGHTTRAVEL_VOICE", "New")];
         let outside = |name: &str| set.iter().find(|(other, _)| *other == name).map(|(_, value)| value.to_string());
         let settings = Settings::read("", outside);
         assert_eq!((&*settings.voice, &*settings.quick_model), ("New", "old-quick"));
@@ -188,7 +188,7 @@ mod tests {
 
     #[test]
     fn whether_it_talks_stays_that_way() {
-        let data = env::temp_dir().join(format!("lightsuit-talks-{}", std::process::id()));
+        let data = env::temp_dir().join(format!("lighttravel-talks-{}", std::process::id()));
         fs::create_dir_all(&data).unwrap();
         let (mut settings, file) = (Settings { data: data.clone(), ..Settings::default() }, data.join(TALKS));
         for talks in [false, true, true, false, false] {

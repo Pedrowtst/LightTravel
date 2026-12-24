@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Lightsuit's programs as cargo has built them, and what Windows knows about those that run.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! LightTravel's programs as cargo has built them, and what Windows knows about those that run.
 
 use std::ffi::OsStr;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
@@ -19,15 +19,15 @@ use windows::core::{Error, HSTRING, PWSTR};
 use crate::patience::{Done, lost};
 
 /// What an AI app starts. It starts the host by itself, as on any computer.
-pub const CONNECTOR: &str = "lightsuit-mcp.exe";
-pub const BAR: &str = "lightsuit-bar.exe";
+pub const CONNECTOR: &str = "lighttravel-mcp.exe";
+pub const BAR: &str = "lighttravel-bar.exe";
 /// check, pairs and so on.
-pub const COMMANDS: &str = "lightsuit.exe";
+pub const COMMANDS: &str = "lighttravel.exe";
 
-/// A host of its own, also while Lightsuit is open.
-const PIPE: &str = r"\\.\pipe\lightsuit-pairs-race";
+/// A host of its own, also while LightTravel is open.
+const PIPE: &str = r"\\.\pipe\lighttravel-pairs-race";
 
-/// Lightsuit's programs, and what they get to know from this one.
+/// LightTravel's programs, and what they get to know from this one.
 pub struct Programs {
     folder: PathBuf,
     told: Vec<(&'static str, String)>,
@@ -40,7 +40,7 @@ impl Programs {
         if let Some(missing) = [CONNECTOR, BAR, COMMANDS].iter().find(|name| !folder.join(name).is_file()) {
             return lost(format!("{missing} is not there yet. Build it first: cargo build --release --bins"));
         }
-        Ok(Programs { folder, told: vec![("LIGHTSUIT_PIPE", PIPE.into())] })
+        Ok(Programs { folder, told: vec![("LIGHTTRAVEL_PIPE", PIPE.into())] })
     }
 
     pub fn tell(&mut self, name: &'static str, value: String) {

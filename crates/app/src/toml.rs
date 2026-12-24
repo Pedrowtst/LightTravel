@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Reads TOML, only to see that a change to somebody's settings has changed nothing else in them. It accepts and refuses
 //! what TOML 1.0 does. Numbers and dates stay as they are written, because they are only compared.
 
@@ -425,7 +425,7 @@ mod tests {
     /// Another reader of this format gave the answers.
     #[test]
     fn it_reads_and_refuses_as_recorded() {
-        let file = std::env::var("LIGHTSUIT_TOML").map(|file| std::fs::read_to_string(file).unwrap()); // a larger one
+        let file = std::env::var("LIGHTTRAVEL_TOML").map(|file| std::fs::read_to_string(file).unwrap()); // a larger one
         let file = file.unwrap_or_else(|_| include_str!("../tests/expected/toml.json").into());
         let asked: Vec<(String, Value)> = serde_json::from_str(&file).unwrap();
         assert!(asked.len() > 300);

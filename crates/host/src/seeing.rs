@@ -1,13 +1,13 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What an AI gets to see: the window it works in or the whole screen, a list of what is in it, and what it is made of.
 
 use std::sync::Arc;
 use std::thread;
 
-use lightsuit_bar::talk::State;
-use lightsuit_eyes::{Control, Item, Shot, Unseen};
-use lightsuit_sight::{Image, Picture, changed, made_of, name, same_spot};
-use lightsuit_windows::{Area, Listed, Window};
+use lighttravel_bar::talk::State;
+use lighttravel_eyes::{Control, Item, Shot, Unseen};
+use lighttravel_sight::{Image, Picture, changed, made_of, name, same_spot};
+use lighttravel_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 
 use crate::asked::{Done, No, first, halt, is_there, numbers, rounded, strip, text};
