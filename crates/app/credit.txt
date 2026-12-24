@@ -160,6 +160,7 @@ crates/settings/src/lib.rs
 crates/settings/src/log.rs
 crates/settings/src/place.rs
 crates/sight/Cargo.toml
+crates/sight/src/aim.rs
 crates/sight/src/colors.rs
 crates/sight/src/explore.rs
 crates/sight/src/find.rs
