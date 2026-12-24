@@ -811,7 +811,10 @@ impl Agent {
                 self.goes_on();
             }
             What::News(Tells::Ponders(about)) => {
-                work.ponders = about;
+                // Before something has happened, nobody knows whether this becomes more than an answer. Then it only flickers.
+                if !work.title.is_empty() {
+                    work.ponders = about;
+                }
                 self.goes_on();
             }
             What::News(Tells::Thinks) => self.goes_on(),
