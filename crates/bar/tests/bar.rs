@@ -161,6 +161,26 @@ fn the_assistant_asks_before_it_acts() {
 }
 
 #[test]
+fn it_says_what_it_thinks_about() {
+    let mut p = Person::new(true);
+    p.bar.set_status("ACTING", "Planning the outline of the cow");
+    assert_eq!((p.bar.view, &*p.bar.field.placeholder), (View::Ready, "Planning the outline of the cow"));
+    // Also between two steps, when the desk still says what all of it is about.
+    p.bar.set_drive(Drive { title: "Draw a cow".into(), ..drive(State::Working, "") });
+    assert_eq!(p.bar.name(), "Planning the outline of the cow");
+    let wide = p.bar.label().w;
+    p.bar.set_status("ACTING", "Draw a cow");
+    assert_eq!(p.bar.name(), "Draw a cow");
+    assert!(p.bar.label().w < wide, "and it is only as wide as that");
+    p.bar.set_drive(Drive::default());
+    p.bar.set_status("READY", "");
+    assert_eq!((p.bar.view, &*p.bar.field.placeholder), (View::Ready, "Ask anything"));
+    // What an AI app does has its own name.
+    p.bar.set_drive(Drive { title: "Read the news".into(), ..drive(State::Working, "") });
+    assert_eq!(p.bar.name(), "Read the news");
+}
+
+#[test]
 fn the_list_of_apps_and_the_key() {
     let mut p = Person::new(false);
     assert_eq!(p.bar.view, View::Hidden);

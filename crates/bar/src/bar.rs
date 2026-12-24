@@ -234,6 +234,8 @@ pub struct Bar {
     apps_note: String,
     asked: Vec<bool>, // for each app, whether its button waits for an answer
 
+    /// What LightTravel's own assistant does or thinks about right now, in a few words.
+    about: String,
     pub view: View,
     pub place: (i32, i32), // of its stage, a part of the screen that is wider than any bar
     pub bar: Rect,         // and where the bar is in there
@@ -287,6 +289,7 @@ impl Bar {
             news: Default::default(),
             apps_note: String::new(),
             asked: vec![],
+            about: String::new(),
             view: View::Hidden,
             place: (screen.center().0 - STAGE_WIDTH / 2, screen.y),
             bar: Rect::default(),
@@ -388,6 +391,7 @@ impl Bar {
         }
         if !secret {
             self.field.placeholder = match (self.listens.as_str(), self.mic_on) {
+                _ if !self.about.is_empty() => self.about.clone(), // they can still write something else over it
                 ("", true) => "Talk or type".to_owned(),
                 ("", false) => "Ask anything".to_owned(),
                 (who, _) => format!("Tell {who} what to do"),
@@ -596,6 +600,7 @@ impl Bar {
     pub fn name(&self) -> &str {
         match (self.drive.title.as_str(), self.drive.who.as_str()) {
             _ if self.view == View::Voice => "Listening",
+            _ if !self.about.is_empty() => &self.about,
             ("", "" | OURS) => {
                 if self.speaks {
                     "Talking"
@@ -1227,6 +1232,8 @@ impl Bar {
     pub fn set_status(&mut self, state: &str, detail: &str) {
         self.busy = matches!(state, "ACTING" | "SPEAKING" | "APPROVAL" | "THINKING");
         self.speaks = state == "SPEAKING";
+        self.about = if state == "ACTING" { detail.to_owned() } else { String::new() };
+        self.dress();
         if state == "ERROR" {
             self.trouble = if detail.is_empty() { "LightTravel lost its connection" } else { detail }.to_owned();
         } else if matches!(state, "LISTENING" | "ACTING") {
