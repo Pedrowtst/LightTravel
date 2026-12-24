@@ -91,6 +91,8 @@ version on, updates come by themselves again.
   there. A key that it holds down stays down.
 - An AI that learns a game is also told about a new score when something has moved just above it or left of it.
 - After its program, an AI is told what still moves by itself. Before, it could take a game for over that went on.
+- In a program, `numbers([left, top, right, bottom])` gives the numbers that stand there. Before, it gave back those four, so a
+  program that wanted to know its points always got the same.
 - When a model names a field of a picture, the click lands on the thing in it. Before, it went to the middle, also where there
   was nothing.
 - An AI that had named nearly the whole window got a wrong hint about how it counts places.

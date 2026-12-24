@@ -16,7 +16,7 @@ const TRIES: usize = 6; // that somebody quick has, before somebody cleverer tak
 const FAILS: usize = 2; // and how many of them may go wrong
 const TALK: usize = 170; // letters. What is longer is an answer, and not only talk before a call
 const TITLE: usize = 40; // letters, too
-const KEPT: usize = 1200; // letters of what came of a call, in a record
+const KEPT: usize = 4000; // letters of what came of a call, in a record
 const FEW: usize = 2; // steps, after which nobody has to look whether they worked. With more, one can go wrong without a word
 /// For a model that takes its request for done. Measured on 24 December 2026 with 40 looks at real programs: it always went on
 /// when something was missing, and never said a word when nothing was. Without this, it summed up in most cases what it had done.

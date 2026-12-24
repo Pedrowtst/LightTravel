@@ -128,7 +128,10 @@ The typical time is the middle one. Together the runs cost 2.32 dollars.
   Nine of ten games were won without losing one first. After three bites the tenth one was lost, but by then it knew the
   rules, and it won the next one with all three hearts. [The whole log](runs/fox-15-claude-sonnet-5-6.txt).
 - **The rain has to be tried.** Nobody says which colour counts. So the first 40 seconds usually went into finding out, and the next
-  round brought the points. Three games needed no second round, and arrangement 13 took five.
+  round brought the points. Three games needed no second round. Arrangement 13 took five, and that was LightTravel's fault: its
+  word `numbers()` for programs, asked for the numbers in an area, gave back the place of that area. So the points were always
+  50, and the second round taught Sonnet nothing. It noticed that by itself and read them in another way. Now `numbers()`
+  reads what stands there.
 - **It does an office job like a careful person.** It sorted the Spanish invoices by amount, counted both "open" and "overdue"
   as not paid, sent one reminder to the right customer, and had the sum right to the cent, ten times.
   [One of them, step by step](runs/office-13-claude-sonnet-5-6.txt). At the restaurant it allowed only the cookies that are needed.
