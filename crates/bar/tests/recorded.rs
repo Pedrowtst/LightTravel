@@ -49,6 +49,14 @@ fn springs_move_alike() {
     }
 }
 
+#[test]
+fn a_movement_that_may_take_no_time_ends_where_it_should() {
+    let mut spring = Spring::new(5.0, 0.0, 0.95);
+    spring.goal = 80.0;
+    (0..30).for_each(|_| _ = spring.step(1.0 / 240.0, 0.15));
+    assert_eq!((spring.x, spring.v), (80.0, 0.0));
+}
+
 fn area(v: &Value) -> Area {
     let n = numbers(v);
     Area::new(n[0], n[1], n[2], n[3])

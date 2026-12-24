@@ -7,6 +7,7 @@ use std::ops::Index;
 use crate::glass::Shape;
 
 const AT_REST: f64 = 0.15; // close and slow enough to stop drawing
+const AT_ONCE: f64 = 0.01; // as short as a movement can be. With none at all, it would be nowhere from then on
 
 #[derive(Clone, Copy, Debug)]
 pub struct Spring {
@@ -29,7 +30,7 @@ impl Spring {
             (self.x, self.v) = (self.goal, 0.0);
             return false;
         }
-        let (w, z) = (TAU / self.response, self.damping.min(0.999));
+        let (w, z) = (TAU / self.response.max(AT_ONCE), self.damping.min(0.999));
         let wd = w * (1.0 - z * z).sqrt();
         let (fade, c, s) = ((-z * w * dt).exp(), (wd * dt).cos(), (wd * dt).sin());
         let v = self.v;
