@@ -4,7 +4,7 @@
 //! The AI in charge is clever but needs seconds for each answer. It states a rule once, and a quick model applies that
 //! rule to whatever the screen shows next: to the words in it, or to the picture itself. Gemini Decision 2 is the default,
 //! because it weighs the options instead of writing text. The open models that do the same run on a person's own graphics
-//! card, where no way to anywhere costs time. Claude works as well, and any chat model behind an OpenAI-style address.
+//! card, where no way to anywhere costs time. Any chat model behind an OpenAI-style address works too.
 
 mod chat;
 mod decide;
@@ -99,25 +99,14 @@ pub trait Judge: Send + Sync {
 
 /// The quick model from the settings, or nothing when there is not one yet.
 pub fn judge_of(settings: &Settings) -> Option<Arc<dyn Judge>> {
-    let Settings { quick_url: url, quick_model: model, quick_key, gemini_key, claude_key, .. } = settings;
-    let key = match url.as_str() {
-        "" if is_claude(model) => claude_key,
-        "" => gemini_key,
-        _ => quick_key,
-    };
+    let Settings { quick_url: url, quick_model: model, quick_key, gemini_key, .. } = settings;
+    let key = if url.is_empty() { gemini_key } else { quick_key };
     (!url.is_empty() || !key.is_empty()).then(|| judge_at(url, model, key))
 }
 
-/// Claude, by its name alone.
-pub fn is_claude(model: &str) -> bool {
-    model.starts_with("claude")
-}
-
-/// The quick model at an address, or without one the model of Google or of Anthropic.
+/// The quick model at an address, or without one the model of Google.
 pub fn judge_at(url: &str, model: &str, key: &str) -> Arc<dyn Judge> {
-    if url.is_empty() && is_claude(model) {
-        Arc::new(chat::Chat::claude(model, key))
-    } else if url.is_empty() {
+    if url.is_empty() {
         Arc::new(decide::Decider::gemini(key, model))
     } else if url.ends_with("/systemone") {
         Arc::new(decide::Decider::local(url, model, key))
