@@ -25,9 +25,8 @@ glass and the light are LightTravel's own. The paint program is made up, because
 recording.</sub>
 
 > [!IMPORTANT]
-> **This page describes version 0.6, which is being tried out right now.** Its source is on the branch
-> [`rust-hear`](https://github.com/Pedrowtst/LightTravel/tree/rust-hear). The download is still 0.5, from when LightTravel was called
-> Lightsuit. It looks different, and it does not have the assistant from the film yet.
+> **This page and the code are version 0.6, which is being tried out right now.** The download is still 0.5, from when
+> LightTravel was called Lightsuit. It looks different, and it does not have the assistant from the film yet.
 > **It is a beta:** it works on the computer it was made on and on a test machine at GitHub.
 > [You can help find out](#a-lot-is-still-to-be-tested) whether it works on yours.
 
