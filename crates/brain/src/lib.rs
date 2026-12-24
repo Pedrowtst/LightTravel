@@ -8,6 +8,7 @@
 mod claude;
 mod errand;
 mod gemini;
+mod memory;
 mod pieces;
 mod steps;
 #[cfg(test)]
@@ -21,7 +22,11 @@ use serde_json::Value;
 pub use claude::{Claude, VERSION as CLAUDE_VERSION};
 pub use errand::{Done, End, Errand, Hands, News};
 pub use gemini::Gemini;
-pub use words::instructions;
+pub use words::{instructions, replies};
+
+/// What a model calls when it has something to say. With every other of its replies, it has nothing to say.
+pub const ANSWER: &str = "answer";
+const SILENT: [&str; 2] = ["hear_on", "stay_silent"];
 
 /// As much of what a server says as anybody wants to read in a log.
 fn first(words: &str) -> String {
@@ -31,7 +36,8 @@ fn first(words: &str) -> String {
 /// Seconds before another try.
 const PAUSES: [f64; 3] = if cfg!(test) { [0.01; 3] } else { [0.4, 1.5, 4.0] };
 
-/// Asks a server, and hands on what comes back in pieces. The function says false to end it.
+/// Asks a server, and hands on what comes back in pieces. The function says false to end it. While nothing comes, it gets an
+/// empty piece now and then, because the person can go on speaking or end it at any moment.
 pub trait Wire: Send + Sync {
     fn ask(&self, path: &str, body: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<Reply, String>;
 }
@@ -70,6 +76,8 @@ pub enum Said {
     About(String),
     /// One whole step of a call that is not whole yet: the number of the call, and of the step in it.
     Step(usize, usize, Value),
+    /// Nothing yet. This only asks whether anybody still wants to know.
+    Nothing,
 }
 
 /// Something a model wants done.

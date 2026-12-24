@@ -7,11 +7,11 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::memory::Memory;
 use crate::pieces::Events;
 use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire, first};
 
 const PICTURES: usize = 3; // Google asks the full price for old ones each time
-const REMEMBERED: usize = 12; // sentences of a conversation that has been tidied up
 
 pub struct Gemini {
     wire: Arc<dyn Wire>,
@@ -22,7 +22,7 @@ pub struct Gemini {
     talk: Vec<Value>,
     /// The calls that nobody has answered yet: the number and the tool.
     open: Vec<(String, String)>,
-    said: Vec<(&'static str, String)>,
+    memory: Memory,
     calls: usize,
 }
 
@@ -44,14 +44,14 @@ impl Gemini {
             model: model.to_owned(),
             path: format!("/v1beta/models/{model}:streamGenerateContent?alt=sse"),
             behind: format!(
-                r#", "systemInstruction": {}, "tools": [{}], "generationConfig": {}}}"#,
+                r#", "systemInstruction": {}, "tools": [{}], "toolConfig": {{"functionCallingConfig": {{"mode": "ANY"}}}}, "generationConfig": {}}}"#,
                 json!({"parts": [{"text": instructions}]}),
                 json!({"functionDeclarations": tools.collect::<Vec<_>>()}),
                 json!({"thinkingConfig": {"thinking_level": level}}),
             ),
             talk: vec![],
             open: vec![],
-            said: vec![],
+            memory: Memory::default(),
             calls: 0,
         }
     }
@@ -96,13 +96,8 @@ fn result(id: &str, tool: &str, parts: Vec<Part>) -> Vec<Value> {
 impl Mind for Gemini {
     fn hear(&mut self, parts: Vec<Part>) {
         let mut all: Vec<_> = self.open.drain(..).flat_map(|(id, tool)| result(&id, &tool, vec![])).collect();
-        if self.talk.is_empty() && !self.said.is_empty() {
-            let lines: Vec<_> = self.said.iter().map(|(who, what)| format!("{who}: {what}")).collect();
-            all.push(json!({"text": format!("What was said before:\n{}", lines.join("\n"))}));
-        }
-        if let Some(Part::Words(words)) = parts.iter().rev().find(|part| matches!(part, Part::Words(_))) {
-            self.said.push(("The person", words.clone()));
-        }
+        let before = self.memory.hears(&parts).filter(|_| self.talk.is_empty());
+        all.extend(before.map(|before| json!({"text": before})));
         all.extend(parts.into_iter().map(part));
         self.push(all);
     }
@@ -123,6 +118,10 @@ impl Mind for Gemini {
             let (mut parts, mut thought, mut events) = (vec![], Thought::default(), Events::default());
             let (mut told, mut stopped, mut calls) = (false, false, self.calls);
             let reply = self.wire.ask(&self.path, &body, &mut |piece| {
+                if piece.is_empty() {
+                    stopped = !tell(Said::Nothing);
+                    return !stopped;
+                }
                 events.add(piece, |event| {
                     let used = &event["usageMetadata"];
                     let count = |name: &str| used[name].as_u64().unwrap_or(0);
@@ -163,10 +162,7 @@ impl Mind for Gemini {
                 Ok(reply) if reply.status == 200 && !parts.is_empty() => {
                     self.calls = calls;
                     self.open = thought.calls.iter().map(|call| (call.id.clone(), call.tool.clone())).collect();
-                    if thought.calls.is_empty() && !thought.words.trim().is_empty() {
-                        self.said.push(("You", thought.words.trim().to_owned()));
-                    }
-                    self.said.drain(..self.said.len().saturating_sub(REMEMBERED));
+                    self.memory.thinks(&thought);
                     self.talk.push(json!({"role": "model", "parts": parts}));
                     return Ok(thought);
                 }

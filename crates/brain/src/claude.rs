@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::memory::Memory;
 use crate::pieces::Events;
 use crate::steps::Steps;
 use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire, first};
@@ -21,7 +22,6 @@ const MOST: u32 = 8000; // tokens of one thought
 const PICTURES: usize = 8; // with more than that, all but the newest go,
 const KEPT: usize = 2; // which are so many
 const SHORT: usize = 240; // letters that stay of what a step said long ago
-const REMEMBERED: usize = 12; // sentences of a conversation that has been tidied up
 
 pub struct Claude {
     wire: Arc<dyn Wire>,
@@ -32,8 +32,7 @@ pub struct Claude {
     talk: Vec<Value>,
     /// The calls that nobody has answered yet.
     open: Vec<String>,
-    /// Who said what, without anything from the screen.
-    said: Vec<(&'static str, String)>,
+    memory: Memory,
 }
 
 impl Claude {
@@ -47,23 +46,24 @@ impl Claude {
                 "eager_input_streaming": true,
             })
         });
-        let (thinks, effort) = match thinking {
-            "low" | "medium" | "high" => (json!({"type": "adaptive"}), thinking),
-            _ => (json!({"type": "disabled"}), "low"),
+        // It always has to choose what to do. When it may write, it comments on everything it hears.
+        let (thinks, effort, choice) = match thinking {
+            "low" | "medium" | "high" => (json!({"type": "adaptive"}), thinking, "auto"), // it cannot do both
+            _ => (json!({"type": "disabled"}), "low", "any"),
         };
         let system = json!([{"type": "text", "text": instructions, "cache_control": {"type": "ephemeral"}}]);
         Claude {
             wire,
             model: model.to_owned(),
             before: format!(
-                r#"{{"model": {}, "max_tokens": {MOST}, "stream": true, "thinking": {thinks}, "output_config": {{"effort": "{effort}"}}, "tools": {}, "system": {system}, "messages": "#,
+                r#"{{"model": {}, "max_tokens": {MOST}, "stream": true, "thinking": {thinks}, "output_config": {{"effort": "{effort}"}}, "tool_choice": {{"type": "{choice}", "disable_parallel_tool_use": true}}, "tools": {}, "system": {system}, "messages": "#,
                 json!(model),
                 json!(tools.collect::<Vec<_>>()),
             ),
             behind: "}".to_owned(),
             talk: vec![],
             open: vec![],
-            said: vec![],
+            memory: Memory::default(),
         }
     }
 
@@ -146,13 +146,8 @@ fn block(part: Part) -> Option<Value> {
 impl Mind for Claude {
     fn hear(&mut self, parts: Vec<Part>) {
         let mut content: Vec<Value> = self.open.drain(..).map(|id| result(&id, vec![], true)).collect();
-        if self.talk.is_empty() && !self.said.is_empty() {
-            let lines: Vec<_> = self.said.iter().map(|(who, what)| format!("{who}: {what}")).collect();
-            content.push(json!({"type": "text", "text": format!("What was said before:\n{}", lines.join("\n"))}));
-        }
-        if let Some(Part::Words(words)) = parts.iter().rev().find(|part| matches!(part, Part::Words(_))) {
-            self.said.push(("The person", words.clone()));
-        }
+        let before = self.memory.hears(&parts).filter(|_| self.talk.is_empty());
+        content.extend(before.map(|before| json!({"type": "text", "text": before})));
         content.extend(parts.into_iter().filter_map(block));
         self.push(content);
     }
@@ -171,6 +166,10 @@ impl Mind for Claude {
         loop {
             let (mut hears, mut events, mut told) = (Hears::default(), Events::default(), false);
             let reply = self.wire.ask(PATH, &body, &mut |piece| {
+                if piece.is_empty() {
+                    hears.stopped = !tell(Said::Nothing);
+                    return !hears.stopped;
+                }
                 events.add(piece, |event| {
                     hears.event(&event, &mut |said| {
                         told = true;
@@ -184,10 +183,7 @@ impl Mind for Claude {
                     None if hears.is_over => {
                         let (thought, content) = hears.through()?;
                         self.open = thought.calls.iter().map(|call| call.id.clone()).collect();
-                        if !thought.words.trim().is_empty() && thought.calls.is_empty() {
-                            self.said.push(("You", thought.words.trim().to_owned()));
-                        }
-                        self.said.drain(..self.said.len().saturating_sub(REMEMBERED));
+                        self.memory.thinks(&thought);
                         if !content.is_empty() {
                             self.talk.push(json!({"role": "assistant", "content": content}));
                         }

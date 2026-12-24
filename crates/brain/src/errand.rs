@@ -9,7 +9,7 @@ use std::thread;
 
 use serde_json::{Value, json};
 
-use crate::{Call, Mind, Outcome, Part, Said, Thought, Trouble, Used};
+use crate::{ANSWER, Call, Mind, Outcome, Part, SILENT, Said, Thought, Trouble, Used};
 
 const ROUNDS: usize = 60; // of thinking for one request. Whoever needs more goes round in circles
 const TALK: usize = 170; // letters. What is longer is an answer, and not only talk before a call
@@ -122,7 +122,7 @@ impl Errand<'_> {
     pub fn run(&mut self, words: &str, mut seen: Vec<Part>) -> End {
         seen.push(Part::Words(words.to_owned()));
         self.mind.hear(seen);
-        let mut breaks = 0;
+        let (mut breaks, mut acted) = (0, false);
         for _ in 0..ROUNDS {
             if (self.stopped)() {
                 return End::Stopped;
@@ -161,6 +161,28 @@ impl Errand<'_> {
                 self.mind.hear(hears);
                 continue;
             }
+            if let [reply] = &thought.calls[..]
+                && let Some(words) = said_in(reply)
+            {
+                // It has something to say, or nothing. Then it is their turn, unless they have said more meanwhile.
+                let more = (self.more)();
+                if more.is_empty() {
+                    return match (words.is_empty(), acted) {
+                        (true, true) => End::Done,
+                        (true, false) => End::Nothing,
+                        (false, _) => {
+                            (self.tell)(News::Words(words));
+                            End::Answered
+                        }
+                    };
+                }
+                let unseen = vec![Part::Words("They have gone on before they could see that.".into())];
+                let outcome = Outcome { id: reply.id.clone(), tool: reply.tool.clone(), parts: unseen, failed: false };
+                let hears = self.hands.look().into_iter().chain(more.into_iter().map(Part::Words));
+                self.mind.learn(vec![outcome], hears.collect());
+                continue;
+            }
+            acted = true;
             let finished = thought.calls.iter().any(|call| finishes(call));
             let (outcomes, halted) = self.carry_out(thought.calls, begun);
             let failed = outcomes.iter().any(|outcome| outcome.failed);
@@ -209,7 +231,7 @@ impl Errand<'_> {
                         // It fails when a step has failed, and then the others do not count either.
                         first_acts = steps.as_ref().is_some_and(|steps| steps.send(step).is_ok());
                     }
-                    Said::Step(..) => {}
+                    Said::Step(..) | Said::Nothing => {}
                 }
                 !stopped() && (acting.is_some() || !has_more())
             });
@@ -239,6 +261,12 @@ impl Errand<'_> {
                     done
                 }
                 _ if skip => told("Not done, because something before it went wrong or the person said more.", true),
+                (Some(_), None) if let Some(words) = said_in(&call) => {
+                    if !words.is_empty() {
+                        (self.tell)(News::Words(words));
+                    }
+                    told("They see it.", false)
+                }
                 (None, None) => told("INVALID_JSON: that call could not be read. Send it again.", true),
                 (Some(args), None) => {
                     (self.tell)(News::Acts);
@@ -257,6 +285,15 @@ fn finishes(call: &Call) -> bool {
     let Some(args) = &call.args else { return false };
     let steps = args["steps"].as_array().into_iter().flatten();
     args["finished"] == json!(true) || steps.last().is_some_and(|step| step["finished"] == json!(true))
+}
+
+/// What the model says to them with this, which can be nothing. Nothing at all when it wants something done.
+fn said_in(call: &Call) -> Option<String> {
+    if SILENT.contains(&call.tool.as_str()) {
+        return Some(String::new());
+    }
+    let text = call.args.as_ref().and_then(|args| args["text"].as_str()).unwrap_or_default();
+    (call.tool == ANSWER).then(|| text.trim().to_owned())
 }
 
 fn told(words: &str, failed: bool) -> Done {

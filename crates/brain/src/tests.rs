@@ -34,7 +34,7 @@ impl Wire for Server {
         }
         for part in says.as_bytes().chunks(37) {
             sleep(self.pause);
-            if !piece(part) {
+            if !piece(&[]) || !piece(part) {
                 break;
             }
         }
@@ -246,6 +246,7 @@ fn a_request_is_done_in_one_go() {
     assert_eq!(scene.told(), [News::Title("Paint".into())], "a title, and not a word of what they see anyway");
     let asked = &scene.heard()[0];
     assert_eq!((&asked["thinking"]["type"], &asked["output_config"]["effort"]), (&json!("disabled"), &json!("low")));
+    assert_eq!(asked["tool_choice"], json!({"type": "any", "disable_parallel_tool_use": true}));
     assert_eq!(asked["tools"][0]["input_schema"], json!({"type": "object"}));
     assert_eq!(asked["system"][0]["cache_control"]["type"], "ephemeral");
     let hears = asked["messages"][0]["content"].as_array().unwrap();
@@ -410,7 +411,61 @@ fn old_pictures_go_in_one_sweep() {
     scene.mind.hear(vec![Part::Words("and now".into())]);
     let _ = scene.mind.think(&mut |_| true);
     let sent = scene.heard().pop().unwrap()["messages"].to_string();
-    assert!(sent.contains("What was said before") && sent.contains("request 11") && !sent.contains("P11"));
+    assert!(sent.contains("What was before") && sent.contains("request 11") && !sent.contains("P11"));
+}
+
+#[test]
+fn it_says_something_or_nothing_and_never_in_between() {
+    let answer = Tool("t1", "answer", r#"{"text": " Canberra. "}"#);
+    let mut scene = Scene::new(&[
+        (200, claude(&[answer], "tool_use")),
+        (200, claude(&[Tool("t2", "stay_silent", "{}")], "tool_use")),
+        (200, claude(&[Tool("t3", "hear_on", "")], "tool_use")),
+    ]);
+    assert_eq!(scene.run("what is the capital of australia"), End::Answered);
+    assert_eq!(scene.told(), [News::Words("Canberra.".into())]);
+    scene.news.lock().unwrap().clear();
+    scene.mind.tidy();
+    assert_eq!((scene.run("oh, I see"), scene.run("and what is the")), (End::Nothing, End::Nothing));
+    assert_eq!((scene.told(), scene.did()), (vec![], vec![]));
+    let before = scene.heard()[1]["messages"][0]["content"][0]["text"].clone();
+    assert_eq!(before, "What was before:\nThe person: what is the capital of australia\nYou: Canberra.");
+
+    // Once it has done something, silence means that this was all.
+    let look = r#"{"about": "Paint", "steps": [{"do": "open", "target": "Paint"}]}"#;
+    let mut scene = Scene::new(&[
+        (200, claude(&[Tool("t1", "act", look)], "tool_use")),
+        (200, claude(&[Tool("t2", "stay_silent", "{}")], "tool_use")),
+    ]);
+    assert_eq!(scene.run("open paint"), End::Done);
+
+    // What they say before they could see the answer comes first.
+    let mut scene = Scene::new(&[
+        (200, claude(&[Tool("t1", "answer", r#"{"text": "Of what?"}"#)], "tool_use")),
+        (200, claude(&[Tool("t2", "answer", r#"{"text": "Canberra."}"#)], "tool_use")),
+    ]);
+    scene.more.lock().unwrap().push("of australia".into());
+    assert_eq!(scene.run("what is the capital"), End::Answered);
+    assert_eq!(scene.told(), [News::Words("Canberra.".into())]);
+}
+
+#[test]
+fn nobody_waits_for_a_thought_that_is_not_wanted_any_more() {
+    let mut scene = Scene::new(&[]);
+    let server = Arc::new(Server {
+        says: Mutex::new([(200, claude(&[Tool("t1", "act", OPEN)], "tool_use"))].into()),
+        pause: Duration::from_millis(20),
+        ..Default::default()
+    });
+    scene.mind = Claude::new(server, "claude-haiku-5-5", "quick", "Be good.", &json!([]));
+    scene.mind.hear(vec![Part::Words("open".into())]);
+    let mut asked = 0;
+    let thought = scene.mind.think(&mut |said| {
+        asked += 1;
+        assert_eq!(said, Said::Nothing, "nothing has come yet");
+        asked < 2
+    });
+    assert_eq!((thought, asked), (Err(Trouble::Stopped), 2));
 }
 
 #[test]
@@ -447,6 +502,7 @@ fn gemini_does_the_same() {
     assert!(!news.lock().unwrap().iter().any(|news| matches!(news, News::Words(_))));
     let heard = server.heard.lock().unwrap();
     assert_eq!(heard[1]["contents"][1]["parts"][1]["thoughtSignature"], "s", "as Google wants it back");
+    assert_eq!(heard[0]["toolConfig"]["functionCallingConfig"]["mode"], "ANY");
     let reply = &heard[1]["contents"][2]["parts"][0]["functionResponse"];
     assert_eq!((&reply["name"], reply.get("id")), (&json!("show"), None));
 }
