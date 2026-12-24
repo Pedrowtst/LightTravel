@@ -123,7 +123,8 @@ the difference is *when*:
   the whole conversation: "make the legs longer" is easy for whoever knows where it has drawn them.
 - **Whoever speaks to it gets an answer, and nobody else.** A small model of its own hears each sentence and decides in half
   a second whom it is for. "Good night" is for LightTravel, "no mum, I am eating later" is not. When it cannot tell,
-  LightTravel answers. Half a sentence gets a few seconds more, and then it asks for the rest. We have measured that with 199
+  LightTravel answers. Half a sentence gets a few seconds more, and then it asks for the rest. Whoever tells what they think
+  is not interrupted: a mere remark gets one sentence, and only after three seconds of silence. We have measured that with 199
   sentences: 99 of 100 that were for LightTravel got their answer, and 90 of 100 that were not were left alone.
 - **You see what it hears.** Your words stand in the bar while you say them.
 - **A remark does not stop its hand.** While it works, somebody else listens and decides in half a second whether what you

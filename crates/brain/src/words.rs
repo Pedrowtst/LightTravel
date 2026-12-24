@@ -94,7 +94,7 @@ pub fn replies(has_better: bool) -> Vec<Value> {
     let others = [
         json!({
             "name": ANSWER,
-            "description": "Writes a short text on their screen, because they speak to you: the answer to a question, a friendly word back to \"hello\", \"good night\", \"thank you\" or small talk, what you can do, or that you are there and hear them. Or it asks the one thing that you need and that only they can know.",
+            "description": "Writes a short text on their screen, because they speak to you: the answer to a question, a friendly word back to \"hello\", \"good night\", \"thank you\" or small talk, what you can do, or that you are there and hear them. When they only say what they think, one short warm sentence about just that, without a question or an offer. Or it asks the one thing that you need and that only they can know.",
             "inputSchema": {"type": "object", "properties": {"text": {"type": "string", "description": text}}, "required": ["text"]},
         }),
         json!({

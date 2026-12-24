@@ -628,12 +628,13 @@ fn it_knows_whom_somebody_talks_to() {
         scene.server.says.lock().unwrap().push_back((200, claude(&[Tool("t", kind, "{}")], "tool_use")));
         Whom::of(&mut scene.mind, "Good night.", &|| false).unwrap()
     };
-    let kinds = ["for_it", "for_somebody_else", "for_themselves", "breaks_off", "something else"];
-    assert_eq!(kinds.map(&mut whom), [Whom::It, Whom::Others, Whom::Others, Whom::Nobody, Whom::It]);
+    let kinds = ["for_it", "only_a_remark", "for_somebody_else", "for_themselves", "breaks_off", "something else"];
+    let whoms = [Whom::It, Whom::Remark, Whom::Others, Whom::Others, Whom::Nobody, Whom::It];
+    assert_eq!(kinds.map(&mut whom), whoms);
     let heard = scene.heard();
     assert_eq!(heard[0]["messages"].as_array().unwrap().len(), 1, "it hears each sentence with an empty head");
     assert_eq!(heard[4]["messages"].as_array().unwrap().len(), 1);
-    assert_eq!(Whom::tools().as_array().unwrap().len(), 4);
+    assert_eq!(Whom::tools().as_array().unwrap().len(), 5);
     let no = r#"{"error": {"type": "authentication_error", "message": "invalid x-api-key"}}"#;
     scene.server.says.lock().unwrap().push_back((401, no.into()));
     let said = Whom::of(&mut scene.mind, "Hello?", &|| false);

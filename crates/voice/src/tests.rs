@@ -635,6 +635,24 @@ fn an_answer_to_its_question_is_for_it() {
 }
 
 #[test]
+fn nobody_is_interrupted_who_tells_what_they_think() {
+    let scene = heard(settings(), vec![says("Oh."), says("I see."), says("I am sorry.")]);
+    lock(&scene.world.whom).extend(["only_a_remark", "only_a_remark", "only_a_remark"]);
+    let line = scene.line(1);
+    let mut all = String::new();
+    for (i, more) in ["It is not smart.", "It does not listen.", "Others are better."].iter().enumerate() {
+        scene.speaks(20);
+        all = format!("{all} {more}").trim().to_owned();
+        line.drafts(&all);
+        scene.pauses(2.2);
+        scene.until(more, |world| lock(&world.judged).len() == i + 1);
+        assert_eq!(scene.wrote(), "", "they may have more to say");
+    }
+    scene.pauses(1.0);
+    scene.until("one answer to all of it", |_| scene.wrote() == "I am sorry.");
+}
+
+#[test]
 fn what_is_for_somebody_else_gets_no_answer() {
     let scene = heard(settings(), vec![says("I do not eat."), acts("The letter", &["Letter"], true)]);
     lock(&scene.world.whom).push_back("for_somebody_else");

@@ -33,7 +33,7 @@ use crate::live::{self, from_base64};
 use crate::sound::{Ear, OpensSound, Silence, Sound};
 use crate::speech::{BLOCK_S, Heard, LISTENS, Speech, TALKS, is_unfinished, is_whole};
 use crate::turn::{
-    ANSWERS, ASKS, FADES, LOOKS, NO_WORD, PASSES_ON, SLOW, Turn, WRITES, is_enough, is_the_same, patience,
+    ANSWERS, ASKS, FADES, LOOKS, NO_WORD, PASSES_ON, REMARKS, SLOW, Turn, WRITES, is_enough, is_the_same, patience,
 };
 
 const CONNECT_S: f64 = 12.0;
@@ -118,6 +118,7 @@ impl Said {
     fn is_for_it(&self, quiet: f64) -> bool {
         match self.whom {
             Some(Whom::It) => true,
+            Some(Whom::Remark) => quiet >= REMARKS,
             Some(Whom::Others) => false,
             // It was only half a sentence, and the rest of it does not come. Then anybody would ask for it.
             Some(Whom::Nobody) | None => quiet >= ASKS,

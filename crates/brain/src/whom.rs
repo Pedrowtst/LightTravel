@@ -5,7 +5,8 @@
 //! A mind that has to act, to answer and to judge this as well does it badly: of 40 sentences for it, it took 2 for its own. So
 //! small ears decide only this, at the same time and without a picture. Measured on 24 December 2026 with 199 sentences, 50 of
 //! them never seen before: they were right with 307 of 314 that were for LightTravel, with 88 of 98 that were not, and with all
-//! 36 that broke off, after 0.6 seconds. Without the examples, “Tell Ana that I love it” was for Ana. And with “I want you to”
+//! 36 that broke off, after 0.6 seconds. Remarks came later: whoever tells what they think of something wants no answer in the
+//! middle of that. Without the examples, “Tell Ana that I love it” was for Ana. And with “I want you to”
 //! as the only one that begins like that, every whole sentence that did was taken for half of one.
 
 use serde_json::{Value, json};
@@ -24,20 +25,27 @@ const WHO: &str = "\
     “Avisa o João que eu chego às nove”: for_it.\n\
     “The one from yesterday”: for_it, because it has asked which one.\n\
     “Lucas”: for_it, for the same reason.\n\
-    “Wow, look at that horse!”: for_it, because it has drawn it.\n\
+    “Wow, look at that horse!”: only_a_remark.\n\
+    “These programs never understand what I mean”: only_a_remark.\n\
     “Good evening”: for_it.\n\
     “That did nothing”: for_it.\n\
+    “No, that is not right”: for_it.\n\
     “Honey, have you seen my keys?”: for_somebody_else.\n\
     “So she told me to come back on Monday”: for_somebody_else.\n\
     “Hmm, what was that again”: for_themselves.\n\
     “I want you to close this window”: for_it, because it is whole.\n\
     “I want you to”: breaks_off.\n\
     “Can you look for the”: breaks_off.";
-const KINDS: [(&str, Whom, &str); 4] = [
+const KINDS: [(&str, Whom, &str); 5] = [
     (
         "for_it",
         Whom::It,
         "They talk to LightTravel, or nothing shows that they talk to anybody else. Whatever can be done on a computer is for it, such as painting or opening something, and also to tell, ask, answer, write or send somebody something, because it does that for them by mail or chat. Also a mere \"hello?\", \"yes\", \"not that one\", \"nice\", \"why don't you answer\", \"see you tomorrow\", or a name.",
+    ),
+    (
+        "only_a_remark",
+        Whom::Remark,
+        "They want nothing and ask nothing. They only say what they think or feel, such as an opinion, praise, a complaint in general, or how it goes, to LightTravel or to nobody in particular.",
     ),
     (
         "for_somebody_else",
@@ -59,6 +67,8 @@ const KINDS: [(&str, Whom, &str); 4] = [
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Whom {
     It,
+    /// It, or nobody in particular. They want nothing, and whoever tells more than one thing does not want to be interrupted.
+    Remark,
     /// Somebody else, or themselves.
     Others,
     /// The sentence is not finished, so nobody knows.

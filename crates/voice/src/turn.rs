@@ -19,6 +19,7 @@ const MAYBE: f64 = 1.5; // or something that can be one,
 const PART: f64 = 2.4; // or half of one
 pub const WRITES: f64 = 1.4; // it writes an answer. Nobody wants to read while they speak
 pub const SLOW: f64 = 2.0; // the bar shows that it works, although nothing has come of it yet
+pub const REMARKS: f64 = 3.0; // it says something to a mere remark. Whoever tells what they think has more to tell
 pub const ASKS: f64 = 3.5; // it asks for the rest of half a sentence
 pub const ANSWERS: f64 = 20.0; // what they say is no answer to a question of LightTravel any more
 pub const FADES: f64 = 6.0; // the bar does not show their words any more
