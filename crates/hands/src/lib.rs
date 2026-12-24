@@ -25,7 +25,7 @@ pub use hands::{Controls, Hands};
 pub use lighttravel_windows::MARKER;
 pub use open::{Opened, address, full_name};
 pub use watch::HumanWatch;
-pub use way::way_along;
+pub use way::{way_along, way_through};
 
 use lighttravel_windows::Window;
 

@@ -11,6 +11,7 @@
 
 use std::cell::Cell;
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 
 use lighttravel_eyes::Reader;
@@ -34,6 +35,7 @@ const AGAIN_S: f64 = 0.034; // and how often
 const APART_S: f64 = 0.025; // between two presses of one key, or they would look like a single long one
 const TURNED_S: f64 = 0.1; // until an app has surely heard that its window is no longer in front
 const PICTURE_S: f64 = 0.017; // most apps take in one place of the mouse for each picture they draw
+const CROSSINGS: usize = 4; // times that a drawing goes on after the person has moved their mouse through it
 
 const WINDOWS_KEYS: [u16; 2] = [0x5B, 0x5C];
 const ENTER: u16 = 0x0D;
@@ -99,6 +101,7 @@ struct State {
     up: Option<Later>,                 // brings up what tap() has pressed
     tapped: u16,                       // which key that was,
     again: Arc<Mutex<f64>>,            // and when it may be pressed again
+    rested: Option<((i32, i32), f64)>, // where their mouse was put back after a drawing, and since when it had rested there
 }
 
 /// The AI's own mouse and keyboard, beside the person's. From any thread, but one action at a time.
@@ -108,6 +111,7 @@ pub struct Hands {
     controls: Arc<dyn Controls>,
     stopped: Arc<dyn Fn() -> bool + Send + Sync>,
     home: Mutex<HashSet<u32>>,
+    wanted: AtomicBool,
     state: Mutex<State>,
 }
 
@@ -132,7 +136,13 @@ impl Hands {
         controls: Arc<dyn Controls>,
         stopped: Asks,
     ) -> Hands {
-        Hands { on, watch, controls, stopped: stopped.into(), home: Default::default(), state: Default::default() }
+        let (home, wanted, state) = Default::default();
+        Hands { on, watch, controls, stopped: stopped.into(), home, wanted, state }
+    }
+
+    /// The person has asked LightTravel itself for what comes now, so they want to see it.
+    pub fn is_wanted(&self, wanted: bool) {
+        self.wanted.store(wanted, SeqCst);
     }
 
     /// The processes of the app that the AI lives in.
@@ -475,18 +485,53 @@ impl Hands {
     ///
     /// Crossed means that the person's mouse came in between, so the line may have a stray part.
     pub fn draw(&self, window: Window, way: &[Step], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No> {
-        let _turn = open(&self.state);
+        self.draw_all(window, &[way], seen, false)
+    }
+
+    /// Several lines, one after the other. When the person moves their mouse through the drawing, it waits until that rests, and
+    /// then goes on where it was.
+    pub fn sketch(&self, window: Window, lines: &[Vec<Step>], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No> {
+        self.draw_all(window, &lines.iter().map(Vec::as_slice).collect::<Vec<_>>(), seen, true)
+    }
+
+    fn draw_all(
+        &self,
+        window: Window,
+        lines: &[&[Step]],
+        seen: &mut dyn FnMut(i32, i32),
+        goes_on: bool,
+    ) -> Result<Way, No> {
+        let mut state = open(&self.state);
         self.permit(&[window])?;
         self.go_on()?;
-        let Some(&(x, y, _)) = way.first() else { return Err(unreachable("Say where.")) };
+        let start = lines.first().and_then(|way| way.first()).filter(|_| lines.iter().all(|way| !way.is_empty()));
+        let Some(&(x, y, _)) = start else { return Err(unreachable("Say where.")) };
         let on = &*self.on;
         let part = on.desk().part_at(window, x as f64, y as f64);
         let inner = on.inner(part, (x, y));
         if !on.takes_messages(inner) || on.place_in(inner, (x, y)).is_none() {
-            self.need(part, (x, y))?;
-            self.soon_after(REST_S, &mut self.at_rest(), MOVING)?;
-            let whole = self.borrow(part, (x, y), || on.real_draw(way, &*self.stopped, true))?;
-            return Ok(if whole { Way::Real } else { Way::Crossed });
+            let (mut lines, frame) = (lines.to_vec(), on.desk().frame_of(part));
+            for time in 0..if goes_on { CROSSINGS } else { 1 } {
+                let at = (lines[0][0].0, lines[0][0].1);
+                self.need(part, at)?;
+                let mut rests = self.at_rest_since(state.rested.take().filter(|_| goes_on));
+                match time {
+                    0 => self.soon_after(REST_S, &mut rests, MOVING)?,
+                    // A part of it is there already, so now it is worth waiting for them.
+                    _ if self.wait(&mut rests, MOVING).is_err() => break,
+                    _ if on.desk().frame_of(part) != frame => break,
+                    _ => {}
+                }
+                let crossed = self.borrow(part, at, || on.real_draw(&lines, &*self.stopped, true))?;
+                let Some((line, place)) = crossed else {
+                    state.rested = Some((on.pointer(), on.desk().now() - REST_S));
+                    return Ok(Way::Real);
+                };
+                lines.drain(..line);
+                lines[0] = &lines[0][place.saturating_sub(1)..];
+            }
+            self.go_on()?;
+            return Ok(Way::Crossed);
         }
         let place = |x: i32, y: i32| {
             let (x, y) = on.inside_of(inner, (x, y));
@@ -501,17 +546,19 @@ impl Hands {
         let (mut theirs, mut crossed) = (on.pointer(), false);
         let carried = Cell::new(false);
         on.as_if_held(inner, &[], true, &*self.stopped, || {
-            // Joining an app makes Windows tell it once more where the person's mouse is. That has to
-            // be over before the button is down, or the line would begin with a jump to there and back. With
-            // one round less, 4 of 600 lines in Chrome and Edge did, although the mouse rested elsewhere.
-            for _ in 0..if is_there(theirs) { 3 } else { 2 } {
-                on.tell(inner, MOVE, 0, place(x, y))?;
-                on.taken(inner, 5, &*self.stopped)?;
-            }
-            self.go_on()?;
-            on.believe(&[], true);
-            on.tell(inner, down, held, place(x, y))?;
-            {
+            for (number, way) in lines.iter().enumerate().take_while(|_| !carried.get()) {
+                let (x, y) = (way[0].0, way[0].1);
+                // Joining an app makes Windows tell it once more where the person's mouse is. That has to
+                // be over before the button is down, or the line would begin with a jump to there and back. With
+                // one round less, 4 of 600 lines in Chrome and Edge did, although the mouse rested elsewhere.
+                let rounds = if number > 0 { 1 } else { 2 };
+                for _ in 0..if is_there(theirs) { rounds + 1 } else { rounds } {
+                    on.tell(inner, MOVE, 0, place(x, y))?;
+                    on.taken(inner, 5, &*self.stopped)?;
+                }
+                self.go_on()?;
+                on.believe(&[], true);
+                on.tell(inner, down, held, place(x, y))?;
                 let at = Cell::new((x, y));
                 let _up = Finally(|| {
                     // An app may begin to carry only at the last of the places. One that is so busy that it begins
@@ -599,7 +646,13 @@ impl Hands {
 
     /// Tells whether the person has left their mouse alone for a moment.
     fn at_rest(&self) -> impl FnMut() -> bool {
-        let (mut seen, mut since) = (self.on.pointer(), self.on.desk().now());
+        self.at_rest_since(None)
+    }
+
+    /// before: where it was the last time, and since when. As long as it has not left that place, it rests since then.
+    fn at_rest_since(&self, before: Option<((i32, i32), f64)>) -> impl FnMut() -> bool {
+        let now = (self.on.pointer(), self.on.desk().now());
+        let (mut seen, mut since) = before.filter(|(at, _)| *at == now.0).unwrap_or(now);
         move || {
             let now = self.on.pointer();
             if now != seen {
@@ -649,8 +702,12 @@ impl Hands {
 
     /// Whether the person is at work in another window, or watches something full screen.
     ///
-    /// Someone who has just asked an AI for something waits in its window, and wants to see it.
+    /// Someone who has just asked an AI for something waits in its window, and wants to see it. Someone who has asked
+    /// LightTravel itself does so wherever they are, and nobody would ask them to make room for what they want.
     pub fn busy_elsewhere(&self, window: Window) -> bool {
+        if self.wanted.load(SeqCst) {
+            return self.must_wait();
+        }
         let desk = self.on.desk();
         let ((used, ago), mine) = (self.watch.last_used(), desk.root_window(window));
         let mut home = open(&self.home).clone();
@@ -705,8 +762,12 @@ impl Hands {
         let desk = self.on.desk();
         let name = desk.title_of(desk.window_at(x as f64, y as f64));
         let name = if name.is_empty() { "another window".into() } else { format!("“{name}”") };
+        let way = match self.wanted.load(SeqCst) {
+            true => "Move that one away or minimize it, and go on.",
+            false => "Ask the person to make room for it.",
+        };
         unreachable(format!(
-            "“{}” is behind {name} there, and it only takes a real mouse. Ask the person to make room for it.",
+            "“{}” is behind {name} there, and it only takes a real mouse. {way}",
             desk.title_of(window)
         ))
     }

@@ -12,6 +12,8 @@ use crate::computer::{Button, Computer, Event, Finally, unreachable};
 use crate::{No, Step};
 
 pub const TAP_S: f64 = 0.04; // how long a key stays down: two pictures at least, as some apps ask once for each
+const PICTURE_S: f64 = 0.017; // most apps take in one place of the mouse for each picture they draw
+const GLIDES: i32 = 3; // so many pictures long it goes from the end of one line to the next
 
 /// What keys are called. Some have several names.
 const NAMES: [(&str, u16); 59] = [
@@ -147,27 +149,61 @@ impl dyn Computer + '_ {
         self.real(&events)
     }
 
-    /// The real mouse along a way of places with its left button down, each after so many seconds.
+    /// The real mouse along one line after the other with its left button down, and from each to the next with the button up.
+    /// Each place comes after so many seconds. It goes home when all of them are done.
     ///
-    /// False when the person has moved it meanwhile. It is theirs, so a polite way ends there. One that carries something
-    /// does not, because that would fall down in between.
-    pub fn real_draw(&self, way: &[Step], stopped: &dyn Fn() -> bool, polite: bool) -> Result<bool, No> {
-        let (home, at) = (self.pointer(), Cell::new((way[0].0, way[0].1)));
-        self.real(&[Event::pointer(at.get()), Event::button(at.get(), Button::Left, true)])?;
-        let _up = Finally(|| self.bring_up(vec![Event::button(at.get(), Button::Left, false), Event::pointer(home)]));
-        for (x, y, pause) in &way[1..] {
-            self.desk().sleep(*pause);
-            if stopped() {
+    /// When the person has moved it meanwhile, it is theirs, so polite lines end there: in which line that was, and at which of
+    /// its places. One that carries something goes on, because that would fall down in between.
+    pub fn real_draw(
+        &self,
+        lines: &[&[Step]],
+        stopped: &dyn Fn() -> bool,
+        polite: bool,
+    ) -> Result<Option<(usize, usize)>, No> {
+        let (home, at) = (self.pointer(), Cell::new((0, 0)));
+        for (number, way) in lines.iter().enumerate() {
+            let start = (way[0].0, way[0].1);
+            let from = at.get();
+            for part in 1..=if number > 0 { GLIDES } else { 0 } {
+                self.desk().sleep(PICTURE_S);
+                let ends = stopped();
+                if ends || polite && !self.is_at(at.get()) {
+                    self.bring_up(vec![Event::pointer(home)]);
+                    return Ok(Some((number, 0)).filter(|_| !ends));
+                }
+                if part < GLIDES {
+                    let side = |a: i32, b: i32| a + (b - a) * part / GLIDES;
+                    at.set((side(from.0, start.0), side(from.1, start.1)));
+                    self.real(&[Event::pointer(at.get())])?;
+                }
+            }
+            at.set(start);
+            self.real(&[Event::pointer(start), Event::button(start, Button::Left, true)])?;
+            let goes_home = Cell::new(true);
+            let _up = Finally(|| {
+                let home = goes_home.get().then_some(Event::pointer(home));
+                self.bring_up([Event::button(at.get(), Button::Left, false)].into_iter().chain(home).collect());
+            });
+            let mut ends = number + 1 == lines.len();
+            for (i, (x, y, pause)) in way.iter().enumerate().skip(1) {
+                self.desk().sleep(*pause);
+                if stopped() {
+                    ends = true;
+                    break;
+                }
+                if polite && !self.is_at(at.get()) {
+                    return Ok(Some((number, i)));
+                }
+                at.set((*x, *y));
+                self.real(&[Event::pointer(at.get())])?;
+            }
+            self.desk().sleep(0.03); // apps look where the pointer rests before they accept a drop
+            if ends {
                 break;
             }
-            if polite && !self.is_at(at.get()) {
-                return Ok(false);
-            }
-            at.set((*x, *y));
-            self.real(&[Event::pointer(at.get())])?;
+            goes_home.set(false);
         }
-        self.desk().sleep(0.03); // apps look where the pointer rests before they accept a drop
-        Ok(true)
+        Ok(None)
     }
 
     /// Whether the pointer is still where it was put. Windows rounds, and stops at an edge.
@@ -181,7 +217,7 @@ impl dyn Computer + '_ {
         const STEPS: i32 = 16;
         let part = |a: i32, b: i32, i: i32| (a as f64 + ((b - a) * i) as f64 / STEPS as f64).round_ties_even() as i32;
         let place = |i| (part(from.0, to.0, i), part(from.1, to.1, i), 0.18 / STEPS as f64);
-        self.real_draw(&(0..=STEPS).map(place).collect::<Vec<Step>>(), &|| false, false).map(drop)
+        self.real_draw(&[&(0..=STEPS).map(place).collect::<Vec<Step>>()], &|| false, false).map(drop)
     }
 
     /// So many real clicks of the wheel at a place, with the pointer back in its own.

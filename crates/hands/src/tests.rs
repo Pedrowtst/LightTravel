@@ -400,6 +400,97 @@ fn nothing_is_dropped_into_the_window_it_comes_from() {
     assert_eq!(sent(&fake, "sends"), before);
 }
 
+/// Three lines in the old app, one after the other.
+fn three_lines() -> [Vec<Step>; 3] {
+    let line = |y: f64| way_along(&[(320.0, y), (600.0, y)], false);
+    [line(40.0), line(80.0), line(120.0)]
+}
+
+/// How often the real button went down, and where the real pointer has been.
+fn drawn(fake: &Fake) -> (usize, Vec<(i32, i32)>) {
+    let log = fake.with(|state| state.log.clone());
+    let events = log.iter().filter(|line| line[2] == "sends").flat_map(|line| line.as_array().unwrap()[3..].to_vec());
+    let events: Vec<_> = events.collect();
+    let downs = events.iter().filter(|event| event[0] == "button" && event[4] == true).count();
+    (downs, events.iter().map(|event| (number(&event[1]), number(&event[2]))).collect())
+}
+
+#[test]
+fn a_drawing_borrows_the_mouse_only_once() {
+    let (fake, hands) = at_work([letter(), old_app()]);
+    let began = fake.milliseconds();
+    assert_eq!(hands.sketch(Window(3), &three_lines(), &mut |_, _| ()), Ok(Way::Real));
+    let (downs, places) = drawn(&fake);
+    assert_eq!((downs, places.iter().filter(|at| **at == (5, 5)).count()), (3, 1), "it goes home at the end");
+    assert!([(320, 40), (600, 40), (320, 80), (600, 80), (320, 120), (600, 120)].iter().all(|at| places.contains(at)));
+    let took = fake.milliseconds() - began;
+    assert!((400.0..1300.0).contains(&took), "it waits for them once, and not three times: {took}");
+    // The next drawing does not wait at all, because their mouse has not moved since.
+    let began = fake.milliseconds();
+    assert_eq!(hands.sketch(Window(3), &three_lines(), &mut |_, _| ()), Ok(Way::Real));
+    assert!(fake.milliseconds() - began < took - 300.0);
+}
+
+#[test]
+fn a_drawing_goes_on_where_somebody_has_bumped_into_the_mouse() {
+    let (fake, hands) = at_work([letter(), old_app()]);
+    fake.later(0.6, |fake| fake.with(|state| state.pointer = (100, 300)));
+    assert_eq!(hands.sketch(Window(3), &three_lines(), &mut |_, _| ()), Ok(Way::Real));
+    let (downs, places) = drawn(&fake);
+    assert_eq!(downs, 4, "one of the lines has two parts");
+    assert!([(600, 40), (600, 80), (600, 120)].iter().all(|at| places.contains(at)), "and none of them is missing");
+    // But nobody fights for it.
+    let (fake, hands) = at_work([letter(), old_app()]);
+    for i in 0..1500 {
+        fake.later(0.02 * f64::from(i), move |fake| fake.with(|state| state.pointer = (100 + 20 * (i % 7), 300)));
+    }
+    let no = hands.sketch(Window(3), &three_lines(), &mut |_, _| ());
+    assert!(!matches!(no, Ok(Way::Real)), "{no:?}");
+    is_left_in_order(&fake, &fake.with(|state| state.log.clone()), "somebody moves the mouse all the time");
+}
+
+#[test]
+fn a_drawing_ends_at_once_and_leaves_nothing_down() {
+    for window in [1, 3] {
+        for number in 0..220 {
+            let (fake, hands) = at_work([letter(), old_app(), page()]);
+            fake.later(f64::from(number) * 0.006, |fake| fake.stops());
+            let lines = match window {
+                1 => [40.0, 80.0].map(|y| way_along(&[(20.0, y), (280.0, y)], false)).to_vec(),
+                _ => three_lines().to_vec(),
+            };
+            let _ = hands.sketch(Window(window), &lines, &mut |_, _| ());
+            drop(hands);
+            fake.made.sleep(9.0);
+            is_left_in_order(&fake, &fake.with(|state| state.log.clone()), &format!("window {window}, {number}"));
+        }
+    }
+}
+
+#[test]
+fn several_lines_go_to_a_browser_as_messages() {
+    let (fake, hands) = at_work([letter(), page()]);
+    let lines = [40.0, 80.0, 120.0].map(|y| way_along(&[(20.0, y), (280.0, y)], false));
+    let mut seen = 0;
+    assert_eq!(hands.sketch(Window(1), &lines, &mut |_, _| seen += 1), Ok(Way::Message));
+    let of_kind = |kind| fake.with(|state| state.log.iter().filter(|line| line[4] == kind).count());
+    assert_eq!((of_kind(0x201), of_kind(0x202), sent(&fake, "sends")), (3, 3, 0));
+    assert!(seen > 20);
+}
+
+#[test]
+fn whoever_has_asked_for_it_sees_it() {
+    let over_it = || Pane { area: Area::new(0, 0, 640, 360), ..letter() };
+    let (fake, hands) = at_work([over_it(), old_app()]);
+    let no = hands.sketch(Window(3), &three_lines(), &mut |_, _| ()).unwrap_err().to_string();
+    assert!(no.contains("“Old app” is behind “Letter” there") && no.contains("Ask the person"), "{no}");
+    assert_eq!((fake.made.front(), hands.busy_elsewhere(Window(3))), (2, true), "an AI app does not disturb them");
+    hands.is_wanted(true);
+    assert!(!hands.busy_elsewhere(Window(3)));
+    assert_eq!(hands.sketch(Window(3), &three_lines(), &mut |_, _| ()), Ok(Way::Real));
+    assert_eq!((fake.made.front(), drawn(&fake).0), (3, 3), "and it stays in front");
+}
+
 #[test]
 fn a_window_they_have_just_turned_to_stays_in_front() {
     let (fake, hands) = at_work([letter(), old_app(), Pane { program: 7, ..Pane::new(7, "Mail", (0, 0, 200, 90)) }]);
