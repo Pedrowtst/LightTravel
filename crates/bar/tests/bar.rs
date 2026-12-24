@@ -181,6 +181,25 @@ fn it_says_what_it_thinks_about() {
 }
 
 #[test]
+fn it_shows_what_it_hears() {
+    let mut p = Person::new(true);
+    p.bar.set_mic(true);
+    p.bar.set_status("LISTENING", "");
+    assert_eq!((p.bar.view, p.bar.name()), (View::Voice, "Listening"));
+    p.bar.set_status("LISTENING", "Good night");
+    assert_eq!(p.bar.name(), "Good night");
+    let wide = p.bar.label().w;
+    p.bar.set_status("LISTENING", "Good night.");
+    assert_eq!(p.bar.label().w, wide, "it does not tremble with every letter");
+    // Of a long sentence, the newest words.
+    p.bar.set_status("LISTENING", "Open the letter to Ana and write that I would love to come on Friday");
+    assert_eq!(p.bar.name(), "…write that I would love to come on Friday");
+    assert!(p.bar.label().w > wide && p.bar.label().w <= 400);
+    p.bar.set_status("LISTENING", "");
+    assert_eq!(p.bar.name(), "Listening");
+}
+
+#[test]
 fn the_list_of_apps_and_the_key() {
     let mut p = Person::new(false);
     assert_eq!(p.bar.view, View::Hidden);
