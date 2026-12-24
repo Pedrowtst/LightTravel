@@ -217,7 +217,7 @@ fn ask_github(site: &Site) -> Done {
     let curl = PathBuf::from(env::var_os("SystemRoot").unwrap_or_default()).join("System32").join("curl.exe");
     let real = run(quietly(curl).args(["-sSfL", "--retry", "5", &format!("{RELEASE}/{LATEST}")]), "", 0)?;
     let real: Value = serde_json::from_str(&real)?;
-    let told = json!({"version": "99.0", "url": format!("{RELEASE}/{PACKAGE}"), "sha256": real["sha256"]});
+    let told = json!({"version": "99.0", "url": real["url"], "sha256": real["sha256"]});
     site.put("/real.json", told.to_string().into_bytes());
     let mut update = quietly(program("lighttravel.exe"));
     let said = run(update.arg("update").env("LIGHTTRAVEL_NEWEST", site.address("/real.json")), "", 1)?;
