@@ -56,6 +56,7 @@ me through LightTravel"*. We have not measured that yet. [Tell us how it went](h
 
 Nearly. Sonnet 5.6 sees, thinks and acts alone. It cannot hear, so another model writes down what you say. And whether a
 sentence was meant for LightTravel at all has to be known at once, so the smallest one decides that at the same moment.
+Reflexes are not its job either: it was made to think and to act, and a model that only decides is quicker.
 
 ## In your AI app
 
