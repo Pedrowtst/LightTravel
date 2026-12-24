@@ -126,8 +126,10 @@ impl Settings {
         };
         let of = |name: &str| outside(name).or_else(|| in_file(name));
         // Files from before the product was called LightTravel still work.
-        let set =
-            |name: &str| ["LIGHTTRAVEL", "NOCA_LIVE", "NOCA"].iter().find_map(|before| of(&format!("{before}_{name}")));
+        let set = |name: &str| {
+            let begins = ["LIGHTTRAVEL", "LIGHTSUIT", "NOCA_LIVE", "NOCA"];
+            begins.iter().find_map(|before| of(&format!("{before}_{name}")))
+        };
         let word = |name: &str, default: &str| strip(&set(name).unwrap_or(default.into())).to_owned();
         let filled =
             |name: &str, default: &str| Some(word(name, default)).filter(|w| !w.is_empty()).unwrap_or(default.into());
@@ -180,10 +182,17 @@ mod tests {
 
     #[test]
     fn settings_from_before_the_name_still_work() {
-        let set = [("NOCA_LIVE_VOICE", "Old"), ("NOCA_QUICK_MODEL", "old-quick"), ("LIGHTTRAVEL_VOICE", "New")];
+        let set = [
+            ("NOCA_LIVE_VOICE", "Oldest"),
+            ("NOCA_QUICK_MODEL", "old-quick"),
+            ("LIGHTSUIT_VOICE", "Old"),
+            ("LIGHTSUIT_EARS_MODEL", "old-ears"),
+            ("LIGHTTRAVEL_VOICE", "New"),
+        ];
         let outside = |name: &str| set.iter().find(|(other, _)| *other == name).map(|(_, value)| value.to_string());
         let settings = Settings::read("", outside);
-        assert_eq!((&*settings.voice, &*settings.quick_model), ("New", "old-quick"));
+        let said = (&*settings.voice, &*settings.ears_model, &*settings.quick_model);
+        assert_eq!(said, ("New", "old-ears", "old-quick"));
     }
 
     #[test]

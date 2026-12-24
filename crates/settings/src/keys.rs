@@ -23,12 +23,29 @@ pub fn service_of(key: &str) -> Option<&'static str> {
     is_a_key.then(|| if key.starts_with("sk-ant-") { CLAUDE } else { GEMINI })
 }
 
-/// Empty when there is none.
+/// Empty when there is none. One from before this was called LightTravel moves along.
 pub fn read(service: &str) -> String {
+    let key = kept_at(&place(service));
+    if !key.is_empty() {
+        return key;
+    }
+    let before = before(service);
+    let old = kept_at(&before);
+    if !old.is_empty() && save(service, &old).is_ok() {
+        forget_at(&before);
+    }
+    old
+}
+
+fn before(service: &str) -> HSTRING {
+    HSTRING::from(format!("Lightsuit/{service}"))
+}
+
+fn kept_at(place: &HSTRING) -> String {
     let mut found = ptr::null_mut();
     // SAFETY: Windows gives a credential of its own, which stays until CredFree().
     unsafe {
-        if CredReadW(&place(service), CRED_TYPE_GENERIC, None, &mut found).is_err() || found.is_null() {
+        if CredReadW(place, CRED_TYPE_GENERIC, None, &mut found).is_err() || found.is_null() {
             return String::new();
         }
         let (start, size) = ((*found).CredentialBlob, (*found).CredentialBlobSize as usize);
@@ -39,7 +56,11 @@ pub fn read(service: &str) -> String {
 }
 
 pub fn save(service: &str, key: &str) -> Result<(), String> {
-    let (mut place, mut user) = (wide(&place(service)), wide(&HSTRING::from("LightTravel")));
+    save_at(&place(service), key)
+}
+
+fn save_at(place: &HSTRING, key: &str) -> Result<(), String> {
+    let (mut place, mut user) = (wide(place), wide(&HSTRING::from("LightTravel")));
     let mut bytes = key.as_bytes().to_vec();
     let new = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
@@ -56,8 +77,12 @@ pub fn save(service: &str, key: &str) -> Result<(), String> {
 
 /// It is fine when there is none.
 pub fn forget(service: &str) {
+    forget_at(&place(service));
+}
+
+fn forget_at(place: &HSTRING) {
     // SAFETY: only the name is read.
-    let _ = unsafe { CredDeleteW(&place(service), CRED_TYPE_GENERIC, None) };
+    let _ = unsafe { CredDeleteW(place, CRED_TYPE_GENERIC, None) };
 }
 
 fn wide(text: &HSTRING) -> Vec<u16> {
@@ -76,6 +101,16 @@ mod tests {
         save(&service, "the second one, with a ç").unwrap();
         assert_eq!(read(&service), "the second one, with a ç");
         forget(&service);
+        forget(&service);
+        assert_eq!(read(&service), "");
+    }
+
+    #[test]
+    fn a_key_from_before_the_name_moves_along() {
+        let service = format!("an older test, number {}", std::process::id());
+        save_at(&before(&service), "an old one").unwrap();
+        assert_eq!((read(&service).as_str(), kept_at(&before(&service)).as_str()), ("an old one", ""));
+        assert_eq!(read(&service), "an old one");
         forget(&service);
         assert_eq!(read(&service), "");
     }

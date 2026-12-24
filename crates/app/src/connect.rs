@@ -1,8 +1,8 @@
 // LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Connects LightTravel to the AI apps on this computer, and disconnects it again.
 //!
-//! Each app keeps its own list of tools in a file. LightTravel adds one entry called "lighttravel", keeps a copy of the file as
-//! it was, and changes nothing else in it.
+//! Each app keeps its own list of tools in a file. LightTravel adds one entry called "lighttravel", keeps a copy of the
+//! file as it was, and changes nothing else in it.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,27 @@ use crate::toml::{self, Table, Toml};
 use crate::{Bar, Tell, Trouble, sys};
 
 const NAME: &str = "lighttravel";
+/// Entries with these names are ours. The first one is from before this was called LightTravel.
+const OURS: [&str; 2] = ["lightsuit", NAME];
+/// What LightTravel itself says in its entry. All else there comes from the person, such as what an AI may always do.
+const TOLD: &[&str] = &[
+    "type",
+    "command",
+    "args",
+    "env",
+    "env_vars",
+    "envFile",
+    "cwd",
+    "url",
+    "serverUrl",
+    "httpUrl",
+    "headers",
+    "http_headers",
+    "enabled",
+    "disabled",
+    "startup_timeout_sec",
+    "tool_timeout_sec",
+];
 
 /// Where apps keep their settings on this computer, and where LightTravel's part for them is.
 #[derive(Clone, Debug)]
@@ -26,6 +47,8 @@ pub struct Places {
     pub home: PathBuf,
     pub roaming: PathBuf,
     pub local: PathBuf,
+    pub codex: PathBuf,
+    pub copilot: PathBuf,
     pub claude_code: PathBuf,
     /// Claude Code changes its own settings all the time, so this program has to make a change itself.
     pub claude: Option<PathBuf>,
@@ -35,11 +58,15 @@ pub struct Places {
 impl Places {
     pub fn here() -> Places {
         let home = env::home_dir().unwrap_or_default();
-        let folder = |name: &str| env::var_os(name).filter(|path| !path.is_empty()).map_or(home.clone(), PathBuf::from);
+        let folder = |name: &str, usual: &str| {
+            env::var_os(name).filter(|path| !path.is_empty()).map_or_else(|| home.join(usual), PathBuf::from)
+        };
         Places {
-            roaming: folder("APPDATA"),
-            local: folder("LOCALAPPDATA"),
-            claude_code: folder("CLAUDE_CONFIG_DIR"),
+            roaming: folder("APPDATA", ""),
+            local: folder("LOCALAPPDATA", ""),
+            codex: folder("CODEX_HOME", ".codex"),
+            copilot: folder("COPILOT_HOME", ".copilot"),
+            claude_code: folder("CLAUDE_CONFIG_DIR", ""),
             claude: which("claude"),
             connector: place::own("lighttravel-mcp.exe"),
             home,
@@ -58,7 +85,7 @@ impl Places {
     pub fn apps(&self) -> Vec<App> {
         let mut found = vec![];
         let mut add = |key, name, file, under, typed, finish| {
-            found.push(App { key, name, file, under, typed, finish, places: self.clone() });
+            found.push(App { key, name, file, under, typed, finish, older: None, places: self.clone() });
         };
         let of_claude = "claude_desktop_config.json";
         let mut folders = folders_in(&self.local.join("Claude-Data"), "");
@@ -70,10 +97,9 @@ impl Places {
             let restart = "Close Claude completely, also beside the clock, and open it again.";
             add("claude", "Claude", folder.join(of_claude), "mcpServers", false, restart);
         }
-        let codex = self.home.join(".codex");
-        if codex.is_dir() {
+        if self.codex.is_dir() {
             let restart = "Close ChatGPT completely and open it again.";
-            add("chatgpt", "ChatGPT and Codex", codex.join("config.toml"), "mcp_servers", false, restart);
+            add("chatgpt", "ChatGPT and Codex", self.codex.join("config.toml"), "mcp_servers", false, restart);
         }
         let gemini = self.home.join(".gemini");
         if gemini.join("antigravity").is_dir() {
@@ -84,13 +110,20 @@ impl Places {
         if cursor.is_dir() {
             add("cursor", "Cursor", cursor.join("mcp.json"), "mcpServers", true, "Restart Cursor if it is open.");
         }
-        let code = self.roaming.join("Code").join("User");
-        if code.is_dir() {
-            add("vscode", "VS Code", code.join("mcp.json"), "servers", true, "VS Code asks once whether you trust it.");
+        let studio = self.home.join(".lmstudio").join("mcp.json");
+        if studio.is_file() {
+            add("lmstudio", "LM Studio", studio, "mcpServers", false, "Restart LM Studio if it is open.");
         }
         if self.claude.is_some() {
             let file = self.claude_code.join(".claude.json");
             add("claude-code", "Claude Code", file, "mcpServers", false, "New sessions have it.");
+        }
+        // Copilot has a list of its own now, which VS Code reads, too. Before, VS Code had one.
+        let code = self.roaming.join("Code").join("User");
+        if code.is_dir() || self.copilot.is_dir() {
+            let file = self.copilot.join("mcp-config.json");
+            add("vscode", "VS Code and Copilot", file, "mcpServers", true, "New chats have it.");
+            found.last_mut().unwrap().older = Some((code.join("mcp.json"), "servers"));
         }
         found
     }
@@ -117,6 +150,8 @@ pub struct App {
     under: &'static str,  // where in that file the list is
     typed: bool,          // this app wants to be told that the tool is a program
     finish: &'static str, // what is left for the person to do
+    /// A list that this app had before, in which we may still be, and where in that one.
+    older: Option<(PathBuf, &'static str)>,
     places: Places,
 }
 
@@ -150,12 +185,12 @@ impl App {
         all.ok_or_else(|| self.unreadable())
     }
 
-    /// What this app starts for the entry with our name, or nothing when there is none.
-    fn started(&self) -> Result<Option<String>, Trouble> {
+    /// What this app starts for the entry with this name, or nothing when there is none.
+    fn started(&self, name: &str) -> Result<Option<String>, Trouble> {
         let text = self.text()?;
         if self.is_toml() {
             let Some(Toml::Table(tools)) = self.read_toml(&text)?.remove(self.under) else { return Ok(None) };
-            return Ok(match tools.get(NAME) {
+            return Ok(match tools.get(name) {
                 Some(Toml::Table(entry)) => match entry.get("command") {
                     Some(Toml::Text(command)) => Some(command.clone()),
                     _ => Some(String::new()),
@@ -163,13 +198,13 @@ impl App {
                 _ => None,
             });
         }
-        let entry = self.read_json(&text)?.get(self.under).and_then(|tools| tools.get(NAME));
+        let entry = self.read_json(&text)?.get(self.under).and_then(|tools| tools.get(name));
         Ok(entry.map(|entry| entry.get("command").map(Json::text).unwrap_or_default()))
     }
 
     /// True when the app starts this copy of LightTravel.
     pub fn is_connected(&self) -> bool {
-        matches!((self.started(), self.places.command()), (Ok(Some(started)), Ok(command)) if started == command)
+        matches!((self.started(NAME), self.places.command()), (Ok(Some(started)), Ok(command)) if started == command)
     }
 
     pub fn connect(&self) -> Result<(), Trouble> {
@@ -182,10 +217,18 @@ impl App {
 
     fn change(&self, command: Option<&str>) -> Result<(), Trouble> {
         if self.key == "claude-code" {
-            if self.started()?.is_some() {
-                self.ask_claude(&["remove", "--scope", "user", NAME])?;
+            for name in OURS {
+                if self.started(name)?.is_some() {
+                    self.ask_claude(&["remove", "--scope", "user", name])?;
+                }
             }
             return command.map_or(Ok(()), |command| self.ask_claude(&["add", "--scope", "user", NAME, "--", command]));
+        }
+        if let Some((file, under)) = &self.older {
+            let older = App { file: file.clone(), under, older: None, ..self.clone() };
+            if older.text().is_ok_and(|text| OURS.iter().any(|name| text.contains(&quoted(name)))) {
+                older.change(None)?;
+            }
         }
         let text = self.text()?;
         let new = if self.is_toml() { self.new_toml(&text, command)? } else { self.new_json(&text, command)? };
@@ -199,25 +242,25 @@ impl App {
         let Toml::Table(tools) = wanted.entry(self.under.into()).or_insert(Toml::Table(Table::new())) else {
             return Err(self.unreadable());
         };
-        tools.remove(NAME);
+        let mut entry = Table::new();
+        for old in OURS.iter().filter_map(|name| tools.remove(*name)) {
+            if let Toml::Table(old) = old {
+                entry.extend(old.into_iter().filter(|(name, _)| !TOLD.contains(&name.as_str())));
+            }
+        }
         if let Some(command) = command {
             let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
             new.truncate(new.trim_end().len());
             new += if new.is_empty() { "" } else { end };
             new += if new.is_empty() { "" } else { end };
-            let lines = [
-                format!("[{}.{NAME}]", self.under),
-                format!("command = {}", quoted(command)),
-                "startup_timeout_sec = 20".into(),
-                "tool_timeout_sec = 120".into(),
-            ];
-            lines.iter().for_each(|line| new += &format!("{line}{end}"));
-            let entry = [
+            let told = [
                 ("command", Toml::Text(command.into())),
                 ("startup_timeout_sec", Toml::Word("20".into())),
                 ("tool_timeout_sec", Toml::Word("120".into())),
             ];
-            tools.insert(NAME.into(), Toml::Table(entry.map(|(name, value)| (name.into(), value)).into()));
+            entry.extend(told.map(|(name, value)| (name.into(), value)));
+            new += &toml::write(&format!("{}.{NAME}", self.under), &entry, end);
+            tools.insert(NAME.into(), Toml::Table(entry));
         }
         // Only what says the same as before, apart from our entry, is written.
         let mut after = toml::read(&new).unwrap_or_default();
@@ -230,18 +273,28 @@ impl App {
 
     fn new_json(&self, text: &str, command: Option<&str>) -> Result<String, Trouble> {
         let all = self.read_json(text)?;
-        let mut tools = all.get(self.under).map(fields).unwrap_or_default();
-        tools.retain(|(name, _)| *name != quoted(NAME));
+        let list = all.get(self.under);
+        let is_one_of = |name: &str, names: &[&str]| names.iter().any(|known| name == quoted(known));
+        let mut tools = list.map(fields).unwrap_or_default();
+        tools.retain(|(name, _)| !is_one_of(name, &OURS));
         if let Some(command) = command {
-            let kind = if self.typed { "\"type\": \"stdio\", " } else { "" };
-            tools.push((quoted(NAME), format!("{{{kind}\"command\": {}, \"args\": []}}", quoted(command))));
+            let mut entry = vec![];
+            if self.typed {
+                put(&mut entry, quoted("type"), quoted("stdio"));
+            }
+            put(&mut entry, quoted("command"), quoted(command));
+            put(&mut entry, quoted("args"), "[]".into());
+            if self.key == "vscode" {
+                put(&mut entry, quoted("tools"), "[\"*\"]".into()); // all of them
+            }
+            let ours = OURS.iter().filter_map(|name| list?.get(name)).filter(|old| old.is_object());
+            for (name, value) in ours.flat_map(fields).filter(|(name, _)| !is_one_of(name, TOLD)) {
+                put(&mut entry, name, value);
+            }
+            tools.push((quoted(NAME), object(&entry)));
         }
         let mut all = fields(all);
-        let (name, tools) = (quoted(self.under), object(&tools));
-        match all.iter_mut().find(|(key, _)| *key == name) {
-            Some((_, old)) => *old = tools,
-            None => all.push((name, tools)),
-        }
+        put(&mut all, quoted(self.under), object(&tools));
         let mut new = String::new();
         pretty(Json::read(object(&all).as_bytes()).ok_or_else(|| self.unreadable())?, "\n", &mut new);
         Ok(new + "\n")
@@ -310,7 +363,7 @@ fn without_ours(text: &str) -> String {
     kept + &comments
 }
 
-/// The rest of a header: mcp_servers.lighttravel] or mcp_servers."lighttravel".tools]
+/// The rest of a header: mcp_servers.lighttravel] or mcp_servers."lightsuit".tools]
 fn is_ours(header: &str) -> bool {
     let name = |text: &str, name: &str| {
         let text = text.trim_start();
@@ -318,20 +371,22 @@ fn is_ours(header: &str) -> bool {
         Some(text.strip_prefix(['"', '\'']).unwrap_or(text).trim_start().to_string())
     };
     let rest = header.trim_start().strip_prefix("mcp_servers").and_then(|rest| rest.trim_start().strip_prefix('.'));
-    let rest = rest.and_then(|rest| name(rest, NAME));
-    rest.is_some_and(|rest| rest.starts_with(']') || rest.starts_with('.') && rest.contains(']'))
+    let mut rests = OURS.iter().filter_map(|ours| name(rest?, ours));
+    rests.any(|rest| rest.starts_with(']') || rest.starts_with('.') && rest.contains(']'))
 }
 
 /// The names and values of an object. When a name is there twice, the last value counts.
 fn fields(object: Json) -> Vec<(String, String)> {
-    let mut all: Vec<(String, String)> = vec![];
-    for (name, value) in object.fields().map(|(name, value)| (name.written(), value.written())) {
-        match all.iter_mut().find(|(old, _)| *old == name) {
-            Some((_, old)) => *old = value,
-            None => all.push((name, value)),
-        }
-    }
+    let mut all = vec![];
+    object.fields().for_each(|(name, value)| put(&mut all, name.written(), value.written()));
     all
+}
+
+fn put(all: &mut Vec<(String, String)>, name: String, value: String) {
+    match all.iter_mut().find(|(old, _)| *old == name) {
+        Some((_, old)) => *old = value,
+        None => all.push((name, value)),
+    }
 }
 
 fn object(fields: &[(String, String)]) -> String {
@@ -484,6 +539,8 @@ mod tests {
             home: folder.to_path_buf(),
             roaming: folder.join("roaming"),
             local: folder.join("local"),
+            codex: folder.join(".codex"),
+            copilot: folder.join(".copilot"),
             claude_code: folder.to_path_buf(),
             claude: None,
             connector: folder.put("LightTravel/lighttravel-mcp.exe", ""),
@@ -504,9 +561,11 @@ mod tests {
         folder.put(".cursor/x", "");
         assert_eq!(keys(&places), ["claude", "chatgpt", "cursor"]);
         folder.put(".gemini/antigravity/x", "");
+        folder.put(".lmstudio/mcp.json", "{}");
         folder.put("roaming/Code/User/x", "");
         places.claude = Some("claude.exe".into());
-        assert_eq!(keys(&places), ["claude", "chatgpt", "antigravity", "cursor", "vscode", "claude-code"]);
+        let all = ["claude", "chatgpt", "antigravity", "cursor", "lmstudio", "claude-code", "vscode"];
+        assert_eq!(keys(&places), all);
     }
 
     #[test]
@@ -522,8 +581,8 @@ mod tests {
     }
 
     /// Settings of AI apps, what they are after connecting, connecting again and disconnecting, and why nothing was
-    /// changed. Version 0.5 (commit c815b32) wrote it down,
-    /// and lost a note of the person in one of them, which is put right here.
+    /// changed. Version 0.5 (commit c815b32) wrote it down. It lost a note of the person in one of them, and what an AI
+    /// may always do in others, which is put right here.
     #[test]
     fn every_change_is_as_recorded() {
         type Found = (bool, String, Option<String>);
@@ -545,7 +604,7 @@ mod tests {
                 folder.put(&format!("app/{file}"), here(text));
             }
             let (file, typed) = (folder.join("app").join(file), key == "cursor" || key == "vscode");
-            let app = App { key: "app", name: "The App", file, under, typed, finish: "", places };
+            let app = App { key: "app", name: "The App", file, under, typed, finish: "", older: None, places };
             let told = |done: Result<(), Trouble>| {
                 (app.is_connected(), done.err().map_or(String::new(), |why| why.0), fs::read_to_string(&app.file).ok())
             };
@@ -579,6 +638,55 @@ mod tests {
         ] {
             assert_eq!(without_ours(&text), left, "{text}");
         }
+    }
+
+    #[test]
+    fn what_was_allowed_moves_along_to_the_new_name() {
+        let folder = Folder::new();
+        let places = places(&folder);
+        let tool = "tools.look]\napproval_mode = \"approve\"\n";
+        let old = format!("[mcp_servers.lightsuit]\ncommand = 'old'\nargs = ['x']\n\n[mcp_servers.lightsuit.{tool}");
+        let toml = folder.put(".codex/config.toml", old);
+        let list = r#"{"mcpServers": {"lightsuit": {"command": "old", "env": {"A": "1"}, "autoApprove": ["look"]}}}"#;
+        let json = folder.put(".cursor/mcp.json", list);
+        for app in places.apps() {
+            assert!(!app.is_connected());
+            app.connect().unwrap();
+            assert!(app.is_connected());
+        }
+        let command = quoted(&places.command().unwrap());
+        let told = format!("command = {command}\nstartup_timeout_sec = 20\ntool_timeout_sec = 120\n");
+        let new = format!("[mcp_servers.lighttravel]\n{told}\n[mcp_servers.lighttravel.{tool}");
+        assert_eq!(fs::read_to_string(toml).unwrap(), new);
+        let list: serde_json::Value = serde_json::from_slice(&fs::read(json).unwrap()).unwrap();
+        let command = places.command().unwrap();
+        let entry = serde_json::json!({"type": "stdio", "command": command, "args": [], "autoApprove": ["look"]});
+        assert_eq!(list, serde_json::json!({"mcpServers": {"lighttravel": entry}}));
+        places.apps().iter().for_each(|app| app.disconnect().unwrap());
+        assert_eq!(fs::read_to_string(folder.join(".codex/config.toml")).unwrap(), "");
+    }
+
+    #[test]
+    fn vs_code_is_connected_where_it_looks_now() {
+        let folder = Folder::new();
+        let places = places(&folder);
+        let old = folder.put("roaming/Code/User/mcp.json", r#"{"servers": {"lightsuit": {"command": "x"}, "b": {}}}"#);
+        let app = places.apps().pop().unwrap();
+        app.connect().unwrap();
+        assert!(app.is_connected());
+        let read = |file: &Path| serde_json::from_slice::<serde_json::Value>(&fs::read(file).unwrap()).unwrap();
+        assert_eq!(read(&old), serde_json::json!({"servers": {"b": {}}}));
+        let new = folder.join(".copilot/mcp-config.json");
+        let entry = |tools: &[&str]| {
+            let command = places.command().unwrap();
+            serde_json::json!({"type": "stdio", "command": command, "args": [], "tools": tools})
+        };
+        assert_eq!(read(&new), serde_json::json!({"mcpServers": {"lighttravel": entry(&["*"])}}));
+        fs::write(&new, serde_json::json!({"mcpServers": {"lighttravel": entry(&["look"])}}).to_string()).unwrap();
+        app.connect().unwrap();
+        assert_eq!(read(&new), serde_json::json!({"mcpServers": {"lighttravel": entry(&["look"])}}));
+        app.disconnect().unwrap();
+        assert_eq!(read(&new), serde_json::json!({"mcpServers": {}}));
     }
 
     #[test]
@@ -623,6 +731,10 @@ mod tests {
         let said: Vec<&str> = said.lines().map(str::trim).collect();
         let add = format!("mcp add --scope user lighttravel -- {}", places.command().unwrap());
         assert_eq!(said, ["mcp remove --scope user lighttravel", &add, "mcp remove --scope user lighttravel"]);
+        folder.put(".claude.json", "{\"mcpServers\": {\"lightsuit\": {\"command\": \"old\"}}}");
+        app.connect().unwrap();
+        let said = fs::read_to_string(folder.join("bin/said.txt")).unwrap();
+        assert!(said.lines().nth(3).unwrap().contains("remove --scope user lightsuit"), "{said}");
         folder.put("bin/refuse", "");
         assert_eq!(app.connect().unwrap_err().0, "Claude Code did not accept the change.");
     }
