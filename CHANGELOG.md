@@ -1,7 +1,7 @@
 # What is new
 
 The newest version is always at the same address:
-https://github.com/Pedrowtst/lightsuit/releases/latest
+https://github.com/Pedrowtst/LightTravel/releases/latest
 
 ## 0.6.0 (comes next)
 
@@ -36,17 +36,17 @@ version on, updates come by themselves again.
   decide. Before, it asked about nearly everything.
 - "Open Paint" goes the way that you would go: into the search of the taskbar, letter by letter, and a click on what it
   finds. If there is no such app, it takes something like it in the browser.
-- It listens until you have finished, also when you pause in the middle of a sentence. Your words stand in the bar while you
-  say them, so you see that it hears you, and how well. It writes where nothing is covered that you read.
+- It listens until you have finished, also when you pause in the middle of a sentence, and it writes where nothing is covered
+  that you read.
 - Say "good night" to it, and it says good night. Say it to your children, and it keeps quiet.
-- What takes skill gets time. "Open Paint" happens at once. "Draw a cow" goes to a model that thinks: the bar says what it
-  is thinking about, the first stroke comes after a few seconds, and you see the drawing grow, with colours. "Now make the
-  legs longer" works as well, because it knows what it has drawn.
+- It draws well, and quickly. "Draw a lighthouse at sunset" takes about 20 seconds, with colours. "Now add a boat" works as well,
+  because it knows what it has drawn.
 - What you say while it works does not stop it, unless it is meant to. "Wow, nice" is nothing, "and then add a sun" comes
   next, and "no, further left" counts at once.
 - It writes, or it talks. It writes unless you choose otherwise, with the pen in the bar.
-- With a key from Anthropic, Claude Haiku thinks for it. A free key from Google is enough, too. Keys lie in the Credential
-  Manager of Windows, locked with your account, and in no file.
+- With a key from Anthropic, Claude Sonnet 5.6 thinks for it. With only a free key from Google, Gemini does.
+  [Which models are best, and why](docs/models.md). Keys lie in the Credential Manager of Windows, locked with your account, and
+  in no file.
 
 **Drawing**
 - Every AI can draw shapes now, with `draw`: it describes them the way web pages do, and the pointer follows each outline as
@@ -143,7 +143,7 @@ version on, updates come by themselves again.
 
 **For everybody who wants to check it**
 - Goals in everyday words, about things that no AI has seen before. The results, also the bad ones:
-  https://github.com/Pedrowtst/lightsuit/blob/main/docs/tests.md#goals-that-no-ai-has-seen-before
+  https://github.com/Pedrowtst/LightTravel/blob/main/docs/tests.md#goals-that-no-ai-has-seen-before
 - A real run as a film, drawn from its log
 
 ## 0.4.0
@@ -168,7 +168,7 @@ at GitHub, and it needs to be tried on many others.
 
 **For everybody who wants to check it**
 - The test from OpenAI's Skydive page, rebuilt as a web page that anyone can play:
-  https://pedrowtst.github.io/lightsuit/grid.html
+  https://pedrowtst.github.io/LightTravel/grid.html
 - A matching game in which every click needs a thought: `lightsuit pairs`
 - All results and how to repeat them: `docs/tests.md`
 
