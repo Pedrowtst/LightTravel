@@ -23,6 +23,11 @@ pub use errand::{Done, End, Errand, Hands, News};
 pub use gemini::Gemini;
 pub use words::instructions;
 
+/// As much of what a server says as anybody wants to read in a log.
+fn first(words: &str) -> String {
+    words.chars().take(300).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Seconds before another try.
 const PAUSES: [f64; 3] = if cfg!(test) { [0.01; 3] } else { [0.4, 1.5, 4.0] };
 
@@ -111,6 +116,8 @@ pub enum Trouble {
     Limit(String),
     /// It does not want to do this.
     Refused,
+    /// The server does not understand what we have sent. That is our fault, and another try with the same would be of no use.
+    Senseless(String),
     /// The line broke, or the server is busy. Another try may work.
     Line(String),
 }
@@ -123,6 +130,7 @@ impl fmt::Display for Trouble {
             Trouble::Key(why) => write!(to, "the key does not work: {why}"),
             Trouble::Limit(why) => write!(to, "a limit is reached: {why}"),
             Trouble::Refused => to.write_str("the model refused"),
+            Trouble::Senseless(why) => write!(to, "it does not understand us: {why}"),
             Trouble::Line(why) => write!(to, "no answer: {why}"),
         }
     }

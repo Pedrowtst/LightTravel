@@ -641,6 +641,24 @@ fn another_model_helps_out() {
 }
 
 #[test]
+fn a_conversation_that_is_not_understood_begins_anew() {
+    let no: fn() -> Thinks = || Box::new(|_| Err(Trouble::Senseless("400".into())));
+    let scene = Scene::new(settings(), vec![acts("Save it", &["Save"], false), no(), says("It is saved.")]);
+    scene.types("save it");
+    scene.until("the answer", |_| scene.wrote() == "It is saved.");
+    let heard = lock(&scene.world.heard).join("\n");
+    assert!(
+        heard.ends_with("(Some of this is done already. Look at the screen, and go on from there.)\nsave it"),
+        "{heard}"
+    );
+    scene.until_state("READY");
+    // But not for ever.
+    let scene = Scene::new(settings(), vec![no(), no(), says("Never.")]);
+    scene.types("save it");
+    scene.until("what is wrong", |_| scene.wrote().contains("Please say it again."));
+}
+
+#[test]
 fn what_a_model_can_call_makes_sense() {
     let tools = tools();
     let names: Vec<_> = tools.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();

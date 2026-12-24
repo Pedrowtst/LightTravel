@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::pieces::Events;
 use crate::steps::Steps;
-use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire};
+use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire, first};
 
 /// Of the API, which goes along with every request.
 pub const VERSION: &str = "2026-10-21";
@@ -114,7 +114,8 @@ impl Claude {
                 if is_picture(block) {
                     *block = json!({"type": "text", "text": "(an older picture)"});
                     left -= 1;
-                } else if let Some(parts) = block["content"].as_array_mut() {
+                // Not block["content"], which would put an empty one there, and Claude refuses that.
+                } else if let Some(parts) = block.get_mut("content").and_then(Value::as_array_mut) {
                     let before = parts.len();
                     parts.retain(|part| !is_picture(part));
                     left -= before - parts.len();
@@ -220,8 +221,10 @@ fn result(id: &str, parts: Vec<Part>, failed: bool) -> Value {
     if content.is_empty() {
         content.push(json!({"type": "text", "text": "The person stopped this."}));
     }
+    // Claude refuses an error with a picture. The picture is worth more, and the words say what has failed.
+    let only_words = content.iter().all(|block| block["type"] == "text");
     let mut result = json!({"type": "tool_result", "tool_use_id": id, "content": content});
-    if failed {
+    if failed && only_words {
         result["is_error"] = true.into();
     }
     result
@@ -248,6 +251,9 @@ fn trouble(status: u16, kind: &str, words: &str) -> Trouble {
         (403, _) | (_, "permission_error") => Trouble::Key("it may not be used for this".into()),
         (429, _) | (_, "rate_limit_error") => Trouble::Limit("too many requests in one minute".into()),
         (413, _) | (_, "request_too_large") => Trouble::Limit("that was too much at once".into()),
+        (400..=499, _) | (_, "invalid_request_error") => {
+            Trouble::Senseless(first(&format!("{status} {kind}: {words}")))
+        }
         _ => Trouble::Line(format!("{status} {kind}")),
     }
 }

@@ -162,7 +162,7 @@ impl Worker {
                 }
             }
         }
-        let mut all = Used::default();
+        let (mut all, mut anew) = (Used::default(), false);
         loop {
             let now = Instant::now();
             let at = self.minds.iter().position(|(_, rests)| rests.is_none_or(|until| until < now)).unwrap_or(0);
@@ -202,6 +202,10 @@ impl Worker {
                     let (mind, rests) = &mut self.minds[at];
                     *rests = Some(Instant::now() + RESTS);
                     note(&format!("{} cannot help for a while, so another model does: {why}", mind.name()));
+                }
+                // The model does not understand the conversation any more. Once, it begins a new one, from what is there now.
+                End::Trouble(why @ Trouble::Senseless(_)) if !std::mem::replace(&mut anew, true) => {
+                    note(&format!("The conversation begins anew, because {why}"));
                 }
                 end => {
                     self.desk.finish(acted && matches!(end, End::Done | End::Answered));
@@ -334,6 +338,9 @@ pub fn excuse(end: &End) -> Option<String> {
             "The limit of your key is reached. With another key, or a little later, it goes on.".into()
         }
         End::Trouble(Trouble::Line(_)) => "There is no connection to the model right now. Please try it again.".into(),
+        End::Trouble(Trouble::Senseless(_)) => {
+            "Something went wrong between me and the model. Please say it again.".into()
+        }
         End::Done | End::Answered | End::Nothing | End::Stopped | End::Trouble(Trouble::Stopped) => return None,
     })
 }

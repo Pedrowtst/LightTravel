@@ -23,7 +23,11 @@ struct Server {
 
 impl Wire for Server {
     fn ask(&self, _: &str, body: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<Reply, String> {
-        self.heard.lock().unwrap().push(serde_json::from_str(body).unwrap());
+        let asked: Value = serde_json::from_str(body).unwrap();
+        if asked["messages"].is_array() {
+            as_claude_wants_it(&asked["messages"]);
+        }
+        self.heard.lock().unwrap().push(asked);
         let (status, says) = self.says.lock().unwrap().pop_front().ok_or("nobody is there")?;
         if status != 200 {
             return Ok(Reply { status, no: says.into_bytes() });
@@ -36,6 +40,54 @@ impl Wire for Server {
         }
         Ok(Reply { status, no: vec![] })
     }
+}
+
+/// The real one answers 400 to everything else. Each of these rules was tried there, on 23 December 2026.
+fn as_claude_wants_it(talk: &Value) {
+    let (mut side, mut open, mut marks) = ("assistant", vec![], 0);
+    for message in talk.as_array().unwrap() {
+        let role = message["role"].as_str().unwrap();
+        assert_ne!(role, side, "they take turns, and the person begins: {talk}");
+        side = if role == "user" { "user" } else { "assistant" };
+        let blocks = message["content"].as_array().unwrap();
+        assert!(!blocks.is_empty(), "nobody says nothing: {talk}");
+        let is_result = |block: &&Value| block["type"] == "tool_result";
+        let results: Vec<_> = blocks.iter().take_while(is_result).map(|block| block["tool_use_id"].clone()).collect();
+        assert_eq!(results, std::mem::take(&mut open), "each call has its answer, before anything else: {talk}");
+        for block in blocks {
+            let kind = block["type"].as_str().unwrap();
+            let fields: &[&str] = match kind {
+                "text" => &["text"],
+                "image" => &["source"],
+                "tool_use" => &["id", "name", "input"],
+                "tool_result" => &["tool_use_id", "content", "is_error"],
+                _ => panic!("what is {kind}?"),
+            };
+            for field in
+                block.as_object().unwrap().keys().filter(|field| !["type", "cache_control"].contains(&&***field))
+            {
+                assert!(fields.contains(&field.as_str()), "a block of {kind} has no {field}: {block}");
+            }
+            marks += usize::from(!block["cache_control"].is_null());
+            let is_said = |block: &Value| block["type"] != "text" || !block["text"].as_str().unwrap().trim().is_empty();
+            assert!(is_said(block), "an empty text: {talk}");
+            match kind {
+                "tool_use" => {
+                    assert!(block["input"].is_object(), "{block}");
+                    open.push(block["id"].clone());
+                }
+                "tool_result" => {
+                    let parts = block["content"].as_array().unwrap();
+                    assert!(!parts.is_empty() && parts.iter().all(is_said), "{block}");
+                    let only_words = parts.iter().all(|part| part["type"] == "text");
+                    assert!(block["is_error"] != true || only_words, "an error has no picture: {block}");
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(side == "user" && open.is_empty(), "the person speaks last: {talk}");
+    assert!(marks <= 3, "one more stands before the conversation, and four are the most");
 }
 
 enum Block<'a> {
@@ -257,7 +309,8 @@ fn a_step_that_fails_ends_the_others_and_it_hears_about_that() {
     assert_eq!(scene.run("click gone"), End::Answered);
     assert_eq!(scene.did(), ["click Gone", "look"]);
     let results = scene.heard()[1]["messages"][2]["content"].clone();
-    assert_eq!((&results[0]["is_error"], &results[1]["is_error"]), (&json!(true), &json!(true)));
+    assert_eq!(results[0]["content"][1]["type"], "image", "it sees what went wrong");
+    assert_eq!((&results[0]["is_error"], &results[1]["is_error"]), (&Value::Null, &json!(true)));
     assert!(results[1]["content"][0]["text"].as_str().unwrap().starts_with("Not done"));
 }
 
@@ -303,6 +356,12 @@ fn every_no_of_the_server_has_a_name() {
     let empty = "Your credit balance is too low to access the Claude API.";
     assert!(matches!(ends(400, no("invalid_request_error", empty)), End::Trouble(Trouble::Limit(_))));
     assert_eq!(ends(200, claude(&[], "refusal")), End::Trouble(Trouble::Refused));
+    // What it does not understand, it does not understand the next time either.
+    let mut scene =
+        Scene::new(&[(400, no("invalid_request_error", "messages.2: \n no")), (200, claude(&[], "end_turn"))]);
+    let why = "400 invalid_request_error: messages.2: no".to_owned();
+    assert_eq!(scene.run("hello"), End::Trouble(Trouble::Senseless(why)));
+    assert_eq!(scene.heard().len(), 1);
 }
 
 #[test]
@@ -320,6 +379,23 @@ fn a_line_that_breaks_in_the_middle_forgets_nothing() {
 
 #[test]
 fn old_pictures_go_in_one_sweep() {
+    let mut scene = Scene::new(&[]);
+    for i in 0..12 {
+        let look = format!("Screenshot {i} {}", "long ".repeat(100));
+        scene.mind.hear(vec![Part::Words(look), Part::Picture(format!("P{i}")), Part::Words(format!("request {i}"))]);
+    }
+    // Pictures that came as the answer to a call go, too, and leave nothing behind that the server would refuse.
+    for i in 12..24 {
+        let act = claude(&[Tool("t", "act", r#"{"steps": []}"#)], "tool_use");
+        scene.server.says.lock().unwrap().push_back((200, act));
+        scene.mind.think(&mut |_| true).unwrap();
+        let parts = vec![Part::Words(format!("Screenshot {i}")), Part::Picture(format!("P{i}"))];
+        scene.mind.learn(vec![Outcome { id: "t".into(), tool: "act".into(), parts, failed: i % 2 == 0 }], vec![]);
+    }
+    let _ = scene.mind.think(&mut |_| true);
+    let sent = scene.heard().pop().unwrap()["messages"].to_string();
+    let left: Vec<_> = (0..24).filter(|i| sent.contains(&format!("\"P{i}\""))).collect();
+    assert!(left.len() <= 8 && left.ends_with(&[22, 23]), "{left:?}");
     let mut scene = Scene::new(&[]);
     for i in 0..12 {
         let look = format!("Screenshot {i} {}", "long ".repeat(100));

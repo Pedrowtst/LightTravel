@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::pieces::Events;
-use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire};
+use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire, first};
 
 const PICTURES: usize = 3; // Google asks the full price for old ones each time
 const REMEMBERED: usize = 12; // sentences of a conversation that has been tidied up
@@ -201,6 +201,7 @@ fn why(reply: &Reply) -> Trouble {
             Trouble::Limit("the free limit of Google for today".into())
         }
         429 => Trouble::Limit("the limit of Google for this minute".into()),
+        status @ 400..=499 => Trouble::Senseless(first(&format!("{status} {words}"))),
         status => Trouble::Line(format!("{status}")),
     }
 }
