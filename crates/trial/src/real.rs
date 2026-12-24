@@ -376,6 +376,13 @@ fn explorer(trial: &mut Trial, _: &str) -> Done {
     Ok(())
 }
 
+/// Its places are pixels of the picture, in which the window of Paint is as large as the screen.
+const CAT: &str = "<path d='M405 235 C400 200 402 170 410 148 C432 160 452 178 466 198 C482 194 508 194 524 198 C538 178 \
+    558 160 580 148 C588 170 590 200 585 235 C602 275 590 325 550 345 C515 360 475 360 440 345 C400 325 388 275 405 235 Z'/>\
+    <ellipse cx='450' cy='262' rx='19' ry='22'/><ellipse cx='540' cy='262' rx='19' ry='22'/>\
+    <path d='M483 292 L507 292 L495 305 Z'/><path d='M495 305 C495 325 470 328 464 314'/>\
+    <path d='M430 307 L342 310'/><path d='M560 307 L648 310'/>";
+
 fn paint(trial: &mut Trial, _: &str) -> Done {
     let said = trial.act("paint", json!([{"do": "open", "target": "paint"}, {"do": "wait", "seconds": 3}]))?;
     if said.contains("was not found on this computer") {
@@ -404,6 +411,24 @@ fn paint(trial: &mut Trial, _: &str) -> Done {
     let many = changed.filter(|(old, new)| !is_like(**old, **new, 61)).count();
     let said = format!("{many} pixels of {width}x{height}\n{said}");
     trial.check(what, many as f64 > 1.2 * width * 0.6, said);
+    // A head with two ears and a face, and a colour that must not run out of it.
+    trial.act("paint empty", json!([{"do": "press", "keys": "ctrl+a"}, {"do": "press", "keys": "delete"}]))?;
+    let said = trial.act(
+        "paint cat",
+        json!([
+            {"do": "draw", "svg": CAT},
+            {"do": "click", "target": "Fill with color"},
+            {"do": "click", "target": "Orange"},
+            {"do": "click", "x": 495, "y": 230},
+            {"do": "wait", "seconds": 0.5},
+        ]),
+    )?;
+    let after = Picture::read(&trial.app.picture)?;
+    let is_orange =
+        |x: usize, y: usize| is_like(after.rows().nth(y).map_or([0; 3], |row| row[x]), [0xFF, 0x7F, 0x27], 30);
+    let inside = [(495, 210), (430, 260), (560, 300), (415, 165), (575, 165)].iter().all(|(x, y)| is_orange(*x, *y));
+    let outside = [(300, 200), (495, 170), (700, 300), (495, 380)].iter().any(|(x, y)| is_orange(*x, *y));
+    trial.check("it draws a cat in Paint, and the colour stays in its head", inside && !outside, said);
     trial.act("paint closed", json!([{"do": "press", "keys": "alt+f4"}, {"do": "wait", "seconds": 1}]))?;
     trial.act("paint gone", json!([{"do": "click", "target": "Don't save"}]))?;
     Ok(())
