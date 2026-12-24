@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! A race for anyone who can use a computer: people, Lightsuit, or any other AI.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! A race for anyone who can use a computer: people, LightTravel, or any other AI.
 //!
 //! Every click needs a thought: find the card that belongs with another one. Nothing can be prepared, because each deal is
 //! drawn from the system's randomness, and nothing can be read except pixels, because the window tells accessibility tools
@@ -19,7 +19,7 @@ pub const ROWS: usize = 4;
 pub const CARDS: usize = COLUMNS * ROWS;
 
 const POOL: [(&str, &str); 5] = [
-    // No "buy": Lightsuit asks a person before clicking that word, wherever it is.
+    // No "buy": LightTravel asks a person before clicking that word, wherever it is.
     (
         "opposite",
         "hot-cold day-night up-down big-small fast-slow rich-poor wet-dry open-closed \
@@ -279,7 +279,7 @@ pub struct Race {
     pub unseen: bool,
 }
 
-const HELP: &str = "usage: lightsuit pairs [--board] [--seconds NUMBER] [--out FILE]
+const HELP: &str = "usage: lighttravel pairs [--board] [--seconds NUMBER] [--out FILE]
 
 Find the card that belongs with another one. Every click needs a thought, and a wrong one counts against you.
 
@@ -300,7 +300,7 @@ pub fn main(words: &[String], say: Tell) -> u8 {
                 return 0;
             }
             other => {
-                say(&format!("{HELP}\n\nlightsuit pairs: error: not known: {other}"));
+                say(&format!("{HELP}\n\nlighttravel pairs: error: not known: {other}"));
                 return 2;
             }
         }

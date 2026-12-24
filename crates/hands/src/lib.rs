@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The AI's own mouse and keyboard, beside the person's. Every number of milliseconds in here was measured in real
 //! programs, so change none without measuring again.
 //!
@@ -22,12 +22,12 @@ mod way;
 
 pub use awake::Awake;
 pub use hands::{Controls, Hands};
-pub use lightsuit_windows::MARKER;
-pub use open::Opened;
+pub use lighttravel_windows::MARKER;
+pub use open::{Opened, address, full_name};
 pub use watch::HumanWatch;
-pub use way::way_along;
+pub use way::{way_along, way_through};
 
-use lightsuit_windows::Window;
+use lighttravel_windows::Window;
 
 /// Which way an action took.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,13 +78,13 @@ pub fn key_codes(keys: &[String]) -> Result<Vec<u16>, String> {
     sys::this_computer().key_codes(keys)
 }
 
-/// Brings up every real key and button that is down because of Lightsuit. This happens by itself when the hands are dropped
+/// Brings up every real key and button that is down because of LightTravel. This happens by itself when the hands are dropped
 /// and in a panic. Whoever ends the program without that has to call it before.
 pub fn let_go() {
     sys::let_go();
 }
 
-/// Puts back what a Lightsuit that ended without a goodbye has left in a corner.
+/// Puts back what a LightTravel that ended without a goodbye has left in a corner.
 pub fn rescue() {
     awake::rescue_on(sys::this_computer().desk());
 }
@@ -92,6 +92,17 @@ pub fn rescue() {
 pub fn open_app_or_url(query: &str, own_window: bool) -> Opened {
     let query = query.to_owned();
     sys::beside(move |shell| shell.open(&query, own_window))
+}
+
+/// The page of something that most people use in their browser, unless it is installed here.
+pub fn site(name: &str) -> Option<String> {
+    let name = name.to_owned();
+    sys::beside(move |shell| shell.site(&name))
+}
+
+/// What the browser is called that opens pages by itself.
+pub fn browser_name() -> String {
+    sys::beside(|shell| shell.browser_name())
 }
 
 pub fn open_page(address: &str, own_window: bool) -> bool {

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Which window is which, what covers what, and what is never to be touched.
 
 use std::collections::HashSet;
@@ -204,8 +204,8 @@ impl dyn Desktop + '_ {
 
     fn is_named_ours(&self, window: Window, class: &str) -> bool {
         match self.title_of(window).as_str() {
-            "Lightsuit" | "Lightsuit Canvas" => class.starts_with("Qt"),
-            "Lightsuit glass" => class.eq_ignore_ascii_case("STATIC"),
+            "LightTravel" | "LightTravel Canvas" => class.starts_with("Qt"),
+            "LightTravel glass" => class.eq_ignore_ascii_case("STATIC"),
             _ => false,
         }
     }

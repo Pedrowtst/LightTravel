@@ -1,11 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What a script does in its window, with the hands of the AI. The person comes first, and what needs their OK is left
 //! to them.
 
-use lightsuit_hands::{No, Way, way_along};
-use lightsuit_policy::{blocked, sensitive};
-use lightsuit_script::{Fault, Value, in_words};
-use lightsuit_windows::Window;
+use lighttravel_hands::{No, Way, way_along};
+use lighttravel_policy::{blocked, sensitive};
+use lighttravel_script::{Fault, Value, in_words};
+use lighttravel_windows::Window;
 use serde_json::json;
 
 use super::value::{briefly, pair, place, row};
@@ -133,7 +133,7 @@ impl World<'_> {
         let words = self.beside.read(self.eye.scene, self.eye.image.view(), x, y).map_err(Fault::new)?;
         let target = json!({"target_description": words});
         if blocked("click_visual_target", &target) {
-            return Err(Fault::called("", "Lightsuit does not click there"));
+            return Err(Fault::called("", "LightTravel does not click there"));
         }
         if sensitive("click_visual_target", &target) {
             let words: String = words.chars().take(60).collect();
@@ -216,7 +216,7 @@ impl World<'_> {
         }
         let what = json!({"text": text});
         if blocked("type_text", &what) || sensitive("type_text", &what) {
-            return Err(Fault::called("", "Lightsuit does not type that on its own. Use act"));
+            return Err(Fault::called("", "LightTravel does not type that on its own. Use act"));
         }
         let done = self.act("", |hands, window| hands.write(window, text).map(drop))?;
         self.run.keys += if done { long as u32 } else { 0 };

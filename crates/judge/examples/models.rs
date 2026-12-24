@@ -1,17 +1,17 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Which quick model decides best, and how soon? Every model gets the same questions.
 //!
-//!     cargo run --release -p lightsuit-judge --example models                        the model from your settings
-//!     cargo run --release -p lightsuit-judge --example models -- gemini-decision-2 gemini-decision-1
-//!     cargo run --release -p lightsuit-judge --example models -- qwen3.5:4b@http://127.0.0.1:11434/v1
+//!     cargo run --release -p lighttravel-judge --example models                        the model from your settings
+//!     cargo run --release -p lighttravel-judge --example models -- gemini-decision-2 gemini-decision-1
+//!     cargo run --release -p lighttravel-judge --example models -- qwen3.5:4b@http://127.0.0.1:11434/v1
 //!
 //! cards    find the one card out of 24 that belongs with another one, such as France and Paris
 //! boards   match 24 cards at once
 //! squares  look at a picture and say which of 256 squares is lit
 //!
 //! The questions are drawn here, so nothing of your screen is sent. Behind an address other than Google's, the key is
-//! LIGHTSUIT_QUICK_KEY. A model that asks for a pause gets it, and the pause does not count. Please share what you
-//! measure: https://github.com/Pedrowtst/lightsuit/issues
+//! LIGHTTRAVEL_QUICK_KEY. A model that asks for a pause gets it, and the pause does not count. Please share what you
+//! measure: https://github.com/Pedrowtst/LightTravel/issues
 
 use std::collections::BTreeSet;
 use std::hash::{BuildHasher, Hasher, RandomState};
@@ -20,9 +20,9 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_judge::{Judge, Map, Trouble, judge_at};
-use lightsuit_settings::Settings;
-use lightsuit_sight::Image;
+use lighttravel_judge::{Judge, Map, Trouble, judge_at};
+use lighttravel_settings::Settings;
+use lighttravel_sight::Image;
 
 const ONE: &str = "The first line is a card. Click the other card that belongs with it.";
 const BOARD: &str = "Every card belongs with exactly one other card. Click the two that belong together.";
@@ -31,7 +31,7 @@ const SQUARE: &str = "Click the lit square.";
 const COLUMNS: usize = 6;
 const CARDS: usize = 24;
 
-/// The cards of the race for people (pairs.rs in lightsuit).
+/// The cards of the race for people (pairs.rs in lighttravel).
 const POOL: [(&str, &str); 5] = [
     (
         "opposite",

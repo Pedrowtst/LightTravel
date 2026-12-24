@@ -1,56 +1,45 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The assistant that the person talks to: Gemini Live hears, sees the screen, and works on it.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! LightTravel's own assistant, which the person talks or writes to. It uses the same desk as every AI app, and the same tools.
 
 mod agent;
 mod around;
-mod asked;
 mod device;
-mod dialogue;
-mod grounder;
-mod leash;
+mod errands;
 mod line;
 mod live;
-mod marks;
-mod objects;
-mod offers;
 mod real;
-#[cfg(test)]
-mod recorded;
-mod screen;
 #[cfg(test)]
 #[path = "../../web/tests/server/mod.rs"]
 mod server;
 mod sound;
+mod speech;
 #[cfg(test)]
-mod stand_ins;
-#[cfg(test)]
-mod stories;
-#[cfg(test)]
-mod test_desktop;
-mod tools;
-mod words;
+mod tests;
+/// What AI apps read of LightTravel as well. It lies with the program that they start.
+#[path = "../../connector/src/texts.rs"]
+#[allow(dead_code)]
+mod texts;
+mod turn;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use lightsuit_bar::talk::Event;
-use lightsuit_host::{Desk, Overlay};
-use lightsuit_settings::Settings;
+use lighttravel_bar::talk::Event;
+use lighttravel_host::{Desk, Overlay};
+use lighttravel_settings::Settings;
 
 use agent::{Agent, News};
 
-/// Until the person closes it. early: what the person did while Lightsuit was still starting.
-pub fn talk(settings: &Settings, overlay: Arc<Overlay>, desk: Arc<Desk>, early: Vec<Event>) -> Result<(), String> {
-    if settings.gemini_key.is_empty() {
-        let page = "https://aistudio.google.com/apikey";
-        return Err(format!(
-            "GEMINI_API_KEY is missing. Get a free Google AI Studio key at {page} and put it in .env."
-        ));
-    }
+/// Until the person closes it. early: what the person did while LightTravel was still starting.
+pub fn talk(settings: &Settings, overlay: Arc<Overlay>, desk: Arc<Desk>, early: Vec<Event>) {
     let around = real::around(settings, overlay.clone(), desk.clone());
-    let agent = Agent::new(around, settings, live::GOOGLE, grounder::GOOGLE, Box::new(device::open));
-    let (door, back_door) = (agent.door(), agent.door());
-    overlay.listen(Box::new(move |event| drop(door.send(News::Bar(event.clone())))));
-    desk.on_escape(Box::new(move || drop(back_door.send(News::Escaped))));
+    let agent = Agent::new(around, settings, real::outside());
+    let (door, back_door) = (Mutex::new(agent.door()), Mutex::new(agent.door()));
+    overlay.listen(Box::new(move |event| drop(lock(&door).send(News::Bar(event.clone())))));
+    desk.on_escape(Box::new(move || drop(lock(&back_door).send(News::Escaped))));
     agent.run(early);
-    Ok(())
+}
+
+/// Also after a panic of somebody else.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

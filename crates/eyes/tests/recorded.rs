@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Titles, words and pictures, and what was made of them. Version 0.5 (commit c815b32) wrote it down.
 
-use lightsuit_eyes::*;
-use lightsuit_sight::{Image, Picture};
+use lighttravel_eyes::*;
+use lighttravel_sight::{Image, Picture};
 use serde_json::Value;
 
 fn read(text: &str) -> Value {

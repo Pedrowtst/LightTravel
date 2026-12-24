@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What Lightsuit does, depending on the words that it is started with.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What LightTravel does, depending on the words that it is started with.
 
 use std::cell::RefCell;
 use std::io::{IsTerminal, Write, stdout};
@@ -8,27 +8,25 @@ use std::str::FromStr;
 use std::time::Duration;
 use std::{env, process};
 
-use lightsuit_settings::{Settings, place, setup};
-use lightsuit_web::Client;
+use lighttravel_settings::{Settings, place, setup};
+use lighttravel_web::Client;
 use serde_json::Value;
 
 use crate::connect::{self, Places};
 use crate::{Tell, credit, demo, open, pairs, sys, update};
 
-const HELP: &str = "usage: lightsuit [--version] [command]
+const HELP: &str = "usage: lighttravel [--version] [command]
 
 A body for any AI on your Windows desktop: it sees, points, clicks and types while you watch
 
-  run       open Lightsuit (default)
+  run       open LightTravel (default)
               --voice           start with microphone and voice playback already on
-              --text-only       no microphone and no speaker, only writing and live video
-              --approval KIND   smart, all or auto
-              --fps NUMBER      how many pictures a second the assistant gets while things move
+              --text-only       no microphone and no speaker, only writing
               --thinking LEVEL  minimal, low, medium or high
-  pairs     race Lightsuit, another AI or yourself at matching words
+  pairs     race LightTravel, another AI or yourself at matching words
   connect   show or change which AI apps can use this computer
   update    get the newest version, or only --check for it
-  remove    take an installed Lightsuit off this computer
+  remove    take an installed LightTravel off this computer
   mcp       let an AI app use this computer (the app starts this)
   demo-hud  preview the glass bar without an API key (--seconds NUMBER)
   check     describe this computer for a report, without anything personal
@@ -47,7 +45,7 @@ pub fn main(version: &'static str) -> ExitCode {
         say(""); // the console has already asked for its next command
     }
     ExitCode::from(match word {
-        "" if env::current_exe().is_ok_and(|own| own.with_file_name("Install Lightsuit.cmd").is_file()) => {
+        "" if env::current_exe().is_ok_and(|own| own.with_file_name("Install LightTravel.cmd").is_file()) => {
             install(version)
         }
         "" => open::open(version, Settings::load(), false),
@@ -74,7 +72,7 @@ pub fn main(version: &'static str) -> ExitCode {
         },
         "voices" => voices(&Settings::load(), &say).map_or_else(|why| failed(&why), |()| 0),
         "--version" => {
-            say(&format!("Lightsuit {version}"));
+            say(&format!("LightTravel {version}"));
             0
         }
         "-h" | "--help" => {
@@ -107,7 +105,7 @@ fn failed(why: &str) -> u8 {
 }
 
 fn misunderstood(why: &str) -> u8 {
-    say(&format!("{HELP}\n\nlightsuit: error: {why}"));
+    say(&format!("{HELP}\n\nlighttravel: error: {why}"));
     2
 }
 
@@ -120,26 +118,18 @@ fn value<T: FromStr>(words: &[String], name: &str, usual: T) -> Result<T, String
     }
 }
 
-/// lightsuit run: what counts this time, whatever the settings say.
-#[allow(clippy::manual_clamp)] // clamp() would keep what is not a number
+/// lighttravel run: what counts this time, whatever the settings say.
 fn options(words: &[String], mut settings: Settings) -> Result<Settings, String> {
     let mut words = words.iter();
     while let Some(word) = words.next() {
         let mut one_of = |all: &[&str]| {
-            let value = words.next().filter(|value| all.is_empty() || all.contains(&value.as_str())).cloned();
-            value.ok_or_else(|| {
-                format!("{word} needs {}", if all.is_empty() { "a number".into() } else { all.join(", ") })
-            })
+            let value = words.next().filter(|value| all.contains(&value.as_str())).cloned();
+            value.ok_or_else(|| format!("{word} needs {}", all.join(", ")))
         };
         match word.as_str() {
             "--voice" => settings.voice_start = !settings.text_only,
             "--text-only" => (settings.text_only, settings.voice_start) = (true, false),
-            "--approval" => settings.approval_mode = one_of(&["smart", "all", "auto"])?,
             "--thinking" => settings.thinking = one_of(&["minimal", "low", "medium", "high"])?,
-            "--fps" => {
-                let number: f64 = one_of(&[])?.parse().map_err(|_| "--fps needs a number")?;
-                settings.active_fps = number.min(3.0).max(0.2);
-            }
             other => return Err(format!("not known: {other}")),
         }
     }
@@ -148,7 +138,7 @@ fn options(words: &[String], mut settings: Settings) -> Result<Settings, String>
 
 /// What AI apps start is a program of its own, which is as small as it can be. This one only passes everything on.
 fn mcp() -> u8 {
-    let done = process::Command::new(place::own("lightsuit-mcp.exe")).status();
+    let done = process::Command::new(place::own("lighttravel-mcp.exe")).status();
     done.ok().and_then(|status| status.code()).map_or(1, |code| code as u8)
 }
 
@@ -188,14 +178,14 @@ mod tests {
     #[test]
     fn what_can_be_different_this_time() {
         let run = |text| options(&words(text), Settings::default());
-        let set = run("--voice --approval all --fps 9 --thinking high").unwrap();
-        assert_eq!((set.voice_start, &*set.approval_mode, set.active_fps, &*set.thinking), (true, "all", 3.0, "high"));
+        let set = run("--voice --thinking high").unwrap();
+        assert_eq!((set.voice_start, &*set.thinking), (true, "high"));
         let set = run("--voice --text-only").unwrap();
         assert_eq!((set.voice_start, set.text_only), (false, true));
         let set = run("--text-only --voice").unwrap();
         assert_eq!((set.voice_start, set.text_only), (false, true));
-        assert_eq!(run("--approval maybe").err().unwrap(), "--approval needs smart, all, auto");
-        assert_eq!(run("--fps").err().unwrap(), "--fps needs a number");
+        assert_eq!(run("--thinking maybe").err().unwrap(), "--thinking needs minimal, low, medium, high");
+        assert_eq!(run("--thinking").err().unwrap(), "--thinking needs minimal, low, medium, high");
         assert_eq!(run("--keep-controllers").err().unwrap(), "not known: --keep-controllers");
     }
 

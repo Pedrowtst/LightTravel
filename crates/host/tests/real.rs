@@ -1,6 +1,6 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The host as it is for people: the real bar on a thread of its process, real eyes and hands, and an app with a real
-//! window. The person is played, and their clicks are those without Lightsuit's mark.
+//! window. The person is played, and their clicks are those without LightTravel's mark.
 //!
 //! It opens windows over everything else and moves the mouse, so it only runs on GitHub's machine, where nobody works.
 #![cfg(windows)]
@@ -15,11 +15,11 @@ use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
 use app::{App, a_desktop_for_us};
-use lightsuit_bar::screen::count_in_pixels;
-use lightsuit_bar::talk::{Answer, Command, Drive, Event, Kind, State};
-use lightsuit_host::{Desk, Halt, Host, Overlay, Session};
-use lightsuit_settings::Settings;
-use lightsuit_windows::{Window, frame_of, is_ours, open_windows, outline_of};
+use lighttravel_bar::screen::count_in_pixels;
+use lighttravel_bar::talk::{Answer, Command, Drive, Event, Kind, State};
+use lighttravel_host::{Desk, Halt, Host, Overlay, Session};
+use lighttravel_settings::Settings;
+use lighttravel_windows::{Window, frame_of, is_ours, open_windows, outline_of};
 use serde_json::{Value, json};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
@@ -53,7 +53,7 @@ fn until<T>(what: &str, mut there: impl FnMut() -> Option<T>) -> T {
 fn window() -> Option<HWND> {
     // SAFETY: questions about a window that may be there or not.
     unsafe {
-        let (window, mut process) = (FindWindowW(w!("QtLightsuitBar"), w!("Lightsuit")).ok()?, 0);
+        let (window, mut process) = (FindWindowW(w!("QtLightTravelBar"), w!("LightTravel")).ok()?, 0);
         GetWindowThreadProcessId(window, Some(&mut process));
         (process == GetCurrentProcessId()).then_some(window)
     }
@@ -189,9 +189,9 @@ fn written_in(part: Window) -> String {
 fn an_ai_works_in_a_real_window_until_it_is_stopped() {
     let Some(_desktop) = a_desktop_for_us() else { return };
     begin();
-    let form = App::start("LightsuitForm", "Order form", &["BUTTON", "EDIT"]);
+    let form = App::start("LightTravelForm", "Order form", &["BUTTON", "EDIT"]);
     write_on(form.parts[0], "Save");
-    let data = std::env::temp_dir().join(format!("lightsuit-real-{}", std::process::id()));
+    let data = std::env::temp_dir().join(format!("lighttravel-real-{}", std::process::id()));
     let settings = Settings { data: data.clone(), ..Settings::default() };
     let bar = Overlay::open(false, true).unwrap();
     let host = Host::open(bar.clone(), &settings, false).unwrap();
@@ -253,6 +253,6 @@ fn an_ai_works_in_a_real_window_until_it_is_stopped() {
     drop((desk, host));
     bar.stop();
     assert!(window().is_none());
-    assert!(data.join("lightsuit_audit.sqlite3").metadata().unwrap().len() > 0);
+    assert!(data.join("lighttravel_audit.sqlite3").metadata().unwrap().len() > 0);
     let _ = std::fs::remove_dir_all(data);
 }

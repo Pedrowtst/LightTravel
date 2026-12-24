@@ -1,6 +1,6 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit-judge"
+name = "lighttravel-judge"
 description = "The quick models that decide while a reflex runs"
 version.workspace = true
 edition.workspace = true
@@ -9,9 +9,9 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-lightsuit-eyes = { path = "../eyes" }
-lightsuit-settings = { path = "../settings" }
-lightsuit-sight = { path = "../sight" }
-lightsuit-web = { path = "../web" }
+lighttravel-eyes = { path = "../eyes" }
+lighttravel-settings = { path = "../settings" }
+lighttravel-sight = { path = "../sight" }
+lighttravel-web = { path = "../web" }
 serde.workspace = true
 serde_json.workspace = true

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Quick decisions, so that every click can be a thought. The way to ask was found by measuring.
 //!
 //! The AI in charge is clever but needs seconds for each answer. It states a rule once, and a quick model applies that
@@ -19,7 +19,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lightsuit_settings::Settings;
+use lighttravel_settings::Settings;
 
 pub use map::Map;
 

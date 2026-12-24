@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Works in real programs the way an AI app would: Notepad, Settings, Explorer and browsers.
 //!
 //! It starts the connector, which starts everything else, and looks at what comes of it from the outside, with nothing of
-//! Lightsuit in it. This opens windows, clicks and types, so it only runs on a test machine, where CI is set. There it runs
+//! LightTravel in it. This opens windows, clicks and types, so it only runs on a test machine, where CI is set. There it runs
 //! with every change. It needs no model and no key: the steps are written down here, the grid test is played by its colour,
 //! and for the races there is a stand-in for the quick model.
 
@@ -35,7 +35,7 @@ use crate::witness::{Witness, now};
 const BROWSERS: [&str; 3] = ["chrome.exe", "msedge.exe", "firefox.exe"];
 /// The first Windows in which Explorer has tabs, by the number of its build.
 const HAS_TABS: u32 = 22_621;
-/// So long after somebody has clicked or typed, Lightsuit works behind their windows.
+/// So long after somebody has clicked or typed, LightTravel works behind their windows.
 const BUSY: Duration = Duration::from_millis(10_500);
 /// So long after the last AI app is gone, the host waits for another one.
 const LEAVES: Duration = Duration::from_secs(180);
@@ -86,6 +86,7 @@ impl Trial {
     fn act(&mut self, name: &str, steps: Value) -> Done<String> {
         let said = self.app.call("act", json!({"steps": steps}))?;
         self.keep(name)?;
+        fs::write(self.folder.join(format!("{name}.txt")), &said)?;
         Ok(said)
     }
 
@@ -99,7 +100,7 @@ impl Trial {
                 return Ok(said);
             }
             sleep(Duration::from_secs(1));
-            // While a page looks the same, Lightsuit goes on with the names of its first look, unless it looks elsewhere.
+            // While a page looks the same, LightTravel goes on with the names of its first look, unless it looks elsewhere.
             self.app.call("look", json!({"window": "screen"}))?;
             self.app.call("look", json!({"window": title}))?;
         }
@@ -264,6 +265,53 @@ fn at_the_bar(trial: &mut Trial, bar: &mut Bar, letter: Window) -> Done {
     Ok(())
 }
 
+/// Another AI app works with the person through the bar. They answer it there, and close the bar in the end.
+fn a_session(trial: &mut Trial, _: &str) -> Done {
+    let letter = Letter::open(None)?;
+    let mut app = App::open(trial.programs.command(CONNECTOR), "codex-mcp-client")?;
+    let done = in_a_session(trial, &mut app, letter.0);
+    let closed = app.close();
+    drop(letter);
+    sleep(BUSY);
+    done.and(closed)
+}
+
+fn in_a_session(trial: &mut Trial, app: &mut App, letter: Window) -> Done {
+    let is_in_the_bar = || front_window().is_some_and(Window::is_ours);
+    let field = || {
+        until("the field for what they want", PATIENCE, || {
+            let bars = top_windows().into_iter().filter(|window| window.is_ours());
+            bars.flat_map(controls_of).find(|control| control.name == "Tell ChatGPT what to do")
+        })
+    };
+    let person = trial.person.clone();
+    let writes = thread::spawn(move || -> Done<bool> {
+        field()?; // it comes when they have allowed this app to begin
+        let has_keyboard = soon(is_in_the_bar);
+        person.press(&[VK_H, VK_I, VK_RETURN]);
+        Ok(has_keyboard)
+    });
+    let said = app.call("listen", json!({"say": "What shall I do?"}))?;
+    let has_keyboard = writes.join().unwrap_or_else(|_| lost("The person has a fault."))?;
+    let arrives = said == "The person says: hi" && !app.picture.is_empty();
+    trial.check("in a session: the AI gets what the person writes in the bar, and a picture", arrives, &said);
+    trial.check("in a session: they can write as soon as they have allowed it", has_keyboard, in_front());
+    trial.check("in a session: the keyboard goes back", soon(|| front_window() == Some(letter)), in_front());
+
+    let person = trial.person.clone();
+    let closes = thread::spawn(move || -> Done {
+        person.click(field()?.area);
+        soon(is_in_the_bar);
+        person.press(&[VK_ESCAPE]);
+        Ok(())
+    });
+    let said = app.call("listen", json!({"say": "It is done."}))?;
+    closes.join().unwrap_or_else(|_| lost("The person has a fault."))?;
+    let ends = said.starts_with("The person has closed LightTravel's bar.");
+    trial.check("in a session: it is told that they have closed the bar", ends, &said);
+    Ok(())
+}
+
 fn notepad(trial: &mut Trial, _: &str) -> Done {
     let file = trial.papers.join("shopping list.txt");
     let said =
@@ -329,6 +377,13 @@ fn explorer(trial: &mut Trial, _: &str) -> Done {
     Ok(())
 }
 
+/// Its places are pixels of the picture, in which the window of Paint is as large as the screen.
+const CAT: &str = "<path d='M405 235 C400 200 402 170 410 148 C432 160 452 178 466 198 C482 194 508 194 524 198 C538 178 \
+    558 160 580 148 C588 170 590 200 585 235 C602 275 590 325 550 345 C515 360 475 360 440 345 C400 325 388 275 405 235 Z'/>\
+    <ellipse cx='450' cy='262' rx='19' ry='22'/><ellipse cx='540' cy='262' rx='19' ry='22'/>\
+    <path d='M483 292 L507 292 L495 305 Z'/><path d='M495 305 C495 325 470 328 464 314'/>\
+    <path d='M430 307 L342 310'/><path d='M560 307 L648 310'/>";
+
 fn paint(trial: &mut Trial, _: &str) -> Done {
     let said = trial.act("paint", json!([{"do": "open", "target": "paint"}, {"do": "wait", "seconds": 3}]))?;
     if said.contains("was not found on this computer") {
@@ -357,6 +412,25 @@ fn paint(trial: &mut Trial, _: &str) -> Done {
     let many = changed.filter(|(old, new)| !is_like(**old, **new, 61)).count();
     let said = format!("{many} pixels of {width}x{height}\n{said}");
     trial.check(what, many as f64 > 1.2 * width * 0.6, said);
+    // A head with two ears and a face, and a colour that must not run out of it.
+    trial.act("paint empty", json!([{"do": "press", "keys": "ctrl+a"}, {"do": "press", "keys": "delete"}]))?;
+    let said = trial.act(
+        "paint cat",
+        json!([
+            {"do": "click", "target": "Brushes"}, // to select everything has changed the tool
+            {"do": "draw", "svg": CAT},
+            {"do": "click", "target": "Fill with color"},
+            {"do": "click", "x": 717, "y": 59}, // orange, which has no name there
+            {"do": "click", "x": 495, "y": 230},
+            {"do": "wait", "seconds": 0.5},
+        ]),
+    )?;
+    let after = Picture::read(&trial.app.picture)?;
+    let is_orange =
+        |x: usize, y: usize| is_like(after.rows().nth(y).map_or([0; 3], |row| row[x]), [0xFF, 0x7F, 0x27], 30);
+    let inside = [(495, 210), (415, 270), (560, 300), (415, 165), (575, 165)].iter().all(|(x, y)| is_orange(*x, *y));
+    let outside = [(300, 200), (495, 170), (700, 300), (495, 380)].iter().any(|(x, y)| is_orange(*x, *y));
+    trial.check("it draws a cat in Paint, and the colour stays in its head", inside && !outside, said);
     trial.act("paint closed", json!([{"do": "press", "keys": "alt+f4"}, {"do": "wait", "seconds": 1}]))?;
     trial.act("paint gone", json!([{"do": "click", "target": "Don't save"}]))?;
     Ok(())
@@ -388,7 +462,7 @@ fn first_start(trial: &mut Trial, name: &str) -> Done {
 
 /// Until the page is there, and until its browser is done with its own first start.
 fn opened(trial: &mut Trial, title: &str) -> Done {
-    let _ = until("the page", PATIENCE, || page_called(title)).and_then(turn_to); // or Lightsuit says what is there instead
+    let _ = until("the page", PATIENCE, || page_called(title)).and_then(turn_to); // or LightTravel says what is there instead
     // No AI is quicker. And Firefox 162 never tells what is in a page when it was asked too early: within the first third
     // of a second in 11 of 30 tries, after a second in none of 16.
     seconds(1.0);
@@ -649,7 +723,7 @@ fn races(trial: &mut Trial, _: &str) -> Done {
             let (asked, guesses) = (trial.person.answers(), trial.model.shown().guesses);
             let score = rounds.play(&mut trial.app, mode, 6.0)?;
             trial.keep(&format!("race {mode}"))?;
-            let guesses = trial.model.shown().guesses - guesses; // those of the stand-in are no misses of Lightsuit
+            let guesses = trial.model.shown().guesses - guesses; // those of the stand-in are no misses of LightTravel
             let guessed =
                 if guesses > 0 { format!(" The stand-in had to guess {guesses} times.") } else { String::new() };
             println!("       {score}{guessed}");
@@ -709,7 +783,7 @@ fn races(trial: &mut Trial, _: &str) -> Done {
 
 // --- all of it --------------------------------------------------------------------------------------
 
-/// Says which computer this is, as for a report. In there is also where Lightsuit keeps its logs.
+/// Says which computer this is, as for a report. In there is also where LightTravel keeps its logs.
 fn about(programs: &Programs) -> Done<PathBuf> {
     let done = programs.command(COMMANDS).arg("check").stdout(Stdio::piped()).output()?;
     let said = String::from_utf8_lossy(&done.stdout);
@@ -717,7 +791,7 @@ fn about(programs: &Programs) -> Done<PathBuf> {
     let place = said.lines().find_map(|line| line.strip_prefix("Settings and logs are in "));
     match place.filter(|_| done.status.success()) {
         Some(place) => Ok(Path::new(place.trim()).join("logs")),
-        None => lost("Lightsuit does not say where its logs are."),
+        None => lost("LightTravel does not say where its logs are."),
     }
 }
 
@@ -732,7 +806,7 @@ fn tell_the_logs(folder: &Path) {
     }
 }
 
-/// Whether nothing of Lightsuit is there any more.
+/// Whether nothing of LightTravel is there any more.
 fn has_left() -> bool {
     !host_is_there() && !top_windows().into_iter().any(Window::is_ours)
 }
@@ -743,8 +817,8 @@ type Part = fn(&mut Trial, &str) -> Done;
 pub fn run(words: &[String]) -> Done<bool> {
     let [folder, only @ ..] = words else { return lost("Where do the pictures go?") };
     let (folder, model, mut programs) = (PathBuf::from(folder), Arc::new(Model::open()?), Programs::built()?);
-    programs.tell("LIGHTSUIT_QUICK_URL", model.address.clone());
-    programs.tell("LIGHTSUIT_QUICK_MODEL", "stand-in".into());
+    programs.tell("LIGHTTRAVEL_QUICK_URL", model.address.clone());
+    programs.tell("LIGHTTRAVEL_QUICK_MODEL", "stand-in".into());
     let logs = about(&programs)?;
     let papers = env::temp_dir().join(format!("papers{}", process::id()));
     fs::create_dir_all(&folder)?;
@@ -773,6 +847,7 @@ pub fn run(words: &[String]) -> Done<bool> {
 
     let mut parts: Vec<(&str, Part)> = vec![
         ("The bar", the_bar),
+        ("A session", a_session),
         ("Notepad", notepad),
         ("Settings", settings_app),
         ("Explorer", explorer),

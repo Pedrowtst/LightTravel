@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Colours, and the names that an AI may use for them.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -11,6 +11,7 @@ pub struct Color {
 
 pub const WHITE: Color = Color::of(0xFFFFFF);
 pub const BLACK: Color = Color::of(0x000000);
+pub const NIGHT: Color = Color::of(0x0E141B); // dark words
 
 impl Color {
     pub const fn of(rgb: u32) -> Color {

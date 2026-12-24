@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Takes the place of the quick model, at an address of its own, as any model can. It finds what is lit, knows which cards
 //! belong together, and remembers what it was shown.
 
@@ -14,7 +14,7 @@ use crate::server::{Answer, Server};
 /// The cards, as they are written there. What belongs together has a - in between.
 const PAIRS: &str = include_str!("../../app/src/pairs.rs");
 const LIT: [u8; 3] = [0x00, 0xD5, 0xF5];
-/// Letters above the picture and numbers beside it, which Lightsuit adds.
+/// Letters above the picture and numbers beside it, which LightTravel adds.
 const EDGE: usize = 18;
 
 #[derive(Clone, Default)]

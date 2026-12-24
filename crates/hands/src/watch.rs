@@ -1,7 +1,7 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Notices where the person clicks and types, so an AI can work beside them, and notices Escape.
 //!
-//! Lightsuit marks the input it sends, so everything unmarked is the person. Which keys they press
+//! LightTravel marks the input it sends, so everything unmarked is the person. Which keys they press
 //! is never looked at, apart from Escape, and nothing is stored but the time and the window. Moving
 //! the mouse means nothing here: it is theirs, and the AI does not use it.
 //!
@@ -11,14 +11,14 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use lightsuit_windows::{MARKER, Window};
+use lighttravel_windows::{MARKER, Window};
 
 use crate::Tells;
 use crate::computer::{Computer, open};
 use crate::hands::Person;
 
 /// Keys and clicks with these marks are not the person's. The second mark says "MSAA": to open a menu
-/// for Lightsuit, the part of Windows that helps people who cannot see presses the menu's keys itself.
+/// for LightTravel, the part of Windows that helps people who cannot see presses the menu's keys itself.
 const NOT_THEIRS: [u32; 2] = [MARKER as u32, 0x4141_534D];
 const ESCAPE: u16 = 0x1B;
 const HOLD_S: f64 = 0.6; // held this long, Escape means the AI
@@ -88,7 +88,7 @@ impl HumanWatch {
         let its = Arc::downgrade(&watch);
         let (tell, ready) = std::sync::mpsc::channel();
         let work = move || crate::sys::listen(tell, |input| its.upgrade().map(|watch| watch.hears(input)));
-        let _ = std::thread::Builder::new().name("lightsuit-takeover".into()).spawn(work);
+        let _ = std::thread::Builder::new().name("lighttravel-takeover".into()).spawn(work);
         let _ = watch.thread.set(ready.recv().unwrap_or(0));
         watch
     }
@@ -173,7 +173,7 @@ impl HumanWatch {
         let desk = self.on.desk();
         let window = desk.root_window(window);
         if desk.is_ours(window) {
-            return; // an answer on Lightsuit's bar is not work in another app
+            return; // an answer on LightTravel's bar is not work in another app
         }
         let used = &mut self.noticed().used;
         used.retain(|(other, _)| *other != window);
@@ -204,8 +204,8 @@ impl Person for HumanWatch {
 
 #[cfg(test)]
 mod tests {
-    use lightsuit_windows::Desktop;
-    use lightsuit_windows::fake::{Look, Pane};
+    use lighttravel_windows::Desktop;
+    use lighttravel_windows::fake::{Look, Pane};
 
     use super::*;
     use crate::fake::Fake;
@@ -223,8 +223,8 @@ mod tests {
             let bar = Pane {
                 program: 9,
                 look: Look::Menu,
-                kind: "QtLightsuitBar",
-                ..Pane::new(99, "Lightsuit", (200, 0, 440, 60))
+                kind: "QtLightTravelBar",
+                ..Pane::new(99, "LightTravel", (200, 0, 440, 60))
             };
             let fake = Fake::new([
                 bar,
@@ -275,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn what_lightsuit_does_itself_is_not_the_person() {
+    fn what_lighttravel_does_itself_is_not_the_person() {
         let it = Listening::new();
         for mark in NOT_THEIRS {
             it.mouse(1, mark, (400, 200));

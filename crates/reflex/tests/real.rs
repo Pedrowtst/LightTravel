@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A program of an AI beside a real window: how often it looks, and how long it takes from a change in the window to the key
 //! that it presses. The window belongs to another program, which is this one once more, and keeps the time itself.
 //!
@@ -11,12 +11,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use std::{env, thread};
 
-use lightsuit_eyes::{Reader, WindowScreen, prepare};
-use lightsuit_hands::{Hands, HumanWatch};
-use lightsuit_reflex::Eye;
-use lightsuit_reflex::program::{Start, play};
-use lightsuit_script::{Map, Script};
-use lightsuit_windows::Window;
+use lighttravel_eyes::{Reader, WindowScreen, prepare};
+use lighttravel_hands::{Hands, HumanWatch};
+use lighttravel_reflex::Eye;
+use lighttravel_reflex::program::{Start, play};
+use lighttravel_script::{Map, Script};
+use lighttravel_windows::Window;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -108,7 +108,7 @@ fn window() {
     let ends = over.clone();
     // SAFETY: all of it is used on this thread only, and lives until the program ends.
     unsafe {
-        let (name, title) = (w!("LightsuitPace"), w!("A game to react to"));
+        let (name, title) = (w!("LightTravelPace"), w!("A game to react to"));
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(hear), lpszClassName: name, ..Default::default() });
         let (kind, style) = (WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW);
         let window = CreateWindowExW(kind, name, title, style, 80, 80, 1000, 700, None, None, None, None).unwrap();

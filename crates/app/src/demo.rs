@@ -1,12 +1,12 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Shows the glass on the real desktop. Nothing is clicked, typed or sent.
 
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use lightsuit_bar::screen::Screen;
-use lightsuit_bar::talk::{Command, Drive, Event, Item, Kind, State};
-use lightsuit_host::Overlay;
+use lighttravel_bar::screen::Screen;
+use lighttravel_bar::talk::{Command, Drive, Event, Item, Kind, State};
+use lighttravel_host::Overlay;
 
 const PLAN: [&str; 4] = ["Open Notepad", "Click “File”", "Type “Hello”", "Click “Save”"];
 const SPOTS: [((f64, f64), (f64, f64)); 4] = [

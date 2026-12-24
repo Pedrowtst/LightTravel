@@ -1,17 +1,17 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What a script sees in its window: colours, look-alikes, words, and what the quick model says about it.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lightsuit_eyes::{Item, Part};
-use lightsuit_judge::{Choice, Map};
-use lightsuit_script::{Fault, Value, briefly, in_words};
-use lightsuit_sight::{ColorMask, Image, Likeness, Rgb, SameColors, apart, name, patches};
+use lighttravel_eyes::{Item, Part};
+use lighttravel_judge::{Choice, Map};
+use lighttravel_script::{Fault, Value, briefly, in_words, numbers_in};
+use lighttravel_sight::{ColorMask, Image, Likeness, Rgb, SameColors, apart, name, patches};
 
 use super::World;
-use super::value::{Spot, number, place, rgb, row, side};
+use super::value::{Spot, number, place, rgb, row, side, written_on};
 use crate::alike;
 use crate::questions::Question;
 use crate::rule::SURE;
@@ -217,6 +217,20 @@ impl World<'_> {
         Ok(found.iter().map(|item| &*item.text).collect::<Vec<_>>().join(" "))
     }
 
+    /// The numbers in a text. An area is read first: everybody who knows words() and read() expects that. Without it, the
+    /// score was the left side of its own area, and a model learned the wrong rules from that. And of what was read only the
+    /// text counts, because its place consists of numbers as well.
+    pub(super) fn numbers(&mut self, what: &Value) -> Result<Value, Fault> {
+        let parts = row(what);
+        if parts.as_ref().is_some_and(|sides| sides.len() == 4 && sides.iter().all(|side| side.as_f64().is_some())) {
+            return numbers_in(&Value::from(&*self.read(Some(what))?));
+        }
+        let texts: Option<Vec<String>> = parts.unwrap_or_else(|| vec![what.clone()]).iter().map(written_on).collect();
+        texts
+            .filter(|texts| !texts.is_empty())
+            .map_or_else(|| numbers_in(what), |texts| numbers_in(&Value::from(&*texts.join(" "))))
+    }
+
     /// Reading takes a while, so it is done again only when that part has changed.
     fn written(&mut self, area: Part) -> Result<Rc<Vec<Item>>, Fault> {
         let (left, top, right, bottom) = area;
@@ -288,7 +302,7 @@ impl World<'_> {
     fn think(&mut self, about: Vec<String>, picture: &Image, question: Question) -> Result<Option<Choice>, Fault> {
         self.use_eyes()?;
         let Some(asks) = &self.asks else {
-            return Err(Fault::called("", "find() and ask() need the quick model, and Lightsuit has none yet"));
+            return Err(Fault::called("", "find() and ask() need the quick model, and LightTravel has none yet"));
         };
         let mut hash = DefaultHasher::new();
         (picture.width, picture.height).hash(&mut hash);

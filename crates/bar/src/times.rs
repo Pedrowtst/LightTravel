@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! For measuring. With LIGHTSUIT_TIMES set, the bar says on stderr what it has done when, in
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! For measuring. With LIGHTTRAVEL_TIMES set, the bar says on stderr what it has done when, in
 //! milliseconds since Windows has made the process, and how much memory it had of its own by then.
 
 use std::sync::{Mutex, OnceLock};
@@ -14,7 +14,7 @@ use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
 fn wanted() -> bool {
     static WANTED: OnceLock<bool> = OnceLock::new();
-    *WANTED.get_or_init(|| std::env::var_os("LIGHTSUIT_TIMES").is_some())
+    *WANTED.get_or_init(|| std::env::var_os("LIGHTTRAVEL_TIMES").is_some())
 }
 
 static PICTURES: Mutex<Vec<f64>> = Mutex::new(vec![]); // how long each took, in milliseconds

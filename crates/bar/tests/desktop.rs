@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What needs real windows: the keyboard, the mouse, the menus and screen readers.
 //!
 //! Each test runs on a desktop of its own, which nobody sees. So it takes neither the keyboard nor the
@@ -14,8 +14,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
-use lightsuit_bar::desktop::in_sight;
-use lightsuit_bar::screen::count_in_pixels;
+use lighttravel_bar::desktop::in_sight;
+use lighttravel_bar::screen::count_in_pixels;
 use serde_json::{Value, json};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::{
@@ -30,9 +30,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BSTR, HRESULT, HSTRING, PWSTR, Ref, Result, implement, link, w};
 
-const OURS: &str = "lightsuit-test"; // how the names of these desktops begin
+const OURS: &str = "lighttravel-test"; // how the names of these desktops begin
 const PATIENCE: Duration = Duration::from_secs(10); // with a computer that is busy
-const FIELD: &str = "Ask Lightsuit or type an instruction";
+const FIELD: &str = "Ask LightTravel or type an instruction";
 
 // --- a desktop of its own ---------------------------------------------------------------
 
@@ -156,7 +156,7 @@ struct Bar {
 
 impl Bar {
     fn start(arguments: &[&str]) -> Bar {
-        let mut process = Command::new(env!("CARGO_BIN_EXE_lightsuit-bar"))
+        let mut process = Command::new(env!("CARGO_BIN_EXE_lighttravel-bar"))
             .arg("--undrawn")
             .args(arguments)
             .stdin(Stdio::piped())
@@ -167,7 +167,7 @@ impl Bar {
         let mut lines = BufReader::new(process.stdout.take().unwrap()).lines().map_while(|line| line.ok());
         thread::spawn(move || lines.all(|line: String| give.send(serde_json::from_str(&line).unwrap()).is_ok()));
         assert_eq!(events.recv_timeout(PATIENCE).expect("it does not start")["event"], "ready");
-        let window = unsafe { FindWindowW(w!("QtLightsuitBar"), w!("Lightsuit")) }.unwrap();
+        let window = unsafe { FindWindowW(w!("QtLightTravelBar"), w!("LightTravel")) }.unwrap();
         let reader = unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap()
@@ -197,7 +197,7 @@ impl Bar {
         how(&mut self);
         until("its end", || self.process.try_wait().unwrap().is_some());
         assert_eq!(self.process.wait().unwrap().code(), Some(0));
-        assert!(unsafe { FindWindowW(w!("QtLightsuitTray"), w!("Lightsuit")) }.is_err(), "its icon is still there");
+        assert!(unsafe { FindWindowW(w!("QtLightTravelTray"), w!("LightTravel")) }.is_err(), "its icon is still there");
     }
 
     /// What all these tests have promised: no driver of a graphics card is in there, nor what draws in its
@@ -375,7 +375,7 @@ fn area_of(window: HWND) -> RECT {
 fn tray() -> HWND {
     let mut tray = HWND::default();
     until("the icon", || {
-        tray = unsafe { FindWindowW(w!("QtLightsuitTray"), w!("Lightsuit")) }.unwrap_or_default();
+        tray = unsafe { FindWindowW(w!("QtLightTravelTray"), w!("LightTravel")) }.unwrap_or_default();
         !tray.is_invalid()
     });
     tray
@@ -415,7 +415,7 @@ fn it_never_runs_unseen_where_the_person_works() {
     if !in_sight() {
         return; // nobody works here
     }
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lightsuit-bar"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lighttravel-bar"));
     command.args(["--undrawn", "--guest", "--calm"]).stdin(Stdio::null());
     let done = command.output().unwrap();
     assert_eq!((done.status.code(), done.stdout.len()), (Some(1), 0));
@@ -426,7 +426,11 @@ fn it_never_runs_unseen_where_the_person_works() {
 fn what_is_typed_arrives() {
     alone("what_is_typed_arrives", || {
         let mut bar = Bar::start(&[]);
-        bar.reads(&["field: Ask Lightsuit or type an instruction *", "button: Turn on microphone"]);
+        bar.reads(&[
+            "field: Ask LightTravel or type an instruction *",
+            "button: It writes. Let it talk",
+            "button: Turn on microphone",
+        ]);
         until("the keyboard and a caret", || bar.has_keyboard() == (true, true));
         bar.write("bom dia Marina");
         bar.key_with(VK_SHIFT, VK_HOME);
@@ -470,7 +474,11 @@ fn what_is_typed_arrives() {
         let (left, y) = (r.left + 8, (r.top + r.bottom) / 2);
         let twice = [WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDOWN, WM_LBUTTONUP];
         twice.into_iter().for_each(|message| bar.mouse(message, (left, y)));
-        bar.reads(&["field: Ask Lightsuit or type an instruction *", "button: Turn on microphone"]);
+        bar.reads(&[
+            "field: Ask LightTravel or type an instruction *",
+            "button: It writes. Let it talk",
+            "button: Turn on microphone",
+        ]);
         sleep(Duration::from_millis(100));
         bar.write("close");
         bar.holds("close");
@@ -511,7 +519,7 @@ fn the_mouse_answers_and_leaves_the_keyboard_alone() {
         bar.click(too_soon);
         sleep(Duration::from_millis(500));
         bar.says_nothing();
-        let glass = unsafe { FindWindowW(w!("STATIC"), w!("Lightsuit glass")) }.unwrap();
+        let glass = unsafe { FindWindowW(w!("STATIC"), w!("LightTravel glass")) }.unwrap();
         let (whole, screen) =
             (area_of(glass), unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) });
         assert_eq!((whole.right, whole.bottom), (screen.0, screen.1 - 1), "or Windows takes it for a film");
@@ -535,7 +543,7 @@ fn the_mouse_answers_and_leaves_the_keyboard_alone() {
         let here = bar.area();
         let act = |x: i32, y: i32| json!({"cmd": "act", "kind": "point", "x": x, "y": y, "w": 100, "h": 30, "press": true, "glide": 0.1});
         bar.tell(act((here.left + here.right) / 2, (here.top + here.bottom) / 2));
-        until("a step aside", || bar.area().top > here.bottom);
+        until("a step aside", || bar.area().top > (here.top + here.bottom) / 2 + 15);
         bar.tell(act(200, screen.1 - 60));
         until("the way back", || bar.area() == here);
 
@@ -597,14 +605,14 @@ fn menus_hold_up_nothing() {
         assert_eq!(guest.says(), json!({"event": "apps_open"}));
         guest.tell(json!({"cmd": "assistant"}));
         until("the keyboard", || guest.has_keyboard() == (true, true));
-        // Lightsuit itself is gone, without a goodbye.
+        // LightTravel itself is gone, without a goodbye.
         let left_over = window_in_a_corner();
         guest.ends(|bar| bar.commands = None);
         until("its old place", || (area_of(left_over).left, area_of(left_over).top) == (300, 200));
     });
 }
 
-/// A window that Lightsuit has moved out of the way, with a note on it of where it was. The thread that it
+/// A window that LightTravel has moved out of the way, with a note on it of where it was. The thread that it
 /// belongs to goes on, as an app would.
 fn window_in_a_corner() -> HWND {
     let (give, get) = channel();
@@ -615,7 +623,7 @@ fn window_in_a_corner() -> HWND {
         let window = window.unwrap();
         let half = 1isize << 20;
         let note = HANDLE(((300 + half) << 24 | (200 + half)) as *mut _);
-        SetPropW(window, w!("Lightsuit place"), Some(note)).unwrap();
+        SetPropW(window, w!("LightTravel place"), Some(note)).unwrap();
         give.send(window.0 as usize).unwrap();
         deliver_messages();
     });
@@ -648,15 +656,28 @@ fn a_screen_reader_finds_everything_but_cannot_press_allow() {
             (text(whole.CurrentName().unwrap()), text(whole.CurrentHelpText().unwrap()))
         };
         let help = |bar: &Bar, name: &str| text(unsafe { bar.find(name).CurrentHelpText() }.unwrap());
-        bar.reads(&["field: Ask Lightsuit or type an instruction *", "button: Turn on microphone"]);
-        assert_eq!(about(&bar), ("Lightsuit desktop assistant".into(), "Screen sharing off".into()));
-        bar.tell(json!({"cmd": "sharing", "active": true}));
-        until("the screen is shared", || about(&bar).1 == "Screen shared with Gemini");
+        bar.reads(&[
+            "field: Ask LightTravel or type an instruction *",
+            "button: It writes. Let it talk",
+            "button: Turn on microphone",
+        ]);
+        assert_eq!(about(&bar), ("LightTravel desktop assistant".into(), "The microphone is off".into()));
+        bar.tell(json!({"cmd": "mic_state", "active": true}));
+        until("it hears", || about(&bar).1 == "The microphone is on");
+        bar.tell(json!({"cmd": "mic_state", "active": false}));
+        until("it is deaf again", || about(&bar).1 == "The microphone is off");
+        bar.tell(json!({"cmd": "focus"}));
+        until("the keyboard again", || bar.has_keyboard() == (true, true));
         unsafe { bar.field().SetValue(&BSTR::from("abrir a calculadora")) }.unwrap();
         bar.holds("abrir a calculadora");
 
         bar.key(VK_TAB);
-        bar.reads(&["field: Ask Lightsuit or type an instruction", "button: Turn on microphone *"]);
+        bar.key(VK_TAB);
+        bar.reads(&[
+            "field: Ask LightTravel or type an instruction",
+            "button: It writes. Let it talk",
+            "button: Turn on microphone *",
+        ]);
 
         // It is told when something else is there.
         let (give, heard) = channel();

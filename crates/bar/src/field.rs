@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The one field for text: what is in it, and where its caret and its selection are.
 //!
 //! Places count in UTF-16, as everything in Windows does that has to do with text.
@@ -279,9 +279,7 @@ pub fn lay_out(text: &str, fonts: &Fonts) -> windows::core::Result<Words> {
 
 /// How far from the left a place in the text is.
 pub fn caret_at(words: &Words, place: usize) -> f64 {
-    let (mut x, mut y, mut hit) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
-    let done = unsafe { words.layout.HitTestTextPosition(place as u32, false, &mut x, &mut y, &mut hit) };
-    if done.is_ok() { x as f64 } else { 0.0 }
+    words.letter(place).0
 }
 
 #[derive(Clone, Copy, PartialEq)]

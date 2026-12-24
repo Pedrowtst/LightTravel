@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The one picture that lies over the whole screen: the glass first, then the words on it, all drawn
 //! on the graphics card and composed by Windows straight onto the desktop.
 
@@ -12,10 +12,9 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::{Interface, Result};
 
-use crate::glass::{Glass, Helmet, Shape, picture_of, target, texture};
+use crate::glass::{Glass, Shape, Stone, picture_of, target, texture};
 use crate::pen::Pen;
 use crate::screen::{Bell, Card, Screen, Watch, count_in_pixels};
-use crate::stage::Stage;
 use crate::times;
 
 /// What draws, whatever it draws onto.
@@ -30,8 +29,7 @@ pub struct Studio {
 
 impl Studio {
     pub fn new(card: Card, screen: Screen) -> Result<Studio> {
-        let side = Stage::new(screen.scale).side();
-        let glass = Glass::new(&card.device, screen.width as u32, screen.height as u32, screen.scale, side)?;
+        let glass = Glass::new(&card.device, screen.width as u32, screen.height as u32, screen.scale)?;
         times::done("shader and textures of the glass");
         let pen = Pen::new(&card.device, screen.scale)?;
         times::done("Direct2D");
@@ -58,11 +56,10 @@ impl Studio {
             count_in_pixels();
             let work = || -> Result<()> {
                 let card = Card::of(&screen)?;
-                let glass = Glass::new(&card.device, 64, 64, 1.0, 8.0)?;
+                let glass = Glass::new(&card.device, 64, 64, 1.0)?;
                 let page = texture(&card.device, &picture_of(64, 64, D3D11_BIND_RENDER_TARGET.0 as u32))?;
                 let light = Shape { x: 20.0, y: 20.0, w: 20.0, h: 20.0, pointer: 1.0, ..Default::default() };
-                let helmet = Helmet { x: 0.0, y: 0.0, side: 8.0, opacity: 0.0, lit: 0.0 };
-                glass.draw(&target(&card.device, &page)?, &glass.groups(&[light]), (0.0, 1.0), &helmet);
+                glass.draw(&target(&card.device, &page)?, &glass.groups(&[light], &Stone::default()), (0.0, 1.0));
                 glass.read(&page).map(drop) // which waits until it is drawn
             };
             let _ = work(); // then the light has to wait after all
@@ -75,7 +72,7 @@ impl Studio {
 pub struct Scene {
     pub shapes: Vec<Shape>,
     pub light: (f64, f64),
-    pub helmet: Helmet,
+    pub stone: Stone,
     pub words: Vec<RECT>, // where there is more than glass
     pub slow: bool,       // only the light turns, and that slowly
 }
@@ -139,7 +136,7 @@ impl Surface {
     /// Windows is told which parts have changed, and then has a fifth of the work of a whole screen.
     /// Returns where the glass is, and one box around everything that has changed.
     pub fn show(&mut self, scene: &Scene, paint: impl FnOnce(&Pen)) -> Result<(Vec<RECT>, Option<RECT>)> {
-        let groups = self.studio.glass.groups(&scene.shapes);
+        let groups = self.studio.glass.groups(&scene.shapes, &scene.stone);
         let glass: Vec<RECT> = groups.iter().map(|g| g.area).collect();
         let whole = RECT { left: 0, top: 0, right: self.studio.screen.width, bottom: self.studio.screen.height };
         let inside = |r: &RECT| RECT {
@@ -161,7 +158,7 @@ impl Surface {
         unsafe {
             // The whole of it: graphics cards have a short way for that, which they do not have for parts.
             self.studio.card.context.ClearRenderTargetView(&self.target, &[0.0; 4]);
-            self.studio.glass.draw(&self.target, &groups, scene.light, &scene.helmet);
+            self.studio.glass.draw(&self.target, &groups, scene.light);
             self.studio.pen.draw(paint)?;
             let parts = DXGI_PRESENT_PARAMETERS {
                 DirtyRectsCount: if in_parts { changed.len() as u32 } else { 0 },

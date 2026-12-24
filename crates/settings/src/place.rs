@@ -1,7 +1,7 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Where Lightsuit itself is, and where it keeps what belongs to the person.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Where LightTravel itself is, and where it keeps what belongs to the person.
 //!
-//! A downloaded Lightsuit has a folder for every version, so everything that has to outlive an update lies beside them, in
+//! A downloaded LightTravel has a folder for every version, so everything that has to outlive an update lies beside them, in
 //! "data": the settings with the key, the connection key and the logs. In a checkout of the source, both are the same folder.
 
 use std::path::{Path, PathBuf};
@@ -41,7 +41,7 @@ pub fn data() -> PathBuf {
     HERE.home.as_ref().map_or_else(program, |home| home.join("data"))
 }
 
-/// One of Lightsuit's own programs, under an address that stays right after an update.
+/// One of LightTravel's own programs, under an address that stays right after an update.
 pub fn own(name: &str) -> PathBuf {
     match &HERE.home {
         Some(home) => home.join("current").join(name),
@@ -78,22 +78,26 @@ mod tests {
 
     #[test]
     fn what_belongs_to_the_person_lies_beside_the_versions() {
-        let home = env::temp_dir().join(format!("lightsuit-settings-{}", std::process::id()));
+        let home = env::temp_dir().join(format!("lighttravel-settings-{}", std::process::id()));
         let own = home.join("versions").join("0.6.0");
-        let program = own.join("lightsuit.exe");
+        let program = own.join("lighttravel.exe");
         let place = place_of(&program);
         assert_eq!((&place.program, &place.home), (&own, &None), "a folder that is only called like that");
         fs::create_dir_all(home.join("data")).unwrap();
         let place = place_of(&program);
         assert_eq!((&place.program, &place.home), (&own, &Some(home.clone())));
         fs::remove_dir_all(&home).unwrap();
-        let place = place_of(&home.join("Downloads").join("Lightsuit").join("lightsuit.exe"));
-        assert_eq!((&place.program, &place.home), (&home.join("Downloads").join("Lightsuit"), &None), "only unpacked");
+        let place = place_of(&home.join("Downloads").join("LightTravel").join("lighttravel.exe"));
+        assert_eq!(
+            (&place.program, &place.home),
+            (&home.join("Downloads").join("LightTravel"), &None),
+            "only unpacked"
+        );
         for built in [
-            "release/lightsuit.exe",
+            "release/lighttravel.exe",
             "debug/deps/place-1234.exe",
             "debug/examples/host.exe",
-            "x86_64-pc-windows-msvc/release/lightsuit.exe",
+            "x86_64-pc-windows-msvc/release/lighttravel.exe",
         ] {
             let place = place_of(&home.join("target").join(built));
             assert_eq!((&place.program, &place.home), (&home, &None), "{built}");

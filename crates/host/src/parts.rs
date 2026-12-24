@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What the desk needs from the rest of Lightsuit, as small traits. Behind them is this computer, and in the tests a
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What the desk needs from the rest of LightTravel, as small traits. Behind them is this computer, and in the tests a
 //! made-up one.
 
 use std::collections::HashSet;
@@ -7,15 +7,15 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use lightsuit_bar::talk::{Command, Kind};
-use lightsuit_eyes::{self as eyes, Control, Item, Looks, Part, Reader, Screen, Shot, Unseen, WindowScreen};
-use lightsuit_hands::{self as hands, Awake, Hands, HumanWatch, No, Opened, Step, Way};
-use lightsuit_judge::Judge;
-use lightsuit_reflex::program::{self, Played};
-use lightsuit_reflex::{self as reflex, Act, Find, Limits, Run, Theirs};
-use lightsuit_script::{Map, Script};
-use lightsuit_sight::{Image, Picture};
-use lightsuit_windows::{Area, Listed, Window};
+use lighttravel_bar::talk::{Command, Kind};
+use lighttravel_eyes::{self as eyes, Control, Item, Looks, Part, Reader, Screen, Shot, Unseen, WindowScreen};
+use lighttravel_hands::{self as hands, Awake, Hands, HumanWatch, No, Opened, Step, Way};
+use lighttravel_judge::Judge;
+use lighttravel_reflex::program::{self, Played};
+use lighttravel_reflex::{self as reflex, Act, Find, Limits, Run, Theirs};
+use lighttravel_script::{Map, Script};
+use lighttravel_sight::{Image, Picture};
+use lighttravel_windows::{Area, Listed, Window};
 
 use crate::Overlay;
 
@@ -38,6 +38,8 @@ pub trait Bar: Send + Sync {
     fn is_there(&self) -> bool;
     /// Raises this flag at the moment when the bar goes away.
     fn stops(&self, flag: Arc<AtomicBool>);
+    /// LightTravel's own assistant is there, and hears what the person says on the bar.
+    fn is_assistant(&self) -> bool;
 }
 
 impl Bar for Overlay {
@@ -52,6 +54,9 @@ impl Bar for Overlay {
     }
     fn stops(&self, flag: Arc<AtomicBool>) {
         self.stops(flag)
+    }
+    fn is_assistant(&self) -> bool {
+        self.is_assistant()
     }
 }
 
@@ -99,12 +104,12 @@ impl Looks for Looking<'_> {
 
 macro_rules! windows {
     ($(fn $name:ident($($arg:ident: $kind:ty),*) $(-> $gives:ty)?;)*) => {
-        /// What is where on the desktop, by the names that it has in lightsuit_windows.
+        /// What is where on the desktop, by the names that it has in lighttravel_windows.
         pub trait Windows: Send + Sync {
             $(fn $name(&self, $($arg: $kind),*) $(-> $gives)?;)*
         }
         impl Windows for Computer {
-            $(fn $name(&self, $($arg: $kind),*) $(-> $gives)? { lightsuit_windows::$name($($arg),*) })*
+            $(fn $name(&self, $($arg: $kind),*) $(-> $gives)? { lighttravel_windows::$name($($arg),*) })*
         }
     };
 }
@@ -131,6 +136,7 @@ windows! {
     fn is_start_menu(window: Window) -> bool;
     fn is_terminal(window: Window, by_title: bool) -> bool;
     fn is_locked() -> bool;
+    fn taskbar() -> Window;
     fn in_full_screen(but: &HashSet<u32>) -> bool;
     fn raise_window(window: Window);
     fn show_window(window: Window, behind: Window);
@@ -144,6 +150,10 @@ pub trait Eyes: Send + Sync {
     fn screen(&self) -> Arc<dyn Eye>;
     fn settled(&self, eye: &dyn Eye, since: &Shot, limit: f64, answers: &dyn Fn() -> bool) -> Result<Shot, Unseen>;
     fn controls(&self, window: Window) -> Vec<Control>;
+    /// Its buttons with the names that its maker gave them, which are the same in every language.
+    fn with_ids(&self, _window: Window) -> Vec<(String, Control)> {
+        vec![]
+    }
     fn read(&self, picture: Picture) -> Vec<Item>;
     fn tabs(&self, window: Window) -> Vec<String>;
     /// "turned", or "there" when it showed already.
@@ -170,10 +180,24 @@ pub trait Body: Send + Sync {
     fn scroll(&self, window: Window, at: (i32, i32), direction: &str, amount: i32) -> Result<Way, No>;
     fn drag(&self, window: Window, from: (i32, i32), onto: Window, to: (i32, i32)) -> Result<Way, No>;
     fn draw(&self, window: Window, way: &[Step], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No>;
+    /// Several lines, one after the other.
+    fn sketch(&self, window: Window, lines: &[Vec<Step>], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No> {
+        lines.iter().try_fold(Way::Message, |_, way| self.draw(window, way, seen))
+    }
     fn way_along(&self, points: &[(f64, f64)], curve: bool) -> Vec<Step>;
+    /// The person has asked LightTravel itself for what comes now, and wants to see it.
+    fn is_wanted(&self, _wanted: bool) {}
     fn open_app(&self, target: &str) -> Opened;
     /// For the person, who has asked for it on the bar.
     fn open_page(&self, address: &str);
+    /// The page of something that most people use in their browser, unless it is installed here.
+    fn site(&self, _name: &str) -> Option<String> {
+        None
+    }
+    /// What the browser is called that opens pages by itself.
+    fn browser_name(&self) -> String {
+        String::new()
+    }
 
     fn is_their_turn(&self, window: Window) -> bool;
     fn must_wait(&self) -> bool;
@@ -183,7 +207,7 @@ pub trait Body: Send + Sync {
     fn last_used(&self) -> (Window, f64);
     fn since_used(&self, window: Window) -> f64;
     fn stop_watching(&self);
-    /// Puts back what a Lightsuit that ended without a goodbye has left in a corner.
+    /// Puts back what a LightTravel that ended without a goodbye has left in a corner.
     fn rescue(&self);
 
     /// Whether the app of a window is ready for more.
@@ -212,7 +236,7 @@ pub struct Rule<'a> {
     pub guess: bool,
 }
 
-/// What a program of an AI begins with, as in lightsuit_reflex::program::Start.
+/// What a program of an AI begins with, as in lighttravel_reflex::program::Start.
 pub struct Start<'a> {
     pub sight: Sight<'a>,
     pub window: Window,
@@ -262,11 +286,14 @@ impl Eyes for Computer {
     fn controls(&self, window: Window) -> Vec<Control> {
         self.reader.controls(window, Duration::from_millis(500))
     }
+    fn with_ids(&self, window: Window) -> Vec<(String, Control)> {
+        self.reader.with_ids(window)
+    }
     fn read(&self, picture: Picture) -> Vec<Item> {
         match eyes::read_labels(picture) {
             Ok(rows) => eyes::phrases(&rows, picture),
             Err(why) => {
-                lightsuit_settings::log::note(&format!("Windows did not read a picture: {why}"));
+                lighttravel_settings::log::note(&format!("Windows did not read a picture: {why}"));
                 vec![]
             }
         }
@@ -335,11 +362,23 @@ impl Body for Computer {
     fn draw(&self, window: Window, way: &[Step], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No> {
         self.hands.draw(window, way, seen)
     }
+    fn sketch(&self, window: Window, lines: &[Vec<Step>], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No> {
+        self.hands.sketch(window, lines, seen)
+    }
+    fn is_wanted(&self, wanted: bool) {
+        self.hands.is_wanted(wanted);
+    }
     fn way_along(&self, points: &[(f64, f64)], curve: bool) -> Vec<Step> {
         hands::way_along(points, curve)
     }
     fn open_app(&self, target: &str) -> Opened {
         hands::open_app_or_url(target, true)
+    }
+    fn site(&self, name: &str) -> Option<String> {
+        hands::site(name)
+    }
+    fn browser_name(&self) -> String {
+        hands::browser_name()
     }
     fn open_page(&self, address: &str) {
         hands::open_page(address, false);

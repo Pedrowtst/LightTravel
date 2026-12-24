@@ -1,17 +1,20 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The one process that owns the desktop, the bar and the rules, for every AI app.
 
 mod acting;
 mod asked;
 mod audit;
+mod by_hand;
 mod desk;
 mod host;
 mod line;
 mod overlay;
+mod partner;
 mod parts;
 mod reacting;
 mod seeing;
 mod sqlite;
+mod svg;
 mod sys;
 #[cfg(test)]
 mod tests;

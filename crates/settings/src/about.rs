@@ -1,7 +1,7 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What this computer is like, for reports about what works and what does not.
 //!
-//! Lightsuit has been tried on very few computers, so every report helps. It says nothing about who the person is: no
+//! LightTravel has been tried on very few computers, so every report helps. It says nothing about who the person is: no
 //! names, no folders, no keys.
 
 use std::fmt::Write;
@@ -19,9 +19,9 @@ use crate::{PAGE, Settings, VERSION, log, place};
 
 const WINDOWS: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 const CARDS: &str = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
-const ROOM: usize = 4_000_000_000; // bytes. Lightsuit needs less than a tenth of that
+const ROOM: usize = 4_000_000_000; // bytes. LightTravel needs less than a tenth of that
 
-/// connected: the names of the AI apps that start this copy of Lightsuit.
+/// connected: the names of the AI apps that start this copy of LightTravel.
 pub fn setup(settings: &Settings, connected: &[String]) -> String {
     let or = |text: String, other: &str| if text.is_empty() { other.to_owned() } else { text };
     let build = registered(WINDOWS, "CurrentBuildNumber").unwrap_or_default();
@@ -33,7 +33,7 @@ pub fn setup(settings: &Settings, connected: &[String]) -> String {
         _ => format!("{}, at another address", settings.quick_model),
     };
     [
-        format!("Lightsuit {VERSION}, {}", if place::is_installed() { "installed" } else { "from source" }),
+        format!("LightTravel {VERSION}, {}", if place::is_installed() { "installed" } else { "from source" }),
         format!(
             "Windows {}, build {build}, {}, {}",
             release(&build, is_server),
@@ -61,7 +61,7 @@ pub fn feedback_page(settings: &Settings, connected: &[String]) -> String {
     page
 }
 
-/// Whatever asks for more than that fails, and not the whole computer. Apps that Lightsuit opens are free.
+/// Whatever asks for more than that fails, and not the whole computer. Apps that LightTravel opens are free.
 pub fn limit_memory() {
     if let Err(why) = limit_memory_to(ROOM) {
         log::note(&format!("There is no limit for memory: {why}"));
@@ -158,7 +158,7 @@ mod tests {
             ..Default::default()
         };
         let said = setup(&settings, &["Claude".into(), "Cursor".into()]);
-        assert!(said.starts_with(&format!("Lightsuit {VERSION}, from source\nWindows ")), "{said}");
+        assert!(said.starts_with(&format!("LightTravel {VERSION}, from source\nWindows ")), "{said}");
         let screens = said.lines().find_map(|line| line.strip_prefix("Screens: ")).unwrap();
         for screen in screens.split(", ") {
             let words: Vec<_> = screen.split(' ').collect();
@@ -185,7 +185,7 @@ mod tests {
         let page = feedback_page(&settings, &[]);
         assert!(
             page.starts_with(
-                "https://github.com/Pedrowtst/lightsuit/issues/new?template=tried-it.yml&setup=Lightsuit+"
+                "https://github.com/Pedrowtst/LightTravel/issues/new?template=tried-it.yml&setup=LightTravel+"
             ),
             "{page}"
         );

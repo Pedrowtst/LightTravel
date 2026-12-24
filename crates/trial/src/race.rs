@@ -1,15 +1,15 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! How many clicks a minute, the way another AI app would make them: through Lightsuit's connector.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! How many clicks a minute, the way another AI app would make them: through LightTravel's connector.
 //!
 //!     look   the grid test of docs/grid.html, with the rules of the one that OpenAI shows for Skydive.
 //!            The quick model sees a picture of every new square and says where it is.
-//!     color  the same page, with a reflex: Lightsuit is told the colour once and no model looks again.
+//!     color  the same page, with a reflex: LightTravel is told the colour once and no model looks again.
 //!            Do not compare it with the others as if one did.
 //!     one    Pairs, a card at a time: every click needs a thought.
 //!     board  Pairs, everything on the table at once.
 //!
-//! No model gets to see anything but the race. There is only one, Lightsuit's quick model, and it gets something only
-//! while Lightsuit follows a rule. That happens in one window, the one in the last picture that Lightsuit gave: the model
+//! No model gets to see anything but the race. There is only one, LightTravel's quick model, and it gets something only
+//! while LightTravel follows a rule. That happens in one window, the one in the last picture that LightTravel gave: the model
 //! gets a part of that window's own picture, without what lies over it or beside it, and nothing any more once it has
 //! closed. So before every rule, Race::ask() makes sure that the last picture is one of the race, and that the window which
 //! was opened for it is the only one with that name. Pictures for this test itself go no further.
@@ -37,7 +37,7 @@ use crate::programs::{COMMANDS, Programs, ends};
 pub const MODES: [&str; 4] = ["look", "color", "one", "board"];
 /// So long the person may take to answer.
 const TIME_TO_ANSWER: Duration = Duration::from_secs(900);
-/// How Lightsuit says that the person does not want something, or not now.
+/// How LightTravel says that the person does not want something, or not now.
 const STOPS: [&str; 7] = ["said no", "stopped", "paused", "has paused", "closed", "has not answered", "uses"];
 const LINES: [u8; 3] = [0x2C, 0x3D, 0x5E]; // the colour of the grid's lines
 
@@ -68,7 +68,7 @@ pub fn first(text: &str, letters: usize) -> String {
     text.chars().take(letters).collect()
 }
 
-/// The window of one round, and Lightsuit at work in it and nowhere else.
+/// The window of one round, and LightTravel at work in it and nowhere else.
 struct Race<'a> {
     app: &'a mut App,
     title: &'static str,
@@ -80,17 +80,17 @@ struct Race<'a> {
 impl<'a> Race<'a> {
     fn new(app: &'a mut App, title: &'static str) -> Done<Race<'a>> {
         if !called(title).is_empty() {
-            return lost(format!("There is a “{title}” already. Close it, or Lightsuit could take it for the race."));
+            return lost(format!("There is a “{title}” already. Close it, or LightTravel could take it for the race."));
         }
         Ok(Race { app, title, window: None, said: String::new() })
     }
 
-    /// Until it is there, Lightsuit looks at it, and there is something to press.
+    /// Until it is there, LightTravel looks at it, and there is something to press.
     fn begin(&mut self, hidden: bool) -> Done {
         let end = Instant::now() + PATIENCE;
         while !self.is_all_that_it_sees() {
             if Instant::now() > end {
-                return lost(format!("The race did not open. Lightsuit says: {}", first(&self.said, 300)));
+                return lost(format!("The race did not open. LightTravel says: {}", first(&self.said, 300)));
             }
             sleep(Duration::from_millis(300));
             if self.window.is_none() {
@@ -116,12 +116,12 @@ impl<'a> Race<'a> {
         self.said.contains(&format!("of “{}”, the window you work in", self.title)) && called(self.title) == [window]
     }
 
-    /// What Lightsuit says to that. The person may take their time to allow it.
+    /// What LightTravel says to that. The person may take their time to allow it.
     fn ask(&mut self, tool: &str, arguments: Value) -> Done<String> {
         let end = Instant::now() + TIME_TO_ANSWER;
         loop {
             if tool == "react" && !self.is_all_that_it_sees() {
-                return lost("Lightsuit does not look at the race any more, so no model gets to see what it sees.");
+                return lost("LightTravel does not look at the race any more, so no model gets to see what it sees.");
             }
             let said = self.app.call(tool, arguments.clone())?;
             let is_no = self.app.refused && STOPS.iter().any(|what| said.contains(&format!("The person {what}")));
@@ -203,7 +203,7 @@ pub fn grid_in(picture: &str) -> Done<[usize; 4]> {
         (Some((left, right)), Some((top, bottom))) if left < right && top < bottom => {
             Ok([left, top, right + 1, bottom + 1])
         }
-        _ => lost("Lightsuit does not see the grid."),
+        _ => lost("LightTravel does not see the grid."),
     }
 }
 
@@ -259,7 +259,7 @@ impl Rounds {
             what["seconds"] = json!(left.min(60.0)); // a reflex lasts 40 or 60 seconds at most
             what["times"] = json!(2000);
             let said = race.ask("react", what)?;
-            println!("Lightsuit says:   {}", about_it(&said));
+            println!("LightTravel says:   {}", about_it(&said));
             // Without the time in which the person was asked.
             let Some(ran) = number_between(&said, " in ", " seconds") else { return lost("It did not go on.") };
             (left, calls) = (left - ran.max(1.0), calls + 1);
@@ -275,7 +275,7 @@ impl Rounds {
 
     fn pairs(&self, app: &mut App, mode: &str, seconds: f64) -> Done<Value> {
         let mut race = Race::new(app, "Pairs")?;
-        let out = env::temp_dir().join(format!("lightsuit-score-{}.json", process::id()));
+        let out = env::temp_dir().join(format!("lighttravel-score-{}.json", process::id()));
         let _ = fs::remove_file(&out);
         let mut command = self.programs.command(COMMANDS);
         command.args(["pairs", "--seconds", &seconds.to_string(), "--out"]).arg(&out);
@@ -289,7 +289,7 @@ impl Rounds {
             Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?))
         });
         let (Some(size), Some((x, y))) = (size, start) else {
-            return lost(format!("Lightsuit does not see the cards. It says: {}", first(said, 300)));
+            return lost(format!("LightTravel does not see the cards. It says: {}", first(said, 300)));
         };
         let unit = size / 853.0; // the window's width before Windows makes it larger
         let area = |left: f64, top: f64, right: f64, bottom: f64| {
@@ -300,7 +300,7 @@ impl Rounds {
         (what["area"], what["seconds"]) = (area(-40.0, 60.0, 40.0, 100.0), json!(1));
         race.ask("react", what.clone())?;
         if !race.ask("act", json!({"steps": [{"do": "click", "target": "Start"}]}))?.contains("1. Done") {
-            return lost(format!("The race did not start. Lightsuit says: {}", first(&race.said, 300)));
+            return lost(format!("The race did not start. LightTravel says: {}", first(&race.said, 300)));
         }
         self.meanwhile.begin();
         // The cards around the button, without the score and the clock below them.
@@ -308,7 +308,7 @@ impl Rounds {
         what["area"] = area(-406.0, top, 406.0, 172.0);
         (what["seconds"], what["times"]) = (json!(seconds), json!(2000));
         let said = race.ask("react", what)?;
-        println!("Lightsuit says:   {}", about_it(&said));
+        println!("LightTravel says:   {}", about_it(&said));
         println!("The person:       {}", self.meanwhile);
         if !ends(&mut game.0, Duration::from_secs_f64(seconds) + PATIENCE) || !out.is_file() {
             return lost("The game has not counted anything.");

@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Lightsuit as a computer-use tool for any AI app that speaks MCP, over stdio.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! LightTravel as a computer-use tool for any AI app that speaks MCP, over stdio.
 //!
 //! It only translates. The desktop belongs to the host, which starts at the first tool call, so an app with
-//! Lightsuit connected pays nothing until it uses it.
+//! LightTravel connected pays nothing until it uses it.
 #![windows_subsystem = "windows"] // or a black window opens beside every AI app
 
 mod json;
@@ -20,7 +20,7 @@ use std::thread;
 use json::{Json, quoted};
 use link::Problem;
 use sys::Pipe;
-use texts::{INSTRUCTIONS, NAMES, PROGRAM, TOOLS, VERSION, VERSIONS};
+use texts::{INSTRUCTIONS, NAMES, PROGRAM, PROMPT, TOOLS, VERSION, VERSIONS};
 
 /// A connection to the host, for as long as it lasts.
 struct Link {
@@ -85,12 +85,25 @@ impl Server {
                 send(
                     &key,
                     &format!(
-                        r#""result": {{"protocolVersion": "{version}", "capabilities": {{"tools": {{}}}}, "serverInfo": {{"name": "lightsuit", "title": "Lightsuit", "version": "{VERSION}"}}, "instructions": {instructions}}}"#
+                        r#""result": {{"protocolVersion": "{version}", "capabilities": {{"tools": {{}}, "prompts": {{}}}}, "serverInfo": {{"name": "lighttravel", "title": "LightTravel", "version": "{VERSION}"}}, "instructions": {instructions}}}"#
                     ),
                 );
             }
             "ping" => send(&key, r#""result": {}"#),
             "tools/list" => send(&key, &format!(r#""result": {{"tools": {}}}"#, tools())),
+            "prompts/list" => {
+                let [name, title, about, _] = prompt();
+                let only = format!(r#"{{"name": {name}, "title": {title}, "description": {about}}}"#);
+                send(&key, &format!(r#""result": {{"prompts": [{only}]}}"#));
+            }
+            "prompts/get" => {
+                let [name, _, about, text] = prompt();
+                let message = format!(r#"{{"role": "user", "content": {{"type": "text", "text": {text}}}}}"#);
+                match params.get("name").map(Json::written) == Some(name) {
+                    true => send(&key, &format!(r#""result": {{"description": {about}, "messages": [{message}]}}"#)),
+                    false => send(&key, r#""error": {"code": -32602, "message": "Unknown prompt"}"#),
+                }
+            }
             "tools/call" => {
                 let tool = params.get("name").map_or("null".into(), Json::written);
                 let args =
@@ -134,7 +147,7 @@ impl Server {
                 continue; // the host has just left, and it never got this
             }
             if self.waiting.lock().unwrap().remove(key).is_some() {
-                fail(key, &format!("Lightsuit is not available: {problem}"));
+                fail(key, &format!("LightTravel is not available: {problem}"));
             }
             return;
         }
@@ -187,7 +200,7 @@ impl Server {
     }
 }
 
-const LEFT: &str = "Lightsuit closed. Try again to start it.";
+const LEFT: &str = "LightTravel closed. Try again to start it.";
 
 /// One line for the app. If it does not listen any more, there is nobody to tell.
 fn send(key: &str, rest: &str) {
@@ -204,6 +217,11 @@ fn fail(key: &str, text: &str) {
 fn tools() -> String {
     let all = TOOLS.replace("\"PROGRAM\"", &quoted(PROGRAM));
     Json::read(all.as_bytes()).map(Json::written).expect("texts.rs has JSON")
+}
+
+fn prompt() -> [String; 4] {
+    let (name, title, about, text) = PROMPT;
+    [name, title, about, text].map(quoted)
 }
 
 /// How the person knows the app, from what it calls itself.

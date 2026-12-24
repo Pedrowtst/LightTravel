@@ -1,9 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What no AI may do, and what needs the person's OK, independent of what a model says. The words for it are found sign by
-//! sign, by rules of our own, so that every version of Lightsuit refuses the same.
+//! sign, by rules of our own, so that every version of LightTravel refuses the same.
 
 mod letters;
-mod marks;
 mod request;
 mod words;
 
@@ -11,9 +10,8 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-pub use marks::validate_marks;
-pub use request::local_request;
-use words::{found, starts};
+pub use request::{Simple, simple_request};
+use words::{asked_for, found, starts};
 pub use words::{is_letter, is_something, is_space, names_a_terminal, one_of, quoted, said};
 
 /// What sends, buys, gives away or deletes something, in English and Portuguese.
@@ -24,11 +22,45 @@ const SENSITIVE: &[&str] = &[
     "grant access", "enviar", "mandar", "publicar", "compartilhar", "convidar", "pagar", "comprar", "transferir",
     "finalizar pedido", "excluir", "apagar", "esvaziar", "deletar", "conceder acesso",
 ];
+/// What cannot be taken back or reaches others: how a button for it begins, and the words of a person who asks for just that.
+#[rustfmt::skip]
+const GRAVE: &[(&[&str], &[&str])] = &[
+    // Nobody shall pay because of a word that was heard wrong. So no word is enough for this.
+    (&["pay", "buy", "purchase", "order now", "place order", "place your order", "confirm order", "checkout", "transfer",
+       "pagar", "pague", "comprar", "transferir", "finalizar pedido", "finalizar compra", "confirmar pagamento"], &[]),
+    (&["send", "submit", "enviar", "mandar"],
+     &["send", "sends", "submit", "reply", "answer", "respond", "forward", "enviar", "envia", "envie", "mandar", "manda",
+       "mande", "responder", "responde", "responda", "encaminhar", "encaminha", "encaminhe", "avisar", "avisa", "avise"]),
+    (&["publish", "post", "share", "tweet", "publicar", "postar", "compartilhar"],
+     &["publish", "post", "share", "tweet", "upload", "publicar", "publica", "publique", "postar", "posta", "poste",
+       "compartilhar", "compartilha", "compartilhe"]),
+    (&["invite", "grant access", "convidar", "conceder acesso"],
+     &["invite", "grant", "access", "share", "convidar", "convida", "convide", "acesso", "compartilhar", "compartilhe"]),
+    (&["delete", "remove permanently", "empty bin", "empty trash", "empty the bin", "empty the trash", "erase",
+       "format drive", "discard", "don't save", "don’t save", "excluir", "apagar", "esvaziar", "deletar", "descartar",
+       "não salvar"],
+     &["delete", "remove", "erase", "empty", "discard", "clear", "don't save", "don’t save", "without saving", "excluir",
+       "exclui", "exclua", "apagar", "apaga", "apague", "deletar", "deleta", "remover", "remova", "esvaziar", "esvazia",
+       "esvazie", "descartar", "descarta", "descarte", "sem salvar", "não salva", "não salve"]),
+];
+/// Where Enter sends what was typed to somebody.
+const CHATS: &[&str] =
+    &["whatsapp", "telegram", "discord", "slack", "teams", "signal", "messenger", "skype", "instagram", "wechat"];
 /// What a file can end with that starts a program or a script.
 const RUNS: &[&str] = &[".ps1", ".cmd", ".bat", ".vbs", ".com", ".msi", ".exe", ".lnk", ".url"];
-pub const GUIDANCE: &[&str] = &["draw_on_screen", "clear_screen", "set_caption_style"];
-pub const READS: &[&str] = &["browser_read_state", "list_open_windows", "inspect_ui_elements"];
-/// What a person says to stop Lightsuit's own assistant, as norm() writes it.
+/// Programs of Windows that end like a web page.
+const NO_PAGES: &[&str] = &[
+    "chcp.com",
+    "command.com",
+    "diskcomp.com",
+    "diskcopy.com",
+    "edit.com",
+    "format.com",
+    "mode.com",
+    "more.com",
+    "tree.com",
+];
+/// What a person says to stop LightTravel's own assistant, as norm() writes it.
 #[rustfmt::skip]
 pub const STOP_WORDS: &[&str] = &[
     "stop", "cancel", "never mind", "nevermind", "stop now", "cancel that", "pare", "parar", "para", "cancela", "cancelar",
@@ -47,7 +79,12 @@ pub fn blocked(tool: &str, args: &Value) -> bool {
             let target = ["target", "window_title", "element_query", "label", "target_description"].map(text).join(" ");
             let end = target.trim_end_matches(is_space);
             let end = end.char_indices().rev().nth(3).map_or("", |(at, _)| &end[at..]);
-            if names_a_terminal(&target) || RUNS.iter().any(|kind| starts(end, kind) == Some("")) {
+            // open takes such a name to the browser. Anywhere else, only a link in a browser is surely a page, and that often
+            // has its title before it.
+            let link = target.trim_end_matches(is_space).rsplit(is_space).next().unwrap_or_default();
+            let link = ["https://", "http://"].iter().find_map(|with| starts(link, with)).unwrap_or(link);
+            let is_page = tool == "open_app" && is_a_page(&target) || args["in_browser"] == true && is_a_page(link);
+            if names_a_terminal(&target) || !is_page && RUNS.iter().any(|kind| starts(end, kind) == Some("")) {
                 return true;
             }
         }
@@ -63,6 +100,13 @@ pub fn blocked(tool: &str, args: &Value) -> bool {
         _ => {}
     }
     matches!(tool, "type_text" | "ui_action") && begins_a_command(&text("text"))
+}
+
+/// Whether this is a web address such as youtube.com, and not a program from the days when they ended like that.
+fn is_a_page(text: &str) -> bool {
+    let text = text.trim_matches(is_space).to_ascii_lowercase();
+    let is_plain = text.chars().all(|sign| sign.is_ascii_alphanumeric() || "-.".contains(sign));
+    is_plain && text.strip_suffix(".com").is_some_and(|name| !name.is_empty()) && !NO_PAGES.contains(&text.as_str())
 }
 
 fn begins_a_command(text: &str) -> bool {
@@ -99,34 +143,29 @@ pub fn sensitive(tool: &str, args: &Value) -> bool {
     }
 }
 
-/// A review describes the effect. Raw payloads never become part of the bar.
-pub fn review_text(tool: &str, args: &Value) -> String {
-    let text = |name: &str| {
-        one_of(args, name).map(|text| text.trim_matches(is_space).to_owned()).filter(|text| !text.is_empty())
-    };
-    let clean = |text: &String| {
-        text.chars().count() <= 220 && !names_a_terminal(text) && !text.contains(['\n', '|', '$', '{', '}'])
-    };
-    if let Some(effect) = text("review").filter(clean) {
-        return effect;
+/// Whether the person has to say yes before their own assistant presses this. asked: what they want, in their words.
+pub fn needs_a_yes(button: &str, asked: &str) -> bool {
+    // A mail with the subject “Please send me the report” is no button for sending.
+    let mut words = button.split(is_space).filter(|word| word.contains(is_letter));
+    let begins: Vec<_> = words.by_ref().take(3).collect();
+    let is_a_button = words.count() <= 2;
+    is_a_button && GRAVE.iter().any(|(buttons, asks)| found(&begins.join(" "), buttons) && !asked_for(asked, asks))
+}
+
+/// The button that these keys stand for in that window, if they do something that cannot be taken back.
+pub fn stands_for(keys: &[String], app: &str, title: &str) -> Option<&'static str> {
+    let has = |some: &[&str]| keys.iter().any(|key| some.contains(&key.as_str()));
+    if has(&["enter", "return"]) && (has(&["ctrl", "control"]) || is_a_chat(app, title)) {
+        Some("Send")
+    } else if has(&["delete", "del"]) && has(&["shift"]) {
+        Some("Delete")
+    } else {
+        None
     }
-    match tool {
-        "window_control" if args.get("action").and_then(Value::as_str) == Some("close") => {
-            "Close this window? Unsaved changes could be lost.".into()
-        }
-        "type_text" => "Enter this text and submit it in the active window?".into(),
-        "press_hotkey" => {
-            let keys: Vec<_> = keys(args).unwrap_or_default().iter().map(|key| key.to_uppercase()).collect();
-            format!("Use {} in the active window?", keys.join(" + "))
-        }
-        _ => ["label", "target_description", "element_query", "target"]
-            .iter()
-            .filter_map(|name| text(name))
-            .find(|value| !names_a_terminal(value))
-            .map_or("Continue with the selected action?".into(), |value| {
-                format!("Continue with “{}”?", value.chars().take(140).collect::<String>())
-            }),
-    }
+}
+
+pub fn is_a_chat(app: &str, title: &str) -> bool {
+    found(app, CHATS) || found(title, CHATS)
 }
 
 /// Nothing when it is no list. Such a call makes no sense, so it is refused.
@@ -180,6 +219,72 @@ mod tests {
     }
 
     #[test]
+    fn a_web_page_is_no_program() {
+        for name in ["youtube.com", " www.Google.com ", "a-b.c.com"] {
+            assert!(!blocked("open_app", &json!({"target": name})), "{name}");
+            assert!(
+                !blocked("click_visual_target", &json!({"target_description": name, "in_browser": true})),
+                "{name}"
+            );
+            // It can be a file as well, and then it runs.
+            assert!(blocked("click_visual_target", &json!({"target_description": name})), "{name}");
+        }
+        for name in ["format.com", "C:\\Windows\\more.com", ".com", "setup.exe", "youtube.com.exe", "page.url"] {
+            assert!(blocked("open_app", &json!({"target": name})), "{name}");
+            assert!(blocked("click_visual_target", &json!({"target_description": name, "in_browser": true})), "{name}");
+        }
+        assert!(blocked("open_app", &json!({"target": "my file.com"})));
+        for link in ["YouTube https://www.youtube.com", "Mail - outlook.com\t"] {
+            assert!(
+                !blocked("click_visual_target", &json!({"target_description": link, "in_browser": true})),
+                "{link}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_words_of_a_person_are_their_yes() {
+        for (button, asked) in [
+            ("Send", "tell Andrew that lunch works"),
+            ("Enviar mensagem", "escreve um texto para a Marta"),
+            ("Send \u{202a}(Ctrl-Enter)\u{202c}", "write a mail to Andrew"),
+            ("Buy now", "buy it now"),
+            ("Place your order", "order the blue one and pay"),
+            ("Don’t save", "close the window"),
+            ("Delete", "open the folder"),
+            ("Post", "write something nice about it"),
+            ("Send", "write to Andrew, but don’t send it yet"),
+            ("Enviar", "escreve pra Marta mas não envia ainda"),
+            ("Send", "send it to Marta\nwait, do not send it"),
+            ("Delete", "close it without deleting anything, and never delete it"),
+        ] {
+            assert!(needs_a_yes(button, asked), "{button} for {asked}");
+        }
+        for (button, asked) in [
+            ("Send", "write to Andrew that lunch works, and send it"),
+            ("Send", "write to Andrew, don’t send it yet\nok, now send it"),
+            ("Send", "no, send it to Marta"),
+            ("Enviar", "responde a Marta que eu pago amanhã"),
+            ("Delete", "delete the mail from Marta"),
+            ("Não salvar", "fecha sem salvar"),
+            ("Search", "find a hotel"),
+            ("OK", "make it larger"),
+            ("Please send me the report by Friday, Andrew", "open the mail from Andrew"),
+            ("Invoice 2231 attached, pay until Friday please", "open the invoice"),
+            ("Postal code", "fill in my address"),
+        ] {
+            assert!(!needs_a_yes(button, asked), "{button} for {asked}");
+        }
+        let keys = |some: &[&str]| some.iter().map(|key| key.to_string()).collect::<Vec<_>>();
+        assert_eq!(stands_for(&keys(&["enter"]), "chrome", "Google"), None);
+        assert_eq!(stands_for(&keys(&["enter"]), "chrome", "(2) WhatsApp - Google Chrome"), Some("Send"));
+        assert_eq!(stands_for(&keys(&["enter"]), "ms-teams", "Marta"), Some("Send"));
+        assert_eq!(stands_for(&keys(&["ctrl", "enter"]), "chrome", "Inbox - Gmail"), Some("Send"));
+        assert_eq!(stands_for(&keys(&["shift", "delete"]), "explorer", "Documents"), Some("Delete"));
+        assert_eq!(stands_for(&keys(&["delete"]), "explorer", "Documents"), None);
+    }
+
+    #[test]
     fn sensitive_only() {
         for (tool, args) in [
             ("open_app", json!({"target": "Steam"})),
@@ -200,6 +305,5 @@ mod tests {
         ] {
             assert!(sensitive(tool, &args), "{tool} {args}");
         }
-        assert!(!review_text("type_text", &json!({"review": "pwsh a.ps1"})).contains("pwsh"));
     }
 }

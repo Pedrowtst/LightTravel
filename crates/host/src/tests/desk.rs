@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The shared desktop: what AIs may do in it, what they are told, and what they must never do.
 
 use std::collections::HashSet;
@@ -8,20 +8,21 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_bar::talk::{Answer, Command, Event, State};
-use lightsuit_eyes::{Control, Item, Shot};
-use lightsuit_hands::{No, Opened, Way};
-use lightsuit_reflex::Run;
-use lightsuit_reflex::program::Played;
-use lightsuit_script::{Args, End, Fault, Map, Script, Steps, Value as Of, World};
-use lightsuit_sight::Image;
-use lightsuit_windows::Window;
+use lighttravel_bar::talk::{Answer, Command, Event, State};
+use lighttravel_eyes::{Control, Item, Shot};
+use lighttravel_hands::{No, Opened, Way};
+use lighttravel_reflex::Run;
+use lighttravel_reflex::program::Played;
+use lighttravel_script::{Args, End, Fault, Map, Script, Steps, Value as Of, World};
+use lighttravel_sight::Image;
+use lighttravel_windows::Window;
 use serde_json::{Value, json};
 
 use super::fake::{Desktop, Did, FORM, HEIGHT, Pane, Stage, WIDTH, area, norm, played};
-use crate::acting::describe;
+use crate::acting::{describe, reason};
+use crate::asked::No as Refusal;
 use crate::desk::{LIMITS, Session, Ticket};
-use crate::seeing::{View, colors, matching, name_items};
+use crate::seeing::{View, colors, goes_on, matching, name_items};
 use crate::{Halt, locked};
 
 fn sleep(milliseconds: u64) {
@@ -485,7 +486,7 @@ fn a_reflex_leaves_what_needs_the_person_to_them() {
     let said = stage.say("react", json!({"when": {"color": "red"}, "seconds": 3}));
     has!(
         said,
-        "Lightsuit made 1 clicks in 1.2 seconds. Typically 12 ms from a change on the display to the click. “Send” needs \
+        "LightTravel made 1 clicks in 1.2 seconds. Typically 12 ms from a change on the display to the click. “Send” needs \
          the person's OK. Click it with act.\nScreenshot"
     );
     assert_eq!(stage.fake.clicked(), [(1, 30, 18)]);
@@ -657,7 +658,7 @@ impl World for Small {
             2 => self.run.keys += args.get(1, "times").and_then(Of::as_whole).unwrap_or(1) as u32,
             3 => self.run.clicks += 1,
             5 => {}
-            _ => self.notes.push(args.given.iter().map(lightsuit_script::in_words).collect::<Vec<_>>().join(" ")),
+            _ => self.notes.push(args.given.iter().map(lighttravel_script::in_words).collect::<Vec<_>>().join(" ")),
         }
         self.did.fetch_add(1, SeqCst);
         Ok(Of::Bool(self.looks < 5))
@@ -719,6 +720,27 @@ fn the_person_reads_what_it_can_do() {
     ];
     assert_eq!(stage.fake.said().asked, details.map(|detail| (question.to_owned(), detail)));
     assert_eq!(stage.fake.did(), []);
+}
+
+#[test]
+fn whoever_asks_lighttravel_itself_has_said_yes_with_that() {
+    let (stage, _) = programs();
+    let own = Session::of_the_person();
+    own.wants("play this game for me");
+    let does = |tool: &str, args: Value| assert!(stage.desk.call(&own, tool, &args).is_ok(), "{tool} {args}");
+    does("act", json!({"steps": [{"do": "focus", "target": "Form"}]}));
+    does("react", json!({"program": "press(\"left\")\npress(\"enter\")"}));
+    does("react", json!({"when": {"color": "#3399ff"}, "press": "space", "seconds": 1}));
+    assert_eq!(stage.fake.said().asked, []);
+    // But some keys send what stands there, and nobody has asked for that.
+    *locked(&stage.fake.known) = Some((vec!["ctrl+enter".into()], "It can press Ctrl + Enter.".into()));
+    does("react", json!({"program": "press(\"ctrl+enter\")", "seconds": 5}));
+    let asked: Vec<_> = stage.fake.said().asked.iter().map(|(question, _)| question.clone()).collect();
+    assert_eq!(asked, ["Let LightTravel act on its own for 5 seconds?"]);
+    own.wants("answer them in the form, and send it");
+    does("act", json!({"steps": [{"do": "focus", "target": "Form"}]}));
+    does("react", json!({"program": "press(\"ctrl+enter\")", "seconds": 5}));
+    assert_eq!(stage.fake.said().asked.len(), 1, "now they have");
 }
 
 #[test]
@@ -803,6 +825,19 @@ fn it_is_told_what_has_never_moved() {
 }
 
 #[test]
+fn it_is_told_what_goes_on_after_its_program() {
+    // A model took a game for over that went on for five more seconds.
+    let drop = |top: usize| picture(400, 300, &[(100, 250, 160, 262, DARK), (300, top, 340, top + 40, BLUE)]);
+    let on = |top: usize| goes_on(drop(40).view(), drop(top).view(), 1.0, 0.1);
+    assert_eq!((on(56).as_deref(), on(40)), (Some("#1f7ae0 40x40 goes down 160 a second"), None));
+
+    let (stage, _) = programs();
+    lacks!(play(&stage, "press(\"left\")"), "goes on by itself");
+    *locked(&stage.fake.blinks) = Some(Box::new(|desktop| desktop.pane(1).controls[1].1.0 += 10)); // at each look
+    has!(play(&stage, "press(\"left\")"), "\nThe program has ended, but this goes on by itself: #");
+}
+
+#[test]
 fn it_is_told_by_name_what_it_does_not_steer() {
     // "All the rest is where it was" was not enough for a small model: it clicked 466 times at a bowl.
     let title_bar = (0, 0, 400, 20, [0x1f, 0x20, 0x20]);
@@ -858,12 +893,12 @@ fn a_function_that_nothing_calls() {
     let (stage, _) = programs();
     let said = play(&stage, "def run():\n    press(\"left\")");
     has!(&said, "pressed 1 keys");
-    has!(&said, " Nothing in it called run(), so Lightsuit did.");
+    has!(&said, " Nothing in it called run(), so LightTravel did.");
     let said = play(&stage, "look()\ndef run():\n    press(\"left\")");
     has!(&said, "pressed 0 keys");
     has!(&said, " Nothing in it calls run().");
     let said = play(&stage, "def explore():\n    pass\ndef distance(a, b):\n    return 1\nexplore()\ndistance(1, 2)");
-    has!(&said, " It has its own explore(), so Lightsuit's was not used.");
+    has!(&said, " It has its own explore(), so LightTravel's was not used.");
     lacks!(&said, "Nothing in it");
 }
 
@@ -918,12 +953,12 @@ fn so_does_the_report_after_a_program() {
 }
 
 #[test]
-fn a_program_that_breaks_lightsuit_breaks_only_itself() {
+fn a_program_that_breaks_lighttravel_breaks_only_itself() {
     let (stage, did) = programs();
     has!(play(&stage, "memory[\"a\"] = 1\nnote(memory)"), "{'a': 1}");
     *locked(&stage.fake.plays) = Some(Box::new(|_, _, _| panic!("a mistake in the language")));
     let said = play(&stage, "look()");
-    assert_eq!(said, "Lightsuit hit a problem (Panic). Look at the screen again before going on.");
+    assert_eq!(said, "LightTravel hit a problem (Panic). Look at the screen again before going on.");
     assert_eq!(stage.fake.did(), [Did::Press(1, vec![])], "whatever it held down is up again");
     let count = did.clone();
     *locked(&stage.fake.plays) = Some(Box::new(move |script, memory, _| play_in_small(script, memory, &count)));
@@ -935,7 +970,7 @@ fn a_program_that_breaks_lightsuit_breaks_only_itself() {
 fn so_does_any_other_mistake_in_here() {
     let stage = Stage::new();
     *locked(&stage.fake.blinks) = Some(Box::new(|_| panic!("a mistake in seeing")));
-    let problem = "Lightsuit hit a problem (Panic). Look at the screen again before going on.";
+    let problem = "LightTravel hit a problem (Panic). Look at the screen again before going on.";
     assert_eq!(stage.say("look", json!({"window": "form"})), problem);
     *locked(&stage.fake.blinks) = None;
     has!(stage.say("look", json!({"window": "form"})), "Screenshot");
@@ -990,6 +1025,126 @@ fn what_went_wrong_is_told() {
     has!(stage.act(drag), "A drag needs the real mouse, and the person is using it. Try again later.");
     *locked(&stage.fake.happens) = Some(Box::new(|_, _| Err(No::Unreachable("That window is gone.".into()))));
     has!(draw(&stage, json!([[20, 20], [80, 20]])), "1. Not done: Draw a line. That window is gone.\n");
+}
+
+fn shapes(stage: &Stage, svg: &str) -> String {
+    stage.act(json!([{"do": "draw", "svg": svg}]))
+}
+
+#[test]
+fn shapes_become_lines_where_they_were_meant() {
+    let stage = Stage::new();
+    stage.say("look", json!({"window": "form"}));
+    let told = shapes(&stage, "<path d='M20 40 L80 40 L80 90 Z'/><circle cx='200' cy='150' r='30'/>");
+    has!(&told, "1. Done: Draw\n");
+    let did = stage.fake.did();
+    let [Did::Draw(1, first), Did::Draw(1, second)] = &did[..] else { panic!("each shape is one line: {did:?}") };
+    let corner = stage.fake.windows().pane(1).area;
+    let at = |x: i32, y: i32| (corner.left + x, corner.top + y);
+    assert_eq!((first[0], *first.last().unwrap()), (at(20, 40), at(20, 40)), "it is closed");
+    assert!(first.contains(&at(80, 40)) && first.contains(&at(80, 90)));
+    assert_eq!((second[0], *second.last().unwrap()), (at(200, 120), at(200, 120)));
+    let far = |(x, y): &(i32, i32)| f64::from(x - corner.left - 200).hypot(f64::from(y - corner.top - 150));
+    assert!(second.iter().all(|spot| (far(spot) - 30.0).abs() < 1.2) && second.len() > 12);
+    // A little too far is no reason to refuse it. At the very edge, the window would grow.
+    has!(shapes(&stage, "<line x1='20' y1='100' x2='330' y2='100'/>"), "1. Done: Draw\n");
+    let (_, line) = way(&stage);
+    assert!(line.iter().all(|(x, _)| *x < corner.right - 4), "{line:?}");
+}
+
+#[test]
+fn places_can_be_found_again_in_the_next_picture() {
+    let stage = Stage::new();
+    stage.session.wants("draw a cow");
+    stage.say("look", json!({"window": "screen"}));
+    let corner = stage.fake.windows().pane(1).area;
+    // The first line has places of the whole screen, and the picture after it shows only the window.
+    let told = shapes(&stage, "<line x1='130' y1='150' x2='190' y2='150'/>");
+    let line = format!("is at x - {}, y - {} here.", corner.left, corner.top);
+    has!(&told, line.as_str());
+    let (_, first) = way(&stage);
+    let (x, y) = (130 - corner.left, 150 - corner.top);
+    let told = shapes(&stage, &format!("<line x1='{x}' y1='{y}' x2='{}' y2='{y}'/>", x + 60));
+    assert!(!told.contains("Places count anew"), "{told}");
+    assert_eq!(way(&stage).1[0], first[0], "both begin at the same place");
+    // With the next request, it can go on in that window, and what it knows of its places is still right.
+    stage.session.wants("make it larger");
+    has!(stage.say("look", json!({"window": "last"})), "of “Form”, the window you work in.");
+    // They move the window. An AI app that nobody talks to works as before.
+    stage.fake.windows().pane(1).area = area(corner.left + 10, corner.top, corner.right + 10, corner.bottom);
+    has!(stage.say("look", json!({})), "is at x - 10, y here.");
+    stage.fake.windows().close(1);
+    stage.session.wants("and now");
+    has!(stage.say("look", json!({"window": "last"})), "That window is not open any more.");
+    let stage = Stage::new();
+    stage.say("look", json!({"window": "screen"}));
+    assert!(!shapes(&stage, "<line x1='130' y1='150' x2='190' y2='150'/>").contains("Places count anew"));
+}
+
+#[test]
+fn a_drawing_that_makes_no_sense_is_explained() {
+    let stage = Stage::new();
+    has!(shapes(&stage, "<circle cx='50' cy='50' r='9'/>"), "Look first.");
+    stage.say("look", json!({"window": "form"}));
+    has!(shapes(&stage, "a cow"), "1. Not done: Draw. svg breaks off, or makes no sense, at “");
+    has!(shapes(&stage, "<text>Moo</text>"), "makes no letters");
+    has!(stage.act(json!([{"do": "draw"}])), "There is no shape in svg");
+    let long = "<ellipse cx='150' cy='120' rx='110' ry='60'/>".repeat(150);
+    has!(shapes(&stage, &long), "Draw it in parts.");
+    has!(shapes(&stage, "<circle cx='700' cy='700' r='90'/>"), "You seem to count from 0 to 1000");
+    assert_eq!(stage.fake.did(), []);
+}
+
+#[test]
+fn nobody_can_click_with_a_line() {
+    let stage = Stage::new();
+    stage.say("look", json!({"window": "form"}));
+    let (_, x, y) = FORM[1]; // Send
+    let dot = format!("<circle cx='{x}' cy='{y}' r='2'/>");
+    has!(
+        shapes(&stage, &format!("<line x1='20' y1='100' x2='90' y2='100'/>{dot}")),
+        "would press “Send”. Use click for that."
+    );
+    has!(draw(&stage, json!([[x, y], [x + 2, y]])), "would press “Send”. Use click for that.");
+    assert_eq!(stage.fake.did(), []);
+    // From there to somewhere else, it presses nothing.
+    has!(draw(&stage, json!([[x, y], [x, y + 60]])), "1. Done");
+}
+
+#[test]
+fn a_link_in_a_browser_is_no_program() {
+    for (app, is_link) in [("chrome", true), ("explorer", false)] {
+        let stage = Stage::new();
+        stage.fake.windows().pane(1).app = app.into();
+        stage.fake.windows().pane(1).controls[0].0 = "youtube.com".into();
+        stage.say("look", json!({"window": "form"}));
+        let told = stage.act(json!([{"do": "click", "target": "youtube.com"}]));
+        assert_eq!(told.contains("LightTravel does not open “youtube.com”."), !is_link, "{app}: {told}");
+        assert_eq!(stage.fake.did().is_empty(), !is_link);
+    }
+}
+
+#[test]
+fn one_thing_that_is_there_twice_is_one_thing() {
+    let items = [item("list item", "Black", 635.0, 50.0, 16.0, 16.0), item("button", "Black", 636.0, 51.0, 16.0, 16.0)];
+    assert_eq!(matching(&items, "black", norm).len(), 1);
+    let apart = [item("button", "Edit", 10.0, 10.0, 40.0, 16.0), item("button", "Edit", 10.0, 90.0, 40.0, 16.0)];
+    assert_eq!(matching(&apart, "edit", norm).len(), 2);
+}
+
+#[test]
+fn a_button_with_two_halves_is_one_button() {
+    let upper = item("button", "Brushes", 400.0, 73.0, 56.0, 50.0);
+    let lower = item("button", "Brushes", 400.0, 123.0, 56.0, 31.0);
+    for halves in [[upper.clone(), lower.clone()], [lower, upper]] {
+        let found = matching(&halves, "brushes", norm);
+        assert_eq!((found.len(), found[0].top), (1, 73.0), "the larger one, which takes the brush");
+    }
+    let beside = [item("button", "Paste", 10.0, 10.0, 60.0, 30.0), item("button", "Paste", 70.0, 10.0, 16.0, 30.0)];
+    assert_eq!(matching(&beside, "paste", norm)[0].width, 60.0);
+    // Two rows of a table that touch each other.
+    let rows = [item("button", "Open", 10.0, 10.0, 60.0, 30.0), item("button", "Open", 10.0, 40.0, 60.0, 30.0)];
+    assert_eq!(matching(&rows, "open", norm).len(), 2);
 }
 
 #[test]
@@ -1378,6 +1533,12 @@ fn the_start_menu_is_not_a_way_to_start_apps() {
     for step in [json!({"do": "type", "text": "paint"}), json!({"do": "press", "keys": "down"})] {
         has!(stage.act(json!([step])), "does not type into the Start menu. To start an app, use open");
     }
+    assert_eq!(stage.fake.did(), []);
+    let front = std::mem::replace(&mut stage.fake.windows().front, 1);
+    has!(stage.act(json!([{"do": "press", "keys": "esc"}])), "1. Done");
+    assert_eq!(stage.fake.did(), [Did::Press(1, vec!["escape".into()])], "but it can close it");
+    stage.fake.windows().front = front;
+    stage.fake.said().did.clear();
     stage.fake.windows().pane(1).kind = "App".into();
     stage.say("look", json!({"window": "form"}));
     for keys in ["win", "win+s", "win+q", "ctrl+esc", "Ctrl + Escape", "windows"] {
@@ -1519,13 +1680,13 @@ fn one_ai_at_a_time() {
     has!(stage.say("look", json!({})), "Gemini is using the computer.");
     drop(turn);
     has!(stage.say("look", json!({})), "Screenshot");
-    has!(stage.say("dance", json!({})), "Lightsuit has no tool called dance.");
+    has!(stage.say("dance", json!({})), "LightTravel has no tool called dance.");
 }
 
 #[test]
 fn turns_come_in_the_order_in_which_they_were_asked_for() {
     let stage = Stage::with(false, |limits| limits.turn = 5.0);
-    let turn = stage.desk.turn("Lightsuit").unwrap();
+    let turn = stage.desk.turn("LightTravel").unwrap();
     let (tell, told) = mpsc::channel();
     for n in 0..5 {
         let (desk, tell) = (stage.desk.clone(), tell.clone());
@@ -1602,9 +1763,9 @@ fn without_a_bar_nothing_happens() {
     let stage = slowly();
     let call = in_a_long_step(&stage);
     stage.fake.lose_the_bar(); // without a word
-    has!(ends(&call), "The person closed Lightsuit. Stop, and ask them before you do anything else.");
-    has!(stage.act(json!([{"do": "click", "target": "Save"}])), "The person closed Lightsuit.");
-    has!(stage.say("look", json!({})), "The person closed Lightsuit.");
+    has!(ends(&call), "The person closed LightTravel. Stop, and ask them before you do anything else.");
+    has!(stage.act(json!([{"do": "click", "target": "Save"}])), "The person closed LightTravel.");
+    has!(stage.say("look", json!({})), "The person closed LightTravel.");
     assert_eq!(stage.fake.did(), []);
 }
 
@@ -1646,7 +1807,7 @@ fn what_cannot_be_written_down_is_not_done() {
         ("react", json!({"when": {"color": "#969696"}})),
         ("react", json!({"program": "press('a')"})),
     ] {
-        has!(stage.say(tool, args), "Lightsuit hit a problem (OperationalError).");
+        has!(stage.say(tool, args), "LightTravel hit a problem (OperationalError).");
     }
     assert_eq!((stage.fake.did().len(), did.load(SeqCst)), (0, 0));
 }
@@ -1690,4 +1851,12 @@ fn everybody_waits_as_long_as_measured() {
     let limits = [LIMITS.turn, LIMITS.plan, LIMITS.answer, LIMITS.quiet, LIMITS.open, LIMITS.soon, LIMITS.tab];
     assert_eq!(limits, [3.0, 48.0, 40.0, 25.0, 6.0, 5.0, 5.0]);
     assert_eq!(FORM.len(), 3);
+}
+
+#[test]
+fn a_reason_tells_no_names() {
+    let no = |text: &str| reason(&Refusal::Halt(text.into()));
+    assert_eq!(no("That spot has changed."), "That spot has changed.");
+    assert_eq!(no("“Pay Ana” is not in “My bank”. Look again."), "“…” is not in “…”. Look again.");
+    assert_eq!(no("It opened “a\nb"), "It opened “…”");
 }

@@ -1,78 +1,67 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What the assistant needs of the bar, the audit, the screen and the windows. Nothing else in this crate touches them, so
-//! tests can put something in their place.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What the assistant needs of the bar, the desk and the record of what was done. Nothing else in here touches them, so tests
+//! can put something in their place.
 
-use std::any::Any;
 use std::sync::Arc;
 
-use lightsuit_bar::talk::{Command, Kind};
-use lightsuit_eyes::{Control, Label, Shot};
-use lightsuit_hands::{No, Opened, Step};
-use lightsuit_sight::Picture;
-use lightsuit_windows::{Area, Listed, Window};
+use lighttravel_bar::talk::Command;
+use lighttravel_host::Halt;
 use serde_json::Value;
 
-/// What the person sees of Lightsuit.
+/// What the person sees of LightTravel.
 pub trait Bar: Send + Sync {
     fn send(&self, command: Command);
-    /// Sends the light to a place on the screen. Returns how many seconds that takes.
-    fn act(&self, at: (f64, f64), size: (f64, f64), press: bool, kind: Kind) -> f64;
 }
 
-/// What was done, without what was typed or clicked.
+/// The computer, for what this one person has asked for.
+pub trait Desk: Send + Sync {
+    /// What they want from now on, in their own words, and what they add to it. These words are their yes.
+    fn wants(&self, words: &str);
+    fn wants_more(&self, words: &str);
+    /// What that is about, for the bar.
+    fn set_title(&self, title: &str);
+    /// Does the steps while they still come. Also whether all of them worked.
+    fn act(&self, steps: &mut dyn Iterator<Item = Value>) -> Result<(Vec<Value>, bool), Halt>;
+    fn call(&self, tool: &str, args: &Value) -> Result<Vec<Value>, Halt>;
+    /// Whether the person has ended it, or said no.
+    fn is_stopped(&self) -> bool;
+    /// They end it now.
+    fn halt(&self);
+    /// It is over, and the bar folds away.
+    fn finish(&self, done: bool);
+    fn minimize_all(&self);
+    /// Gives what they say to the AI app that they work with through the bar. False when there is none. request: what is to
+    /// be done. said: their own words, which are their yes.
+    fn pass_on(&self, request: &str, said: &str) -> bool;
+    fn has_partner(&self) -> bool;
+    /// What that AI has to say to them comes here first. The answer is whether it is said aloud, or else it is written.
+    fn on_say(&self, says: Box<dyn Fn(&str) -> bool + Send + Sync>);
+}
+
+/// When it ran, and what thought and heard. What was said only when they want that.
 pub trait Diary: Send + Sync {
-    fn begin(&self, live_model: &str, grounding_model: &str) -> String;
+    fn begin(&self, brain: &str, ears: &str) -> String;
     fn end(&self, session: &str, status: &str);
-    fn start(&self, session: &str, service: &str, tool: &str, args: &Value) -> i64;
-    fn finish(&self, action: i64, milliseconds: f64, status: &str, approved: bool, error: Option<&str>);
-}
-
-/// The words in a picture, row by row.
-pub type Rows = Vec<Vec<Label>>;
-
-pub trait Eyes: Send + Sync {
-    fn grab(&self) -> Result<Shot, String>;
-    fn jpeg(&self, picture: Picture, quality: u8) -> Vec<u8>;
-    fn read(&self, shot: &Shot) -> Rows;
-}
-
-/// The windows of the desktop, and the hands that work in them.
-pub trait Body: Send + Sync {
-    /// The right to use the computer, until it is dropped. The error says who has it.
-    fn turn(&self) -> Result<Box<dyn Any>, String>;
-    fn front_window(&self) -> Window;
-    /// The window in front, seen past Lightsuit's own bar.
-    fn front_app(&self) -> Window;
-    /// Lightsuit's own bar and drawings.
-    fn is_ours(&self, window: Window) -> bool;
-    /// Those of Lightsuit itself are not among them.
-    fn windows(&self) -> Vec<Listed>;
-    fn window_at(&self, x: i32, y: i32) -> Window;
-    fn frame_of(&self, window: Window) -> Area;
-    fn is_terminal(&self, window: Window) -> bool;
-    fn main_screen(&self) -> Area;
-    fn window_control(&self, action: &str, title: Option<&str>) -> Value;
-    fn open(&self, target: &str) -> Opened;
-    fn controls(&self, window: Window) -> Vec<Control>;
-    /// Until the person is not working in that window.
-    fn wait_turn(&self, window: Window) -> Result<(), No>;
-    fn click(&self, window: Window, x: i32, y: i32, button: &str, count: u32) -> Result<(), No>;
-    fn write(&self, window: Window, text: &str) -> Result<(), No>;
-    fn press(&self, window: Window, keys: &[String]) -> Result<(), No>;
-    fn draw(&self, window: Window, way: &[Step]) -> Result<(), No>;
-    fn scroll(&self, window: Window, x: i32, y: i32, direction: &str, amount: i32) -> Result<(), No>;
+    /// What was said, thought and done, word for word. It goes nowhere, unless the person has switched that on.
+    fn record(&self, what: &str);
 }
 
 #[derive(Clone)]
 pub struct Around {
     pub bar: Arc<dyn Bar>,
+    pub desk: Arc<dyn Desk>,
     pub diary: Arc<dyn Diary>,
-    pub eyes: Arc<dyn Eyes>,
-    pub body: Arc<dyn Body>,
 }
 
 impl Around {
     pub fn status(&self, state: &str, detail: &str) {
         self.bar.send(Command::Status { state: state.to_owned(), detail: detail.to_owned() });
+    }
+
+    /// Tells the person something that no model has said.
+    pub fn notice(&self, text: &str) {
+        self.bar.send(Command::ClearAnswer);
+        self.bar.send(Command::AssistantChunk { text: text.to_owned() });
+        self.bar.send(Command::AssistantDone);
     }
 }

@@ -1,13 +1,14 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What the bar does when somebody presses, points and types. Without a window and with a clock of its own.
 
 use std::rc::Rc;
 
-use lightsuit_bar::area::Rect;
-use lightsuit_bar::bar::{Bar, Control, Input, Pointer, View, Wish};
-use lightsuit_bar::motion::Of;
-use lightsuit_bar::talk::{Answer, App, Drive, Event, News, State};
-use lightsuit_bar::text::Fonts;
+use lighttravel_bar::area::Rect;
+use lighttravel_bar::bar::{Bar, Control, Input, Pointer, TOP, View, Wish};
+use lighttravel_bar::motion::Of;
+use lighttravel_bar::symbol::lively;
+use lighttravel_bar::talk::{Answer, App, Drive, Event, News, State};
+use lighttravel_bar::text::Fonts;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 struct Person {
@@ -39,6 +40,11 @@ impl Person {
 
     fn bar_spot(&self, x: i32, y: i32) -> (f64, f64) {
         ((self.bar.place.0 + x) as f64, (self.bar.place.1 + y) as f64)
+    }
+
+    fn symbol(&self) -> (f64, f64) {
+        let (x, y) = self.bar.symbol().center();
+        self.bar_spot(x, y)
     }
 
     fn says(&self, control: Control) -> &str {
@@ -155,6 +161,38 @@ fn the_assistant_asks_before_it_acts() {
 }
 
 #[test]
+fn it_says_what_it_thinks_about() {
+    let mut p = Person::new(true);
+    p.bar.set_status("ACTING", "Planning the outline of the cow");
+    assert_eq!((p.bar.view, &*p.bar.field.placeholder), (View::Ready, "Planning the outline of the cow"));
+    // Also between two steps, when the desk still says what all of it is about.
+    p.bar.set_drive(Drive { title: "Draw a cow".into(), ..drive(State::Working, "") });
+    assert_eq!(p.bar.name(), "Planning the outline of the cow");
+    let wide = p.bar.label().w;
+    p.bar.set_status("ACTING", "Draw a cow");
+    assert_eq!(p.bar.name(), "Draw a cow");
+    assert!(p.bar.label().w < wide, "and it is only as wide as that");
+    p.bar.set_drive(Drive::default());
+    p.bar.set_status("READY", "");
+    assert_eq!((p.bar.view, &*p.bar.field.placeholder), (View::Ready, "Ask anything"));
+    // What an AI app does has its own name.
+    p.bar.set_drive(Drive { title: "Read the news".into(), ..drive(State::Working, "") });
+    assert_eq!(p.bar.name(), "Read the news");
+}
+
+#[test]
+fn nobody_reads_their_own_words_in_the_bar() {
+    let mut p = Person::new(true);
+    p.bar.set_mic(true);
+    for words in ["", "Good night"] {
+        p.bar.set_status("LISTENING", words);
+        assert_eq!((p.bar.view, p.bar.name()), (View::Voice, "Listening"));
+    }
+    p.bar.set_status("ACTING", "Draw a cow");
+    assert_eq!(p.bar.name(), "Draw a cow", "but what it does");
+}
+
+#[test]
 fn the_list_of_apps_and_the_key() {
     let mut p = Person::new(false);
     assert_eq!(p.bar.view, View::Hidden);
@@ -216,14 +254,14 @@ fn the_card_about_updates() {
     p.bar.show_news(News::New, "0.5.0", "");
     assert_eq!(p.bar.view, View::Hidden, "a new version is no reason to disturb a game");
     p.bar.set_quiet(false);
-    assert_eq!((p.bar.view, p.bar.title().as_str()), (View::News, "Lightsuit 0.5.0 is out"));
+    assert_eq!((p.bar.view, p.bar.title().as_str()), (View::News, "LightTravel 0.5.0 is out"));
     p.click(Control::Allow);
     assert_eq!(p.said(), [], "it has only just appeared under the hand");
     p.wait(1.0);
     p.click(Control::Always);
     p.click(Control::Allow);
     assert_eq!(p.said(), [Event::UpdatePage, Event::UpdateNow]);
-    assert_eq!((p.bar.title().as_str(), p.says(Control::Deny)), ("Updating Lightsuit", "Hide"));
+    assert_eq!((p.bar.title().as_str(), p.says(Control::Deny)), ("Updating LightTravel", "Hide"));
     assert_eq!(p.bar.shown.len(), 1);
     p.bar.show_news(News::Busy, "", "Trying it out");
     assert_eq!(p.bar.detail(), "Trying it out");
@@ -304,6 +342,54 @@ fn a_press_answers_only_the_question_it_began_on() {
 }
 
 #[test]
+fn everything_has_its_place() {
+    let hidden = || Drive { hidden: true, title: "Write to Andrew".into(), ..drive(State::Working, "") };
+    let views: [(View, &dyn Fn(&mut Bar)); 14] = [
+        (View::Ready, &|_| {}),
+        (View::Ready, &|bar| bar.set_talks(true)),
+        (View::Ready, &|bar| bar.set_status("ACTING", "")),
+        (View::Voice, &|bar| bar.set_mic(true)),
+        (View::Busy, &|bar| bar.set_drive(hidden())),
+        (View::Plan, &|bar| bar.set_drive(drive(State::Working, ""))),
+        (View::Done, &|bar| bar.set_drive(drive(State::Done, ""))),
+        (View::Paused, &|bar| bar.set_drive(drive(State::Paused, ""))),
+        (View::Ask, &|bar| bar.set_drive(drive(State::Ask, "Let Claude use this computer?"))),
+        (View::Review, &|bar| bar.set_drive(drive(State::Review, "Click “Send”?"))),
+        (View::Trouble, &|bar| bar.set_status("ERROR", "There is no connection")),
+        (View::News, &|bar| bar.show_news(News::New, "9.9", "")),
+        (View::Apps, &|bar| {
+            let app = |name: &str| App { key: name.into(), name: name.into(), on: true };
+            bar.show_apps(["Claude", "Cursor", "VS Code"].map(app).to_vec(), String::new());
+        }),
+        (View::Key, &|bar| {
+            bar.show_apps(vec![App { key: "voice".into(), name: "Talk".into(), on: false }], String::new());
+            bar.click(Control::App(0));
+        }),
+    ];
+    for (view, set) in views {
+        let mut p = Person::new(true);
+        if view != View::Busy {
+            p.bar.input(Input::Move(p.symbol()));
+        }
+        set(&mut p.bar);
+        let bar = &p.bar;
+        assert_eq!(bar.view, view);
+        let (glass, symbol) = (bar.bar, bar.symbol());
+        assert!(glass.y > symbol.center().1 && glass.y < symbol.bottom(), "{view:?}: it sits on the edge");
+        assert!(glass.x >= 0 && glass.right() <= 620, "{view:?}: {glass:?}");
+        for (i, button) in bar.shown.iter().enumerate() {
+            let a = button.area;
+            let inside = a.x > glass.x && a.right() < glass.right() && a.y > glass.y && a.bottom() < glass.bottom();
+            assert!(inside || bar.corner() == Some(a), "{view:?}: {button:?} is not in {glass:?}");
+            assert!(
+                bar.shown[..i].iter().all(|other| !other.area.meets(&a)),
+                "{view:?}: something lies over {button:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn somebody_writes_and_a_card_comes_in_between() {
     let mut p = Person::new(true);
     p.click(Control::Field);
@@ -350,6 +436,39 @@ fn a_request_goes_out() {
 }
 
 #[test]
+fn an_ai_app_waits_for_what_they_say() {
+    let mut p = Person::new(false);
+    assert_eq!(p.bar.view, View::Hidden, "there is nobody to talk to");
+    p.bar.set_listens("Claude".into());
+    assert_eq!((p.bar.view, &*p.bar.field.placeholder), (View::Ready, "Tell Claude what to do"));
+    assert!(p.bar.rect_of(Control::Mic).is_none(), "nobody could hear them");
+    p.bar.take_keyboard();
+    p.gets_keyboard();
+    p.write("draw a house");
+    p.bar.set_listens("Claude".into()); // it asks once more, while they write
+    p.write(" and a tree");
+    p.key(VK_RETURN);
+    assert_eq!(p.said(), [Event::UserText { text: "draw a house and a tree".into() }]);
+    assert!(!p.bar.busy, "the host shows what that AI does");
+    p.bar.set_listens(String::new());
+    assert_eq!(p.bar.view, View::Hidden);
+    // They close it, and that AI is told. When it wants something from them, the bar is there again.
+    p.bar.set_listens("Claude".into());
+    p.bar.input(Input::Move(p.symbol()));
+    p.click(Control::Close);
+    assert_eq!((p.said(), p.bar.view), (vec![Event::Away], View::Hidden));
+    p.bar.set_listens(String::new());
+    p.bar.set_listens("Claude".into());
+    assert_eq!(p.bar.view, View::Ready);
+    // LightTravel's own assistant is still there when that app is not.
+    let mut p = Person::new(true);
+    p.bar.set_listens("ChatGPT".into());
+    assert!(p.bar.rect_of(Control::Mic).is_some());
+    p.bar.set_listens(String::new());
+    assert_eq!((p.bar.view, &*p.bar.field.placeholder), (View::Ready, "Ask anything"));
+}
+
+#[test]
 fn escape_ends_one_thing_after_the_other() {
     let mut p = Person::new(true);
     p.click(Control::Field);
@@ -364,17 +483,68 @@ fn escape_ends_one_thing_after_the_other() {
     p.key(VK_ESCAPE);
     assert_eq!(p.said(), [Event::StopAction]);
     p.key(VK_ESCAPE);
-    assert_eq!(p.said(), [Event::Close]);
+    assert_eq!((p.said(), p.bar.view, p.bar.away), (vec![], View::Hidden, true), "it only goes back to the taskbar");
+    p.bar.set_drive(drive(State::Working, ""));
+    assert_eq!(p.bar.view, View::Busy, "and an AI app can still work with it");
+    p.bar.set_drive(Drive::default());
     assert_eq!(p.bar.view, View::Hidden);
-    p.key(VK_ESCAPE);
-    assert_eq!(p.said(), [], "one goodbye is enough");
+    p.bar.take_keyboard(); // somebody presses its icon
+    assert_eq!((p.bar.view, p.bar.away), (View::Ready, false));
+    p.bar.quit();
+    p.bar.quit();
+    assert_eq!((p.said(), p.bar.view), (vec![Event::Close], View::Hidden), "one goodbye is enough");
+}
+
+#[test]
+fn no_button_runs_away_from_the_hand() {
+    let mut p = Person::new(true);
+    p.bar.set_drive(Drive { hidden: true, ..drive(State::Working, "") });
+    let before: Vec<_> = p.bar.shown.iter().map(|button| (button.control, button.area)).collect();
+    p.bar.input(Input::Move(p.spot(Control::Stop)));
+    assert_eq!(p.bar.view, View::Plan);
+    assert_eq!(p.bar.shown.iter().map(|button| (button.control, button.area)).collect::<Vec<_>>(), before);
+    let mut p = Person::new(true);
+    p.bar.set_mic(true);
+    let stop = p.bar.rect_of(Control::Stop);
+    p.bar.input(Input::Move(p.spot(Control::Stop)));
+    assert_eq!((p.bar.rect_of(Control::Stop), p.bar.corner().is_some()), (stop, true));
+}
+
+#[test]
+fn whoever_closes_it_is_not_heard_any_more() {
+    let mut p = Person::new(true);
+    p.bar.set_mic(true);
+    p.bar.input(Input::Move(p.symbol()));
+    p.click(Control::Close);
+    assert_eq!((p.said(), p.bar.view), (vec![Event::ToggleMic], View::Hidden));
+    p.bar.set_mic(false);
+    assert_eq!(p.bar.view, View::Hidden);
+    p.bar.set_mic(true); // from the menu beside the clock
+    assert_eq!(p.bar.view, View::Voice);
+}
+
+#[test]
+fn it_writes_or_talks() {
+    let mut p = Person::new(true);
+    p.bar.set_mic(true);
+    assert_eq!(p.bar.button(Control::Mode).unwrap().name, "It writes. Let it talk");
+    p.click(Control::Mode);
+    assert_eq!(p.said(), [Event::ToggleTalk]);
+    p.bar.set_talks(true);
+    assert_eq!(p.bar.button(Control::Mode).unwrap().name, "It talks. Let it write");
+    p.bar.set_status("SPEAKING", "");
+    assert_eq!((p.bar.view, p.bar.name()), (View::Busy, "Talking"));
+    p.bar.set_status("ACTING", "");
+    assert_eq!(p.bar.name(), "Working");
+    p.bar.set_drive(Drive { who: "LightTravel".into(), title: "Open Paint".into(), ..drive(State::Working, "") });
+    assert_eq!(p.bar.name(), "Open Paint");
 }
 
 #[test]
 fn it_can_be_moved_and_steps_aside() {
     let mut p = Person::new(true);
     let home = p.bar.place;
-    let at = p.bar_spot(p.bar.bar.x + 20, p.bar.bar.y + 20);
+    let at = p.symbol();
     p.bar.input(Input::Press { at, again: 1, shift: false });
     p.bar.input(Input::Move((at.0 - 200.4, at.1 + 90.0)));
     assert_eq!(p.bar.place, (home.0 - 200, home.1 + 90));
@@ -387,7 +557,7 @@ fn it_can_be_moved_and_steps_aside() {
     p.bar.follow(Rect::new(0, 0, 1280, 720), 1.0);
     let bar = p.bar.bar.moved(p.bar.place);
     p.bar.avoid(Rect::new(bar.x + 30, bar.y + 30, 40, 30));
-    assert_eq!(p.bar.place, (home.0, bar.y + 30 + 30 - 1 + 20 - 12));
+    assert_eq!(p.bar.place, (home.0, Rect::new(bar.x + 30, bar.y + 30, 40, 30).bottom() + 20 - TOP));
     p.bar.avoid(Rect::new(bar.x + 40, bar.y + 30, 40, 30));
     assert_ne!(p.bar.place, home, "it does not come back while that place is needed");
     p.bar.avoid(Rect::new(10, 600, 40, 30));
@@ -404,9 +574,8 @@ fn the_mouse_pointer_says_what_is_there() {
     p.wait(1.0);
     assert_eq!(p.bar.tip(), None, "only for a bar that has the keyboard, as before");
     p.gets_keyboard();
-    assert_eq!(p.bar.tip().unwrap(), "Close Lightsuit");
-    let helmet = p.bar_spot(p.bar.bar.x + 20, p.bar.bar.y + 20);
-    p.bar.input(Input::Move(helmet));
+    assert_eq!(p.bar.tip().unwrap(), "Close");
+    p.bar.input(Input::Move(p.symbol()));
     assert_eq!((p.bar.pointer(), p.bar.tip()), (Pointer::Arrow, None));
     let typing = p.bar.typing_area().unwrap();
     assert!(typing.holds(p.spot(Control::Field)) && !typing.holds(p.spot(Control::Mic)));
@@ -418,8 +587,8 @@ fn a_click_on_the_voice_opens_the_field() {
     p.bar.set_mic(true);
     assert_eq!(p.bar.view, View::Voice);
     p.bar.set_level(0.7);
-    assert_eq!(p.bar.stage.level.goal, 0.7);
-    let at = p.bar_spot(p.bar.bar.x + 60, p.bar.bar.y + 20);
+    assert_eq!(p.bar.stage.level, lively(0.7));
+    let at = p.bar_spot(p.bar.bar.x + 40, p.bar.bar.y + 16);
     p.bar.input(Input::Press { at, again: 1, shift: false });
     p.bar.input(Input::Release((at.0 + 1.0, at.1)));
     assert_eq!((p.bar.view, p.bar.focus), (View::Ready, Some(Control::Field)));
@@ -430,18 +599,25 @@ fn a_click_on_the_voice_opens_the_field() {
 }
 
 #[test]
-fn the_glass_folds_away_and_falls_back_in() {
+fn it_flies_in_from_the_taskbar_and_back_home() {
     let mut p = Person::new(false);
-    let settle = |p: &mut Person| (0..600).for_each(|_| _ = p.bar.stage.step(1.0 / 144.0));
+    let settle = |p: &mut Person| (0..900).for_each(|_| _ = p.bar.stage.step(1.0 / 144.0));
     settle(&mut p);
-    assert!(p.bar.stage.shapes().is_empty());
+    assert!(p.bar.stage.is_empty());
+    p.bar.stage.nest = (1000.0, 700.0);
     p.bar.set_drive(drive(State::Working, ""));
-    assert_eq!(p.bar.stage.bar[Of::Y], -22.0, "a drop falls from the top edge");
+    assert_eq!(p.bar.stage.symbol.at(), (1000.0, 700.0));
+    p.bar.stage.step(1.0 / 144.0);
+    assert!(p.bar.stage.shapes().is_empty(), "the glass unfolds only where the symbol lands");
     settle(&mut p);
     assert_eq!(p.bar.stage.bar[Of::W], p.bar.bar.w as f64);
+    let symbol = p.bar.symbol().moved(p.bar.place).area();
+    assert_eq!(p.bar.stage.symbol.at(), (symbol.center().0 + 2.0, symbol.center().1));
+    p.bar.stage.busy = false;
     p.bar.set_drive(Drive::default());
     settle(&mut p);
-    assert!(p.bar.stage.shapes().is_empty() && !p.bar.stage.step(0.01), "nothing may keep drawing at rest");
+    assert_eq!(p.bar.stage.symbol.at(), (1000.0, 700.0));
+    assert!(p.bar.stage.is_empty() && !p.bar.stage.step(0.01), "nothing may keep drawing at rest");
 }
 
 /// Screen readers press buttons for a person. Any other program can do the same, so that takes a hand.
@@ -455,8 +631,9 @@ fn no_program_gives_an_ai_more_than_it_has() {
         bar.press_for_them(Control::App(1)); // which only opens the card for it
         bar.write("a-key-that-looks-like-one");
     };
-    let risky: [(&dyn Fn(&mut Bar), Control); 8] = [
+    let risky: [(&dyn Fn(&mut Bar), Control); 9] = [
         (&|_| {}, Control::Mic),
+        (&|bar| bar.set_talks(true), Control::Mode),
         (&review, Control::Allow),
         (&review, Control::Always),
         (&|bar| bar.set_drive(drive(State::Paused, "")), Control::Resume),

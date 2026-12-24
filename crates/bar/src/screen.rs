@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The main screen: its size, the graphics card that shows it, and the desktop as it is right now.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -43,7 +43,7 @@ pub fn count_in_pixels() {
 }
 
 fn blind(why: &Error) {
-    eprintln!("Lightsuit cannot see the desktop, so its glass has nothing behind it: {why}");
+    eprintln!("LightTravel cannot see the desktop, so its glass has nothing behind it: {why}");
 }
 
 impl Screen {
@@ -220,7 +220,7 @@ impl Watch {
             count_in_pixels();
             let _ = keep_watching(&desk, &adapter, &output, handle, &screen, bell).inspect_err(blind);
         };
-        thread::Builder::new().name("lightsuit-desktop".into()).spawn(work).ok()?;
+        thread::Builder::new().name("lighttravel-desktop".into()).spawn(work).ok()?;
         Some(watch)
     }
 

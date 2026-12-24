@@ -1,9 +1,9 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! How long a program of an AI takes for a look, and from a new picture to the key that it presses.
 //!
-//!     cargo run --release -p lightsuit-reflex --example pace
+//!     cargo run --release -p lighttravel-reflex --example pace
 //!
-//! The window is made up and always has a new picture. So this is what Lightsuit itself needs, without Windows and
+//! The window is made up and always has a new picture. So this is what LightTravel itself needs, without Windows and
 //! without waiting for the display.
 
 use std::cell::{Cell, RefCell};
@@ -11,13 +11,13 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-use lightsuit_eyes::{Part, Shot, Unseen};
-use lightsuit_hands::{No, Step, Way};
-use lightsuit_reflex::program::{Start, play};
-use lightsuit_reflex::{Eye, Fingers, Scene};
-use lightsuit_script::{Map, Script};
-use lightsuit_sight::Image;
-use lightsuit_windows::Window;
+use lighttravel_eyes::{Part, Shot, Unseen};
+use lighttravel_hands::{No, Step, Way};
+use lighttravel_reflex::program::{Start, play};
+use lighttravel_reflex::{Eye, Fingers, Scene};
+use lighttravel_script::{Map, Script};
+use lighttravel_sight::Image;
+use lighttravel_windows::Window;
 
 const SIZE: (usize, usize) = (1280, 800);
 const SECONDS: f64 = 4.0;

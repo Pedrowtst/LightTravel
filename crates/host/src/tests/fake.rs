@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A made-up computer. Its windows follow the rules of real ones, and it draws a picture of each. The hands only write
 //! down what they are asked to do.
 
@@ -10,16 +10,16 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
-use lightsuit_bar::talk::{self, Answer, Command, Drive, Event, Kind};
-use lightsuit_eyes::{Control, Item, Shot, Unseen};
-use lightsuit_hands::{No, Opened, Step, Way};
-use lightsuit_judge::{Apart, Choice, Judge, Map as Ruler, Trouble};
-use lightsuit_policy::{is_letter, names_a_terminal};
-use lightsuit_reflex::program::Played;
-use lightsuit_reflex::{Act, Find, Limits as Bounds, Refused, Run};
-use lightsuit_script::{Map, Script};
-use lightsuit_sight::{Image, Picture};
-use lightsuit_windows::{Area, Listed, Window};
+use lighttravel_bar::talk::{self, Answer, Command, Drive, Event, Kind};
+use lighttravel_eyes::{Control, Item, Shot, Unseen};
+use lighttravel_hands::{No, Opened, Step, Way};
+use lighttravel_judge::{Apart, Choice, Judge, Map as Ruler, Trouble};
+use lighttravel_policy::{is_letter, names_a_terminal};
+use lighttravel_reflex::program::Played;
+use lighttravel_reflex::{Act, Find, Limits as Bounds, Refused, Run};
+use lighttravel_script::{Map, Script};
+use lighttravel_sight::{Image, Picture};
+use lighttravel_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 
 use crate::desk::{LIMITS, Limits, Session};
@@ -103,7 +103,7 @@ impl Pane {
     }
 
     fn is_ours(&self) -> bool {
-        ["Lightsuit", "Lightsuit Canvas"].contains(&self.title.trim()) && self.kind.starts_with("Qt")
+        ["LightTravel", "LightTravel Canvas"].contains(&self.title.trim()) && self.kind.starts_with("Qt")
     }
 
     fn takes_clicks(&self) -> bool {
@@ -378,6 +378,8 @@ pub struct Said {
     pub kept: usize,
     /// Pages in tabs of the windows of browsers.
     pub tabs: Vec<(isize, Vec<String>)>,
+    /// What the browser is called that they use.
+    pub browser: String,
 }
 
 /// This computer, made up.
@@ -395,6 +397,7 @@ pub struct Fake {
     pub blinks: Mutex<Option<Box<dyn FnMut(&mut Desktop) + Send>>>,
     pub desk: Mutex<Weak<Desk>>,
     pub gone: AtomicBool,
+    pub assistant: AtomicBool,
     pub flags: Mutex<Vec<Arc<AtomicBool>>>,
     /// What keys_in() and powers() say in a recorded story.
     pub known: Mutex<Option<(Vec<String>, String)>>,
@@ -440,6 +443,7 @@ impl Fake {
             blinks: Mutex::default(),
             desk: Mutex::default(),
             gone: AtomicBool::new(false),
+            assistant: AtomicBool::new(false),
             flags: Mutex::default(),
             known: Mutex::default(),
             loose: AtomicU32::new(0),
@@ -548,6 +552,9 @@ impl Bar for Fake {
     fn stops(&self, flag: Arc<AtomicBool>) {
         locked(&self.flags).push(flag);
     }
+    fn is_assistant(&self) -> bool {
+        self.assistant.load(SeqCst)
+    }
 }
 
 fn all(ids: impl IntoIterator<Item = isize>) -> Vec<Window> {
@@ -647,6 +654,9 @@ impl Windows for Fake {
     fn is_locked(&self) -> bool {
         self.windows().notices == 1
     }
+    fn taskbar(&self) -> Window {
+        self.windows().panes.iter().find(|p| p.kind == "Shell_TrayWnd").map_or(Window::NONE, |p| Window(p.id))
+    }
     fn in_full_screen(&self, but: &HashSet<u32>) -> bool {
         let desktop = self.windows();
         let Some(front) = desktop.find(desktop.root(desktop.front)) else { return false };
@@ -712,6 +722,10 @@ impl Eyes for Eyeing {
         };
         p.controls.iter().map(control).collect()
     }
+    /// The names of the taskbar are the ones that its maker gave them.
+    fn with_ids(&self, window: Window) -> Vec<(String, Control)> {
+        self.controls(window).into_iter().map(|control| (control.name.clone(), control)).collect()
+    }
     fn read(&self, picture: Picture) -> Vec<Item> {
         let desktop = self.0.windows();
         let whose = picture.rows().next().and_then(|row| row.first()).map_or(0, |pixel| pixel[3]);
@@ -773,6 +787,9 @@ impl Eyes for Eyeing {
 }
 
 impl Body for Fake {
+    fn browser_name(&self) -> String {
+        self.said().browser.clone()
+    }
     fn set_home(&self, _: &HashSet<u32>) {}
     fn click(&self, window: Window, at: (i32, i32), button: &str, count: u32) -> Result<Way, No> {
         Fake::act(self, Did::Click(window.0, at, button.into(), count))

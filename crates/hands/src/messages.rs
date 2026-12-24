@@ -1,9 +1,9 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What is where inside of a window, and clicks and keys as messages.
 
 use std::cell::Cell;
 
-use lightsuit_windows::Window;
+use lighttravel_windows::Window;
 
 use crate::No;
 use crate::computer::{Computer, DENIED, Event, Finally, Keyboard, TIMED_OUT, unreachable};
@@ -66,9 +66,18 @@ fn is_editor(class: &str) -> bool {
 
 fn takes_messages(class: &str) -> bool {
     const KINDS: [&str; 4] = ["WindowsForms10.", "RichEdit", "RICHEDIT", "Scintilla"];
-    // The last one is the game of "lightsuit pairs", which is built like them. As a window of Qt, it took messages, too.
-    const CLASSIC: [&str; 9] =
-        ["#32770", "Button", "Edit", "Static", "ListBox", "ComboBox", "ComboLBox", "ToolbarWindow32", "LightsuitPairs"];
+    // The last one is the game of "lighttravel pairs", which is built like them. As a window of Qt, it took messages, too.
+    const CLASSIC: [&str; 9] = [
+        "#32770",
+        "Button",
+        "Edit",
+        "Static",
+        "ListBox",
+        "ComboBox",
+        "ComboLBox",
+        "ToolbarWindow32",
+        "LightTravelPairs",
+    ];
     let common = |begins: &str, ends: &str| {
         let name = class.strip_prefix(begins).and_then(|rest| rest.strip_suffix(ends));
         name.is_some_and(|name| !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_'))
@@ -146,7 +155,7 @@ impl dyn Computer + '_ {
 
     pub fn tell(&self, window: Window, message: u32, what: usize, place: isize) -> Result<(), No> {
         self.post(window, message, what, place).map_err(|why| match why {
-            DENIED => unreachable("That app runs as administrator, and Lightsuit does not."),
+            DENIED => unreachable("That app runs as administrator, and LightTravel does not."),
             _ => unreachable(GONE),
         })
     }
@@ -297,7 +306,7 @@ impl dyn Computer + '_ {
         }
         let thread = self.thread(window);
         if !self.join(thread, true) {
-            return Err(unreachable("That app does not take keys from Lightsuit."));
+            return Err(unreachable("That app does not take keys from LightTravel."));
         }
         let _truth = Finally(|| {
             // What is true by now, because the person may have let go meanwhile.
@@ -398,6 +407,6 @@ mod tests {
                 "{class}"
             );
         }
-        assert!(takes_messages("LightsuitPairs") && !takes_messages("LightsuitDraws"));
+        assert!(takes_messages("LightTravelPairs") && !takes_messages("LightTravelDraws"));
     }
 }

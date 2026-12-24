@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The tool that measures quick models, with replies that are made up. For the same seed it has to ask the same as ever
 //! and to say the same about it, or nobody could compare its numbers. Version 0.5 (commit c815b32) wrote it down.
 
@@ -9,7 +9,7 @@ mod server;
 
 use std::sync::Mutex;
 
-use lightsuit_settings::Settings;
+use lighttravel_settings::Settings;
 use models::{Random, Wish, lit_square, run};
 use serde_json::{Value, json};
 use server::{Talk, service, without_pictures};

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! An app of our own with real windows, in a process of its own, so that it can also hang. It is the test program itself,
 //! started once more: `an_app` there does nothing unless it is that second one. Everything here needs a desktop that
 //! nobody works at, so it runs only on GitHub's machine.
@@ -13,7 +13,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lightsuit_windows::{Window, class_of, is_open, outline_of, program_of, top_windows};
+use lighttravel_windows::{Window, class_of, is_open, outline_of, program_of, top_windows};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
@@ -21,7 +21,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
-const IT_IS_THE_APP: &str = "LIGHTSUIT_TEST_APP";
+const IT_IS_THE_APP: &str = "LIGHTTRAVEL_TEST_APP";
 const PATIENCE: Duration = Duration::from_secs(20); // with a computer that is busy
 
 const HANG: u32 = WM_APP + 1; // for so many milliseconds

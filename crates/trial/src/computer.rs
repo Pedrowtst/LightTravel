@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What an installed Lightsuit has done to this computer: its folder, its programs that run, their windows, its shortcuts,
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What an installed LightTravel has done to this computer: its folder, its programs that run, their windows, its shortcuts,
 //! and its line in the list of apps.
 
 use std::io::{Read, Write};
@@ -22,14 +22,14 @@ use crate::job::Job;
 use crate::patience::{Done, PATIENCE, lost, until};
 use crate::programs::{own, program_of, quietly, raw, registered};
 
-const LISTED: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lightsuit";
+const LISTED: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\LightTravel";
 const FOLDERS: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders";
 /// The one that is open holds this door on the computer.
 const DOOR: u16 = 47_891;
 
-/// Where Lightsuit lies when it is installed.
+/// Where LightTravel lies when it is installed.
 pub fn home() -> PathBuf {
-    PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Programs").join("Lightsuit")
+    PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Programs").join("LightTravel")
 }
 
 /// One of its programs, where shortcuts and AI apps look for it.
@@ -53,12 +53,12 @@ pub fn run(command: &mut Command, input: &str, code: i32) -> Done<String> {
     lost(format!("{command:?} ended with {}:\n{said}\n{}", done.status, text(&done.stderr)))
 }
 
-/// The same with the installed Lightsuit.
-pub fn lightsuit(words: &[&str]) -> Done<String> {
-    run(quietly(program("lightsuit.exe")).args(words), "", 0)
+/// The same with the installed LightTravel.
+pub fn lighttravel(words: &[&str]) -> Done<String> {
+    run(quietly(program("lighttravel.exe")).args(words), "", 0)
 }
 
-/// Whether a Lightsuit is open, and says something to it.
+/// Whether a LightTravel is open, and says something to it.
 pub fn knock(words: &str) -> bool {
     let door = SocketAddr::from((Ipv4Addr::LOCALHOST, DOOR));
     let Ok(mut line) = TcpStream::connect_timeout(&door, Duration::from_secs(1)) else { return false };
@@ -109,7 +109,7 @@ pub fn listed() -> Option<String> {
 /// On the desktop and in the Start menu.
 pub fn shortcuts() -> Vec<PathBuf> {
     let folders = ["Desktop", "Programs"].into_iter().filter_map(|name| registered(HKEY_CURRENT_USER, FOLDERS, name));
-    folders.map(|folder| PathBuf::from(folder).join("Lightsuit.lnk")).collect()
+    folders.map(|folder| PathBuf::from(folder).join("LightTravel.lnk")).collect()
 }
 
 /// What a folder takes on the disk, in MB. What only leads to another folder does not count.
@@ -139,7 +139,7 @@ pub fn about(program: &Path) -> Done<String> {
 
 /// A picture of the screen, for whoever wants to see what it looked like.
 pub fn photo(name: &str) {
-    let Some(folder) = env::var_os("LIGHTSUIT_PICTURES") else { return };
+    let Some(folder) = env::var_os("LIGHTTRAVEL_PICTURES") else { return };
     let take = "Add-Type -AssemblyName System.Windows.Forms, System.Drawing
         $all = [Windows.Forms.SystemInformation]::VirtualScreen
         $picture = New-Object Drawing.Bitmap $all.Width, $all.Height
@@ -152,10 +152,10 @@ pub fn photo(name: &str) {
 
 /// What somebody reads who types this into a black window.
 pub fn in_a_console(words: &str) -> Done<String> {
-    let line = format!("cmd /k \"\"{}\" {words}\"", program("lightsuit.exe").display());
+    let line = format!("cmd /k \"\"{}\" {words}\"", program("lighttravel.exe").display());
     let shell = Job::start(&line, CREATE_NEW_CONSOLE)?;
-    until("a console shows what Lightsuit says", PATIENCE, || {
-        read_the_console_of(shell.id).filter(|text| text.contains("Lightsuit "))
+    until("a console shows what LightTravel says", PATIENCE, || {
+        read_the_console_of(shell.id).filter(|text| text.contains("LightTravel "))
     })
 }
 

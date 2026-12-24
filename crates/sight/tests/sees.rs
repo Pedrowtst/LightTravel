@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Finding colours, small pictures and what has moved. recorded.rs asks much more about pictures that look like games.
 
 use drawn::{BLUE, Canvas, Chance, GROUND, RED};
-use lightsuit_sight::*;
+use lighttravel_sight::*;
 
 mod drawn;
 
@@ -673,4 +673,48 @@ fn tiny_pictures_are_no_problem() {
     }
     let mut look = Likeness::new(game((100, 200), (50, 50)).view().part(90, 190, 130, 230)).expect("no flat colour");
     assert!(look.places(Canvas::new(5, 5).view(), 0.5).is_empty());
+}
+
+// --- where to click in a field --------------------------------------------------------------------------------------
+
+/// A field of 30 by 30 pixels in a picture of 480 by 480, by its column and row.
+fn field(column: usize, row: usize) -> (f64, f64, f64, f64) {
+    (30.0 * column as f64, 30.0 * row as f64, 30.0, 30.0)
+}
+
+#[test]
+fn whoever_names_a_field_means_what_lies_in_it() {
+    let mut picture = Canvas::new(480, 480);
+    // A flat button, whose lower edge lies in the upper half of a field. And a small ball in the corner of another one.
+    picture.fill(190, 270, 104, 42, BLUE).disc(63, 63, 10, RED);
+    let hits = |field, color| {
+        let (x, y) = aim(picture.view(), field).unwrap();
+        assert_eq!(picture.view().color(x as usize, y as usize), color, "{x} {y}");
+        assert!(field.0 <= x && x < field.0 + 30.0 && field.1 <= y && y < field.1 + 30.0, "{x} {y}");
+    };
+    hits(field(8, 10), BLUE);
+    hits(field(2, 2), RED);
+    // One above the button, and one too far to the left of it.
+    for (column, row) in [(8, 8), (5, 9)] {
+        let (x, y) = aim(picture.view(), field(column, row)).unwrap();
+        assert_eq!(picture.view().color(x as usize, y as usize), BLUE, "{x} {y}");
+    }
+    assert_eq!(aim(picture.view(), field(8, 9)), None, "its middle is good enough");
+    assert_eq!(aim(picture.view(), field(12, 12)), None, "nothing lies there");
+    assert_eq!(aim(picture.view(), (470.0, 470.0, 30.0, 30.0)), None, "and hardly anything here");
+    assert_eq!(aim(picture.view(), (500.0, 0.0, 30.0, 30.0)), None, "this is no field at all");
+}
+
+#[test]
+fn the_ground_is_never_a_thing_and_a_card_never_the_ground() {
+    let mut picture = Canvas::new(480, 480);
+    // Four large cards with a gap between them, and a field on the edge of one: its neighbour lies in there, too.
+    for (x, y) in [(5, 5), (125, 5), (5, 125), (125, 125)] {
+        picture.fill(x, y, 114, 114, BLUE);
+    }
+    assert_eq!(aim(picture.view(), (100.0, 40.0, 30.0, 30.0)), None, "whoever names a card gets this card");
+    // A line across the whole picture is no thing either.
+    let mut picture = Canvas::new(480, 480);
+    picture.fill(0, 246, 480, 3, RED);
+    assert_eq!(aim(picture.view(), field(8, 8)), None);
 }

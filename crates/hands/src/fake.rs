@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A made-up computer: a desktop that also takes messages, keys and clicks. It writes down all that is sent, in the words
 //! of the recorded stories.
 
@@ -6,8 +6,8 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
-use lightsuit_windows::fake::{BEGAN, INSIDE, Made, Pane};
-use lightsuit_windows::{Desktop, Window};
+use lighttravel_windows::fake::{BEGAN, INSIDE, Made, Pane};
+use lighttravel_windows::{Desktop, Window};
 use serde_json::{Value, json};
 
 use crate::computer::{Button, Computer, Event, Keyboard, Later, TIMED_OUT, open};
@@ -23,7 +23,7 @@ pub struct State {
     /// When in milliseconds, the window that was in front, and what was sent.
     pub log: Vec<Value>,
     pub held: HashSet<u16>,            // by the person
-    pub ours: Vec<Event>,              // what brings up again the real keys and buttons that Lightsuit has down
+    pub ours: Vec<Event>,              // what brings up again the real keys and buttons that LightTravel has down
     pub keyboard: HashMap<u32, isize>, // which window has the keyboard of a program
     pub pointer: (i32, i32),
     pub carrier: isize,   // what holds the mouse while something is carried

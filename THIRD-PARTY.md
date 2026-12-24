@@ -1,6 +1,6 @@
-# What Lightsuit is built on
+# What LightTravel is built on
 
-Lightsuit itself is under the [Apache licence 2.0](LICENSE). It stands on the work of others. All of that is inside its two
+LightTravel itself is under the [Apache licence 2.0](LICENSE). It stands on the work of others. All of that is inside its two
 programs, so nothing else is fetched when it is installed. [Cargo.lock](Cargo.lock) has the exact versions.
 
 | Library | For | Licence |
@@ -33,5 +33,5 @@ The bar uses fonts that come with Windows (Segoe UI Variable, Segoe Fluent Icons
 included here.
 
 "Skydive", "ChatGPT" and "OpenAI" belong to OpenAI, "Gemini" to Google, "Claude" to Anthropic, "Windows" to Microsoft.
-Lightsuit has nothing to do with these companies. Nothing in it comes from their programs, apart from the libraries of
+LightTravel has nothing to do with these companies. Nothing in it comes from their programs, apart from the libraries of
 Microsoft that are named above.

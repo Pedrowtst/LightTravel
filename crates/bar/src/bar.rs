@@ -1,12 +1,12 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Lightsuit's one control: a bar of glass that changes shape instead of opening windows.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! LightTravel's one control: a bar of glass that changes shape instead of opening windows.
 //!
-//! It never narrates. A helmet sits in the bar, and what the AI does is visible in its light, which
-//! leaves the visor, touches things on the screen and comes home.
-//! Words appear only when a person has to answer, or asks to see the plan by pointing at it.
+//! It never narrates. The symbol, a drop of glass that a ray of light travels through, sits on its upper edge. What the AI
+//! does is visible in that light, which leaves the glass, touches things on the screen and comes home. The label under it
+//! says in a few words what it is about, and the plan shows to whoever points at it.
 //!
 //! This file knows no windows and no graphics card. It gets what the person and the rest of
-//! Lightsuit do, decides what to show and where, and leaves behind what it wants to happen.
+//! LightTravel do, decides what to show and where, and leaves behind what it wants to happen.
 
 use std::rc::Rc;
 
@@ -14,20 +14,24 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 use crate::area::Rect;
 use crate::field::{Field, Go, LETTERS};
-use crate::motion::Of::*;
-use crate::stage::Stage;
+use crate::stage::{Look, Stage};
+use crate::symbol;
 use crate::talk::{Answer, App, Drive, Event, News, State};
 use crate::text::{Font, Fonts, Wrap};
 
 pub const STAGE_WIDTH: i32 = 620;
-pub const TOP: i32 = 12; // space above the bar
-pub const BAR: i32 = 48; // heights
-pub const PILL: i32 = 42;
-pub const CARD: i32 = 420; // a card: its width, and where its words start
-pub const WORDS: i32 = 62;
+pub const TOP: i32 = 7; // space above the symbol
+pub const SYMBOL: i32 = 40; // how high that is
+pub const EDGE: i32 = TOP + SYMBOL - 5; // where the glass begins. The symbol sits a little into it
+pub const BAR: i32 = 44; // how high the glass is with a field to write into,
+pub const PILL: i32 = 32; // and as a label with only a few words
+pub const LABEL: Font = Font::Text(14);
+pub const CARD: i32 = 400; // a card: its width, and where its words start
+pub const WORDS: i32 = 26;
 pub const ROW: i32 = 38; // one app in the list
 pub const FIELD_EDGE: f64 = 2.0; // the space inside of the field on its left and right
-const SHOW: i32 = 54; // the button that brings the window of an AI into sight
+const SHOW: i32 = 50; // the button that brings the window of an AI into sight
+const OURS: &str = "LightTravel"; // who it is when no app has sent it
 const TOO_SOON: f64 = 0.35; // a card has only just appeared under a hand that meant something else
 const FADE: f64 = 0.23;
 const TIP_AFTER: f64 = 0.7;
@@ -61,6 +65,8 @@ impl View {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Control {
     Field,
+    /// Whether it writes or talks.
+    Mode,
     Mic,
     Close,
     Stop,
@@ -88,14 +94,14 @@ pub struct Button {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Deed {
     Nothing,
-    /// Tells it to the rest of Lightsuit, which does the rest.
+    /// Tells it to the rest of LightTravel, which does the rest.
     Say(Event),
     /// Answers an AI that asks, or that wants to do something.
     Answer {
         id: String,
         answer: Answer,
     },
-    /// Answers Lightsuit itself, when it works for the person.
+    /// Answers LightTravel itself, when it works for the person.
     Approve {
         id: String,
         approved: bool,
@@ -113,10 +119,10 @@ pub enum Deed {
 }
 
 impl Deed {
-    /// Whether it gives an AI, or Lightsuit itself, more than it had before.
+    /// Whether it gives an AI, or LightTravel itself, more than it had before.
     pub fn takes_a_hand(&self) -> bool {
         match self {
-            Deed::Say(event) => *event == Event::ToggleMic,
+            Deed::Say(event) => matches!(event, Event::ToggleMic | Event::ToggleTalk),
             Deed::Answer { answer, .. } => *answer != Answer::Deny,
             Deed::Approve { approved, .. } => *approved,
             Deed::Ask(..) | Deed::Update | Deed::SaveKey | Deed::Resume => true,
@@ -181,24 +187,25 @@ pub enum Pointer {
 fn news_words(news: News) -> (&'static str, &'static str) {
     match news {
         News::New => {
-            ("Lightsuit {} is out", "Updating takes a moment. Your settings stay, and your AI apps stay connected.")
+            ("LightTravel {} is out", "Updating takes a moment. Your settings stay, and your AI apps stay connected.")
         }
         News::Source => (
-            "Lightsuit {} is out",
+            "LightTravel {} is out",
             "This one runs from its source code, so bring it up to date with git pull and cargo build.",
         ),
-        News::Busy => ("Updating Lightsuit", ""),
-        News::Wait => ("Lightsuit {} is ready", "It starts as soon as the AI has finished."),
-        News::Done => ("Lightsuit is up to date again", "This is version {}."),
-        News::Same => ("Lightsuit is up to date", "Version {} is the newest one."),
-        News::Trouble => ("Lightsuit has not changed", ""),
+        News::Busy => ("Updating LightTravel", ""),
+        News::Wait => ("LightTravel {} is ready", "It starts as soon as the AI has finished."),
+        News::Done => ("LightTravel is up to date again", "This is version {}."),
+        News::Same => ("LightTravel is up to date", "Version {} is the newest one."),
+        News::Trouble => ("LightTravel has not changed", ""),
     }
 }
 
-const ABOUT_APPS: &str = "They can then use this computer while you watch. Lightsuit asks you each time one starts.";
-const ABOUT_NO_APPS: &str = "No AI app was found on this computer yet. Any app that speaks MCP can use Lightsuit.";
-const ABOUT_THE_KEY: &str = "This needs a key from Google AI Studio. A free one costs nothing. While you use it, Google \
-    receives your screen and your voice, and may use them to improve its products on the free plan.";
+const ABOUT_APPS: &str = "They can then use this computer while you watch. LightTravel asks you each time one starts.";
+const ABOUT_NO_APPS: &str = "No AI app was found on this computer yet. Any app that speaks MCP can use LightTravel.";
+const ABOUT_THE_KEY: &str = "Paste one from Google AI Studio, which is free, or one from Anthropic for Claude. With both, Google \
+    hears you and Claude thinks, which is the fastest. They receive what you say and pictures of your screen. On the free \
+    plan, Google may use that to improve its products.";
 
 pub struct Bar {
     pub fonts: Rc<Fonts>,
@@ -207,8 +214,11 @@ pub struct Bar {
     pub wishes: Vec<Wish>,
 
     pub assistant: bool, // the person can talk to it. Else it appears only while an AI works
+    pub away: bool,      // they have closed it. It lives on the taskbar until they call it
+    listens: String,     // the AI app that waits for what they say next
     pub busy: bool,
-    pub sharing: bool,
+    speaks: bool,
+    pub talks: bool, // it answers aloud, and otherwise it writes
     pub drive: Drive,
     pub trouble: String,
     pub apps: Vec<App>,
@@ -218,12 +228,14 @@ pub struct Bar {
     pub level: f64,
     mic_on: bool,
     mic_was_set: bool,
-    approval: Option<(String, String)>, // its number, and the question
-    card: Option<View>,                 // what the person opened: apps, key, or news about updates
-    news: (News, String, String),       // which, about which version, and what else there is to say
+    approval: Option<(String, String, String)>, // its number, the question, and what else there is to know
+    card: Option<View>,                         // what the person opened: apps, key, or news about updates
+    news: (News, String, String),               // which, about which version, and what else there is to say
     apps_note: String,
     asked: Vec<bool>, // for each app, whether its button waits for an answer
 
+    /// What LightTravel's own assistant does or thinks about right now, in a few words.
+    about: String,
     pub view: View,
     pub place: (i32, i32), // of its stage, a part of the screen that is wider than any bar
     pub bar: Rect,         // and where the bar is in there
@@ -258,8 +270,11 @@ impl Bar {
             now: 0.0,
             wishes: vec![],
             assistant,
+            away: false,
+            listens: String::new(),
             busy: false,
-            sharing: false,
+            speaks: false,
+            talks: false,
             drive: Drive::default(),
             trouble: String::new(),
             apps: vec![],
@@ -274,6 +289,7 @@ impl Bar {
             news: Default::default(),
             apps_note: String::new(),
             asked: vec![],
+            about: String::new(),
             view: View::Hidden,
             place: (screen.center().0 - STAGE_WIDTH / 2, screen.y),
             bar: Rect::default(),
@@ -326,7 +342,7 @@ impl Bar {
         if let Some(card) = self.card {
             return card;
         }
-        if !self.assistant || self.closed {
+        if !self.is_open() {
             return View::Hidden;
         }
         if !self.trouble.is_empty() {
@@ -342,7 +358,12 @@ impl Bar {
 
     /// Whether there is anything to show, or would be if the person did not play or watch something.
     pub fn has_something(&self) -> bool {
-        self.view != View::Hidden || self.drive.state != State::Nobody || self.card.is_some() || self.assistant
+        self.view != View::Hidden || self.drive.state != State::Nobody || self.card.is_some() || self.is_open()
+    }
+
+    /// Whether somebody is there for what the person says.
+    fn is_open(&self) -> bool {
+        (self.assistant || !self.listens.is_empty()) && !self.away && !self.closed
     }
 
     fn sync(&mut self) {
@@ -350,6 +371,9 @@ impl Bar {
         if view != self.view {
             (self.view, self.changed_at, self.fade_from) = (view, self.now, self.now);
             self.dress();
+        }
+        if view == View::Hidden {
+            (self.hovered, self.under, self.left_at) = (false, None, None); // the mouse is over something else now
         }
         let before = self.button(Control::Allow).map(|button| button.does.clone());
         self.lay_out();
@@ -363,57 +387,69 @@ impl Bar {
     fn dress(&mut self) {
         let secret = self.view == View::Key;
         if self.field.secret != secret {
-            self.field = Field::new(if secret { "Paste your key here" } else { "Ask anything" }, secret);
+            self.field = Field::new(if secret { "Paste your key here" } else { "" }, secret);
+        }
+        if !secret {
+            self.field.placeholder = match (self.listens.as_str(), self.mic_on) {
+                _ if !self.about.is_empty() => self.about.clone(), // they can still write something else over it
+                ("", true) => "Talk or type".to_owned(),
+                ("", false) => "Ask anything".to_owned(),
+                (who, _) => format!("Tell {who} what to do"),
+            };
         }
     }
 
     /// How visible the words are. They appear while the glass is still on its way.
     pub fn veil(&self) -> f64 {
         let left = 1.0 - ((self.now - self.fade_from) / FADE).clamp(0.0, 1.0);
-        if self.view == View::Hidden { 0.0 } else { 1.0 - left * left * left }
+        if self.view == View::Hidden { 0.0 } else { (1.0 - left * left * left).min(self.stage.unfolded()) }
     }
 
     fn lay_out(&mut self) {
         let view = self.view;
         let (w, h) = self.size();
         let x = (STAGE_WIDTH - w) / 2;
-        self.bar = if view == View::Hidden { Rect::default() } else { Rect::new(x, TOP, w, h) };
-        let (right, middle) = (x + w, TOP + h / 2);
+        self.bar = if view == View::Hidden { Rect::default() } else { Rect::new(x, EDGE, w, h) };
+        let (right, middle) = (x + w, EDGE + h / 2);
         self.shown.clear();
         match view {
             View::Ready => {
-                let mut edge = right - 9;
-                let bare = self.hovered && !self.busy && self.field.is_empty();
-                for (control, there) in [(Control::Stop, self.busy), (Control::Mic, true), (Control::Close, bare)] {
+                let mut edge = right - 10; // the round end leaves room for the drop at its corner
+                let hears = self.assistant; // without a key there is nobody to hear them, but they can write
+                for (control, there) in [(Control::Stop, self.busy), (Control::Mic, hears), (Control::Mode, hears)] {
                     if there {
-                        self.show(control, Rect::new(edge - 32, middle - 16, 32, 32));
-                        edge -= 34;
+                        self.show(control, Rect::new(edge - 30, middle - 15, 30, 30));
+                        edge -= 32;
                     }
                 }
-                self.show(Control::Field, Rect::new(x + 44, TOP + 5, edge - x - 48, h - 10));
+                self.show(Control::Field, Rect::new(x + 16, EDGE + 4, edge - x - 18, h - 8));
             }
             View::Busy | View::Voice | View::Plan => {
-                self.show(Control::Stop, Rect::new(right - 37, TOP + PILL / 2 - 14, 28, 28));
-                if self.drive.hidden && view != View::Voice {
-                    self.show(Control::Reveal, Rect::new(right - 43 - SHOW, TOP + PILL / 2 - 13, SHOW, 26));
+                // In a plan they stay where they are in the label, or they would run away from the hand that points there.
+                let right = self.label().right() + 1;
+                self.show(Control::Stop, Rect::new(right - 26, EDGE + PILL / 2 - 10, 20, 20));
+                if view == View::Voice {
+                    self.show(Control::Mode, Rect::new(right - 51, EDGE + PILL / 2 - 12, 24, 24));
+                } else if self.drive.hidden {
+                    self.show(Control::Reveal, Rect::new(right - 31 - SHOW, EDGE + PILL / 2 - 11, SHOW, 22));
                 }
             }
-            View::Trouble => self.show(Control::Close, Rect::new(right - 40, middle - 16, 32, 32)),
+            View::Trouble => self.show(Control::Close, Rect::new(right - 38, middle - 16, 32, 32)),
             View::Paused => {
-                self.show(Control::Close, Rect::new(right - 40, middle - 15, 30, 30));
-                self.show(Control::Resume, Rect::new(right - 40 - 92, middle - 15, 88, 30));
+                self.show(Control::Close, Rect::new(right - 37, middle - 15, 30, 30));
+                self.show(Control::Resume, Rect::new(right - 37 - 92, middle - 15, 88, 30));
             }
             View::Hidden | View::Done => {}
             _ => {
-                let (y, mut edge, words) = (TOP + h - 50, right - 16, self.words());
+                let (y, mut edge, words) = (EDGE + h - 48, right - 14, self.words());
                 if view == View::Apps {
                     for i in 0..self.apps.len() {
-                        let top = TOP + words + i as i32 * ROW;
+                        let top = EDGE + words + i as i32 * ROW;
                         self.show(Control::App(i), Rect::new(edge - 104, top + (ROW - 30) / 2, 104, 30));
                     }
                 }
                 if view == View::Key {
-                    self.show(Control::Field, Rect::new(x + WORDS + 12, TOP + words + 2, CARD - WORDS - 40, 34));
+                    self.show(Control::Field, Rect::new(x + WORDS + 6, EDGE + words + 2, CARD - 2 * WORDS - 12, 34));
                 }
                 let always = match view {
                     View::Review => 148,
@@ -428,6 +464,10 @@ impl Bar {
                     }
                 }
             }
+        }
+        let bare = matches!(view, View::Ready | View::Voice) && !self.busy && self.field.is_empty();
+        if self.hovered && bare {
+            self.show(Control::Close, Rect::new(right - 9, EDGE - 17, 22, 22)); // a drop at its corner
         }
         self.shown.sort_by_key(|button| button.control);
         self.keep_focus();
@@ -447,15 +487,18 @@ impl Bar {
         let made = |says: &'static str, name: &str, does: Deed| Some((says, name.to_owned(), does));
         let plain = |says: &'static str, does: Deed| made(says, says, does);
         let answer = |says, name, answer| match &self.approval {
-            Some((id, _)) => made(says, name, Deed::Approve { id: id.clone(), approved: answer != Answer::Deny }),
+            Some((id, ..)) => made(says, name, Deed::Approve { id: id.clone(), approved: answer != Answer::Deny }),
             None => made(says, name, Deed::Answer { id: self.drive.id.clone(), answer }),
         };
         let news = self.news.0;
         match (self.view, control) {
-            (_, Field) => made("", "Ask Lightsuit or type an instruction", Deed::Nothing),
+            (_, Field) if !self.listens.is_empty() => made("", &self.field.placeholder, Deed::Nothing),
+            (_, Field) => made("", "Ask LightTravel or type an instruction", Deed::Nothing),
+            (_, Mode) if self.talks => made("\u{e767}", "It talks. Let it write", Deed::Say(Event::ToggleTalk)),
+            (_, Mode) => made("\u{e70f}", "It writes. Let it talk", Deed::Say(Event::ToggleTalk)),
             (_, Mic) if self.mic_on => made("\u{e720}", "Mute microphone", Deed::Say(Event::ToggleMic)),
             (_, Mic) => made("\u{e720}", "Turn on microphone", Deed::Say(Event::ToggleMic)),
-            (_, Close) => made("\u{e711}", "Close Lightsuit", Deed::Close),
+            (_, Close) => made("\u{e711}", "Close", Deed::Close),
             (_, Stop) => made("", "Stop", Deed::Stop),
             (_, Resume) => made("Continue", "Let the AI continue", Deed::Resume),
             (_, Reveal) => made("Show", "Show the window the AI works in", Deed::Say(Event::DriveShow)),
@@ -517,68 +560,114 @@ impl Bar {
 
     fn size(&self) -> (i32, i32) {
         let advance = |text: &str| self.fonts.advance(text, Font::Text(15));
-        let more = if self.drive.hidden { SHOW + 8 } else { 0 };
+        let label = self.label().w;
         match self.view {
             View::Ready => {
                 let typed = self.fonts.advance(&self.field.shown().0, LETTERS);
-                ((typed + 136).clamp(320, 580), BAR)
+                ((typed + 124).clamp(340, 580), BAR)
             }
-            View::Busy => (advance(self.name()) + 100 + more, PILL),
-            View::Voice => (142, PILL),
-            View::Done => (80, PILL),
+            View::Busy | View::Voice => (label, PILL),
+            View::Done => (64, PILL),
             View::Plan => {
                 let widest = self.drive.steps.iter().map(|s| advance(&step_text(s))).max().unwrap_or(0);
-                let wide = (widest + 84).max(advance(self.name()) + 120 + more).max(230);
-                (wide.min(440), 50 + 28 * self.drive.steps.len() as i32 + 8)
+                let wide = (widest + 62).max(label + 24).max(230);
+                (wide.min(440), PILL + 6 + 28 * self.drive.steps.len() as i32 + 10)
             }
-            View::Paused => (advance(&self.title()) + 202, BAR),
-            View::Trouble => ((advance(&self.trouble) + 104).min(580), BAR),
+            View::Paused => (advance(&self.title()) + 164, BAR),
+            View::Trouble => ((advance(&self.trouble) + 70).min(580), BAR),
             View::Hidden => (40, 40),
-            View::Apps => (CARD, self.words() + self.apps.len() as i32 * ROW + 10 + 58),
-            View::Key => (CARD, self.words() + 40 + 58),
-            View::Review | View::Ask | View::News => (CARD, self.words() + 58),
+            View::Apps => (CARD, self.words() + self.apps.len() as i32 * ROW + 10 + 56),
+            View::Key => (CARD, self.words() + 40 + 56),
+            View::Review | View::Ask | View::News => (CARD, self.words() + 56),
         }
     }
 
     /// How far down a card its title and explanation reach.
     pub fn words(&self) -> i32 {
         let detail = self.measure(&self.detail(), Font::Text(14));
-        24 + self.measure(&self.title(), Font::Title) + if detail > 0 { detail + 5 } else { 0 } + 12
+        22 + self.measure(&self.title(), Font::Title) + if detail > 0 { detail + 5 } else { 0 } + 12
     }
 
     pub fn measure(&self, text: &str, font: Font) -> i32 {
         if text.is_empty() {
             return 0;
         }
-        let words = self.fonts.lay_out(text, font, Wrap::Words, (CARD - WORDS - 22) as f64);
+        let words = self.fonts.lay_out(text, font, Wrap::Words, (CARD - 2 * WORDS) as f64);
         words.map_or(0, |w| w.height.ceil() as i32).min(132)
     }
 
+    /// What the label says: who works, or what it is about.
     pub fn name(&self) -> &str {
-        if self.drive.who.is_empty() { "Lightsuit" } else { &self.drive.who }
+        match (self.drive.title.as_str(), self.drive.who.as_str()) {
+            _ if !self.about.is_empty() => &self.about,
+            _ if self.view == View::Voice => "Listening",
+            ("", "" | OURS) => {
+                if self.speaks {
+                    "Talking"
+                } else {
+                    "Working"
+                }
+            }
+            ("", who) => who,
+            (title, _) => title,
+        }
+    }
+
+    /// The glass around a few words with their buttons. A plan opens below them.
+    pub fn label(&self) -> Rect {
+        let more = match self.view {
+            View::Voice => 25,
+            _ if self.drive.hidden => SHOW + 5,
+            _ => 0,
+        };
+        let w = self.fonts.advance(self.name(), LABEL).min(320) + 55 + more;
+        Rect::new((STAGE_WIDTH - w) / 2, EDGE, w, PILL)
+    }
+
+    /// Where the symbol is.
+    pub fn symbol(&self) -> Rect {
+        if self.view == View::Hidden {
+            Rect::default()
+        } else {
+            Rect::new((STAGE_WIDTH - SYMBOL) / 2, TOP, SYMBOL, SYMBOL)
+        }
+    }
+
+    /// The button that closes it, when that is a drop at its corner.
+    pub fn corner(&self) -> Option<Rect> {
+        self.rect_of(Control::Close).filter(|_| matches!(self.view, View::Ready | View::Voice))
+    }
+
+    /// All of it, the symbol and the glass.
+    pub fn whole(&self) -> Rect {
+        let (bar, symbol) = (self.bar, self.symbol());
+        let (x, right) = (bar.x.min(symbol.x), bar.right().max(symbol.right()));
+        if self.view == View::Hidden { bar } else { Rect::new(x, symbol.y, right - x, bar.bottom() - symbol.y) }
     }
 
     pub fn title(&self) -> String {
-        if let Some((_, question)) = &self.approval {
+        if let Some((_, question, _)) = &self.approval {
             return question.clone();
         }
         match self.view {
             View::News => news_words(self.news.0).0.replace("{}", &self.news.1),
             View::Paused => "Paused".to_owned(),
             View::Apps => "Connect your AI apps".to_owned(),
-            View::Key => "Talk to Lightsuit with Gemini".to_owned(),
+            View::Key => "Talk or write to LightTravel yourself".to_owned(),
             _ => self.drive.question.clone(),
         }
     }
 
     pub fn detail(&self) -> String {
+        if let Some((_, _, detail)) = &self.approval {
+            return detail.clone();
+        }
         match self.view {
             View::Apps if !self.apps_note.is_empty() => self.apps_note.clone(),
             View::Apps if self.apps.is_empty() => ABOUT_NO_APPS.to_owned(),
             View::Apps => ABOUT_APPS.to_owned(),
             View::News if !self.news.2.is_empty() => self.news.2.clone(),
             View::News => news_words(self.news.0).1.replace("{}", &self.news.1),
-            _ if self.approval.is_some() => String::new(),
             View::Key => ABOUT_THE_KEY.to_owned(),
             _ => self.drive.detail.clone(),
         }
@@ -615,37 +704,29 @@ impl Bar {
         let (k, view, r) = (self.stage.scale, self.view, self.bar);
         let busy = matches!(view, View::Busy | View::Plan) || self.busy;
         let driving = self.drive.state != State::Nobody;
+        let at = |x: f64, y: f64| ((self.place.0 as f64 + x) * k, (self.place.1 as f64 + y) * k);
+        let middle = |r: Rect| at(r.x as f64 + r.w as f64 / 2.0, r.y as f64 + r.h as f64 / 2.0);
+        let corner = self.corner().map(|c| (middle(c), c.w as f64 * k));
+        // The three lobes of the symbol lean a little to the left of its middle.
+        let symbol = at(STAGE_WIDTH as f64 / 2.0 + 2.0, TOP as f64 + SYMBOL as f64 / 2.0);
+        let card = view.is_card() || view == View::Plan;
+        let look = Look {
+            at: middle(r),
+            size: (r.w as f64 * k, r.h as f64 * k),
+            radius: if card { 24.0 } else { r.h as f64 / 2.0 } * k,
+            frost: if card { 11.0 } else { 6.0 },
+            depth: if card { 22.0 } else { 15.0 } * k,
+            tint: if card { 1.35 } else { 1.0 },
+        };
         let stage = &mut self.stage;
+        stage.awake = self.active || self.hovered || !matches!(view, View::Ready | View::Voice | View::Hidden);
         if view == View::Hidden {
-            let x = (self.place.0 as f64 + STAGE_WIDTH as f64 / 2.0) * k;
             (stage.busy, stage.driving, stage.home_in) = (false, false, 0.0);
             stage.cursor.go_home();
-            stage.bar.to(0.30, 0.95, &[(W, 34.0 * k), (H, 34.0 * k), (Y, -30.0 * k), (X, x)]);
-            stage.bar.to(0.34, 0.95, &[(Opacity, 0.0)]);
-            (stage.inset.goal, stage.drop.goal) = (17.0 * k, 17.0 * k);
-            return;
+            return stage.leave();
         }
-        let x = ((self.place.0 + r.center().0) as f64 + 0.5) * k;
-        let y = ((self.place.1 + r.center().1) as f64 + 0.5) * k;
-        let half = r.h as f64 / 2.0;
-        let card = view.is_card() || view == View::Plan;
-        let radius = if card { 26.0 } else { half } * k;
-        let (frost, depth) = if card { (11.0, 22.0 * k) } else { (6.0, 17.0 * k) };
-        let inset = match view {
-            View::Plan => PILL as f64 / 2.0,
-            _ if card => 36.0,
-            _ => half,
-        } * k;
-        let bar = &mut stage.bar;
-        if bar[Opacity] < 0.02 {
-            // arrive as a drop falling from the top edge
-            bar.jump(&[(X, x), (Y, -22.0 * k), (W, 34.0 * k), (H, 34.0 * k), (Radius, 17.0 * k), (Opacity, 1.0)]);
-            (stage.inset.x, stage.drop.x) = (17.0 * k, 17.0 * k);
-        }
-        bar.to(0.38, 0.80, &[(X, x), (Y, y), (W, r.w as f64 * k), (H, r.h as f64 * k)]);
-        bar.to(0.30, 0.95, &[(Radius, radius), (Frost, frost), (Depth, depth), (Opacity, 1.0)]);
-        bar.to(0.30, 0.95, &[(Tint, if card { 1.35 } else { 1.0 })]);
-        (stage.inset.goal, stage.drop.goal) = (inset, inset);
+        stage.come(symbol, look);
+        stage.show_corner(corner);
         (stage.busy, stage.driving) = (busy, driving);
         if !driving && stage.home_in > 1.4 {
             stage.home_in = 0.5;
@@ -655,7 +736,7 @@ impl Bar {
     /// Steps aside when the AI needs what is under the bar, and comes back after.
     pub fn avoid(&mut self, spot: Rect) {
         let origin = self.home.unwrap_or(self.place);
-        if spot.meets(&self.bar.grown(10).moved(origin)) {
+        if spot.meets(&self.whole().grown(10).moved(origin)) {
             self.home = Some(origin);
             self.place = (origin.0, spot.bottom() + 20 - TOP);
         } else if let Some(home) = self.home.take() {
@@ -789,7 +870,7 @@ impl Bar {
                 self.sync();
             }
             Some(control) => self.hold(control),
-            None if self.bar.holds(self.local(at)) => self.drag = Some((at, self.place)),
+            None if self.whole().holds(self.local(at)) => self.drag = Some((at, self.place)),
             None => {}
         }
     }
@@ -801,7 +882,8 @@ impl Bar {
                 self.let_go(control);
             }
         } else if let Some((start, _)) = self.drag.take()
-            && self.view == View::Voice
+            && self.assistant
+            && matches!(self.view, View::Voice | View::Ready)
             && (at.0 - start.0).abs() + (at.1 - start.1).abs() < 5.0
         {
             self.take_keyboard();
@@ -961,6 +1043,8 @@ impl Bar {
 
     /// The person wants to write, or to answer with the keyboard.
     pub fn take_keyboard(&mut self) {
+        self.away = false;
+        self.sync();
         self.wishes.push(Wish::Activate);
         let wanted = match self.view {
             View::Review | View::Ask => Control::Deny,
@@ -1017,7 +1101,9 @@ impl Bar {
             self.field.clear();
             self.return_focus();
             self.trouble.clear();
-            self.set_status("ACTING", "");
+            if self.listens.is_empty() {
+                self.set_status("ACTING", "");
+            }
             self.say(Event::UserText { text });
         }
     }
@@ -1066,7 +1152,8 @@ impl Bar {
         }
     }
 
-    /// The cross, Alt and F4, and Esc when there is nothing else to end.
+    /// The cross, Alt and F4, and Esc when there is nothing else to end. Then it goes back to the taskbar, where it still
+    /// serves the AI apps.
     fn close(&mut self) {
         if self.card.is_some() {
             self.open_card(None);
@@ -1075,9 +1162,23 @@ impl Bar {
         } else if !self.trouble.is_empty() {
             self.trouble.clear();
             self.sync();
-        } else if self.assistant {
-            self.quit();
+        } else if self.is_open() {
+            if self.mic_on {
+                self.say(Event::ToggleMic);
+            }
+            if !self.listens.is_empty() {
+                self.say(Event::Away);
+            }
+            self.away = true;
+            self.return_focus();
+            self.sync();
         }
+    }
+
+    /// LightTravel ends, whoever has said so.
+    pub fn leave(&mut self) {
+        (self.closed, self.assistant, self.card, self.approval) = (true, false, None, None);
+        self.set_drive(Drive::default());
     }
 
     pub fn quit(&mut self) {
@@ -1089,7 +1190,7 @@ impl Bar {
         }
     }
 
-    // --- what the rest of Lightsuit tells the bar -----------------------------------
+    // --- what the rest of LightTravel tells the bar -----------------------------------
 
     pub fn set_drive(&mut self, drive: Drive) {
         self.done_at = (drive.state == State::Done).then_some(self.now + 1.1);
@@ -1130,41 +1231,61 @@ impl Bar {
 
     pub fn set_status(&mut self, state: &str, detail: &str) {
         self.busy = matches!(state, "ACTING" | "SPEAKING" | "APPROVAL" | "THINKING");
+        self.speaks = state == "SPEAKING";
+        self.about = if state == "ACTING" { detail.to_owned() } else { String::new() };
+        self.dress();
         if state == "ERROR" {
-            self.trouble = if detail.is_empty() { "Lightsuit lost its connection" } else { detail }.to_owned();
+            self.trouble = if detail.is_empty() { "LightTravel lost its connection" } else { detail }.to_owned();
         } else if matches!(state, "LISTENING" | "ACTING") {
             self.trouble.clear();
         }
         self.sync();
     }
 
-    pub fn set_paused(&mut self, paused: bool) {
-        self.field.placeholder = if paused { "Paused" } else { "Ask anything" }.to_owned();
-    }
-
     pub fn set_mic(&mut self, on: bool) {
         if on && !self.mic_on && self.field.is_empty() {
             self.return_focus();
         }
-        (self.mic_on, self.mic_was_set) = (on, true);
+        (self.mic_on, self.mic_was_set, self.away) = (on, true, self.away && !on);
         self.set_level(0.0);
+        self.dress();
         self.sync();
     }
 
+    /// How loud somebody speaks, the person or LightTravel itself.
     pub fn set_level(&mut self, level: f64) {
         self.level = level.clamp(0.0, 1.0);
-        if self.view == View::Voice {
-            self.stage.level.goal = self.level;
-        }
+        self.stage.level = symbol::lively(self.level);
+    }
+
+    pub fn hears(&self) -> bool {
+        self.mic_on
+    }
+
+    pub fn set_talks(&mut self, talks: bool) {
+        self.talks = talks;
+        self.sync();
+    }
+
+    /// An AI app waits for the person, or not any more. That brings the bar back if they had closed it.
+    pub fn set_listens(&mut self, who: String) {
+        self.away &= who.is_empty();
+        self.listens = who;
+        self.dress();
+        self.sync();
     }
 
     pub fn show_approval(&mut self, id: String, question: String) {
-        self.approval = Some((id, question));
+        self.show_question(id, question, String::new());
+    }
+
+    pub fn show_question(&mut self, id: String, question: String, detail: String) {
+        self.approval = Some((id, question, detail));
         self.sync();
     }
 
     pub fn clear_approval(&mut self, id: &str) {
-        if self.approval.as_ref().is_some_and(|(mine, _)| mine == id) {
+        if self.approval.as_ref().is_some_and(|(mine, ..)| mine == id) {
             self.approval = None;
             self.sync();
         }

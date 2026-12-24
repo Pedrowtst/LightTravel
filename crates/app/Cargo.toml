@@ -1,7 +1,7 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit"
-description = "Lightsuit as one program: the bar, the host, the assistant, the installer and the command line"
+name = "lighttravel"
+description = "LightTravel as one program: the bar, the host, the assistant, the installer and the command line"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -9,7 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "lightsuit"
+name = "lighttravel"
 path = "src/main.rs"
 
 [[test]] # it also plays the versions that it installs, so it has a main of its own
@@ -17,11 +17,11 @@ name = "update"
 harness = false
 
 [dependencies]
-lightsuit-bar = { path = "../bar" }
-lightsuit-host = { path = "../host" }
-lightsuit-settings = { path = "../settings" }
-lightsuit-voice = { path = "../voice" }
-lightsuit-web = { path = "../web" }
+lighttravel-bar = { path = "../bar" }
+lighttravel-host = { path = "../host" }
+lighttravel-settings = { path = "../settings" }
+lighttravel-voice = { path = "../voice" }
+lighttravel-web = { path = "../web" }
 serde.workspace = true
 serde_json.workspace = true
 

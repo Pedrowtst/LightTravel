@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What the glass looks like over a desktop. The processor draws it, so it is the same on every computer.
 #![cfg(windows)]
 
@@ -6,13 +6,13 @@ use std::rc::Rc;
 use std::thread::sleep;
 use std::time::Duration;
 
-use lightsuit_bar::area::Rect;
-use lightsuit_bar::bar::Bar;
-use lightsuit_bar::glass::{picture_of, target, texture};
-use lightsuit_bar::screen::{Card, Screen};
-use lightsuit_bar::surface::Studio;
-use lightsuit_bar::talk::{Drive, State};
-use lightsuit_bar::text::Fonts;
+use lighttravel_bar::area::Rect;
+use lighttravel_bar::bar::Bar;
+use lighttravel_bar::glass::{picture_of, target, texture};
+use lighttravel_bar::screen::{Card, Screen};
+use lighttravel_bar::surface::Studio;
+use lighttravel_bar::talk::{Drive, State};
+use lighttravel_bar::text::Fonts;
 use windows::Win32::Graphics::Direct3D11::D3D11_BIND_RENDER_TARGET;
 
 const WIDTH: usize = 800;
@@ -54,7 +54,7 @@ fn words_stay_readable_where_a_card_lies_half_over_white() {
     assert!(!bar.stage.bar.light, "the words are white");
     settle(&mut bar);
 
-    studio.glass.draw(&onto, &studio.glass.groups(&bar.stage.shapes()), bar.stage.light(), &bar.stage.helmet());
+    studio.glass.draw(&onto, &studio.glass.groups(&bar.stage.shapes(), &bar.stage.stone()), bar.stage.light());
     let glass = studio.glass.read(&page).unwrap();
     let card = bar.bar.moved(bar.place);
     for x in [card.x + 30, card.x + card.w - 30] {

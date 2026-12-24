@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Finds words in a text, whatever their capitals are, and turns values into text.
 
 use std::fmt::Write;
@@ -27,6 +27,24 @@ pub fn found(text: &str, words: &[&str]) -> bool {
         let ends = |rest: &str| !rest.starts_with(is_letter);
         begins && words.iter().any(|word| starts(&text[at..], word).is_some_and(ends))
     })
+}
+
+#[rustfmt::skip]
+const NOT: &[&str] = &[
+    "don't", "don’t", "dont", "not", "never", "no", "without", "before", "until", "não", "nao", "nunca", "sem", "antes",
+    "nem",
+];
+
+/// Whether somebody asks for one of these, and does not say that it shall not happen. Their last word on it counts.
+pub fn asked_for(text: &str, words: &[&str]) -> bool {
+    let mut before = None;
+    let last = text.char_indices().filter(|(at, c)| {
+        let begins = !before.replace(*c).is_some_and(is_letter);
+        begins && words.iter().any(|word| starts(&text[*at..], word).is_some_and(|rest| !rest.starts_with(is_letter)))
+    });
+    let Some((at, _)) = last.last() else { return false };
+    let its_sentence = text[..at].rsplit(['.', ',', ';', '!', '?', '\n']).next().unwrap_or_default();
+    !its_sentence.split(is_space).filter(|word| !word.is_empty()).rev().take(3).any(|word| found(word, NOT))
 }
 
 /// What comes after this word, if the text begins with it. The word is written in small letters.

@@ -1,9 +1,9 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What Lightsuit and its bar say to each other. As a program of its own, each is a line of JSON.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What LightTravel and its bar say to each other. As a program of its own, each is a line of JSON.
 
 use serde::{Deserialize, Serialize};
 
-/// What the rest of Lightsuit tells the bar.
+/// What the rest of LightTravel tells the bar.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
@@ -17,24 +17,16 @@ pub enum Command {
         #[serde(default)]
         active: bool,
     },
+    /// Whether the assistant answers aloud, or writes.
+    Talks {
+        on: bool,
+    },
     AudioLevel {
         #[serde(default)]
         level: f64,
     },
-    PauseState {
-        #[serde(default)]
-        paused: bool,
-    },
     /// The person wants to type now, so take the keyboard.
     Focus,
-    Sharing {
-        active: bool,
-    },
-    /// The colours for the cards of the notes. Empty ones stay as they are.
-    Style {
-        bg: String,
-        fg: String,
-    },
     AssistantChunk {
         #[serde(default)]
         text: String,
@@ -45,6 +37,8 @@ pub enum Command {
         id: String,
         #[serde(default)]
         summary: String,
+        #[serde(default)]
+        detail: String,
     },
     ApprovalClear {
         #[serde(default)]
@@ -74,6 +68,11 @@ pub enum Command {
     },
     /// From a bar that only shows other AIs at work to one that the person can talk to.
     Assistant,
+    /// This AI app waits for what the person says next. Without a name, nobody does.
+    Listens {
+        #[serde(default)]
+        who: String,
+    },
     Draw {
         items: Vec<Item>,
         seconds: f64,
@@ -106,6 +105,7 @@ pub enum Kind {
 #[serde(default)]
 pub struct Drive {
     pub who: String,
+    pub title: String, // what it is about, in a few words. Without one, the name stands there
     pub state: State,
     pub steps: Vec<String>,
     pub at: usize,
@@ -178,29 +178,50 @@ pub struct Point {
     pub y: f64,
 }
 
-/// What the bar tells the rest of Lightsuit, most of it because the person pressed something.
+/// What the bar tells the rest of LightTravel, most of it because the person pressed something.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
-    Ready { screen_w: i32, screen_h: i32, dpr: f64 },
+    Ready {
+        screen_w: i32,
+        screen_h: i32,
+        dpr: f64,
+    },
     ToggleMic,
-    TogglePause,
-    UserText { text: String },
+    /// From writing to talking, or back.
+    ToggleTalk,
+    UserText {
+        text: String,
+    },
     StopAction,
-    ApprovalResponse { id: String, approved: bool },
-    DriveAnswer { id: String, answer: Answer },
+    ApprovalResponse {
+        id: String,
+        approved: bool,
+    },
+    DriveAnswer {
+        id: String,
+        answer: Answer,
+    },
     DriveStop,
     DriveResume,
     DriveShow,
     AppsOpen,
-    AppConnect { key: String },
-    AppDisconnect { key: String },
-    Key { value: String },
+    AppConnect {
+        key: String,
+    },
+    AppDisconnect {
+        key: String,
+    },
+    Key {
+        value: String,
+    },
     KeyPage,
     UpdateLook,
     UpdateNow,
     UpdatePage,
     FeedbackPage,
+    /// The person has closed the bar while an AI app waited for them there.
+    Away,
     Close,
 }
 

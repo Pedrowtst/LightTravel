@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What is written in a picture, for whoever has to decide by it.
 
 use std::collections::HashMap;
 
-use lightsuit_eyes::Item;
-use lightsuit_sight::{Image, Picture};
+use lighttravel_eyes::Item;
+use lighttravel_sight::{Image, Picture};
 
 use crate::{Scene, alike};
 

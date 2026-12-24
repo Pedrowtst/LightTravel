@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! WinHTTP itself. All unsafe code of this crate is here.
 //!
 //! Windows does the work on threads of its own and calls hear() when something is done. Only this way a handle may be
@@ -187,7 +187,8 @@ impl Session {
         let proxy = if to.here { WINHTTP_ACCESS_TYPE_NO_PROXY } else { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY };
         let open = || {
             // SAFETY: the name is a constant.
-            let session = Handle::new(unsafe { WinHttpOpen(w!("lightsuit"), proxy, None, None, WINHTTP_FLAG_ASYNC) })?;
+            let session =
+                Handle::new(unsafe { WinHttpOpen(w!("lighttravel"), proxy, None, None, WINHTTP_FLAG_ASYNC) })?;
             // Only our own clock counts.
             // SAFETY: the handle is open.
             unsafe { WinHttpSetTimeouts(session.0, 0, 0, 0, 0) }.map_err(number)?;

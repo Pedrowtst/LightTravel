@@ -1,6 +1,6 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit-sight"
+name = "lighttravel-sight"
 description = "Finds colours, small pictures and what has moved, many times a second"
 version.workspace = true
 edition.workspace = true

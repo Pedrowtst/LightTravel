@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The little that the bar has to know about the windows of others.
 
 use std::mem::size_of;
@@ -92,11 +92,11 @@ fn screens() -> Vec<RECT> {
 
 const HALF: isize = 1 << 20; // places left of the main screen or above it are negative
 
-/// Puts back the windows that a Lightsuit has left in a corner of the screen, to keep them awake, when
+/// Puts back the windows that a LightTravel has left in a corner of the screen, to keep them awake, when
 /// it has ended without a goodbye. It has written on each of them where that was.
 pub fn rescue() {
     count_in_pixels(); // on whatever thread this is, or they would land somewhere else
-    let name = w!("Lightsuit place");
+    let name = w!("LightTravel place");
     let mut windows = vec![];
     let mut next = unsafe { GetTopWindow(None) };
     while let Ok(window) = next {

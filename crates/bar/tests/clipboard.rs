@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Copies and pastes in a window station of its own. That one has a clipboard of its own, so whoever
 //! works on this computer keeps theirs.
 
@@ -6,7 +6,7 @@ use std::sync::mpsc::channel;
 use std::thread::{self, sleep};
 use std::time::Duration;
 
-use lightsuit_bar::window::{clipboard, set_clipboard};
+use lighttravel_bar::window::{clipboard, set_clipboard};
 use windows::Win32::Foundation::{GENERIC_ALL, HANDLE};
 use windows::Win32::System::DataExchange::{CloseClipboard, OpenClipboard};
 use windows::Win32::System::StationsAndDesktops::*;

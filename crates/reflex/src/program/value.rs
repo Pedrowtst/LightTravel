@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What a script gives to a word, and the things that it gets back.
 
 use std::rc::Rc;
 
-use lightsuit_script::{Args, Fault, Thing, Value, in_words};
-use lightsuit_sight::Rgb;
+use lighttravel_script::{Args, Fault, Thing, Value, in_words};
+use lighttravel_sight::Rgb;
 
 pub fn number(value: &Value) -> Result<f64, Fault> {
     value.as_f64().ok_or_else(|| Fault::new(format!("must be real number, not {}", value.kind())))
@@ -70,6 +70,15 @@ pub fn pair(value: &Value) -> Result<(f64, f64), Fault> {
         (Value::Str(_), _) => Err(Fault::new("string index out of range")),
         (_, Some(_)) => Err(Fault::new(format!("{} index out of range", value.kind()))),
         _ => Err(Fault::new(format!("'{}' object is not subscriptable", value.kind()))),
+    }
+}
+
+/// What stands there, when it is something that was read.
+pub fn written_on(value: &Value) -> Option<String> {
+    let Value::Thing(thing) = value else { return None };
+    match thing.part("text") {
+        Some(Value::Str(text)) if !text.is_empty() => Some(text.to_string()),
+        _ => None,
     }
 }
 

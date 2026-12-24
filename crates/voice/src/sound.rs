@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What is heard and what is said, without the devices for it.
 //!
 //! The microphone of a laptop hears its speaker. So while something is said, only a voice that is clearly louder than
@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use crate::leash::lock;
+use crate::lock;
 
 pub const HEARS_HZ: u32 = 16_000;
 pub const SPEAKS_HZ: u32 = 24_000;
@@ -16,6 +16,7 @@ pub const HEARD: usize = HEARS_HZ as usize / 25;
 pub const SPOKEN: usize = SPEAKS_HZ as usize / 25;
 
 const MOST_WAITING: usize = 320; // parts of what is still to be said
+const SHOWN: f64 = 5.2; // a voice as it usually is fills about half of the way from 0 to 1
 
 /// The microphone and the speaker.
 pub trait Sound: Send {
@@ -25,10 +26,19 @@ pub trait Sound: Send {
     /// Falls silent at once.
     fn clear(&self);
     fn is_playing(&self) -> bool;
+    /// How loud that is right now, from 0 to 1.
+    fn loudness(&self) -> f64;
 }
 
-/// Gets 40 ms from the microphone, and how loud they are, from 0 to 1.
-pub type Hears = Box<dyn Fn(Vec<u8>, f64) + Send>;
+/// What the microphone has to tell.
+pub enum Ear {
+    /// 40 ms, and how loud they are, from 0 to 1.
+    Sound(Vec<u8>, f64),
+    /// Windows had it off, or turned down to so many percent. Now it is on and at so many.
+    TurnedUp { was_off: bool, before: u32, now: u32 },
+}
+
+pub type Hears = Box<dyn Fn(Ear) + Send>;
 /// Opens both. The first one says whether the echo has to be kept out.
 pub type OpensSound = Box<dyn Fn(bool, Hears) -> Result<Box<dyn Sound>, String> + Send>;
 
@@ -42,6 +52,28 @@ impl Blocks {
         let whole = self.0.len() / HEARD * HEARD;
         self.0[..whole].chunks_exact(HEARD).for_each(each);
         self.0.drain(..whole);
+    }
+}
+
+const SILENT_S: f64 = 5.0;
+const SOMETHING: f64 = 0.001; // every room is louder than this
+
+/// Notices when nothing at all comes from a microphone, because it is off or the wrong one.
+#[derive(Default)]
+pub struct Silence(Option<f64>);
+
+impl Silence {
+    /// Now the person begins to talk.
+    pub fn begins(&mut self, now: f64) {
+        self.0 = Some(now);
+    }
+
+    /// True only once, when there has been nothing since then for some seconds.
+    pub fn is_noticed(&mut self, level: f64, now: f64) -> bool {
+        if level >= SOMETHING {
+            self.0 = None;
+        }
+        self.0.take_if(|since| now - *since >= SILENT_S).is_some()
     }
 }
 
@@ -97,7 +129,7 @@ impl Mixer {
             loud = 0.0;
             return Some((vec![0; sound.len() * 2], loud));
         }
-        Some((sound.iter().flat_map(|n| n.to_le_bytes()).collect(), (loud * 5.2).min(1.0)))
+        Some((sound.iter().flat_map(|n| n.to_le_bytes()).collect(), (loud * SHOWN).min(1.0)))
     }
 
     pub fn play(&self, sound: Vec<u8>) {
@@ -139,11 +171,28 @@ impl Mixer {
         let state = lock(&self.state);
         now - state.speaks_at < 0.30 || !state.to_say.is_empty() || !state.saying.is_empty()
     }
+
+    pub fn loudness(&self) -> f64 {
+        (lock(&self.state).speaks_loud * SHOWN).min(1.0)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_microphone_from_which_nothing_comes_is_noticed_once() {
+        let mut silence = Silence::default();
+        assert!(!silence.is_noticed(0.0, 100.0), "nobody talks");
+        silence.begins(100.0);
+        assert!(!silence.is_noticed(0.0, 104.9));
+        assert!(silence.is_noticed(0.0, 105.0));
+        assert!(!silence.is_noticed(0.0, 200.0), "the person knows it now");
+        silence.begins(200.0);
+        assert!(!silence.is_noticed(0.004, 201.0), "that is a quiet room");
+        assert!(!silence.is_noticed(0.0, 300.0));
+    }
 
     #[test]
     fn sound_comes_in_pieces_and_goes_on_in_blocks() {

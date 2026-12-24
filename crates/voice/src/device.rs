@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The microphone and the speaker themselves, with WASAPI. All unsafe code for sound is here, and only what needs a device.
 
 use std::sync::Arc;
@@ -8,14 +8,18 @@ use std::time::{Duration, Instant};
 use std::{ptr, slice, thread};
 
 use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Threading::{AvSetMmThreadCharacteristicsW, CreateEventW, WaitForSingleObject};
 use windows::core::{Owned, Result, w};
 
-use crate::sound::{Blocks, HEARS_HZ, Hears, Mixer, SPEAKS_HZ, SPOKEN, Sound};
+use crate::sound::{Blocks, Ear, HEARS_HZ, Hears, Mixer, SPEAKS_HZ, SPOKEN, Sound};
 
 const ROOM: i64 = 1_000_000; // 100 ms, in steps of 100 ns
+/// Turned down further than this, speech gets lost in what a microphone adds by itself. And how far it goes up then.
+const TOO_LOW: f32 = 0.4;
+const WELL: f32 = 0.9;
 const AGAIN: Duration = Duration::from_millis(500); // until another device may have taken the place of one that went away
 
 /// Both of them, until this is dropped.
@@ -47,6 +51,9 @@ impl Sound for Devices {
     }
     fn is_playing(&self) -> bool {
         self.mixer.is_playing(self.since.elapsed().as_secs_f64())
+    }
+    fn loudness(&self) -> f64 {
+        self.mixer.loudness()
     }
 }
 
@@ -103,6 +110,7 @@ impl Drop for Com {
 
 /// The device that Windows uses for this right now, as one channel of 16 bits. Windows converts what the device has.
 struct Stream {
+    device: IMMDevice,
     client: IAudioClient,
     ready: Owned<HANDLE>,
     over: Arc<AtomicBool>,
@@ -134,7 +142,28 @@ impl Stream {
             client.Initialize(AUDCLNT_SHAREMODE_SHARED, how, ROOM, 0, &format, None)?;
             let ready = Owned::new(CreateEventW(None, false, false, None)?);
             client.SetEventHandle(*ready)?;
-            Ok(Stream { client, ready, over, _com: com })
+            Ok(Stream { device, client, ready, over, _com: com })
+        }
+    }
+
+    /// Some computers have the microphone turned down so far that nothing arrives, or off, and nobody remembers why. The
+    /// person allows this together with the microphone, and it happens only when they begin to talk, never in the middle.
+    fn turn_up(&self) -> Result<Option<Ear>> {
+        // SAFETY: the device is open.
+        unsafe {
+            let volume: IAudioEndpointVolume = self.device.Activate(CLSCTX_ALL, None)?;
+            let (before, was_off) = (volume.GetMasterVolumeLevelScalar()?, volume.GetMute()?.as_bool());
+            if before >= TOO_LOW && !was_off {
+                return Ok(None);
+            }
+            volume.SetMute(false, ptr::null())?;
+            volume.SetMasterVolumeLevelScalar(if before < TOO_LOW { WELL } else { before }, ptr::null())?;
+            let percent = |level: f32| (level * 100.0).round() as u32;
+            Ok(Some(Ear::TurnedUp {
+                was_off,
+                before: percent(before),
+                now: percent(volume.GetMasterVolumeLevelScalar()?),
+            }))
         }
     }
 
@@ -158,6 +187,9 @@ impl Stream {
         // SAFETY: the client was opened for a microphone.
         let source: IAudioCaptureClient = unsafe { self.client.GetService() }?;
         let mut blocks = Blocks::default();
+        // Without this it works as well, if only as loud as before.
+        let turn_up = || self.turn_up().ok().flatten().into_iter().for_each(hears);
+        turn_up();
         self.start(told)?;
         while self.wait() {
             if mixer.is_muted() {
@@ -168,6 +200,7 @@ impl Stream {
                     thread::sleep(Duration::from_millis(20));
                 }
                 blocks = Blocks::default();
+                turn_up();
                 self.start(&mut None)?;
             }
             // SAFETY: as in every call here, the source is open.
@@ -187,7 +220,7 @@ impl Stream {
                 };
                 blocks.add(&sound, |block| {
                     if let Some((sound, level)) = mixer.hear(block, since.elapsed().as_secs_f64()) {
-                        hears(sound, level);
+                        hears(Ear::Sound(sound, level));
                     }
                 });
             }
@@ -228,8 +261,10 @@ mod tests {
             return;
         }
         let (tell, told) = channel();
-        let hears = move |sound: Vec<u8>, _| {
-            let _ = tell.send(sound.len());
+        let hears = move |ear| {
+            if let Ear::Sound(sound, _) = ear {
+                let _ = tell.send(sound.len());
+            }
         };
         match open(true, Box::new(hears)) {
             Err(why) => assert!(!why.is_empty()),

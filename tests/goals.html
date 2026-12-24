@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay. -->
+<!-- LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay. -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
@@ -157,7 +157,10 @@ function paint() {
     <button id="undo">Undo</button><button id="clear">Clear</button><button id="done" class="main">Finish</button></div>
     <canvas id="sheet" width="720" height="560"></canvas>`);
   const sheet = $("sheet"), pen = sheet.getContext("2d", { willReadFrequently: true }), past = [];
-  let tool = "Pencil", colour = colours[0], from = null, before = null, strokes = 0;
+  let tool = "Pencil", colour = colours[0], from = null, before = null, strokes = 0, rests = 0;
+  const tell = finished => report({ goal: "paint", reached: strokes > 5, finished, strokes, picture: sheet.toDataURL("image/png") });
+  // Whoever is asked for a drawing need not press a button for it. So the page also tells when nobody has drawn for a moment.
+  const rest = () => { clearTimeout(rests); rests = setTimeout(() => tell(false), 400); };
   const mark = () => {
     page.querySelectorAll("[data-tool]").forEach(b => b.style.outline = b.dataset.tool === tool ? "3px solid #1f5fe0" : "");
     page.querySelectorAll("[data-colour]").forEach(b => b.style.outline = b.dataset.colour === colour ? "3px solid #1f5fe0" : "");
@@ -196,11 +199,11 @@ function paint() {
     else pen.ellipse((a + x) / 2, (b + y) / 2, Math.abs(x - a) / 2, Math.abs(y - b) / 2, 0, 0, 7);
     pen.stroke();
   };
-  sheet.onpointerup = () => from = null;
-  $("undo").onclick = () => past.length && pen.putImageData(past.pop(), 0, 0);
+  sheet.onpointerup = () => { from = null; rest(); };
+  $("undo").onclick = () => { if (past.length) pen.putImageData(past.pop(), 0, 0); rest(); };
   const clear = () => { pen.fillStyle = "#fff"; pen.fillRect(0, 0, 720, 560); };
-  $("clear").onclick = () => { past.push(all()); clear(); };
-  $("done").onclick = () => report({ goal: "paint", reached: strokes > 5, strokes, picture: sheet.toDataURL("image/png") });
+  $("clear").onclick = () => { past.push(all()); clear(); rest(); };
+  $("done").onclick = () => { clearTimeout(rests); tell(true); };
   clear(); mark();
 }
 

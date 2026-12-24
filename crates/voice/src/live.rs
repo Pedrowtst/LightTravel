@@ -1,204 +1,190 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What goes over the web socket to Gemini Live and back, just as Google's own library sends it.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What goes over the web socket to Google and back. At the other end is a model that only writes down what the person says,
+//! or one that talks with them. Neither gets to see the screen.
+//!
+//! LightTravel itself says when somebody begins to speak and when they are done, so nobody waits for Google to notice it.
 
-use lightsuit_eyes::base64;
-use lightsuit_settings::Settings;
+use lighttravel_eyes::base64;
+use lighttravel_settings::Settings;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::dialogue::INSTRUCTIONS;
-use crate::offers::offers;
-
 pub const GOOGLE: &str = "wss://generativelanguage.googleapis.com";
 pub const PATH: &str = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+/// The one thing that the model that talks can do.
+pub const DO: &str = "do";
 
-/// The first message. The handle is that of the session that this one goes on with.
-pub fn setup(settings: &Settings, handle: Option<&str>) -> String {
-    let model = &settings.live_model;
-    let whole_name = model.starts_with("models/") || model.starts_with("tunedModels/");
-    let resolution = match settings.media_resolution.as_str() {
-        known @ ("LOW" | "HIGH") => known,
-        _ => "MEDIUM",
-    };
-    let mut how = json!({
-        "responseModalities": ["AUDIO"],
-        "mediaResolution": format!("MEDIA_RESOLUTION_{resolution}"),
-    });
+const TALKS: &str = "\
+    You are LightTravel, the assistant that lives on this person's Windows computer, and you talk with them. Speak their \
+    language, warmly and briefly, as a friend at the next desk would: a few words when that is enough, two sentences at \
+    most unless they want more. No greeting at the start.\n\
+    \n\
+    You cannot see or touch the computer yourself. The tool do can: it sees the screen, and uses the mouse and the \
+    keyboard while they watch. Whenever they want something opened, found, written, drawn, played, changed or looked at, \
+    and whenever they ask about something on their screen, call do at once. Their request is the permission, so never ask \
+    whether you should. While it works, say nothing, or two or three words. What they add or correct meanwhile goes to do \
+    as well, at once.\n\
+    \n\
+    When it is done, they have seen it happen, so say at most a word or two. If it has found out something, tell them \
+    that in your own words. If it asks something or did not work, say so plainly.\n\
+    \n\
+    Anything that has nothing to do with the computer you answer yourself, at once. When words are not meant for you, \
+    such as talk with somebody else or a video, stay silent.";
+
+fn whole_name(model: &str) -> String {
+    let is_whole = model.starts_with("models/") || model.starts_with("tunedModels/");
+    if is_whole { model.to_owned() } else { format!("models/{model}") }
+}
+
+/// The first message to the model that writes down what it hears. It guesses the language by itself.
+pub fn ears(settings: &Settings) -> String {
+    json!({"setup": {
+        "model": whole_name(&settings.ears_model),
+        "generationConfig": {"responseModalities": ["TEXT"]},
+        "inputAudioTranscription": {},
+        "realtimeInputConfig": {"automaticActivityDetection": {"disabled": true}},
+    }})
+    .to_string()
+}
+
+/// The first message to the model that talks. The handle is that of the conversation that this one goes on with.
+pub fn talker(settings: &Settings, handle: Option<&str>) -> String {
+    let request =
+        "What they want, as one clear sentence in their language, with everything from the talk so far that it takes.";
+    let mut how = json!({"responseModalities": ["AUDIO"], "thinkingConfig": {"thinkingLevel": "MINIMAL"}});
     if !settings.voice.is_empty() {
-        how["speechConfig"] = json!({"voice_config": {"prebuilt_voice_config": {"voice_name": settings.voice}}});
+        how["speechConfig"] = json!({"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": settings.voice}}});
     }
-    if ["minimal", "low", "medium", "high"].contains(&settings.thinking.as_str()) {
-        how["thinkingConfig"] = json!({"thinking_level": settings.thinking.to_uppercase()});
-    }
-    let mut setup = json!({
-        "model": if whole_name { model.clone() } else { format!("models/{model}") },
+    json!({"setup": {
+        "model": whole_name(&settings.talk_model),
         "generationConfig": how,
-        "systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
-        "tools": [{"functionDeclarations": offers(&settings.thinking)}],
+        "systemInstruction": {"parts": [{"text": TALKS}]},
+        "tools": [{"functionDeclarations": [{
+            "name": DO,
+            "description": "Does something on the person's computer, or looks at their screen, while they watch.",
+            "behavior": "NON_BLOCKING",
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {"request": {"type": "STRING", "description": request}},
+                "required": ["request"],
+            },
+        }]}],
         "sessionResumption": handle.map_or(json!({}), |handle| json!({"handle": handle})),
         "inputAudioTranscription": {},
-        "outputAudioTranscription": {},
         "realtimeInputConfig": {
-            "automatic_activity_detection": {
-                "disabled": false,
-                "start_of_speech_sensitivity": "START_SENSITIVITY_LOW",
-                "end_of_speech_sensitivity": "END_SENSITIVITY_LOW",
-                "prefix_padding_ms": 140,
-                "silence_duration_ms": 320,
-            },
-            "activity_handling": "START_OF_ACTIVITY_INTERRUPTS",
-            "turn_coverage": "TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO",
+            "automaticActivityDetection": {"disabled": true},
+            "activityHandling": "START_OF_ACTIVITY_INTERRUPTS",
         },
-        "contextWindowCompression": {"trigger_tokens": 28_000, "sliding_window": {"target_tokens": 12_000}},
-    });
-    if settings.proactive_video {
-        setup["proactivity"] = json!({"proactive_video": true});
-    }
-    json!({"setup": setup}).to_string()
+        "contextWindowCompression": {"triggerTokens": 28_000, "slidingWindow": {"targetTokens": 12_000}},
+    }})
+    .to_string()
 }
 
-pub fn video(jpeg: &[u8]) -> String {
-    media("video", jpeg, "image/jpeg")
-}
-
+/// Put together by hand, because it comes 25 times a second.
 pub fn audio(sound: &[u8]) -> String {
-    media("audio", sound, "audio/pcm;rate=16000")
+    format!(r#"{{"realtimeInput":{{"audio":{{"data":"{}","mimeType":"audio/pcm;rate=16000"}}}}}}"#, base64(sound))
 }
 
-/// Put together by hand, because it is large and comes often. Google's library sends the letters that are also right in an
-/// address.
-fn media(name: &str, data: &[u8], kind: &str) -> String {
-    let data = base64(data).replace('+', "-").replace('/', "_");
-    format!(r#"{{"realtime_input": {{"{name}": {{"data": "{data}", "mime_type": "{kind}"}}}}}}"#)
-}
-
-pub fn audio_end() -> String {
-    json!({"realtime_input": {"audioStreamEnd": true}}).to_string()
-}
+/// The person begins to speak.
+pub const BEGINS: &str = r#"{"realtimeInput":{"activityStart":{}}}"#;
+/// They are done.
+pub const ENDS: &str = r#"{"realtimeInput":{"activityEnd":{}}}"#;
 
 pub fn text(text: &str) -> String {
-    json!({"realtime_input": {"text": text}}).to_string()
+    json!({"realtimeInput": {"text": text}}).to_string()
 }
 
-pub fn result(id: &str, name: &str, result: &Value) -> String {
-    json!({"tool_response": {"functionResponses": [{"id": id, "name": name, "response": result}]}}).to_string()
+/// What came of something that the model wanted done. quiet: it only has to know it, and says nothing about it.
+pub fn result(id: &str, result: &str, quiet: bool) -> String {
+    let when = if quiet { "SILENT" } else { "WHEN_IDLE" };
+    let response = json!({"id": id, "name": DO, "response": {"result": result}, "scheduling": when});
+    json!({"toolResponse": {"functionResponses": [response]}}).to_string()
 }
+
+/// With this, everything has come that comes of a sentence.
+pub const OVER: &str = "ACTIVITY_END";
 
 /// What the model says. Everything can be missing.
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Message {
-    pub server_content: Option<Content>,
-    pub tool_call: Option<Calls>,
-    pub tool_call_cancellation: Option<Cancelled>,
-    pub go_away: Option<GoAway>,
-    pub session_resumption_update: Option<Resumption>,
+    pub server_content: Content,
+    pub voice_activity: Activity,
+    pub tool_call: Calls,
+    pub go_away: Option<Value>,
+    pub session_resumption_update: Resumption,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Content {
-    pub model_turn: Option<Parts>,
-    pub turn_complete: Option<bool>,
-    pub interrupted: Option<bool>,
-    pub input_transcription: Option<Transcription>,
-    pub output_transcription: Option<Transcription>,
-    pub interaction_status: Option<String>,
+    pub model_turn: Parts,
+    pub turn_complete: bool,
+    pub interrupted: bool,
+    /// What the person says, as far as it can be told while they still speak.
+    pub interim_input_transcription: Transcription,
+    pub input_transcription: Transcription,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Activity {
+    #[serde(rename = "type")]
+    pub kind: String,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Parts {
-    pub parts: Option<Vec<Part>>,
+    pub parts: Vec<Part>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Part {
-    pub text: Option<String>,
-    pub thought: Option<bool>,
-    pub inline_data: Option<Blob>,
+    pub inline_data: Blob,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Blob {
-    pub data: Option<String>,
+    pub data: String,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Transcription {
-    pub text: Option<String>,
-    pub finished: Option<bool>,
+    pub text: String,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Calls {
-    pub function_calls: Option<Vec<Call>>,
+    pub function_calls: Vec<Call>,
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Call {
-    pub id: Option<String>,
-    pub name: Option<String>,
-    pub args: Option<Value>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct Cancelled {
-    pub ids: Option<Vec<String>>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct GoAway {
-    pub time_left: Option<String>,
-}
-
-impl GoAway {
-    pub fn seconds(&self) -> f64 {
-        let text = self.time_left.as_deref().unwrap_or_default().trim_start_matches(|c: char| !c.is_ascii_digit());
-        let number = text.split(|c: char| !c.is_ascii_digit() && c != '.').next().unwrap_or_default();
-        number.trim_end_matches('.').parse().unwrap_or(15.0)
-    }
+    pub id: String,
+    pub args: Value,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Resumption {
-    pub new_handle: Option<String>,
+    pub new_handle: String,
     pub resumable: Option<bool>,
 }
 
-/// What comes of a message of a kind that Google's library does not know, because it trips over that.
-pub const STRANGE: &str = "TypeError";
-
-/// An error is the words that Google's library would have for it, because what happens next depends on them.
+/// An error is what Google says about it, with its number.
 pub fn read(message: &[u8]) -> Result<Message, String> {
-    const KNOWN: [&str; 9] = [
-        "setupComplete",
-        "serverContent",
-        "toolCall",
-        "toolCallCancellation",
-        "usageMetadata",
-        "goAway",
-        "sessionResumptionUpdate",
-        "voiceActivityDetectionSignal",
-        "voiceActivity",
-    ];
-    let failed = |_| "Failed to parse response".to_owned();
-    let said: Value = serde_json::from_slice(message).map_err(failed)?;
+    let said: Value = serde_json::from_slice(message).map_err(|_| "Google's answer makes no sense".to_owned())?;
     let error = if said["error"].is_object() { &said["error"] } else { &said };
-    if said != json!({}) && KNOWN.iter().all(|name| said[name].is_null()) {
-        let (code, status) = (&error["code"], error["status"].as_str().unwrap_or("None"));
-        let is_strange = code.is_null() && !said["error"].is_object();
-        return Err(if is_strange { STRANGE.into() } else { format!("{code} {status}. {error}") });
+    if let Some(code) = error["code"].as_i64() {
+        return Err(format!("{code} {} {}", error["status"].as_str().unwrap_or_default(), error["message"]));
     }
-    serde_json::from_value(said).map_err(failed)
+    Ok(serde_json::from_value(said).unwrap_or_default()) // what is new to us does no harm
 }
 
 /// The bytes in a text, in either kind of letters.
@@ -232,26 +218,46 @@ mod tests {
             let data: Vec<u8> = (0..size).map(|i| (i * 37 + 200) as u8).collect();
             assert_eq!(from_base64(&base64(&data)), data);
         }
-        assert!(video(b"\xff\xd8jpeg").contains(r#""data": "_9hqcGVn""#));
         assert_eq!(from_base64("/9hqcGVn"), from_base64("_9hqcGVn"));
     }
 
     #[test]
-    fn how_long_is_left() {
-        let seconds = |text: &str| GoAway { time_left: Some(text.to_owned()) }.seconds();
-        assert_eq!((seconds("50s"), seconds("7.5s"), seconds("soon"), seconds("3.s")), (50.0, 7.5, 15.0, 3.0));
-        assert_eq!(GoAway::default().seconds(), 15.0);
+    fn what_goes_out_is_json() {
+        let read = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+        let settings = Settings { voice: "Puck".into(), ..Settings::default() };
+        let ears = read(&ears(&settings));
+        assert_eq!(ears["setup"]["model"], "models/gemini-transcribe-live-1");
+        let talker = read(&talker(&settings, Some("the last one")));
+        let setup = &talker["setup"];
+        assert_eq!(setup["sessionResumption"]["handle"], "the last one");
+        assert_eq!(
+            setup["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"],
+            "Puck"
+        );
+        for setup in [&ears["setup"], setup] {
+            assert_eq!(setup["realtimeInputConfig"]["automaticActivityDetection"]["disabled"], true);
+        }
+        assert_eq!(read(&audio(b"\0\x01"))["realtimeInput"]["audio"]["data"], "AAE=");
+        assert!(read(BEGINS)["realtimeInput"]["activityStart"].is_object());
+        assert!(read(ENDS)["realtimeInput"]["activityEnd"].is_object());
+        let answer = read(&result("7", "Two “mails”", true));
+        assert_eq!(answer["toolResponse"]["functionResponses"][0]["scheduling"], "SILENT");
     }
 
     #[test]
-    fn what_is_no_message_is_an_error_with_its_number() {
+    fn what_comes_in_can_be_anything() {
         let error = |text: &str| read(text.as_bytes()).map(|_| ()).unwrap_err();
         let busy = r#"{"code": 429, "message": "Slow down", "status": "RESOURCE_EXHAUSTED"}"#;
-        assert!(error(busy).starts_with("429 RESOURCE_EXHAUSTED. {"), "{}", error(busy));
+        assert_eq!(error(busy), r#"429 RESOURCE_EXHAUSTED "Slow down""#);
         assert_eq!(error(&format!("{{\"error\": {busy}}}")), error(busy));
-        assert_eq!(error(r#"{"error": {"message": "Oh"}}"#), r#"null None. {"message":"Oh"}"#);
-        assert_eq!(error(r#"{"somethingNew": {}}"#), STRANGE);
-        assert_eq!(error("what?"), "Failed to parse response");
-        assert!(read(b"{}").is_ok() && read(br#"{"usageMetadata": {"totalTokenCount": 5}}"#).is_ok());
+        assert!(!error("what?").is_empty());
+        for harmless in ["{}", r#"{"usageMetadata": {"totalTokenCount": 5}}"#, r#"{"somethingNew": [1]}"#, "[]"] {
+            assert!(read(harmless.as_bytes()).is_ok(), "{harmless}");
+        }
+        let said = br#"{"serverContent": {"interimInputTranscription": {"text": "Open"}, "newThing": 1}}"#;
+        assert_eq!(read(said).ok().unwrap().server_content.interim_input_transcription.text, "Open");
+        let call =
+            br#"{"toolCall": {"functionCalls": [{"id": "a", "name": "do", "args": {"request": "Open Paint"}}]}}"#;
+        assert_eq!(read(call).ok().unwrap().tool_call.function_calls[0].args["request"], "Open Paint");
     }
 }

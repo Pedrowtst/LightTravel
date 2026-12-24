@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! One picture of a screen or a window, what an AI gets of it, and waiting until it stands still.
 
 use std::sync::Arc;
@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::sleep;
 use std::time::Duration;
 
-use lightsuit_sight::{Image, Picture, Settling};
+use lighttravel_sight::{Image, Picture, Settling};
 
 use crate::scale::{Way, copy_of, resized};
 use crate::{Unseen, now};

@@ -9,21 +9,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
-name = "lightsuit"
+name = "lighttravel"
 version = "0.6.0"
 dependencies = [
- "lightsuit-bar",
- "lightsuit-host",
- "lightsuit-settings",
- "lightsuit-voice",
- "lightsuit-web",
+ "lighttravel-bar",
+ "lighttravel-host",
+ "lighttravel-settings",
+ "lighttravel-voice",
+ "lighttravel-web",
  "serde",
  "serde_json",
  "windows",
 ]
 
 [[package]]
-name = "lightsuit-bar"
+name = "lighttravel-bar"
 version = "0.6.0"
 dependencies = [
  "serde",
@@ -33,138 +33,105 @@ dependencies = [
 ]
 
 [[package]]
-name = "lightsuit-connector"
+name = "lighttravel-brain"
 version = "0.6.0"
 dependencies = [
- "lightsuit-settings",
+ "serde_json",
+]
+
+[[package]]
+name = "lighttravel-connector"
+version = "0.6.0"
+dependencies = [
+ "lighttravel-settings",
  "serde_json",
  "windows",
 ]
 
 [[package]]
-name = "lightsuit-eyes"
+name = "lighttravel-eyes"
 version = "0.6.0"
 dependencies = [
- "lightsuit-sight",
- "lightsuit-windows",
+ "lighttravel-sight",
+ "lighttravel-windows",
  "serde_json",
  "windows",
 ]
 
 [[package]]
-name = "lightsuit-hands"
+name = "lighttravel-hands"
 version = "0.6.0"
 dependencies = [
- "lightsuit-eyes",
- "lightsuit-windows",
+ "lighttravel-eyes",
+ "lighttravel-windows",
  "serde_json",
  "windows",
 ]
 
 [[package]]
-name = "lightsuit-host"
+name = "lighttravel-host"
 version = "0.6.0"
 dependencies = [
- "lightsuit-bar",
- "lightsuit-eyes",
- "lightsuit-hands",
- "lightsuit-judge",
- "lightsuit-policy",
- "lightsuit-reflex",
- "lightsuit-script",
- "lightsuit-settings",
- "lightsuit-sight",
- "lightsuit-web",
- "lightsuit-windows",
+ "lighttravel-bar",
+ "lighttravel-brain",
+ "lighttravel-eyes",
+ "lighttravel-hands",
+ "lighttravel-judge",
+ "lighttravel-policy",
+ "lighttravel-reflex",
+ "lighttravel-script",
+ "lighttravel-settings",
+ "lighttravel-sight",
+ "lighttravel-web",
+ "lighttravel-windows",
  "serde_json",
  "windows",
 ]
 
 [[package]]
-name = "lightsuit-judge"
+name = "lighttravel-judge"
 version = "0.6.0"
 dependencies = [
- "lightsuit-eyes",
- "lightsuit-settings",
- "lightsuit-sight",
- "lightsuit-web",
+ "lighttravel-eyes",
+ "lighttravel-settings",
+ "lighttravel-sight",
+ "lighttravel-web",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "lightsuit-policy"
+name = "lighttravel-policy"
 version = "0.6.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
-name = "lightsuit-reflex"
+name = "lighttravel-reflex"
 version = "0.6.0"
 dependencies = [
- "lightsuit-eyes",
- "lightsuit-hands",
- "lightsuit-judge",
- "lightsuit-policy",
- "lightsuit-script",
- "lightsuit-sight",
- "lightsuit-windows",
- "serde",
- "serde_json",
- "windows",
-]
-
-[[package]]
-name = "lightsuit-script"
-version = "0.6.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
-name = "lightsuit-settings"
-version = "0.6.0"
-dependencies = [
- "serde_json",
- "windows",
-]
-
-[[package]]
-name = "lightsuit-sight"
-version = "0.6.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
-name = "lightsuit-trial"
-version = "0.6.0"
-dependencies = [
- "serde_json",
- "windows",
-]
-
-[[package]]
-name = "lightsuit-voice"
-version = "0.6.0"
-dependencies = [
- "lightsuit-bar",
- "lightsuit-eyes",
- "lightsuit-hands",
- "lightsuit-host",
- "lightsuit-policy",
- "lightsuit-settings",
- "lightsuit-sight",
- "lightsuit-web",
- "lightsuit-windows",
+ "lighttravel-eyes",
+ "lighttravel-hands",
+ "lighttravel-judge",
+ "lighttravel-policy",
+ "lighttravel-script",
+ "lighttravel-sight",
+ "lighttravel-windows",
  "serde",
  "serde_json",
  "windows",
 ]
 
 [[package]]
-name = "lightsuit-web"
+name = "lighttravel-script"
+version = "0.6.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "lighttravel-settings"
 version = "0.6.0"
 dependencies = [
  "serde_json",
@@ -172,7 +139,48 @@ dependencies = [
 ]
 
 [[package]]
-name = "lightsuit-windows"
+name = "lighttravel-sight"
+version = "0.6.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "lighttravel-trial"
+version = "0.6.0"
+dependencies = [
+ "serde_json",
+ "windows",
+]
+
+[[package]]
+name = "lighttravel-voice"
+version = "0.6.0"
+dependencies = [
+ "lighttravel-bar",
+ "lighttravel-brain",
+ "lighttravel-eyes",
+ "lighttravel-host",
+ "lighttravel-policy",
+ "lighttravel-settings",
+ "lighttravel-sight",
+ "lighttravel-web",
+ "lighttravel-windows",
+ "serde",
+ "serde_json",
+ "windows",
+]
+
+[[package]]
+name = "lighttravel-web"
+version = "0.6.0"
+dependencies = [
+ "serde_json",
+ "windows",
+]
+
+[[package]]
+name = "lighttravel-windows"
 version = "0.6.0"
 dependencies = [
  "serde_json",

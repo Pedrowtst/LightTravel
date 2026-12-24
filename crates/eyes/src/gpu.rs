@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The graphics card that shows the screen, for whatever Windows records.
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -63,7 +63,7 @@ pub fn gpu() -> Result<Arc<Gpu>> {
 
 /// Warms up what the first picture of a window needs, on a thread that nobody waits for.
 pub fn prepare() {
-    _ = thread::Builder::new().name("lightsuit-prepare".into()).spawn(gpu);
+    _ = thread::Builder::new().name("lighttravel-prepare".into()).spawn(gpu);
 }
 
 fn device_of(card: Option<&IDXGIAdapter>) -> Result<(ID3D11Device, ID3D11DeviceContext)> {

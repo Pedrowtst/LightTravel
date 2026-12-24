@@ -1,9 +1,9 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Pictures in another size, to the last bit as Pillow makes them, because what models see was measured with those.
 //!
-//! lightsuit-sight has the first half of this for itself. When it lends that out, it can go from here.
+//! lighttravel-sight has the first half of this for itself. When it lends that out, it can go from here.
 
-use lightsuit_sight::{Image, Picture, Pixel};
+use lighttravel_sight::{Image, Picture, Pixel};
 
 /// How the pixels of a picture become those of another size.
 #[derive(Clone, Copy, PartialEq)]
@@ -21,7 +21,7 @@ pub(crate) fn pixels_of(picture: Picture) -> Vec<Pixel> {
     pixels
 }
 
-/// The same as Image::of() in lightsuit-sight, as long as that one goes from pixel to pixel.
+/// The same as Image::of() in lighttravel-sight, as long as that one goes from pixel to pixel.
 pub fn copy_of(picture: Picture) -> Image {
     Image::new(pixels_of(picture).into_flattened(), picture.width, picture.height)
 }

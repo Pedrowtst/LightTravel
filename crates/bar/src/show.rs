@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The loop that keeps it all together: what arrives, what follows from it, and the next picture.
 //!
 //! While nothing moves and nothing changes behind the glass, it sleeps. Nothing is drawn then.
@@ -18,11 +18,12 @@ use windows::core::Result;
 
 use crate::access::Access;
 use crate::area::Rect;
-use crate::bar::{Bar, Control, Input, View, Wish};
+use crate::bar::{Bar, Control, Input, SYMBOL, View, Wish};
 use crate::desktop::in_full_screen;
 use crate::field::Go;
 use crate::glass::{picture_of, target, texture};
 use crate::ink::Ink;
+use crate::nest::Nest;
 use crate::screen::{Bell, Screen, Seen, count_in_pixels};
 use crate::stage::Act;
 use crate::surface::{Scene, Studio, Surface};
@@ -40,15 +41,17 @@ const AGAIN: f64 = 1.0; // after the graphics card was lost, and twice as long e
 const LATER: f64 = 10.0; // but never longer
 const FIRST_STEP: f64 = 1.0 / 144.0; // of a motion that starts from rest
 const TRIES: u32 = 3; // before it gives up at the very beginning
+const NEST: f64 = 20.0; // between two looks for its place on the taskbar
+const FAREWELL: f64 = 0.8; // so long it may take to fly there when LightTravel ends
 
 /// What reaches the bar from other threads.
 #[derive(Debug, PartialEq)]
 pub enum Word {
-    /// From the rest of Lightsuit.
+    /// From the rest of LightTravel.
     Hear(Command),
-    /// The person has chosen something that only the rest of Lightsuit can do.
+    /// The person has chosen something that only the rest of LightTravel can do.
     Say(Event),
-    /// The person wants to end Lightsuit.
+    /// The person wants to end LightTravel.
     Close,
     /// From a screen reader: a button, the control that shall have the keyboard, and a text for the field.
     Press(Control),
@@ -77,20 +80,18 @@ impl Mail {
     }
 }
 
-/// What the rest of Lightsuit says, as far as it needs no window.
+/// What the rest of LightTravel says, as far as it needs no window.
 pub fn hear(command: Command, bar: &mut Bar, ink: &mut Ink) {
     match command {
         Command::Status { state, detail } => bar.set_status(&state, &detail),
         Command::MicState { active } => bar.set_mic(active),
         Command::AudioLevel { level } => bar.set_level(level),
-        Command::PauseState { paused } => bar.set_paused(paused),
+        Command::Talks { on } => bar.set_talks(on),
         Command::Focus => bar.take_keyboard(),
-        Command::Sharing { active } => bar.sharing = active,
-        Command::Style { bg, fg } => ink.restyle(&bg, &fg),
-        Command::AssistantChunk { text } => ink.append_answer(&text, bar.bar.moved(bar.place), &mut bar.stage),
+        Command::AssistantChunk { text } => ink.append_answer(&text, bar.whole().moved(bar.place), &mut bar.stage),
         Command::AssistantDone => ink.finish_answer(),
         Command::ClearAnswer => ink.clear_answer(&mut bar.stage),
-        Command::ApprovalRequest { id, summary } => bar.show_approval(id, summary),
+        Command::ApprovalRequest { id, summary, detail } => bar.show_question(id, summary, detail),
         Command::ApprovalClear { id } => bar.clear_approval(&id),
         Command::Act { kind, x, y, w, h, press, glide } if !bar.quiet => {
             bar.stage.act(&Act { kind, x, y, w, h, press, glide });
@@ -108,8 +109,9 @@ pub fn hear(command: Command, bar: &mut Bar, ink: &mut Ink) {
             bar.assistant = true;
             bar.take_keyboard();
         }
+        Command::Listens { who } => bar.set_listens(who),
         Command::Draw { items, seconds, replace } => {
-            ink.draw(&items, seconds, replace, bar.bar.moved(bar.place), &mut bar.stage);
+            ink.draw(&items, seconds, replace, bar.whole().moved(bar.place), &mut bar.stage);
         }
         Command::ClearAnnotations => ink.clear(&mut bar.stage),
         Command::Density { map } => ink.room.load(&map),
@@ -139,10 +141,13 @@ pub struct Show<'a> {
     access: Access,
     graphics: Graphics,
     tray: Tray,
+    nest: Nest,
+    nest_at: f64, // when to ask again where that is
     screen: Screen,
     mail: Mail,
     say: &'a dyn Fn(Event),
     start: Instant,
+    leaves: Option<f64>,      // it is told to end, and has until then to fly home
     failed: u32,              // times in a row that there was no graphics card
     wants_keyboard: bool,     // as soon as there is something to see
     menu: Option<(f64, f64)>, // the person wants it there
@@ -185,6 +190,9 @@ impl<'a> Show<'a> {
             access,
             graphics,
             tray: Tray::open(mail.clone(), assistant),
+            nest: Nest::default(),
+            nest_at: 0.0,
+            leaves: None,
             screen,
             mail,
             say,
@@ -205,10 +213,26 @@ impl<'a> Show<'a> {
             probe: Probe::default(),
         };
         times::done("windows, and the first look of the bar");
+        let from = if options.calm { None } else { window::mouse() }; // somebody has just opened it there
+        show.bar.stage.symbol.sets_off(from.unwrap_or(show.below()));
         if assistant && !options.calm {
             show.bar.take_keyboard();
         }
         Ok(show)
+    }
+
+    /// In the middle of the lower edge, as long as nobody knows a better place.
+    fn below(&self) -> (f64, f64) {
+        (self.screen.width as f64 / 2.0, self.screen.height as f64 - 20.0 * self.screen.scale)
+    }
+
+    /// Where the symbol flies when the person closes it. That can change, so it asks now and then while it is on the screen.
+    fn find_nest(&mut self) {
+        self.bar.stage.nest = self.nest.place().unwrap_or(self.below());
+        if self.bar.now >= self.nest_at && self.tray.window().is_some() {
+            self.nest_at = self.bar.now + NEST;
+            self.nest.look(self.tray.window());
+        }
     }
 
     pub fn run(mut self) -> Result<()> {
@@ -240,6 +264,7 @@ impl<'a> Show<'a> {
     fn turn(&mut self) -> Next {
         let now = self.now();
         (self.bar.now, self.ink.now) = (now, now);
+        self.find_nest();
         self.look_around(false);
         for input in window::read() {
             let look = |bar: &Bar| (bar.under, bar.view, bar.place, bar.shown.len(), bar.selecting);
@@ -256,10 +281,16 @@ impl<'a> Show<'a> {
             }
             match word {
                 Word::Hear(Command::Quit) => {
-                    self.end = Some(Ok(()));
-                    return Next::Over;
+                    self.leaves = Some(now + FAREWELL);
+                    self.bar.leave();
+                    self.ink.clear(&mut self.bar.stage);
                 }
-                Word::Hear(command) => hear(command, &mut self.bar, &mut self.ink),
+                Word::Hear(command) => {
+                    if command == Command::Focus {
+                        self.bar.stage.called = window::mouse(); // where they have clicked
+                    }
+                    hear(command, &mut self.bar, &mut self.ink);
+                }
                 Word::Say(event) => (self.say)(event),
                 Word::Close => self.bar.quit(),
                 Word::Press(control) => self.bar.press_for_them(control),
@@ -272,13 +303,20 @@ impl<'a> Show<'a> {
         self.stale |= now >= self.bar.due().min(self.ink.due());
         self.bar.tick();
         self.ink.tick(&mut self.bar.stage);
+        self.ink.hang_on(self.bar.whole().moved(self.bar.place), &mut self.bar.stage);
         self.grant();
         self.place();
         if self.stale {
             self.tell_readers();
         }
         self.get_graphics();
-        if self.end.is_some() { Next::Over } else { self.draw() }
+        let next = if self.end.is_some() { Next::Over } else { self.draw() };
+        // Whatever cannot be seen needs no goodbye.
+        if self.leaves.is_some_and(|at| now >= at || !self.showing) && self.end.is_none() {
+            self.end = Some(Ok(()));
+            return Next::Over;
+        }
+        next
     }
 
     /// What the bar wants to happen outside of it.
@@ -383,9 +421,15 @@ impl<'a> Show<'a> {
     /// The window that takes the mouse and the keyboard lies exactly where the bar is.
     fn place(&mut self) {
         let (bar, k, there) = (&self.bar, self.screen.scale, self.is_there());
-        let shape =
-            there.then(|| (pixels(bar.bar.moved(bar.place), k), ((bar.bar.h as f64 / 2.0).min(26.0) * k) as i32));
-        self.windows.mold(shape);
+        let parts = |bar: &Bar| -> Vec<(RECT, i32)> {
+            let corner = bar.corner().map(|corner| (corner, corner.h / 2));
+            [Some((bar.bar, (bar.bar.h / 2).min(24))), Some((bar.symbol(), SYMBOL / 2)), corner]
+                .into_iter()
+                .flatten()
+                .map(|(area, round)| (pixels(area.moved(bar.place), k), (round as f64 * k) as i32))
+                .collect()
+        };
+        self.windows.mold(if there { parts(bar) } else { vec![] });
         if there && std::mem::take(&mut self.wants_keyboard) {
             self.windows.activate();
         }
@@ -436,7 +480,7 @@ impl<'a> Show<'a> {
                 self.stale = true;
             }
             Err(why) => {
-                eprintln!("Lightsuit cannot draw: {why}");
+                eprintln!("LightTravel cannot draw: {why}");
                 self.lose_card();
                 if self.failed >= TRIES && self.pictures == 0 {
                     self.end = Some(Err(why)); // what nobody can see must not happen
@@ -447,7 +491,7 @@ impl<'a> Show<'a> {
 
     /// Whether there is nothing on the screen, or will not be any more.
     fn is_empty(&self) -> bool {
-        self.bar.view == View::Hidden && self.ink.marks.is_empty() && self.bar.stage.shapes().is_empty()
+        self.bar.view == View::Hidden && self.ink.marks.is_empty() && self.bar.stage.is_empty()
     }
 
     /// Draws if there is a reason to, and says when to come back.
@@ -495,7 +539,8 @@ impl<'a> Show<'a> {
                 Probe { wanted: true, at, .. } => at,
                 _ => f64::INFINITY,
             };
-            let due = [self.settle, blink, self.bar.due(), self.ink.due(), look, probe];
+            let leaves = self.leaves.unwrap_or(f64::INFINITY);
+            let due = [self.settle, blink, self.bar.due(), self.ink.due(), look, probe, leaves];
             return Next::At(due.into_iter().fold(f64::INFINITY, f64::min));
         }
         // Safe: the surface keeps this handle open.
@@ -530,13 +575,8 @@ impl<'a> Show<'a> {
             words.push(pixels(around(m.rect.grown(24.0)), k));
             words.extend(m.note.map(|note| pixels(around(note.grown(24.0)), k)));
         }
-        let scene = Scene {
-            shapes: stage.shapes(),
-            light: stage.light(),
-            helmet: stage.helmet(),
-            words,
-            slow: stage.ambient(),
-        };
+        let scene =
+            Scene { shapes: stage.shapes(), light: stage.light(), stone: stage.stone(), words, slow: stage.ambient() };
         let drawn = surface.show(&scene, |pen| {
             paint::notes(pen, ink, stage);
             paint::bar(pen, bar);
@@ -544,7 +584,7 @@ impl<'a> Show<'a> {
         let (glass, changed) = match drawn {
             Ok(drawn) => drawn,
             Err(why) => {
-                eprintln!("Lightsuit has lost the graphics card: {why}");
+                eprintln!("LightTravel has lost the graphics card: {why}");
                 self.lose_card();
                 return Next::At(now); // which tells when to go on
             }
@@ -557,7 +597,7 @@ impl<'a> Show<'a> {
         }
         times::picture(begun);
         surface.studio.get_light_ready();
-        let over = scene.shapes.is_empty() && bar.view == View::Hidden && ink.marks.is_empty() && !self.moving;
+        let over = stage.is_empty() && bar.view == View::Hidden && ink.marks.is_empty() && !self.moving;
         self.windows.show_glass(!over);
         (self.stale, self.our_turn) = (false, changed.is_none());
         (self.pictures, self.failed) = (self.pictures + 1, 0);
@@ -644,9 +684,8 @@ fn rehearse(studio: &Studio) -> Result<()> {
     studio.glass.set_desk(&page);
     studio.glass.draw(
         &target(&card.device, &page)?,
-        &studio.glass.groups(&stage.shapes()),
+        &studio.glass.groups(&stage.shapes(), &stage.stone()),
         stage.light(),
-        &stage.helmet(),
     );
     studio.pen.take(&page)?;
     studio.pen.draw(|pen| paint::bar(pen, &bar))

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Which window is which, on a made-up desktop.
 
 use std::collections::HashSet;
@@ -17,13 +17,13 @@ fn bar() -> Pane {
         program: 9,
         look: Look::Menu,
         kind: "Qt6112QWindowToolSaveBits",
-        ..Pane::new(99, "Lightsuit", (200, 0, 440, 60))
+        ..Pane::new(99, "LightTravel", (200, 0, 440, 60))
     }
 }
 
 /// The one of today.
 fn new_bar() -> Pane {
-    Pane { kind: "QtLightsuitBar", ..bar() }
+    Pane { kind: "QtLightTravelBar", ..bar() }
 }
 
 fn menu(id: isize, area: (i32, i32, i32, i32)) -> Pane {
@@ -47,7 +47,7 @@ fn what_a_picture_of_the_screen_shows() {
     for bar in [bar(), new_bar()] {
         let veil = Pane { program: 7, look: Look::Ghost, ..Pane::new(7, "Screen recorder", WIDE) };
         let glass =
-            Pane { program: 9, look: Look::ClickThrough, kind: "Static", ..Pane::new(8, "Lightsuit glass", WIDE) };
+            Pane { program: 9, look: Look::ClickThrough, kind: "Static", ..Pane::new(8, "LightTravel glass", WIDE) };
         let hidden = Pane { program: 6, ..Pane::new(6, "Hidden", (320, 20, 400, 100)) };
         let front = Pane::new(1, "Front", (300, 0, 640, 200));
         let back = Pane { program: 2, ..Pane::new(2, "Back", WIDE) };
@@ -59,9 +59,9 @@ fn what_a_picture_of_the_screen_shows() {
 }
 
 #[test]
-fn lightsuits_bar_is_never_a_window_to_work_in() {
+fn lighttravels_bar_is_never_a_window_to_work_in() {
     for bar in [bar(), new_bar()] {
-        let code = Pane { look: Look::OwnFrame, ..Pane::new(1, "lightsuit - Visual Studio Code", WIDE) };
+        let code = Pane { look: Look::OwnFrame, ..Pane::new(1, "lighttravel - Visual Studio Code", WIDE) };
         let made = desk([bar, code]);
         assert_eq!(on(&made).window_at(300.0, 30.0), Window(1), "seen past the bar");
         assert_eq!(on(&made).front_app(), Window(1));
@@ -77,13 +77,13 @@ fn everything_of_the_bar_is_ours() {
         of_the_bar(20, "", "#32768"), // the menu of its text field, or of the icon beside the clock
         of_the_bar(21, "", "Qt6112QWindowPopupDropShadowSaveBits"), // the same before 0.6
         new_bar(),
-        of_the_bar(22, "Lightsuit", "QtLightsuitTray"),
-        of_the_bar(23, "Lightsuit Canvas", "Qt6112QWindowToolSaveBits"),
-        of_the_bar(24, "Lightsuit glass", "Static"),
+        of_the_bar(22, "LightTravel", "QtLightTravelTray"),
+        of_the_bar(23, "LightTravel Canvas", "Qt6112QWindowToolSaveBits"),
+        of_the_bar(24, "LightTravel glass", "Static"),
         Pane { kind: "#32768", ..menu(1, WIDE) },
         Pane { kind: "Qt6112QWindowIcon", ..Pane::new(2, "Notes", WIDE) },
-        Pane { kind: "CabinetWClass", ..Pane::new(3, "Lightsuit", WIDE) }, // a folder of that name
-        Pane { kind: "Chrome_WidgetWin_1", ..Pane::new(4, "Lightsuit glass", WIDE) },
+        Pane { kind: "CabinetWClass", ..Pane::new(3, "LightTravel", WIDE) }, // a folder of that name
+        Pane { kind: "Chrome_WidgetWin_1", ..Pane::new(4, "LightTravel glass", WIDE) },
     ]);
     let ours: Vec<_> = made.order().into_iter().filter(|id| on(&made).is_ours(Window(*id))).collect();
     assert_eq!(ours, [20, 21, 99, 22, 23, 24]);
@@ -173,7 +173,7 @@ fn the_app_an_ai_lives_in() {
             one(10, 4, "Explorer.EXE"),
             one(20, 10, "Claude.exe"),
             one(21, 20, "claude.exe"),
-            one(22, 21, "lightsuit-mcp.exe"),
+            one(22, 21, "lighttravel-mcp.exe"),
             one(30, 31, "a.exe"), // Windows gives numbers again, so two can seem to have started each other
             one(31, 30, "b.exe"),
         ]
@@ -219,7 +219,7 @@ fn console_in_front() -> Arc<Made> {
 }
 
 #[test]
-fn windows_wants_an_input_from_lightsuit_first() {
+fn windows_wants_an_input_from_lighttravel_first() {
     let made = console_in_front();
     made.change(1, |page| page.minimized = true);
     on(&made).raise_window(Window(1));

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Questions about drawn pictures, a line for each, and what was seen in them. Version 0.5 (commit c815b32)
 //! gave the same answers, to the last digit.
 
@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::Arc;
 
-use lightsuit_sight::*;
+use lighttravel_sight::*;
 
 mod drawn;
 

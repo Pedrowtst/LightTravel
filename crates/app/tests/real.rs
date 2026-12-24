@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The finished program on a real desktop. It opens windows, so this only runs where nobody is disturbed: CI has to be set.
 
 use std::io::{Read, Write};
@@ -44,8 +44,8 @@ impl Drop for Started {
     }
 }
 
-fn lightsuit(words: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lightsuit"));
+fn lighttravel(words: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lighttravel"));
     command.args(words);
     command
 }
@@ -104,8 +104,8 @@ fn the_matching_game_can_be_played() {
         return;
     }
     let _one = ONE.lock();
-    let out = env::temp_dir().join(format!("lightsuit-pairs-{}.json", std::process::id()));
-    let mut game = Started(lightsuit(&["pairs", "--seconds", "3", "--out", out.to_str().unwrap()]).spawn().unwrap());
+    let out = env::temp_dir().join(format!("lighttravel-pairs-{}.json", std::process::id()));
+    let mut game = Started(lighttravel(&["pairs", "--seconds", "3", "--out", out.to_str().unwrap()]).spawn().unwrap());
     let id = game.0.id();
     let window = until("its window", || windows_of(id).pop());
     // SAFETY: the window is there until the program ends.
@@ -150,10 +150,13 @@ fn only_one_is_open_and_a_newer_one_takes_its_place() {
     }
     let _one = ONE.lock();
     let door = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap(); // a free one
-    let pipe = format!(r"\\.\pipe\lightsuit-app-{}", std::process::id());
+    let pipe = format!(r"\\.\pipe\lighttravel-app-{}", std::process::id());
     let open = || {
-        let mut command = lightsuit(&[]);
-        command.env("LIGHTSUIT_DOOR", door.port().to_string()).env("LIGHTSUIT_PIPE", &pipe).env("GEMINI_API_KEY", "");
+        let mut command = lighttravel(&[]);
+        command
+            .env("LIGHTTRAVEL_DOOR", door.port().to_string())
+            .env("LIGHTTRAVEL_PIPE", &pipe)
+            .env("GEMINI_API_KEY", "");
         Started(command.spawn().unwrap())
     };
     let began = Instant::now();
@@ -175,5 +178,5 @@ fn only_one_is_open_and_a_newer_one_takes_its_place() {
 /// Why something may have gone wrong. In a checkout, the logs are in its own folder.
 fn log() -> String {
     let logs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../logs");
-    fs::read_to_string(logs.join("lightsuit-gui.log")).unwrap_or_default()
+    fs::read_to_string(logs.join("lighttravel.log")).unwrap_or_default()
 }

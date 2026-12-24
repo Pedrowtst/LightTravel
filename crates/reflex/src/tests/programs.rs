@@ -1,14 +1,14 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Programs that an AI writes for one window: what they see, what they may do, and how they end.
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use lightsuit_eyes::Part;
-use lightsuit_hands::No;
-use lightsuit_judge::{Choice, Trouble};
-use lightsuit_script::{Map, Script, Value};
-use lightsuit_windows::Window;
+use lighttravel_eyes::Part;
+use lighttravel_hands::No;
+use lighttravel_judge::{Choice, Trouble};
+use lighttravel_script::{Map, Script, Value};
+use lighttravel_windows::Window;
 use serde_json::json;
 
 use super::made_up::{Made, Oracle, choice, stop_after};
@@ -264,6 +264,20 @@ note(read([0, 0, 100, 50]), numbers(read([0, 0, 100, 50])), [(w.text, w.x) for w
 "##,
     );
     assert_eq!(notes(&played), ["Points: 12 [12] [('Points: 12', 50), ('Level 3', 45)]"]);
+}
+
+#[test]
+fn numbers_are_those_that_stand_there_and_not_those_of_the_place() {
+    // Sonnet 5.6 wrote numbers([50, 128, 135, 162]) for the points of a game, and got 50 for as long as it played.
+    let played = play_in(
+        &with_texts(),
+        r##"
+look()
+note(numbers([0, 0, 100, 50]), numbers((0, 60, 100, 100)), numbers(words()[0]), numbers(words()))
+note(numbers("x1, y22"), numbers(7.5), numbers([1, 2, 3]), numbers([]), numbers([200, 0, 250, 40]))
+"##,
+    );
+    assert_eq!(notes(&played), ["[12] [3] [12] [12, 3]", "[1, 22] [7.5] [1, 2, 3] [] []"]);
 }
 
 #[test]
@@ -587,11 +601,11 @@ fn no_key_stays_down_however_it_ends() {
 }
 
 #[test]
-fn not_even_when_lightsuit_itself_makes_a_mistake() {
+fn not_even_when_lighttravel_itself_makes_a_mistake() {
     let (made, mut how) = (table(), How::default());
     let played = play_as(&made, "memory[1] = 2\nhold(\"left\")\nwait(0.05)\nscroll(\"down\", 13)", &mut how);
     assert_eq!(did(&made), ["hold left", "hold"]);
-    assert_eq!(played.run.trouble, "Lightsuit itself made a mistake in this program, so it ended.");
+    assert_eq!(played.run.trouble, "LightTravel itself made a mistake in this program, so it ended.");
     assert_eq!(how.memory.len(), 1);
 }
 
@@ -647,6 +661,16 @@ fn an_area_in_the_order_of_another_maker() {
         "#16202e from 180,100 to 190,160 (There was one of 60x10 at 130,185. Your area seems to be [top, left, bottom, \
          right], but it has to be [left, top, right, bottom]).",
     );
+}
+
+#[test]
+fn a_large_area_says_nothing_about_how_somebody_counts() {
+    // A game, in which nothing falls yet. Only its button has a colour like that of what will fall.
+    let game = board(json!([{"color": "#1f5fe0", "size": [36, 12], "at": [73, 26]}])); // 1200 x 800 for the AI
+    let text = "look()\nthings(\"#1f7ae0\", near=30, inside=[60, 200, 740, 780])";
+    let played = play_as(&game, text, &mut How { scale: 0.25, ..How::default() });
+    has(&played.afterwards, "so make that area larger, or leave it out");
+    assert!(!played.thousandths, "{}", played.afterwards);
 }
 
 #[test]
@@ -748,7 +772,7 @@ fn notes_stay_short() {
 }
 
 #[test]
-fn an_own_word_goes_before_that_of_lightsuit() {
+fn an_own_word_goes_before_that_of_lighttravel() {
     let script =
         Script::new("def look(): return 1\ndef distance(a, b): return 2\ndef click(x): pass\nlook()\nclick(1)")
             .unwrap();

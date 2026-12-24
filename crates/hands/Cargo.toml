@@ -1,6 +1,6 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit-hands"
+name = "lighttravel-hands"
 description = "The AI's own mouse and keyboard, beside the person's"
 version.workspace = true
 edition.workspace = true
@@ -9,12 +9,12 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-lightsuit-eyes = { path = "../eyes" }
-lightsuit-windows = { path = "../windows" }
+lighttravel-eyes = { path = "../eyes" }
+lighttravel-windows = { path = "../windows" }
 serde_json.workspace = true
 
 [dev-dependencies]
-lightsuit-windows = { path = "../windows", features = ["fake"] }
+lighttravel-windows = { path = "../windows", features = ["fake"] }
 
 [dependencies.windows]
 workspace = true

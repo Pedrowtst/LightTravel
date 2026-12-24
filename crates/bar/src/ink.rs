@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Drawings and answers on the screen, placed beside what they are about, where there is room.
 //!
 //! A scene is one batch of up to twelve marks. Their places come in thousandths of the screen.
@@ -13,7 +13,10 @@ use crate::talk::Item;
 use crate::text::{Fonts, Words};
 
 const MOST: usize = 12;
+const FULL: f64 = 20.0; // of a place with so much on it, somebody reads there. 255 is the most
+const ANSWERS: f64 = 0.05; // how much each pixel counts that an answer is away from the bar
 const ANSWER: u64 = 0; // the number of the mark with the answer, of which there is only one
+const PER_S: f64 = 75.0; // letters that flow out of the pen in a second. It hurries when it has fallen behind
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
@@ -53,22 +56,33 @@ pub struct Mark {
     pub form: Form,
     pub rect: Area,
     pub text: String,
-    pub color: Option<Color>, // one that somebody asked for. Else it is Lightsuit's own light
+    pub color: Option<Color>, // one that somebody asked for. Else it is LightTravel's own light
     pub points: Vec<(f64, f64)>,
     pub started: f64,
     pub until: f64,
     pub note: Option<Area>,
     pub words: Option<Words>,
-    pub seen: f64, // how far its words have appeared
+    pub seen: f64,    // how far its words have appeared
+    pub written: f64, // and how many letters of them the light has written, in units of UTF-16
+}
+
+impl Mark {
+    fn letters(&self) -> f64 {
+        self.text.encode_utf16().count() as f64
+    }
+
+    /// The letter that is being written right now.
+    pub fn pen(&self) -> Option<usize> {
+        (self.words.is_some() && self.written < self.letters()).then_some(self.written as usize)
+    }
 }
 
 pub struct Ink {
     fonts: Rc<Fonts>,
     pub room: Room,
     pub marks: Vec<Mark>,
-    pub paper: Option<Color>,
-    pub ink: Option<Color>,
     pub now: f64,
+    ticked: f64,
     bar: Area, // where the bar is, with some space around it
     answer: String,
     answer_done: bool,
@@ -82,9 +96,8 @@ impl Ink {
             fonts,
             room: Room { width: w, height: h, full: None },
             marks: vec![],
-            paper: None,
-            ink: None,
             now: 0.0,
+            ticked: 0.0,
             bar: Area::new(w / 2.0 - 180.0, 0.0, 360.0, 100.0),
             answer: String::new(),
             answer_done: true,
@@ -97,7 +110,7 @@ impl Ink {
     }
 
     pub fn draw(&mut self, items: &[Item], seconds: f64, replace: bool, bar: Rect, stage: &mut Stage) {
-        self.bar = Area::new(bar.x as f64 - 20.0, bar.y as f64 - 12.0, bar.w as f64 + 40.0, bar.h as f64 + 30.0);
+        self.know(bar);
         if replace {
             self.marks.clear();
         }
@@ -116,6 +129,7 @@ impl Ink {
                 note: None,
                 words: None,
                 seen: 0.0,
+                written: 0.0,
             };
             let (w, h) = self.point(item.w, item.h);
             mark.rect = around(&mark.points).unwrap_or(Area::around(self.point(item.x, item.y), w, h));
@@ -124,6 +138,26 @@ impl Ink {
         let too_many = self.marks.len().saturating_sub(MOST);
         self.marks.drain(..too_many);
         self.lay_out();
+        self.mold(stage);
+    }
+
+    /// Where the bar is. One that is hidden comes back to where it was.
+    fn know(&mut self, bar: Rect) {
+        if bar.w > 0 {
+            self.bar = Area::new(bar.x as f64 - 20.0, bar.y as f64 - 12.0, bar.w as f64 + 40.0, bar.h as f64 + 30.0);
+        }
+    }
+
+    /// An answer hangs on the bar. When a card opens there, it makes room, and afterwards it comes back.
+    pub fn hang_on(&mut self, bar: Rect, stage: &mut Stage) {
+        let before = self.bar;
+        let Some(at) = self.marks.iter().position(|m| m.form == Form::Answer) else { return };
+        self.know(bar);
+        let Some(note) = self.marks[at].note.filter(|_| self.bar != before) else { return };
+        let others = self.marks.iter().filter(|m| m.form != Form::Answer);
+        let avoid: Vec<Area> =
+            std::iter::once(self.bar).chain(others.flat_map(|m| std::iter::once(m.rect).chain(m.note))).collect();
+        self.marks[at].note = Some(self.room.below(note.w, note.h, &avoid));
         self.mold(stage);
     }
 
@@ -143,7 +177,11 @@ impl Ink {
             // A growing answer keeps its lines, so that they do not jump about while it is written.
             let Ok(words) = self.fonts.note(&m.text, limit, !answer) else { continue };
             let (w, h) = (words.width.max(40.0), (words.height + 4.0).min(self.room.height - 80.0));
-            let note = self.room.place(w + 32.0, h + 16.0, &avoid, (!answer).then_some(&m.rect));
+            let (w, h) = (w + 32.0, h + 16.0);
+            let note = match answer {
+                true => self.room.below(w, h, &avoid),
+                false => self.room.place(w, h, &avoid, Some(&m.rect)),
+            };
             avoid.push(note);
             (m.words, m.note) = (Some(words), Some(note));
         }
@@ -162,7 +200,7 @@ impl Ink {
         if let Some(before) = before
             && let Some(mut now) = self.marks.pop()
         {
-            (now.started, now.seen) = (before.started, before.seen);
+            (now.started, now.seen, now.written) = (before.started, before.seen, before.written);
             if let (Some(old), Some(new)) = (before.note, now.note) {
                 now.note = Some(self.keep_place(&old, new));
             }
@@ -179,7 +217,7 @@ impl Ink {
         let fits = frame.contains(&same)
             && !self.bar.meets(&same)
             && self.marks.iter().all(free)
-            && self.room.cost(&same) < 35.0;
+            && self.room.cost(&same) < FULL;
         if fits { same } else { new }
     }
 
@@ -201,20 +239,6 @@ impl Ink {
         stage.cursor.go_home();
     }
 
-    pub fn restyle(&mut self, paper: &str, ink: &str) {
-        if !paper.is_empty() {
-            (self.paper, self.ink) = (Color::named(paper), Color::named(ink));
-        } else if !ink.is_empty() {
-            self.ink = Color::named(ink);
-        }
-        for m in &mut self.marks {
-            m.until = self.now + 16.0;
-            if let Some(color) = Color::named(paper) {
-                m.color = Some(color);
-            }
-        }
-    }
-
     /// The display has another size now.
     pub fn follow(&mut self, screen: Rect, stage: &mut Stage) {
         (self.room.width, self.room.height) = (screen.w as f64, screen.h as f64);
@@ -227,9 +251,12 @@ impl Ink {
         let mut molded = vec![];
         for m in &self.marks {
             let ring = (m.form.is_around() && m.color.is_none()).then(|| ring(m, k));
-            let card = m.note.filter(|_| self.paper.is_none());
-            let card =
-                card.map(|note| Place { x: note.center().0 * k, y: note.center().1 * k, w: note.w * k, h: note.h * k });
+            let card = m.note.map(|note| Place {
+                x: note.center().0 * k,
+                y: note.center().1 * k,
+                w: note.w * k,
+                h: note.h * k,
+            });
             if ring.is_none() && card.is_none() {
                 continue;
             }
@@ -268,11 +295,16 @@ impl Ink {
                 m.seen = m.seen.max((card[Opacity] * (card.arrived() - 0.80) / 0.16).min(1.0));
             }
         }
+        let passed = (self.now - std::mem::replace(&mut self.ticked, self.now)).clamp(0.0, 0.1);
+        for m in self.marks.iter_mut().filter(|m| m.seen > 0.2) {
+            let all = m.letters();
+            m.written = (m.written + passed * PER_S.max(3.0 * (all - m.written))).min(all);
+        }
     }
 
     /// Whether something here appears or fades right now.
     pub fn moving(&self) -> bool {
-        self.marks.iter().any(|m| self.now - m.started < 0.9 || m.until - self.now < 0.35)
+        self.marks.iter().any(|m| self.now - m.started < 0.9 || m.until - self.now < 0.35 || m.pen().is_some())
     }
 
     /// When the next one begins to fade.
@@ -371,9 +403,26 @@ impl Room {
         self.cost(&Area::new(middle - 8.0, top, 16.0, bottom - top))
     }
 
+    /// An answer belongs to the bar, where the person looks and writes. So it comes right below, unless there is much to
+    /// read or something else already. The bar is the first thing to avoid.
+    fn below(&self, w: f64, h: f64, avoid: &[Area]) -> Area {
+        let bar = &avoid[0];
+        let here = Area::new(bar.center().0 - w / 2.0, bar.bottom(), w, h);
+        let is_free = avoid[1..].iter().all(|other| !here.meets(other)) && self.cost(&here) < FULL;
+        if is_free { here } else { self.find(w, h, avoid, here.center(), ANSWERS, |_| 0.0) }
+    }
+
     /// The nearest free room first, and never over a thing if there is any other place.
     pub fn place(&self, w: f64, h: f64, avoid: &[Area], thing: Option<&Area>) -> Area {
-        let target = thing.map_or((self.width * 0.61, self.height * 0.64), |t| t.center());
+        match thing {
+            Some(thing) => self.find(w, h, avoid, thing.center(), 0.11, |here| 0.4 * self.way(thing, here)),
+            None => self.find(w, h, avoid, (self.width * 0.61, self.height * 0.64), 0.035, |_| 0.0),
+        }
+    }
+
+    /// Where the least is covered. near and far: where it should be, and how much each pixel from there counts. A place full
+    /// of text counts up to 255.
+    fn find(&self, w: f64, h: f64, avoid: &[Area], near: (f64, f64), far: f64, besides: impl Fn(&Area) -> f64) -> Area {
         let taken: Vec<Area> = avoid.iter().map(|a| a.grown(12.0)).collect();
         let last_x = ((self.width - w - 12.0) as i32).max(12);
         let last_y = ((self.height - h - 40.0) as i32).max(12);
@@ -393,11 +442,8 @@ impl Room {
                     continue;
                 }
                 let (cx, cy) = here.center();
-                let far = (cx - target.0).hypot(cy - target.1);
-                let score = overlap
-                    + far * if thing.is_some() { 0.11 } else { 0.035 }
-                    + self.cost(&here)
-                    + thing.map_or(0.0, |thing| 0.4 * self.way(thing, &here));
+                let way = (cx - near.0).hypot(cy - near.1);
+                let score = overlap + way * far + self.cost(&here) + besides(&here);
                 if score < best {
                     (best, found) = (score, here);
                 }
@@ -491,7 +537,15 @@ mod tests {
         assert_eq!(ink.marks[0].text, "The file is here. It lies beside the others, in the folder for this year.");
         let grown = ink.marks[0].note.unwrap();
         assert!(grown.w > first.w && (grown.center().0 - first.center().0).abs() < 1.0);
+        assert_eq!((grown.y, grown.center().0.round()), (78.0, 768.0), "right below the bar");
         assert_eq!(stage.notes.len(), 1, "still the same card");
+        // A card opens in the bar, and is gone again.
+        ink.hang_on(Rect::new(568, 12, 400, 180), &mut stage);
+        assert_eq!(ink.marks[0].note.unwrap(), Area { y: 210.0, ..grown });
+        ink.hang_on(Rect::default(), &mut stage);
+        assert_eq!(ink.marks[0].note.unwrap().y, 210.0, "without a bar it stays");
+        ink.hang_on(bar, &mut stage);
+        assert_eq!(ink.marks[0].note.unwrap(), grown);
         ink.finish_answer();
         ink.append_answer("Another one", bar, &mut stage);
         assert_eq!(ink.marks[0].text, "Another one");
@@ -500,8 +554,26 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_covers_nothing_that_somebody_reads() {
+        let (mut ink, mut stage) = ink(1536, 864);
+        let bar = Rect::new(608, 12, 320, 48);
+        // A page with text in the middle, and nothing on its right.
+        let page: Vec<u8> = (0..COLUMNS * ROWS).map(|i| if i % COLUMNS < 60 { 140 } else { 0 }).collect();
+        ink.room.load(&encode(&page));
+        ink.append_answer("Canberra, and not Sydney.", bar, &mut stage);
+        let note = ink.marks[0].note.unwrap();
+        assert!(note.x >= 1536.0 * 60.0 / 96.0 - 1.0 && note.y < 200.0, "beside the text, and near the bar: {note:?}");
+        assert!(ink.room.cost(&note) < 1.0);
+        // On an empty one it is right below.
+        ink.clear_answer(&mut stage);
+        ink.room.load(&encode(&[0; COLUMNS * ROWS]));
+        ink.append_answer("Canberra, and not Sydney.", bar, &mut stage);
+        assert_eq!(ink.marks[0].note.unwrap().y, 78.0);
+    }
+
+    #[test]
     fn it_reads_base64() {
-        for text in ["", "a", "ab", "abc", "Lightsuit!"] {
+        for text in ["", "a", "ab", "abc", "LightTravel!"] {
             assert_eq!(decode(&encode(text.as_bytes())).unwrap(), text.as_bytes());
         }
         assert_eq!(decode("Zm9v*"), None);

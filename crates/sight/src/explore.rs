@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What moves when: how to get to know something that nobody has explained.
 //!
 //! Whoever sees a game for the first time presses each key once and watches what happens. An AI that sees a picture now

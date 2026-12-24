@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Where this program is, and where Lightsuit keeps what belongs to the person.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Where this program is, and where LightTravel keeps what belongs to the person.
 
 use std::path::{Path, PathBuf};
 use std::{env, fs};
@@ -25,7 +25,7 @@ pub fn beside(name: &str) -> PathBuf {
     here().with_file_name(name)
 }
 
-/// The settings, the key and the logs. They outlive an update, so an installed Lightsuit has them beside its versions.
+/// The settings, the key and the logs. They outlive an update, so an installed LightTravel has them beside its versions.
 pub fn data() -> PathBuf {
     data_of(&here())
 }
@@ -47,13 +47,13 @@ mod tests {
 
     #[test]
     fn what_belongs_to_the_person_lies_beside_the_versions() {
-        let home = env::temp_dir().join(format!("lightsuit-place-{}", std::process::id()));
+        let home = env::temp_dir().join(format!("lighttravel-place-{}", std::process::id()));
         let own = home.join("versions").join("0.6.0");
-        let program = own.join("lightsuit-mcp.exe");
+        let program = own.join("lighttravel-mcp.exe");
         assert_eq!(data_of(&program), own, "a folder that is only called like that");
         fs::create_dir_all(home.join("data")).unwrap();
         assert_eq!(data_of(&program), home.join("data"));
-        assert_eq!(data_of(&home.join("target").join("release").join("lightsuit-mcp.exe")), home);
+        assert_eq!(data_of(&home.join("target").join("release").join("lighttravel-mcp.exe")), home);
         fs::remove_dir(home.join("data")).unwrap();
         fs::remove_dir(&home).unwrap();
     }

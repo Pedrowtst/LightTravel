@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Installs, updates and removes Lightsuit: `lightsuit update [--check | --back]` and `lightsuit remove`.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Installs, updates and removes LightTravel: `lighttravel update [--check | --back]` and `lighttravel remove`.
 //!
 //! Every version has a folder of its own under "versions". A new one is laid out and tries itself out beside the one in use.
 //! Only then does "current", which every shortcut and every AI app goes through, lead to it. So an update never touches
@@ -14,9 +14,9 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant, SystemTime};
 use std::{env, io, thread};
 
-use lightsuit_bar::talk::{Command, Event, News};
-use lightsuit_settings::{PAGE, place};
-use lightsuit_web::Client;
+use lighttravel_bar::talk::{Command, Event, News};
+use lighttravel_settings::{PAGE, place};
+use lighttravel_web::Client;
 use serde::Deserialize;
 
 use crate::connect::Places;
@@ -24,14 +24,14 @@ use crate::door::{door, make_room};
 use crate::json::Json;
 use crate::{Bar, Tell, Trouble, sys, zip};
 
-const LISTED: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Lightsuit";
+const LISTED: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\LightTravel";
 const OURS: [&str; 3] = ["versions", "data", "update.lock"]; // all that is ever deleted
 const LARGEST: usize = 80_000_000;
 /// All of a version. Shortcuts and the settings of AI apps lead to the two programs, so their names never change.
 const PARTS: [&str; 8] = [
-    "lightsuit.exe",
-    "lightsuit-mcp.exe",
-    "assets/lightsuit.ico",
+    "lighttravel.exe",
+    "lighttravel-mcp.exe",
+    "assets/lighttravel.ico",
     "LICENSE",
     "NOTICE",
     "README.md",
@@ -67,7 +67,7 @@ pub fn version_in(folder: &Path) -> Result<String, Trouble> {
     let version = fs::read_to_string(folder.join("version.txt")).unwrap_or_default().trim().to_string();
     is_version(&version)
         .then_some(version)
-        .ok_or_else(|| Trouble(format!("There is no Lightsuit in {}.", folder.display())))
+        .ok_or_else(|| Trouble(format!("There is no LightTravel in {}.", folder.display())))
 }
 
 // --- what is new ----------------------------------------------------------------------------
@@ -75,7 +75,7 @@ pub fn version_in(folder: &Path) -> Result<String, Trouble> {
 /// Nothing when it broke off. Of something larger than that comes a little more than that.
 fn get(url: &str, seconds: u64, most: usize) -> Result<Option<(u16, Vec<u8>)>, Trouble> {
     if !(url.starts_with("https://") || url.starts_with("http://127.0.0.1:")) {
-        return Err(Trouble::new("Lightsuit only downloads over a safe connection."));
+        return Err(Trouble::new("LightTravel only downloads over a safe connection."));
     }
     let mut came = vec![];
     let done = Client::new("", &[], Duration::from_secs(seconds)).download(url, &mut |part| {
@@ -92,8 +92,8 @@ fn is_there(status: u16) -> bool {
 /// The newest version there is. GitHub is asked for one small file and told nothing.
 pub fn newest() -> Result<Release, Trouble> {
     let address =
-        env::var("LIGHTSUIT_NEWEST").unwrap_or_else(|_| format!("{PAGE}/releases/latest/download/latest.json"));
-    let out_of_reach = Trouble::new("Lightsuit could not reach GitHub to look for a new version.");
+        env::var("LIGHTTRAVEL_NEWEST").unwrap_or_else(|_| format!("{PAGE}/releases/latest/download/latest.json"));
+    let out_of_reach = Trouble::new("LightTravel could not reach GitHub to look for a new version.");
     let (status, said) = get(&address, 15, 20_000)?.ok_or(out_of_reach.clone())?;
     if !is_there(status) {
         return Err(Trouble(format!("GitHub did not have an answer ({status}). Try again later.")));
@@ -111,11 +111,11 @@ pub fn newest() -> Result<Release, Trouble> {
 
 /// The unpacked new version. A download that is not what was promised is never opened.
 fn fetch(release: &Release, into: &Path, tell: Tell) -> Result<PathBuf, Trouble> {
-    tell(&format!("Downloading Lightsuit {}", release.version));
+    tell(&format!("Downloading LightTravel {}", release.version));
     let came = get(&release.url, 60, LARGEST)?.filter(|(status, _)| is_there(*status));
     let (_, data) = came.ok_or(Trouble::new("The download broke off. Try again."))?;
     if data.len() > LARGEST {
-        return Err(Trouble::new("The download is far too large to be Lightsuit."));
+        return Err(Trouble::new("The download is far too large to be LightTravel."));
     }
     if !sys::fingerprint(&data).is_ok_and(|sum| sum == release.sha256) {
         return Err(Trouble::new("The download arrived damaged, so it was thrown away. Try again."));
@@ -124,9 +124,9 @@ fn fetch(release: &Release, into: &Path, tell: Tell) -> Result<PathBuf, Trouble>
     let mut folders = vec![];
     if zip::unpack(&data, &new).is_ok() {
         folders = fs::read_dir(new).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
-        folders.retain(|folder| folder.join("lightsuit.exe").is_file());
+        folders.retain(|folder| folder.join("lighttravel.exe").is_file());
     }
-    folders.pop().filter(|_| folders.is_empty()).ok_or(Trouble::new("The download is not a Lightsuit package."))
+    folders.pop().filter(|_| folders.is_empty()).ok_or(Trouble::new("The download is not a LightTravel package."))
 }
 
 // --- getting it ready -----------------------------------------------------------------------
@@ -137,8 +137,8 @@ fn alone(home: &Path) -> Result<File, Trouble> {
         fs::create_dir_all(home)?;
         OpenOptions::new().read(true).append(true).create(true).open(home.join("update.lock"))
     };
-    let lock = open().map_err(|why| Trouble(format!("Lightsuit cannot be set up in {}: {why}", home.display())))?;
-    lock.try_lock().map_err(|_| Trouble::new("Another update of Lightsuit is already running."))?;
+    let lock = open().map_err(|why| Trouble(format!("LightTravel cannot be set up in {}: {why}", home.display())))?;
+    lock.try_lock().map_err(|_| Trouble::new("Another update of LightTravel is already running."))?;
     Ok(lock)
 }
 
@@ -193,12 +193,12 @@ fn lay_out(source: &Path, folder: &Path) -> io::Result<()> {
 
 /// Runs inside a new version before anybody uses it: is every part of it there, and does it start?
 fn try_out() -> Result<(), Trouble> {
-    if !place::program().join("assets").join("lightsuit.ico").is_file() {
+    if !place::program().join("assets").join("lighttravel.ico").is_file() {
         return Err(Trouble::new("The pictures are missing."));
     }
     // It is there before any AI app looks for it, because some see only a private copy of what they add.
     host_key(&place::data()).map_err(|why| Trouble(format!("The key for AI apps cannot be written: {why}")))?;
-    let connector = env::current_exe().unwrap_or_default().with_file_name("lightsuit-mcp.exe");
+    let connector = env::current_exe().unwrap_or_default().with_file_name("lighttravel-mcp.exe");
     let hello = br#"{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "try"}}}"#;
     let ask = || -> io::Result<Vec<u8>> {
         let mut child = sys::quietly(&connector).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
@@ -209,7 +209,7 @@ fn try_out() -> Result<(), Trouble> {
     };
     let said = ask().map_err(|why| Trouble(format!("The part for AI apps does not start: {why}")))?;
     let name = Json::read(&said).and_then(|said| said.get("result")?.get("serverInfo")?.get("name")).map(Json::text);
-    if name.as_deref() == Some("lightsuit") {
+    if name.as_deref() == Some("lighttravel") {
         return Ok(());
     }
     Err(Trouble(format!("The part for AI apps makes no sense: {}", String::from_utf8_lossy(&said))))
@@ -232,7 +232,7 @@ fn put(source: &Path, home: &Path, tell: Tell) -> Result<String, Trouble> {
     let folder = home.join("versions").join(&version);
     if in_use(home) != version && folder.exists() && !clear(&folder) {
         return Err(Trouble::new(
-            "That version still runs. Quit Lightsuit and the AI apps that use it, and try again.",
+            "That version still runs. Quit LightTravel and the AI apps that use it, and try again.",
         ));
     }
     let log = home.join("data").join("logs").join("update.log");
@@ -242,7 +242,7 @@ fn put(source: &Path, home: &Path, tell: Tell) -> Result<String, Trouble> {
         Trouble(format!("The new version could not be prepared. See {}.", log.display()))
     })?;
     tell("Trying it out");
-    let program = folder.join("lightsuit.exe");
+    let program = folder.join("lighttravel.exe");
     let tried = run(&program, &["update".as_ref(), "--try".as_ref()], home, &log, 240);
     if !tried.is_ok_and(|(went_well, said)| went_well && said == version) {
         return Err(Trouble(format!("The new version does not start here. See {}.", log.display())));
@@ -253,33 +253,33 @@ fn put(source: &Path, home: &Path, tell: Tell) -> Result<String, Trouble> {
     Ok(version)
 }
 
-/// What "Install Lightsuit" does.
+/// What "Install LightTravel" does.
 fn install(source: &Path, tell: Tell) -> Result<(), Trouble> {
     if sys::build() < 19_041 {
-        return Err(Trouble::new("Lightsuit needs Windows 10 from May 2020 or newer."));
+        return Err(Trouble::new("LightTravel needs Windows 10 from May 2020 or newer."));
     }
-    let folder = env::var_os("LIGHTSUIT_FOLDER").filter(|folder| !folder.is_empty()).map(PathBuf::from);
-    let home = folder.unwrap_or_else(|| Places::here().local.join("Programs").join("Lightsuit"));
+    let folder = env::var_os("LIGHTTRAVEL_FOLDER").filter(|folder| !folder.is_empty()).map(PathBuf::from);
+    let home = folder.unwrap_or_else(|| Places::here().local.join("Programs").join("LightTravel"));
     let home = std::path::absolute(&home).unwrap_or(home);
     let before = in_use(&home);
     let version = put(source, &home, tell)?;
     if !is_portable() {
         let what = sys::Shortcut {
-            program: &home.join("current").join("lightsuit.exe"),
+            program: &home.join("current").join("lighttravel.exe"),
             folder: &home,
-            icon: &home.join("current").join("assets").join("lightsuit.ico"),
-            about: "Any AI puts it on and works on your computer while you watch",
+            icon: &home.join("current").join("assets").join("lighttravel.ico"),
+            about: "Say it, and watch it happen on your desktop",
         };
         sys::write_shortcuts(&shortcuts(), &what);
         start(&home, !before.is_empty());
     }
-    tell(&format!("Lightsuit {version} is ready. You find it in the Start menu."));
+    tell(&format!("LightTravel {version} is ready. You find it in the Start menu."));
     Ok(())
 }
 
 /// Everything stays inside one folder, so nothing outside knows of it.
 fn is_portable() -> bool {
-    env::var("LIGHTSUIT_PORTABLE").is_ok_and(|text| !text.is_empty())
+    env::var("LIGHTTRAVEL_PORTABLE").is_ok_and(|text| !text.is_empty())
 }
 
 /// The version that "current" leads to.
@@ -295,7 +295,7 @@ fn lead_to(home: &Path, version: &str) -> Result<(), Trouble> {
     let before = in_use(home);
     sys::lead(&home.join("current"), &home.join("versions").join(version)).map_err(|_| {
         let place = home.display();
-        Trouble(format!("Lightsuit cannot be set up in {place}. Choose a folder on this computer's own drive."))
+        Trouble(format!("LightTravel cannot be set up in {place}. Choose a folder on this computer's own drive."))
     })?;
     if !before.is_empty() && before != version {
         let _ = fs::write(home.join("data").join("before"), before);
@@ -306,7 +306,7 @@ fn lead_to(home: &Path, version: &str) -> Result<(), Trouble> {
 /// Returns to the version from before the last update.
 fn back(home: &Path) -> Result<String, Trouble> {
     let version = before(home);
-    if !is_version(&version) || !home.join("versions").join(&version).join("lightsuit.exe").is_file() {
+    if !is_version(&version) || !home.join("versions").join(&version).join("lighttravel.exe").is_file() {
         return Err(Trouble::new("There is no earlier version to go back to."));
     }
     lead_to(home, &version)?;
@@ -350,7 +350,7 @@ fn update(home: &Path, tell: Tell) -> Result<Option<String>, Trouble> {
     }
     tell("Getting it ready. You can go on working.");
     let words = ["update".as_ref(), "--put".as_ref(), source.as_os_str(), "--home".as_ref(), home.as_os_str()];
-    let done = run(&source.join("lightsuit.exe"), &words, home, &place.0.join("said.txt"), 2400);
+    let done = run(&source.join("lighttravel.exe"), &words, home, &place.0.join("said.txt"), 2400);
     match done {
         Ok((true, _)) => Ok(Some(release.version)),
         Ok((false, said)) if !said.is_empty() => Err(Trouble(said.lines().last().unwrap_or_default().into())),
@@ -364,7 +364,7 @@ struct Passing(PathBuf);
 impl Passing {
     fn new() -> Option<Passing> {
         let name: String = sys::random::<6>().ok()?.iter().map(|byte| format!("{byte:02x}")).collect();
-        let folder = env::temp_dir().join(format!("lightsuit-{name}"));
+        let folder = env::temp_dir().join(format!("lighttravel-{name}"));
         fs::create_dir(&folder).ok()?;
         Some(Passing(folder))
     }
@@ -383,10 +383,10 @@ fn list(home: &Path, version: &str) {
     if is_portable() {
         return;
     }
-    let icon = home.join("current").join("assets").join("lightsuit.ico");
-    let remove = format!("\"{}\" remove", home.join("current").join("lightsuit.exe").display());
+    let icon = home.join("current").join("assets").join("lighttravel.ico");
+    let remove = format!("\"{}\" remove", home.join("current").join("lighttravel.exe").display());
     for (name, value) in [
-        ("DisplayName", "Lightsuit"),
+        ("DisplayName", "LightTravel"),
         ("DisplayVersion", version),
         ("Publisher", "Pedrowtst"),
         ("DisplayIcon", &icon.display().to_string()),
@@ -401,7 +401,7 @@ fn list(home: &Path, version: &str) {
 }
 
 fn shortcuts() -> Vec<PathBuf> {
-    sys::shortcut_folders().into_iter().map(|folder| folder.join("Lightsuit.lnk")).collect()
+    sys::shortcut_folders().into_iter().map(|folder| folder.join("LightTravel.lnk")).collect()
 }
 
 /// Whether a file names this folder, in one of the ways in which Windows writes letters down.
@@ -416,9 +416,9 @@ fn names(file: &Path, folder: &Path) -> bool {
     [narrow.to_lowercase(), wide(0), wide(1)].iter().any(|text| text.contains(&folder))
 }
 
-/// Takes Lightsuit off this computer, with its settings and its entries in the AI apps.
+/// Takes LightTravel off this computer, with its settings and its entries in the AI apps.
 ///
-/// Only what Lightsuit has made itself is deleted, and its folder only once that is empty.
+/// Only what LightTravel has made itself is deleted, and its folder only once that is empty.
 fn remove(home: &Path, places: &Places, tell: Tell) -> Result<(), Trouble> {
     for app in places.apps().into_iter().filter(|app| app.is_connected()) {
         match app.disconnect() {
@@ -450,7 +450,7 @@ fn remove(home: &Path, places: &Places, tell: Tell) -> Result<(), Trouble> {
     let words = ["powershell", "-NoProfile", "-NonInteractive", "-Command", &after].map(OsStr::new);
     let own = std::process::id().to_string();
     let _ = sys::start(&words, &env::temp_dir(), &[("LS_ME", own.as_ref()), ("LS_HOME", home.as_os_str())]);
-    tell("Lightsuit is gone. AI apps notice when they are opened again.");
+    tell("LightTravel is gone. AI apps notice when they are opened again.");
     Ok(())
 }
 
@@ -547,7 +547,7 @@ impl Updates {
         self.bar.send(Command::News { state, version: version.into(), note: note.into() });
     }
 
-    /// However often Lightsuit starts: when it has looked is written down.
+    /// However often LightTravel starts: when it has looked is written down.
     fn next(&self) -> Duration {
         let looked = fs::metadata(self.data.join("update-looked")).and_then(|file| file.modified());
         let ago = looked.map_or(EVERY, |looked| SystemTime::now().duration_since(looked).unwrap_or_default());
@@ -603,21 +603,21 @@ impl Updates {
 }
 
 fn start(home: &Path, updated: bool) {
-    let program = home.join("current").join("lightsuit.exe");
+    let program = home.join("current").join("lighttravel.exe");
     let words = [program.as_os_str(), OsStr::new("--updated")];
     let _ = sys::start(&words[..1 + usize::from(updated)], home, &[]);
 }
 
 // --- from a command line --------------------------------------------------------------------
 
-const HELP: &str = "usage: lightsuit update [--check | --back]
+const HELP: &str = "usage: lighttravel update [--check | --back]
 
-Bring Lightsuit up to date.
+Bring LightTravel up to date.
 
   --check  only say whether there is a newer version
   --back   return to the version from before the last update";
 
-/// lightsuit update [--check | --back], lightsuit remove
+/// lighttravel update [--check | --back], lighttravel remove
 pub fn main(words: &[String], version: &str, say: Tell) -> u8 {
     let (mut what, mut source, mut home, mut rest) = ("", None, None, words.iter());
     while let Some(word) = rest.next() {
@@ -630,7 +630,7 @@ pub fn main(words: &[String], version: &str, say: Tell) -> u8 {
                 return 0;
             }
             _ => {
-                say(&format!("{HELP}\n\nlightsuit update: error: not together, or not known: {word}"));
+                say(&format!("{HELP}\n\nlighttravel update: error: not together, or not known: {word}"));
                 return 2;
             }
         }
@@ -653,26 +653,26 @@ fn go(what: &str, source: Option<PathBuf>, home: Option<PathBuf>, version: &str,
         "--put" => {
             // What an older version asks for.
             let (Some(source), Some(home)) = (source, home) else { return Ok(2) };
-            say(&format!("Lightsuit {} is ready.", put(&source, &home, say)?));
+            say(&format!("LightTravel {} is ready.", put(&source, &home, say)?));
         }
         "--install" => install(env::current_exe().unwrap_or_default().parent().unwrap_or(Path::new("")), say)?,
         "--check" => {
             let release = newest()?;
             if order(&release.version) > order(version) {
-                say(&format!("Lightsuit {} is out, this is {version}. {}", release.version, release.page));
+                say(&format!("LightTravel {} is out, this is {version}. {}", release.version, release.page));
             } else {
-                say(&format!("Lightsuit {version} is the newest version."));
+                say(&format!("LightTravel {version} is the newest version."));
             }
         }
         _ if !place::is_installed() => {
             say(&format!(
-                "This Lightsuit runs from its source code. Bring it up to date with: git pull, then cargo build --release.\n\
+                "This LightTravel runs from its source code. Bring it up to date with: git pull, then cargo build --release.\n\
                  The finished app, which updates itself: {PAGE}/releases/latest"
             ));
             return Ok(1);
         }
         "--remove" => {
-            let what = format!("This removes Lightsuit, its settings and its logs from {}.", place::home().display());
+            let what = format!("This removes LightTravel, its settings and its logs from {}.", place::home().display());
             if !sure(&what, say) {
                 say("Nothing has changed.");
                 return Ok(1);
@@ -684,10 +684,10 @@ fn go(what: &str, source: Option<PathBuf>, home: Option<PathBuf>, version: &str,
             match done {
                 Some(done) => {
                     say(&format!(
-                        "Lightsuit {done} is ready. Open it again to use it. AI apps use it after their next start."
+                        "LightTravel {done} is ready. Open it again to use it. AI apps use it after their next start."
                     ));
                 }
-                None => say(&format!("Lightsuit {version} is the newest version.")),
+                None => say(&format!("LightTravel {version} is the newest version.")),
             }
         }
     }
@@ -817,7 +817,7 @@ mod tests {
     }
 
     #[test]
-    fn it_stops_looking_when_lightsuit_closes() {
+    fn it_stops_looking_when_lighttravel_closes() {
         let test = Test::new();
         let updates = test.updates(true, || true);
         updates.watch();
@@ -885,7 +885,7 @@ mod tests {
 
     #[test]
     fn what_it_downloads_from() {
-        let why = Trouble::new("Lightsuit only downloads over a safe connection.");
+        let why = Trouble::new("LightTravel only downloads over a safe connection.");
         for address in
             ["http://example.com/latest.json", "ftp://127.0.0.1/x", "file:///C:/x", "http://127.0.0.1.example.com/"]
         {
@@ -901,14 +901,14 @@ mod tests {
     #[test]
     fn it_finds_its_own_shortcuts() {
         let folder = Folder::new();
-        let home = Path::new(r"C:\Users\José\AppData\Local\Programs\Lightsuit");
-        let text = r"xC:\Users\JOSÉ\AppData\Local\Programs\Lightsuit\current\data";
+        let home = Path::new(r"C:\Users\José\AppData\Local\Programs\LightTravel");
+        let text = r"xC:\Users\JOSÉ\AppData\Local\Programs\LightTravel\current\data";
         let wide = |text: &str| text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
         for (data, own) in [
             (wide(text), true),
             ([vec![1], wide(text)].concat(), true),
             (text.chars().map(|c| c as u8).collect(), true),
-            (wide(r"C:\Program Files\Lightsuit"), false),
+            (wide(r"C:\Program Files\LightTravel"), false),
             (vec![], false),
         ] {
             assert_eq!(names(&folder.put("x.lnk", data), home), own);

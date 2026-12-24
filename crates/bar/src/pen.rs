@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Draws words, buttons and strokes onto the picture that already has the glass on it. All places
 //! and sizes are in the units of the desktop.
 
@@ -14,13 +14,14 @@ use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGISurface};
 use windows::core::{Interface, Result};
 
 use crate::area::Area;
-use crate::color::{BLACK, Color};
+use crate::color::{BLACK, Color, NIGHT, WHITE};
 use crate::text::Words;
 
 pub struct Pen {
     factory: ID2D1Factory1,
     context: ID2D1DeviceContext,
     brush: ID2D1SolidColorBrush,
+    gleams: [ID2D1LinearGradientBrush; 2], // over dark words, and over light ones
     round: ID2D1StrokeStyle,
     letters: [IDWriteRenderingParams; 2], // how small and how large ones are smoothed
     scale: f64,
@@ -45,6 +46,20 @@ impl Pen {
             // Glass is no paper of one colour, so the edges of letters cannot be coloured to look sharper.
             context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let brush = context.CreateSolidColorBrush(&color_of(BLACK), None)?;
+            let gleam = |color: Color| {
+                let stop = |position, a| D2D1_GRADIENT_STOP { position, color: color_of(color.at(a)) };
+                let stops = [stop(0.0, 0.70), stop(0.5, 1.0), stop(1.0, 0.70)];
+                let stops = context.CreateGradientStopCollection(
+                    &stops,
+                    D2D1_COLOR_SPACE_SRGB,
+                    D2D1_COLOR_SPACE_SRGB,
+                    D2D1_BUFFER_PRECISION_8BPC_UNORM,
+                    D2D1_EXTEND_MODE_CLAMP,
+                    D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
+                )?;
+                context.CreateLinearGradientBrush(&Default::default(), None, &stops)
+            };
+            let gleams = [gleam(NIGHT)?, gleam(WHITE)?];
             let round = factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&round, None)?;
             // The grey of the edges as it comes, not made stronger for black on white. So it looks the same on
             // dark and on light glass.
@@ -54,7 +69,7 @@ impl Pen {
                 writer.CreateCustomRenderingParams(1.0, 0.0, 0.0, 0.0, flat, mode, DWRITE_GRID_FIT_MODE_DEFAULT)?.cast()
             };
             let letters = [how(DWRITE_RENDERING_MODE1_NATURAL)?, how(DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC)?];
-            Ok(Pen { factory, context, brush, round, letters, scale })
+            Ok(Pen { factory, context, brush, gleams, round, letters, scale })
         }
     }
 
@@ -176,15 +191,24 @@ impl Pen {
     }
 
     pub fn words(&self, words: &Words, at: (f64, f64), color: Color) {
+        unsafe { self.brush.SetColor(&color_of(color)) };
+        self.words_with(words, at, &self.brush);
+    }
+
+    /// Words in a quieter colour, but for a gleam around this x.
+    pub fn gleaming(&self, words: &Words, at: (f64, f64), color: Color, x: f64) {
+        let brush = &self.gleams[usize::from(color.lightness() > 0.5)];
         unsafe {
-            self.brush.SetColor(&color_of(color));
+            brush.SetStartPoint(point_of((x - 46.0, at.1)));
+            brush.SetEndPoint(point_of((x + 46.0, at.1 + 14.0)));
+        }
+        self.words_with(words, at, brush);
+    }
+
+    fn words_with(&self, words: &Words, at: (f64, f64), brush: &ID2D1Brush) {
+        unsafe {
             self.context.SetTextRenderingParams(&self.letters[words.large as usize]);
-            self.context.DrawTextLayout(
-                point_of(at),
-                &words.layout,
-                &self.brush,
-                D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
-            );
+            self.context.DrawTextLayout(point_of(at), &words.layout, brush, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
         }
     }
 }

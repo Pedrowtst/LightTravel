@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The connector as AI apps have it: a program of its own that speaks over its input and its output, and starts a host
 //! once one is needed. The host here is made up. It answers with what it has got, where a real one uses the computer.
 #![cfg(windows)]
@@ -33,14 +33,14 @@ fn locked<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lightsuit-mcp");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_lighttravel-mcp");
 const PATIENCE: Duration = Duration::from_secs(30); // with a computer that is busy
-const DATA: &str = "LIGHTSUIT_TEST_DATA"; // where the made-up host writes down that it has started
-const HOW: &str = "LIGHTSUIT_TEST_HOST"; // what is wrong with it
+const DATA: &str = "LIGHTTRAVEL_TEST_DATA"; // where the made-up host writes down that it has started
+const HOW: &str = "LIGHTTRAVEL_TEST_HOST"; // what is wrong with it
 
 // --- the host -------------------------------------------------------------------------------------------------------
 
-/// In a process of its own, because LIGHTSUIT_HOST names this one in the other tests.
+/// In a process of its own, because LIGHTTRAVEL_HOST names this one in the other tests.
 #[test]
 fn made_up_host() {
     let Some(data) = env::var_os(DATA).map(PathBuf::from) else { return };
@@ -103,7 +103,7 @@ fn talk(pipe: &Arc<Pipe>, key: &[u8], cancelled: &Arc<AtomicUsize>) -> windows::
 
 // --- the apps -------------------------------------------------------------------------------------------------------
 
-/// Like an installed Lightsuit, where "current" leads to the folder of a version.
+/// Like an installed LightTravel, where "current" leads to the folder of a version.
 struct Home {
     folder: PathBuf,
     program: PathBuf,
@@ -114,18 +114,18 @@ impl Home {
     fn new() -> Home {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let number = format!("{}-{}", process::id(), COUNT.fetch_add(1, SeqCst));
-        let folder = env::temp_dir().join(format!("lightsuit connector {number}"));
+        let folder = env::temp_dir().join(format!("lighttravel connector {number}"));
         let version = folder.join(r"versions\0.6.0");
-        let itself = version.join("lightsuit-mcp.exe");
+        let itself = version.join("lighttravel-mcp.exe");
         fs::create_dir_all(version).unwrap();
         fs::create_dir_all(folder.join("data")).unwrap();
         fs::copy(PROGRAM, &itself).unwrap();
         let mut link = Command::new("cmd");
         link.args(["/c", "mklink", "/J", "current", r"versions\0.6.0"]).current_dir(&folder).output().unwrap();
-        let through = folder.join(r"current\lightsuit-mcp.exe");
+        let through = folder.join(r"current\lighttravel-mcp.exe");
         assert!(through.exists() || env::var_os("CI").is_none(), "only something like Windows has no such links");
         let program = if through.exists() { through } else { itself };
-        Home { folder, program, pipe: format!(r"\\.\pipe\lightsuit-connector-{number}") }
+        Home { folder, program, pipe: format!(r"\\.\pipe\lighttravel-connector-{number}") }
     }
 
     /// An AI app that has started the connector, which finds a host like this.
@@ -136,7 +136,7 @@ impl Home {
 
     fn app_with(&self, host: &str, how: &str) -> App {
         let mut program = Command::new(&self.program);
-        program.env("LIGHTSUIT_PIPE", &self.pipe).env("LIGHTSUIT_HOST", host);
+        program.env("LIGHTTRAVEL_PIPE", &self.pipe).env("LIGHTTRAVEL_HOST", host);
         program.env(DATA, self.folder.join("data")).env(HOW, how);
         let mut process = program.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let (said, (tell, lines)) = (BufReader::new(process.stdout.take().unwrap()), channel());
@@ -246,8 +246,8 @@ fn said(lines: &[u8]) -> String {
 fn every_line_gets_its_answer() {
     let answer = |id: &str, says: &str| format!(r#"{{"jsonrpc": "2.0", "id": {id}, {says}}}"#);
     let hello = |id: &str, version: &str| {
-        let about = format!(r#"{{"name": "lightsuit", "title": "Lightsuit", "version": "{}"}}"#, texts::VERSION);
-        let can = r#""capabilities": {"tools": {}}"#;
+        let about = format!(r#"{{"name": "lighttravel", "title": "LightTravel", "version": "{}"}}"#, texts::VERSION);
+        let can = r#""capabilities": {"tools": {}, "prompts": {}}"#;
         let says = format!(
             r#""protocolVersion": "{version}", {can}, "serverInfo": {about}, "instructions": {}"#,
             json!(texts::INSTRUCTIONS)
@@ -260,6 +260,10 @@ fn every_line_gets_its_answer() {
         |id: &str, code: i32, why: &str| answer(id, &format!(r#""error": {{"code": {code}, "message": "{why}"}}"#));
     let unknown = |id: &str, what: &str| wrong(id, -32601, &format!("Unknown method: {what}"));
     let no_json = || wrong("null", -32700, "Not JSON");
+    let (name, title, about, text) = texts::PROMPT;
+    let only = format!(r#"{{"name": "{name}", "title": "{title}", "description": "{about}"}}"#);
+    let words = format!(r#"{{"role": "user", "content": {{"type": "text", "text": "{text}"}}}}"#);
+    let chosen = format!(r#""result": {{"description": "{about}", "messages": [{words}]}}"#);
     let first = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"x"}}}"#;
     let long = "[".repeat(100_000);
     let all: Vec<(&[u8], String)> = vec![
@@ -294,6 +298,9 @@ fn every_line_gets_its_answer() {
         (br#"{"id":7,"method":"\ud83d"}"#, unknown("7", "\u{fffd}")), // half an emoji
         (long.as_bytes(), no_json()),
         (br#"{"method":"notifications/cancelled","params":"x"}"#, String::new()),
+        (br#"{"id":13,"method":"prompts/list"}"#, answer("13", &format!(r#""result": {{"prompts": [{only}]}}"#))),
+        (br#"{"id":14,"method":"prompts/get","params":{"name":"work_with_me"}}"#, answer("14", &chosen)),
+        (br#"{"id":15,"method":"prompts/get","params":{"name":"x"}}"#, wrong("15", -32602, "Unknown prompt")),
         (br#"{"id":11,"method":"ping"}"#, fine("11")),
         (br#"{"id":12"#, no_json()), // and the last line is cut off
     ];
@@ -325,7 +332,7 @@ fn what_an_ai_reads_before_it_begins() {
     let tools = all.as_array().unwrap();
     assert_eq!(
         tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect::<Vec<_>>(),
-        ["look", "act", "react", "show"]
+        ["look", "act", "react", "show", "listen"]
     );
     for tool in tools {
         let says = |hint: &str| tool["annotations"][hint].is_boolean();
@@ -408,7 +415,7 @@ fn a_host_that_goes_away() {
     let waits = app.send("look", json!({"seconds": 60}));
     sleep(Duration::from_millis(300));
     assert!(home.end_host());
-    assert_eq!(app.answer(waits), "Lightsuit closed. Try again to start it.");
+    assert_eq!(app.answer(waits), "LightTravel closed. Try again to start it.");
     assert_eq!(app.ask(json!({"say": "again"})), "An AI app|look|again|0");
     assert_eq!(home.started(), 2);
     // As the app asks a small host to make room, when it opens.
@@ -436,11 +443,11 @@ fn a_host_that_has_met_another_one_is_started_again() {
 fn a_host_that_does_not_start() {
     let (home, began) = (Home::new(), Instant::now());
     let said = home.app("fails").ask(json!({}));
-    assert_eq!(said, "Lightsuit is not available: it did not start. See logs/host.log.");
+    assert_eq!(said, "LightTravel is not available: it did not start. See logs/host.log.");
     assert!(began.elapsed() < Duration::from_secs(20), "nobody waits for one that has failed");
     let said = home.app_with("there-is-no-such-program.exe", "").ask(json!({}));
     let why =
-        said.strip_prefix("Lightsuit is not available: Windows says “").and_then(|why| why.strip_suffix("” (2)."));
+        said.strip_prefix("LightTravel is not available: Windows says “").and_then(|why| why.strip_suffix("” (2)."));
     let why = why.unwrap_or_else(|| panic!("{said}"));
     assert!(why.starts_with(char::is_alphabetic) && why.ends_with(char::is_alphabetic), "{why}");
 }
@@ -452,7 +459,7 @@ fn a_wrong_key() {
     app.ask(json!({}));
     fs::write(home.folder.join(r"data\host-key"), "not the one that the host has").unwrap();
     let says =
-        "Lightsuit is not available: another copy of it is open. Quit that one, or connect this app from its list.";
+        "LightTravel is not available: another copy of it is open. Quit that one, or connect this app from its list.";
     assert_eq!(home.app("").ask(json!({})), says);
     assert_eq!(app.ask(json!({"say": "still"})), "An AI app|look|still|0");
 }

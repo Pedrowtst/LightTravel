@@ -122,10 +122,7 @@
 {"rect":[718.08,410.4,99.84,43.2],"note":[662.0,610.0,292.0,89.0],"lines":3}]},
 {"items":[
 {"shape":"answer","text":"The third quarter ended with 12 % more than the second one. Most of it comes from two customers."}],"full":false,"size":[1536,864],"marks":[
-{"rect":[718.08,410.4,99.84,43.2],"note":[714.0,532.0,456.0,66.0],"lines":2}]},
-{"items":[
-{"shape":"answer","text":"The third quarter ended with 12 % more than the second one. Most of it comes from two customers."}],"full":true,"size":[1536,864],"marks":[
-{"rect":[718.08,410.4,99.84,43.2],"note":[714.0,558.0,456.0,66.0],"lines":2}]},
+{"rect":[718.08,410.4,99.84,43.2],"note":[540.0,78.0,456.0,66.0],"lines":2}]},
 {"items":[
 {"shape":"point","x":100,"y":250,"text":"Use this control"},
 {"shape":"point","x":100,"y":600,"text":"Use this control"},

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Fonts, and texts laid out in lines. All sizes are in the units of the desktop, not in pixels.
 
 use std::cell::RefCell;
@@ -44,6 +44,16 @@ pub struct Words {
     pub width: f64, // without spaces at the end of a line
     pub advance: f64,
     pub height: f64,
+}
+
+impl Words {
+    /// Where the letter with this number stands: how far from the left and from the top, and how high its line is.
+    pub fn letter(&self, number: usize) -> (f64, f64, f64) {
+        let (mut x, mut y, mut hit) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
+        // Safe: it only writes into these three.
+        let done = unsafe { self.layout.HitTestTextPosition(number as u32, false, &mut x, &mut y, &mut hit) };
+        if done.is_ok() { (x as f64, hit.top as f64, hit.height as f64) } else { (0.0, 0.0, self.height) }
+    }
 }
 
 struct Line {

@@ -1,9 +1,9 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What the person reads before they allow a program. It comes from the program itself.
 
-use lightsuit_hands::key_codes;
-use lightsuit_policy::{blocked, sensitive};
-use lightsuit_script::Script;
+use lighttravel_hands::key_codes;
+use lighttravel_policy::{blocked, sensitive};
+use lighttravel_script::Script;
 use serde_json::json;
 
 use super::act::parts_of;
@@ -49,7 +49,7 @@ pub fn keys_in(script: &Script) -> Vec<String> {
     found
 }
 
-/// The functions of its own that go before Lightsuit's with the same name, in order.
+/// The functions of its own that go before LightTravel's with the same name, in order.
 pub fn own_words(script: &Script) -> Vec<String> {
     let mut own: Vec<String> =
         known().into_iter().filter(|word| script.functions.contains(*word)).map(String::from).collect();

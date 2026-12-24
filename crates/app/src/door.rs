@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Only one Lightsuit is open at a time. It holds a door on this computer. Opening Lightsuit again shows the one there is,
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Only one LightTravel is open at a time. It holds a door on this computer. Opening LightTravel again shows the one there is,
 //! unless this one is newer: then the older one closes and leaves its place. The words never change, because any version
 //! may meet any other one.
 
@@ -11,11 +11,11 @@ use std::{env, io, thread};
 use crate::update::order;
 
 pub fn door() -> SocketAddr {
-    let port = env::var("LIGHTSUIT_DOOR").ok().and_then(|port| port.parse().ok()).unwrap_or(47_891);
+    let port = env::var("LIGHTTRAVEL_DOOR").ok().and_then(|port| port.parse().ok()).unwrap_or(47_891);
     (Ipv4Addr::LOCALHOST, port).into()
 }
 
-/// Tells the open Lightsuit which version wants to start. True when it closes for that one.
+/// Tells the open LightTravel which version wants to start. True when it closes for that one.
 pub fn make_room(door: SocketAddr, version: &str) -> bool {
     let ask = || -> io::Result<bool> {
         let patience = Duration::from_millis(600);
@@ -29,7 +29,7 @@ pub fn make_room(door: SocketAddr, version: &str) -> bool {
     ask().unwrap_or(false)
 }
 
-/// Nothing when another Lightsuit is open and stays.
+/// Nothing when another LightTravel is open and stays.
 pub fn hold(door: SocketAddr, version: &str) -> Option<TcpListener> {
     let end = Instant::now() + Duration::from_secs(20);
     loop {

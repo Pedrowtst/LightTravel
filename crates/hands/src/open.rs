@@ -1,11 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Opens apps, games, shortcuts, folders and web pages, and never a terminal.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use lightsuit_windows::{names_terminal, quoted};
+use lighttravel_windows::{names_terminal, quoted};
 
 /// What came of opening an app, a file or a page.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -93,7 +93,7 @@ const SITES: [(&str, &str); 10] = [
     ("twitter", "https://x.com"),
 ];
 
-const SHORT: [(&str, &str); 19] = [
+const SHORT: [(&str, &str); 17] = [
     ("cs", "counter-strike 2"),
     ("cs2", "counter-strike 2"),
     ("cs 2", "counter-strike 2"),
@@ -102,9 +102,7 @@ const SHORT: [(&str, &str); 19] = [
     ("poe", "path of exile 2"),
     ("poe2", "path of exile 2"),
     ("poe 2", "path of exile 2"),
-    ("opera", "opera gx browser"),
-    ("opera gx", "opera gx browser"),
-    ("navegador", "opera gx browser"),
+    ("taskmgr", "task manager"),
     ("blender", "blender"),
     ("docker", "docker desktop"),
     ("obsidian", "obsidian"),
@@ -129,7 +127,46 @@ const NEW_WINDOW: [(&str, &str); 10] = [
     ("waterfox", "-new-window"),
 ];
 
+/// What the browsers are called in the Start menu.
+const BROWSERS: [(&str, &str); 8] = [
+    ("chrome", "Google Chrome"),
+    ("msedge", "Microsoft Edge"),
+    ("brave", "Brave"),
+    ("vivaldi", "Vivaldi"),
+    ("opera", "Opera"),
+    ("launcher", "Opera"),
+    ("firefox", "Firefox"),
+    ("librewolf", "LibreWolf"),
+];
+
+/// How the address of a page can end that somebody names without https.
+#[rustfmt::skip]
+const ENDS: [&str; 28] = [
+    "com", "org", "net", "io", "dev", "ai", "app", "co", "gg", "tv", "me", "info", "edu", "gov", "xyz", "br", "pt", "uk",
+    "us", "ca", "de", "fr", "es", "it", "nl", "jp", "eu", "ch",
+];
+
 const FILES: [&str; 10] = ["pdf", "txt", "png", "jpg", "docx", "xlsx", "pptx", "jpeg", "mp3", "mp4"];
+
+/// The whole name of what somebody calls by a short one.
+pub fn full_name(query: &str) -> String {
+    let name = query.trim();
+    look_up(&SHORT, &name.to_lowercase()).filter(|whole| !whole.is_empty()).unwrap_or(name).to_owned()
+}
+
+/// The address of a page as a person types it. Nothing for all else, also for a file such as notes.txt.
+pub fn address(query: &str) -> Option<String> {
+    let query = query.trim();
+    if is_page(query) {
+        let (_, rest) = query.split_once("://")?;
+        return Some(rest.trim_end_matches('/').to_owned()).filter(|rest| !rest.is_empty());
+    }
+    let host = query.split(['/', '?', '#']).next()?;
+    let (name, end) = host.rsplit_once('.')?;
+    let fits = |c: char| c.is_alphanumeric() || "-.".contains(c);
+    let is_host = !name.is_empty() && host.chars().all(fits) && ENDS.contains(&end.to_lowercase().as_str());
+    is_host.then(|| query.to_owned())
+}
 
 fn look_up<T: Copy>(table: &[(&str, T)], name: &str) -> Option<T> {
     table.iter().find(|(other, _)| *other == name && !name.is_empty()).map(|(_, value)| *value)
@@ -261,7 +298,7 @@ impl dyn Shell + '_ {
             let low = name.to_lowercase();
             if !["lnk", "url"].contains(&kind.as_str())
                 || name.is_empty()
-                || low.starts_with("lightsuit")
+                || low.starts_with("lighttravel")
                 || low.contains("uninstall")
             {
                 continue;
@@ -320,6 +357,19 @@ impl dyn Shell + '_ {
             }
         }
         self.start(address)
+    }
+
+    /// The page of something that most people use in their browser, unless it is installed here.
+    pub fn site(&self, name: &str) -> Option<String> {
+        let name = self.norm(name);
+        let address = look_up(&SITES, &name)?;
+        let is_here = self.shortcuts().iter().any(|one| one.norm == name);
+        (!is_here).then(|| address.trim_start_matches("https://").to_owned())
+    }
+
+    pub fn browser_name(&self) -> String {
+        let program = PathBuf::from(program_in(&self.browser()));
+        look_up(&BROWSERS, &small(program.file_stem())).unwrap_or_default().to_owned()
     }
 
     pub fn open(&self, query: &str, own_window: bool) -> Opened {
@@ -444,7 +494,7 @@ mod tests {
 
     impl Made {
         fn new(name: &str, expected: &Value) -> Made {
-            let root = std::env::temp_dir().join(format!("lightsuit-{name}-{}", std::process::id()));
+            let root = std::env::temp_dir().join(format!("lighttravel-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&root);
             for (file, what) in expected["files"].as_object().unwrap() {
                 write(&root.join(file), what);
@@ -549,6 +599,23 @@ mod tests {
             let did = serde_json::from_str::<Value>(&one["done"].to_string().replace("\\\\", "/")).unwrap();
             assert_eq!(made.did(), did, "{query:?}");
         }
+    }
+
+    #[test]
+    fn an_address_is_told_from_an_app_and_from_a_file() {
+        for (query, typed) in [
+            ("https://excalidraw.com/", "excalidraw.com"),
+            ("http://localhost:3000/a?b=c", "localhost:3000/a?b=c"),
+            ("youtube.com", "youtube.com"),
+            (" www.gov.br/pt-br ", "www.gov.br/pt-br"),
+        ] {
+            assert_eq!(address(query).as_deref(), Some(typed), "{query}");
+        }
+        for query in ["Paint", "notes.txt", "setup.exe", "Paint 3.5", "https://", "a b.com", ".com", "", "paint.net 5"]
+        {
+            assert_eq!(address(query), None, "{query}");
+        }
+        assert_eq!((full_name(" VS Code "), full_name("Paint")), ("visual studio code".into(), "Paint".into()));
     }
 
     #[test]

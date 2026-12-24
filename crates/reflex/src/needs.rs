@@ -1,13 +1,13 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What reflexes need of a window and of the hands, and no more. So a test can make up both, and even the time.
 
 use std::thread;
 use std::time::Duration;
 
-use lightsuit_eyes::{Item, Part, Shot, Unseen, WindowScreen, phrases, read_labels};
-use lightsuit_hands::{Hands, No, Step, Way};
-use lightsuit_sight::{Image, Picture};
-use lightsuit_windows::{Window, frame_of};
+use lighttravel_eyes::{Item, Part, Shot, Unseen, WindowScreen, phrases, read_labels};
+use lighttravel_hands::{Hands, No, Step, Way};
+use lighttravel_sight::{Image, Picture};
+use lighttravel_windows::{Window, frame_of};
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
 use windows::Win32::System::Threading::GetCurrentProcess;
 
@@ -23,7 +23,7 @@ pub trait Scene {
         Ok(phrases(&read_labels(picture)?, picture))
     }
     fn now(&self) -> f64 {
-        lightsuit_eyes::now()
+        lighttravel_eyes::now()
     }
     fn sleep(&self, seconds: f64) {
         thread::sleep(Duration::from_secs_f64(seconds.max(0.0)));

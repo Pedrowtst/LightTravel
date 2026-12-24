@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What was read in a picture: which words belong together, and which of them somebody means.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use lightsuit_sight::Picture;
+use lighttravel_sight::Picture;
 
 /// A word that was read, with its place in thousandths of the picture.
 #[derive(Clone, Debug, PartialEq)]

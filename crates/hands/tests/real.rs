@@ -1,6 +1,6 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The hands with real windows, a real mouse and a real keyboard, on GitHub's machine. Nobody works there, so the person
-//! is played: their clicks and keys are those without Lightsuit's mark.
+//! is played: their clicks and keys are those without LightTravel's mark.
 #![cfg(windows)]
 
 #[path = "../../windows/tests/app/mod.rs"]
@@ -12,8 +12,8 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use app::{App, a_desktop_for_us, until};
-use lightsuit_hands::*;
-use lightsuit_windows::*;
+use lighttravel_hands::*;
+use lighttravel_windows::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -24,10 +24,10 @@ fn an_app() {
     app::run_if_it_is_the_app();
 }
 
-/// A Lightsuit that falls over while it holds a real key.
+/// A LightTravel that falls over while it holds a real key.
 #[test]
 fn it_falls_over() {
-    let Ok(window) = std::env::var("LIGHTSUIT_FALLS_OVER") else { return };
+    let Ok(window) = std::env::var("LIGHTTRAVEL_FALLS_OVER") else { return };
     let work = Work::new();
     work.hands.hold(Window(window.parse().unwrap()), &keys("right")).unwrap();
     until("the key is down", || is_down(VK_RIGHT));
@@ -106,7 +106,7 @@ fn middle(window: Window) -> (i32, i32) {
 
 /// The person works in this one, which covers everything of the other apps.
 fn their_window() -> App {
-    let app = App::start("LightsuitTheirs", "Their letter", &[]);
+    let app = App::start("LightTravelTheirs", "Their letter", &[]);
     raise_window(app.window);
     until("their window is in front", || front_window() == app.window);
     app
@@ -129,7 +129,7 @@ fn text_in(window: Window) -> String {
 #[test]
 fn a_click_in_a_covered_window_takes_nothing_from_the_person() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("Chrome_LightsuitTest", "Page", &[]);
+    let app = App::start("Chrome_LightTravelTest", "Page", &[]);
     let (theirs, work) = (their_window(), Work::new());
     they_point_at((700, 500));
     let (x, y) = middle(app.window);
@@ -148,7 +148,7 @@ fn a_click_in_a_covered_window_takes_nothing_from_the_person() {
 #[test]
 fn it_writes_into_a_classic_field_behind_their_window() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("LightsuitTest", "Form", &["Edit:128", "Button"]);
+    let app = App::start("LightTravelTest", "Form", &["Edit:128", "Button"]);
     let (theirs, work) = (their_window(), Work::new());
     let (window, field) = (app.window, app.parts[0]);
     let (x, y) = middle(field);
@@ -176,7 +176,7 @@ fn it_writes_into_a_classic_field_behind_their_window() {
 #[test]
 fn what_the_person_holds_changes_nothing_there() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("Chrome_LightsuitTest", "Page", &[]);
+    let app = App::start("Chrome_LightTravelTest", "Page", &[]);
     let (_theirs, work) = (their_window(), Work::new());
     let (x, y) = middle(app.window);
     their_key(VK_SHIFT, true);
@@ -205,7 +205,7 @@ fn what_the_person_holds_changes_nothing_there() {
 #[test]
 fn a_key_lasts_for_some_pictures_and_repeats_while_it_is_held() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("Chrome_LightsuitTest", "Game", &[]);
+    let app = App::start("Chrome_LightTravelTest", "Game", &[]);
     let (_theirs, work) = (their_window(), Work::new());
     let began = Instant::now();
     assert_eq!(work.hands.press(app.window, &keys("left")), Ok(Way::Message));
@@ -222,7 +222,7 @@ fn a_key_lasts_for_some_pictures_and_repeats_while_it_is_held() {
 #[test]
 fn a_line_with_the_button_down_all_along() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("Chrome_LightsuitTest", "Paper", &[]);
+    let app = App::start("Chrome_LightTravelTest", "Paper", &[]);
     let (theirs, work) = (their_window(), Work::new());
     they_point_at((900, 600));
     let (x, y) = middle(app.window);
@@ -244,7 +244,7 @@ fn a_line_with_the_button_down_all_along() {
 #[test]
 fn the_real_mouse_is_only_borrowed() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("LightsuitDraws", "It draws everything itself", &[]);
+    let app = App::start("LightTravelDraws", "It draws everything itself", &[]);
     let (theirs, work) = (their_window(), Work::new());
     let (x, y) = middle(app.window);
     // The person is at work in a window that covers it.
@@ -252,7 +252,7 @@ fn the_real_mouse_is_only_borrowed() {
     their_button(true);
     their_button(false);
     theirs.says("up");
-    until("Lightsuit has noticed the person", || work.watch.last_used().0 == theirs.window);
+    until("LightTravel has noticed the person", || work.watch.last_used().0 == theirs.window);
     let no = work.hands.click(app.window, x, y, "left", 1).unwrap_err().to_string();
     assert!(no.starts_with("“It draws everything itself” is behind “Their letter” there"), "{no}");
     // Now beside it.
@@ -277,7 +277,7 @@ fn the_real_mouse_is_only_borrowed() {
 #[test]
 fn the_real_wheel_turns_what_is_under_it() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("LightsuitDraws", "It draws everything itself", &[]);
+    let app = App::start("LightTravelDraws", "It draws everything itself", &[]);
     place_window(app.window, Some((620, 80)), Window::NONE);
     let (theirs, work) = (their_window(), Work::new());
     let (x, y) = middle(app.window);
@@ -309,7 +309,7 @@ fn the_real_wheel_turns_what_is_under_it() {
 #[test]
 fn real_keys_go_only_to_the_window_in_front() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("LightsuitDraws", "Game", &[]);
+    let app = App::start("LightTravelDraws", "Game", &[]);
     let (theirs, work) = (their_window(), Work::new());
     let no = work.hands.hold(app.window, &keys("left")).unwrap_err().to_string();
     assert_eq!(no, "“Game” only takes real keys, so its window has to be in front. Use focus first.");
@@ -332,14 +332,14 @@ fn real_keys_go_only_to_the_window_in_front() {
 }
 
 #[test]
-fn a_real_key_comes_up_even_when_lightsuit_falls_over() {
+fn a_real_key_comes_up_even_when_lighttravel_falls_over() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("LightsuitDraws", "Game", &[]);
+    let app = App::start("LightTravelDraws", "Game", &[]);
     raise_window(app.window);
     until("the game is in front", || front_window() == app.window);
     let it = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "it_falls_over"])
-        .env("LIGHTSUIT_FALLS_OVER", app.window.0.to_string())
+        .env("LIGHTTRAVEL_FALLS_OVER", app.window.0.to_string())
         .output()
         .unwrap();
     let said = String::from_utf8_lossy(&it.stdout);
@@ -377,7 +377,7 @@ fn the_person_is_noticed_and_escape_stops_the_ai() {
 #[test]
 fn a_browser_goes_on_after_the_person_has_turned_away() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("Chrome_LightsuitTest", "Page", &[]);
+    let app = App::start("Chrome_LightTravelTest", "Page", &[]);
     let (theirs, work) = (their_window(), Work::new());
     assert_eq!(work.hands.write(app.window, "Bread"), Ok(Way::Message));
     for letter in "Bread".chars() {
@@ -407,7 +407,7 @@ fn a_browser_goes_on_after_the_person_has_turned_away() {
 #[test]
 fn no_message_overtakes_what_was_typed() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("MozillaLightsuitTest", "Form", &[]);
+    let app = App::start("MozillaLightTravelTest", "Form", &[]);
     let work = Work::new();
     for busy in [0, 400, 0] {
         if busy > 0 {
@@ -424,7 +424,7 @@ fn no_message_overtakes_what_was_typed() {
 #[test]
 fn nothing_is_typed_after_a_stop() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("Chrome_LightsuitTest", "Page", &[]);
+    let app = App::start("Chrome_LightTravelTest", "Page", &[]);
     let work = Work::new();
     let stop = work.stop.clone();
     std::thread::spawn(move || {
@@ -442,7 +442,7 @@ fn nothing_is_typed_after_a_stop() {
 #[test]
 fn a_program_that_is_busy_and_one_that_hangs() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("Chrome_LightsuitTest", "Busy", &[]);
+    let app = App::start("Chrome_LightTravelTest", "Busy", &[]);
     let work = Work::new();
     let window = app.window;
     assert!(answers(window, 5.0));
@@ -472,7 +472,7 @@ fn a_program_that_is_busy_and_one_that_hangs() {
 #[test]
 fn a_page_steps_aside_and_comes_back() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("Chrome_LightsuitTest", "Page", &[]);
+    let app = App::start("Chrome_LightTravelTest", "Page", &[]);
     let theirs = their_window();
     let (window, home) = (app.window, outline_of(app.window));
     let moved = Arc::new(AtomicUsize::new(0));
@@ -489,14 +489,14 @@ fn a_page_steps_aside_and_comes_back() {
     place_window(theirs.window, None, Window::NONE); // not every version of Windows lifts it at once
     until("it is covered again", || visible_share(window) == 0.0);
     assert_eq!(awake.keep(window), Ok(true));
-    std::mem::forget(awake); // Lightsuit ends without a goodbye
+    std::mem::forget(awake); // LightTravel ends without a goodbye
     sleep(Duration::from_millis(50));
 }
 
 #[test]
 fn whoever_holds_the_mouse_in_the_left_hand_gets_the_same_clicks() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("LightsuitDraws", "Game", &[]);
+    let app = App::start("LightTravelDraws", "Game", &[]);
     let work = Work::new();
     raise_window(app.window);
     until("the game is in front", || front_window() == app.window);
@@ -548,7 +548,7 @@ fn notepad() {
 #[test]
 fn keys_say_where_they_are_on_the_keyboard() {
     let Some(_turn) = a_desktop_for_us() else { return };
-    let app = App::start("LightsuitDraws", "Game", &[]);
+    let app = App::start("LightTravelDraws", "Game", &[]);
     let work = Work::new();
     raise_window(app.window);
     until("the game is in front", || front_window() == app.window);

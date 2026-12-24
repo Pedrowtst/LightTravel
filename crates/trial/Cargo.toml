@@ -1,7 +1,7 @@
-# Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+# LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 [package]
-name = "lightsuit-trial"
-description = "Tries Lightsuit from the outside: in real programs, in races, and as a finished download"
+name = "lighttravel-trial"
+description = "Tries LightTravel from the outside: in real programs, in races, and as a finished download"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -9,7 +9,7 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
-[dependencies] # and nothing of Lightsuit: whoever judges it from the outside cannot ask Lightsuit itself
+[dependencies] # and nothing of LightTravel: whoever judges it from the outside cannot ask LightTravel itself
 serde_json.workspace = true
 
 [dependencies.windows]

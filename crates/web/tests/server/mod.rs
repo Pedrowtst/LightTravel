@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A small server for tests. It says exactly what a test wants, also nonsense. Only this computer can reach it, as long as a
 //! test does not ask for more.
 #![allow(dead_code)] // not every test needs all of it

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! One bar and one owner of the desktop: the small host makes room for the app. The pipes are real.
 
 use std::io::{BufRead, BufReader, Write};
@@ -10,8 +10,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
-use lightsuit_bar::talk::{Answer, Event, State};
-use lightsuit_settings::Settings;
+use lighttravel_bar::talk::{Answer, Event, State};
+use lighttravel_settings::Settings;
 use serde_json::{Value, json};
 use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 
@@ -24,7 +24,7 @@ const KEY: &[u8] = b"made up for this test";
 
 fn name() -> String {
     static COUNT: AtomicU32 = AtomicU32::new(0);
-    format!(r"\\.\pipe\lightsuit-rust-{}-{}", std::process::id(), COUNT.fetch_add(1, SeqCst))
+    format!(r"\\.\pipe\lighttravel-rust-{}-{}", std::process::id(), COUNT.fetch_add(1, SeqCst))
 }
 
 fn soon(is: impl Fn() -> bool) -> bool {
@@ -117,7 +117,7 @@ impl Connector {
     fn open(program: &Path, pipe: &str) -> Connector {
         // Should it not find this host, no other one starts.
         let mut program = Command::new(program);
-        program.env("LIGHTSUIT_PIPE", pipe).env("LIGHTSUIT_HOST", "cmd /c exit 1");
+        program.env("LIGHTTRAVEL_PIPE", pipe).env("LIGHTTRAVEL_HOST", "cmd /c exit 1");
         let mut process = program.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let (said, (tell, lines)) = (BufReader::new(process.stdout.take().unwrap()), channel());
         thread::spawn(move || {
@@ -151,7 +151,9 @@ impl Connector {
 /// As cargo test alone does not build it.
 fn connector(root: &Path) -> PathBuf {
     let mut cargo = Command::new(env!("CARGO"));
-    cargo.args(["build", "--locked", "--package", "lightsuit-connector", "--message-format", "json"]).current_dir(root);
+    cargo
+        .args(["build", "--locked", "--package", "lighttravel-connector", "--message-format", "json"])
+        .current_dir(root);
     let said = String::from_utf8(cargo.output().unwrap().stdout).unwrap();
     let parts = said.lines().map(|line| serde_json::from_str::<Value>(line).unwrap());
     let programs: Vec<_> = parts.filter_map(|part| part["executable"].as_str().map(PathBuf::from)).collect();
@@ -180,7 +182,7 @@ fn the_small_host_finishes_and_the_app_takes_over() {
     assert!(app.0.receive(100).is_err(), "its apps learn of it");
     let app = App::open(&name);
     app.call(json!("a"), "dance", json!({}));
-    assert_eq!(text(&app.next()), "Lightsuit has no tool called dance.");
+    assert_eq!(text(&app.next()), "LightTravel has no tool called dance.");
     line::ask_to_leave(&name, KEY);
     let ended = big.end();
     assert!(ended.recv_timeout(Duration::from_millis(100)).is_err(), "the app itself stays");
@@ -191,7 +193,7 @@ fn only_one_can_have_the_name() {
     let name = name();
     let small = Small::open(&name, false, FOREVER);
     let other = Host::with(small.stage.desk.clone(), &Settings::default(), name.clone(), KEY.into(), false, FOREVER);
-    assert_eq!(other.begin().unwrap_err(), "Another Lightsuit host is already running.");
+    assert_eq!(other.begin().unwrap_err(), "Another LightTravel host is already running.");
     drop((other, small));
     assert!(soon(|| Door::open(&name).is_ok()), "and when it has gone, the name is free");
 }
@@ -201,9 +203,9 @@ fn only_one_can_have_the_name() {
 #[test]
 fn the_connector_gets_along_with_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
-    let home = env::temp_dir().join(format!("lightsuit-connectors-{}", process::id()));
+    let home = env::temp_dir().join(format!("lighttravel-connectors-{}", process::id()));
     // It looks for the key three folders above itself.
-    let own = home.join("target").join("release").join("lightsuit-mcp.exe");
+    let own = home.join("target").join("release").join("lighttravel-mcp.exe");
     fs::create_dir_all(own.parent().unwrap()).unwrap();
     fs::copy(connector(root), &own).unwrap();
     let (name, key) = (name(), line::host_key(&home).unwrap());
@@ -236,7 +238,7 @@ fn the_connector_gets_along_with_it() {
     assert_eq!(app.next()["id"], last);
     app.say(json!({"method": "notifications/cancelled", "params": {"requestId": gone}}));
     drop(turn);
-    assert_eq!(text(&app.call("dance", json!({}))), "Lightsuit has no tool called dance.");
+    assert_eq!(text(&app.call("dance", json!({}))), "LightTravel has no tool called dance.");
 
     drop(app.process.stdin.take()); // the app closes
     assert!(app.process.wait().unwrap().success());
@@ -255,7 +257,7 @@ fn whoever_does_not_know_the_key_is_told_nothing() {
     let silent = Pipe::open(&name).unwrap(); // says nothing at all
     let app = App::open(&name);
     app.call(json!(1), "dance", json!({}));
-    assert_eq!(text(&app.next()), "Lightsuit has no tool called dance.", "nobody else has to wait for that one");
+    assert_eq!(text(&app.next()), "LightTravel has no tool called dance.", "nobody else has to wait for that one");
     line::ask_to_leave(&name, b"another key"); // without an error
     assert!(small.end().recv_timeout(Duration::from_millis(50)).is_err());
     drop(silent);
@@ -301,8 +303,8 @@ fn the_bar_opens_pages() {
     let small = Small::open(&name(), true, FOREVER);
     for (event, page) in [
         (Event::KeyPage, "https://aistudio.google.com/apikey"),
-        (Event::UpdatePage, "https://github.com/Pedrowtst/lightsuit/releases/latest"),
-        (Event::FeedbackPage, "https://github.com/Pedrowtst/lightsuit/issues/new?"),
+        (Event::UpdatePage, "https://github.com/Pedrowtst/LightTravel/releases/latest"),
+        (Event::FeedbackPage, "https://github.com/Pedrowtst/LightTravel/issues/new?"),
     ] {
         small.host.hear(&event);
         assert!(soon(|| !small.stage.fake.said().pages.is_empty()));
@@ -338,7 +340,7 @@ fn closing_the_bar_ends_everything() {
     assert!(soon(|| small.stage.fake.drives().last().is_some_and(|drive| drive.state == State::Working)));
     small.host.hear(&Event::Close);
     let said = told.recv_timeout(Duration::from_secs(2)).unwrap().unwrap_err().0;
-    assert!(said.contains("The person closed Lightsuit. Stop, and ask them before you do anything else."), "{said}");
+    assert!(said.contains("The person closed LightTravel. Stop, and ask them before you do anything else."), "{said}");
     ended.recv_timeout(Duration::from_secs(5)).unwrap();
     assert_eq!(small.stage.fake.did(), Vec::<Did>::new());
 }

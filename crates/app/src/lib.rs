@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Lightsuit as one program: the bar, the host, the assistant, the installer and the command line. It is a library, so
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! LightTravel as one program: the bar, the host, the assistant, the installer and the command line. It is a library, so
 //! that its tests can make other versions of it.
 
 mod cli;
@@ -23,8 +23,8 @@ mod zip;
 
 use std::fmt;
 
-use lightsuit_bar::talk::Command;
-use lightsuit_host::Overlay;
+use lighttravel_bar::talk::Command;
+use lighttravel_host::Overlay;
 
 pub use cli::main;
 

@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Programs that try to crash, hang or fill up the language. None of them may.
 //!
 //! Each runs in a process of its own, with at most 1 GB of memory. What they say does not matter here, only that the
@@ -14,7 +14,7 @@ use std::{env, ptr, thread};
 
 mod desk;
 
-const ALONE: &str = "LIGHTSUIT_ATTACK";
+const ALONE: &str = "LIGHTTRAVEL_ATTACK";
 const LIMIT: Duration = Duration::from_secs(60); // they take far less, but a busy computer is no fault
 
 /// Whoever wants more than 1 GB gets nothing, and that ends the process. Otherwise one line such as deque([1]) * 10 ** 18

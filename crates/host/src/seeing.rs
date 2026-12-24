@@ -1,19 +1,20 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What an AI gets to see: the window it works in or the whole screen, a list of what is in it, and what it is made of.
 
 use std::sync::Arc;
 use std::thread;
 
-use lightsuit_bar::talk::State;
-use lightsuit_eyes::{Control, Item, Shot, Unseen};
-use lightsuit_sight::{Image, Picture, changed, made_of, name, same_spot};
-use lightsuit_windows::{Area, Listed, Window};
+use lighttravel_bar::talk::{Command, State};
+use lighttravel_eyes::{Control, Item, Shot, Unseen};
+use lighttravel_sight::{Image, Picture, Watcher, changed, edge_density, made_of, name, same_spot, what_moved};
+use lighttravel_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 
 use crate::asked::{Done, No, first, halt, is_there, numbers, rounded, strip, text};
-use crate::desk::Job;
+use crate::desk::{Desk, Job};
 use crate::parts::Eyes;
 
+const SAME_PX: i32 = 6; // two things with one name that are closer than that are one
 const SHOT_WIDTH: usize = 1280; // what the AI sees. Items are read at full resolution
 pub const SQUARE: usize = 1000; // or this in both directions, for an AI that counts every picture from 0 to 1000
 pub const SHOT_BYTES: usize = 95_000; // some apps refuse larger results
@@ -24,6 +25,7 @@ const MAX_ITEMS: usize = 140;
 const FRESH_S: f64 = 15.0; // how long a reading may be reused while its target looks the same
 const NAMES: f64 = 0.5; // and the names of a window, while all of it looks the same
 const REACT_S: f64 = 1.6; // how long an app may take to show what a step did
+const STILL_S: f64 = 2.0; // when nothing changes for so long, nothing appears any more
 
 /// A picture that an AI has got, and what is in it.
 #[derive(Clone)]
@@ -138,24 +140,93 @@ pub fn matching<'a>(items: &'a [Item], target: &str, norm: impl Fn(&str) -> Stri
         found = items.iter().filter(|i| format!(" {} ", norm(&i.text)).contains(&within)).collect();
     }
     let controls: Vec<_> = found.iter().copied().filter(|i| i.kind != "text").collect();
-    if controls.is_empty() { found } else { controls }
+    let mut apart: Vec<&Item> = vec![];
+    for item in if controls.is_empty() { found } else { controls } {
+        // A colour in Paint is an item in a list and the button in it. Whichever is meant, it is the same place.
+        let is_there = |other: &&Item| {
+            let ((x, y), (a, b)) = (item.middle(), other.middle());
+            (x - a).abs() <= SAME_PX && (y - b).abs() <= SAME_PX
+        };
+        if !apart.iter().any(is_there) {
+            apart.push(item);
+        }
+    }
+    if let [one, other] = apart[..]
+        && are_halves(one, other)
+    {
+        // One half does what the button says, and the smaller one opens a list.
+        return vec![if one.width * one.height >= other.width * other.height { one } else { other }];
+    }
+    apart
+}
+
+/// Whether two things with one name are the two halves of one button. Buttons in a list are all alike, and stand apart.
+fn are_halves(one: &Item, other: &Item) -> bool {
+    let near = |a: f64, b: f64| (a - b).abs() <= 3.0;
+    let touch =
+        |(from, long): (f64, f64), (begins, more): (f64, f64)| near(from + long, begins) || near(begins + more, from);
+    let below = near(one.left, other.left)
+        && near(one.width, other.width)
+        && touch((one.top, one.height), (other.top, other.height));
+    let beside = near(one.top, other.top)
+        && near(one.height, other.height)
+        && touch((one.left, one.width), (other.left, other.width));
+    let (size, smaller) = (one.width * one.height, other.width * other.height);
+    (below || beside) && size.max(smaller) > 1.15 * size.min(smaller)
 }
 
 pub fn say(text: impl Into<String>) -> Value {
     json!({"type": "text", "text": text.into()})
 }
 
+impl Desk {
+    /// Tells the bar where there is nothing to read, so that what it writes covers nothing. Nobody else gets to know that. It
+    /// takes a moment, and nobody has to wait for it.
+    fn tell_room(&self, screen: &Shot) {
+        let (bar, eyes, image) = (self.parts.bar.clone(), self.parts.eyes.clone(), screen.image.clone());
+        thread::spawn(move || bar.send(room(&*eyes, &image)));
+    }
+
+    /// The same for something that is written right after it.
+    pub(crate) fn tell_room_now(&self) {
+        if let Ok(screen) = self.parts.eyes.screen().grab() {
+            self.parts.bar.send(room(&*self.parts.eyes, &screen.image));
+        }
+    }
+}
+
+/// Where on it there is something to read, for the bar.
+pub fn room(eyes: &dyn Eyes, screen: &Image) -> Command {
+    Command::Density { map: eyes.base64(&edge_density(screen.view(), 1280)) }
+}
+
 impl Job<'_> {
     pub fn look(&mut self, args: &Value) -> Done<Vec<Value>> {
-        self.desk.tell(State::Working);
+        // Their own assistant looks before it knows whether there is anything to do at all.
+        if self.session.wish().is_none() {
+            self.desk.tell(State::Working);
+        }
         self.follow();
         self.mark();
         let wanted = text(args, "window");
         let wanted = strip(&wanted);
         let mut note = String::new();
         if !wanted.is_empty() {
-            let window =
-                if wanted.to_lowercase() == "screen" { Window::NONE } else { self.find_window(wanted)?.window };
+            let window = match wanted.to_lowercase().as_str() {
+                "screen" => Window::NONE,
+                // Only their own assistant asks for that, before it goes on with what it has made there.
+                "last" if self.session.wish().is_some() => {
+                    let last = self.session.last_window();
+                    if !self.desk.parts.windows.is_open(last) {
+                        return halt("That window is not open any more.");
+                    }
+                    if self.desk.parts.windows.front_app() != last {
+                        return halt("They look at something else now.");
+                    }
+                    last
+                }
+                _ => self.find_window(wanted)?.window,
+            };
             self.work_in(window);
         } else if let (true, Some(view)) = (is_there(args, "area"), self.own.view.clone()) {
             let (shot, counted) = (self.picture(None)?, self.own.square);
@@ -168,6 +239,9 @@ impl Job<'_> {
             }
         }
         let view = self.see(true, None)?;
+        if !view.window.is_some() {
+            self.desk.tell_room(&view.shot);
+        }
         Ok(self.report(view, note, vec![]))
     }
 
@@ -314,6 +388,9 @@ impl Job<'_> {
 
     /// The picture and a list of what is in it. Its numbers and places count from now on.
     pub fn report(&mut self, view: Arc<View>, note: String, film: Vec<Value>) -> Vec<Value> {
+        // Whoever draws in parts goes on with the places that they know.
+        let last = self.own.view.take().filter(|_| self.session.wish().is_some());
+        let elsewhere = last.and_then(|last| moved(&last, &view));
         (self.own.view, self.own.sure) = (Some(view.clone()), view.shot.at);
         let parts = &self.desk.parts;
         let (picture, size) =
@@ -322,6 +399,7 @@ impl Job<'_> {
         if view.window.is_some() {
             let beside = if view.square { " What is grey beside it is not part of it." } else { "" };
             lines.push(format!("Screenshot {size} of “{}”, the window you work in.{beside}", view.title));
+            lines.extend(elsewhere);
         } else {
             lines.push(format!("Screenshot {size} of the whole screen. Open windows, front to back:"));
             for w in parts.windows.list_top_windows().iter().take(12) {
@@ -436,12 +514,14 @@ impl Job<'_> {
         halt(format!("“{target}” is there {times} times: {places}. Use its number instead, with the #."))
     }
 
-    /// Finds a target, waiting for it to appear. Controls answer faster than text.
-    pub fn await_item(&mut self, target: &str, seconds: f64) -> Done<(Arc<View>, Item)> {
+    /// Finds a target, waiting for it to appear. Controls answer faster than text. waits: also in a window that stands still,
+    /// because somebody has asked for that.
+    pub fn await_item(&mut self, target: &str, seconds: f64, waits: bool) -> Done<(Arc<View>, Item)> {
         if let Some(known) = self.remembered(target)? {
             return Ok(known);
         }
         let end = self.desk.parts.eyes.now() + seconds;
+        let mut still: Option<(Arc<View>, f64)> = None;
         loop {
             self.desk.check()?;
             let mut last = None;
@@ -452,7 +532,16 @@ impl Job<'_> {
                 }
                 last = Some(view);
             }
-            if self.desk.parts.eyes.now() > end {
+            let now = self.desk.parts.eyes.now();
+            if let Some(last) = &last {
+                let is_same = |before: &View| before.window == last.window && before.items == last.items;
+                // The AI may have seen it like that already, before it thought about it.
+                let seen = || self.own.view.as_ref().filter(|seen| is_same(seen)).map_or(now, |seen| seen.shot.at);
+                let since = still.take().filter(|(before, _)| is_same(before)).map_or_else(seen, |(_, since)| since);
+                still = Some((last.clone(), since));
+            }
+            let is_still = !waits && still.as_ref().is_some_and(|(_, since)| now - since > STILL_S);
+            if now > end || is_still {
                 return match last.filter(|view| view.window.is_some()) {
                     None => halt(format!("“{target}” is not on the screen.")),
                     Some(view) => halt(format!("“{target}” is not in “{}”. Use focus for another window.", view.title)),
@@ -480,10 +569,42 @@ impl Job<'_> {
     }
 }
 
+/// How the places of the last picture are found in this one, when that is not the same: a window lies somewhere on the screen,
+/// and the person can move it.
+fn moved(last: &View, now: &View) -> Option<String> {
+    let (old, new) = (last.scale(), now.scale());
+    let larger = old / new;
+    let further = |last: i32, now: i32| f64::from(last - now) / new;
+    let (x, y) = (further(last.shot.left, now.shot.left), further(last.shot.top, now.shot.top));
+    if (larger - 1.0).abs() < 0.002 && x.abs() < 2.0 && y.abs() < 2.0 {
+        return None;
+    }
+    let times = if (larger - 1.0).abs() < 0.002 { String::new() } else { format!("{larger:.3} * ") };
+    let plus = |by: f64| match by.round() {
+        0.0 => String::new(),
+        by => format!(" {} {:.0}", if by < 0.0 { '-' } else { '+' }, by.abs()),
+    };
+    Some(format!(
+        "Places count anew in this picture: what was at x, y in the last one is at {times}x{}, {times}y{} here.",
+        plus(x),
+        plus(y)
+    ))
+}
+
 /// Its middle, as sight wants it.
 pub fn spot(item: &Item) -> (f64, f64) {
     let (x, y) = item.middle();
     (x.into(), y.into())
+}
+
+/// What moves although nobody does anything. In one picture, a game that is over looks like one that is not.
+pub fn goes_on(before: Picture, after: Picture, scale: f64, seconds: f64) -> Option<String> {
+    if (before.width, before.height) != (after.width, after.height) {
+        return None;
+    }
+    let [before, after] = [before, after].map(Image::half_of);
+    let moving = Watcher::new(scale).rest(before.view(), after.view());
+    (!moving.is_empty()).then(|| what_moved(&moving, seconds, None, 3))
 }
 
 /// What a picture is made of. An AI guesses colours and places by eye, and a program needs them exactly.

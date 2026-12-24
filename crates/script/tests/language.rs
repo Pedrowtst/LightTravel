@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What the language can do, what it refuses, and how it ends. recorded.rs has many more programs, and attacks.rs tries to
 //! break it.
 
 use std::rc::Rc;
 
-use lightsuit_script::{Args, End, Fault, Run, STEPS, Script, Steps, Thing, Value, World, briefly, in_words};
+use lighttravel_script::{Args, End, Fault, Run, STEPS, Script, Steps, Thing, Value, World, briefly, in_words};
 
 struct Desk {
     notes: Vec<String>,

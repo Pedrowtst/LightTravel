@@ -1,10 +1,10 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Pictures that the tests draw for themselves. The same ones every time, to the last pixel.
 #![allow(dead_code)] // each test needs only some of it
 
 use std::sync::Arc;
 
-use lightsuit_sight::{Image, Picture, Rgb};
+use lighttravel_sight::{Image, Picture, Rgb};
 
 pub const GROUND: Rgb = (20, 20, 20);
 pub const BLUE: Rgb = (51, 153, 255);

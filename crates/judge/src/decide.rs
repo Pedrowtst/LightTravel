@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Models that weigh the options of a question in one go, instead of writing an answer.
 //!
 //! A choice always names something, even when nothing fits, and can be very sure of it. So whether anything fits is a
@@ -8,8 +8,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use lightsuit_eyes::{base64, jpeg};
-use lightsuit_web::{Client, Reply};
+use lighttravel_eyes::{base64, jpeg};
+use lighttravel_web::{Client, Reply};
 use serde::Serialize;
 
 use crate::map::{Map, PLAIN_PIXELS};

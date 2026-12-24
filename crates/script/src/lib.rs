@@ -1,8 +1,8 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A small language for the reflexes that an AI writes itself. It reads like Python, which they all know.
 //!
 //! Every word is carried out in here, and there is no word for a file, the internet, another window or anything
-//! inside Lightsuit. What does not exist cannot be reached, whatever the text says. A script cannot run away either:
+//! inside LightTravel. What does not exist cannot be reached, whatever the text says. A script cannot run away either:
 //! it has only so many steps until it has to look at the screen again, and all that it keeps has a limit.
 //!
 //! The host gives its own words to a script with [`World`], and things that a script can ask for their parts with
@@ -34,7 +34,7 @@ pub use script::{End, Run, Script};
 pub use table::Map;
 pub use text::{briefly, in_words};
 pub use value::{Deque, Dict, List, Module, Set, Thing, Value};
-pub use words::Args;
+pub use words::{Args, numbers_in};
 
 /// What a script can see and do besides the language itself.
 pub trait World {

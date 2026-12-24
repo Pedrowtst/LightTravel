@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Turns the tree of a script into a row of small steps for the machine in run.rs.
 //!
 //! Every name gets a place here, so that nothing has to be looked up by its letters while the script runs. The rules
@@ -578,7 +578,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Of several "except", the first one that names the error gets it, or else the last one. So a single one gets them
-    /// all, whichever it names: an AI cannot know how Lightsuit calls a mistake.
+    /// all, whichever it names: an AI cannot know how LightTravel calls a mistake.
     fn try_(&mut self, body: &'a [Stmt], rescues: &'a [Rescue], good: &'a [Stmt], last: &'a [Stmt]) {
         let number = self.code.tries.len();
         self.code.tries.push((NOWHERE, NOWHERE));

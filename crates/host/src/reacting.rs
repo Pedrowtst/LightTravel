@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! What Lightsuit goes on doing by itself until time is up: a rule for the quick model, a colour to click, or a small
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! What LightTravel goes on doing by itself until time is up: a rule for the quick model, a colour to click, or a small
 //! program that the AI has written. And the notes that an AI puts on the person's screen.
 
 use std::cell::Cell;
@@ -10,28 +10,30 @@ use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::Duration;
 
-use lightsuit_bar::talk::{self, Command, Kind, State};
-use lightsuit_eyes::{Item, Part, Unseen};
-use lightsuit_hands as hands;
-use lightsuit_policy::{blocked, sensitive};
-use lightsuit_reflex::program::{self, Played};
-use lightsuit_reflex::{Limits, Refused, Run, Theirs};
-use lightsuit_script::{Map, Script};
-use lightsuit_sight::{ColorFinder, Image, ImageFinder, Picture, Rgb, Thing, edge_density, same_spot};
-use lightsuit_windows::Window;
+use lighttravel_bar::talk::{self, Command, Kind, State};
+use lighttravel_eyes::{Item, Part, Unseen};
+use lighttravel_hands as hands;
+use lighttravel_policy::{blocked, needs_a_yes, sensitive, stands_for};
+use lighttravel_reflex::program::{self, Played};
+use lighttravel_reflex::{Limits, Refused, Run, Theirs};
+use lighttravel_script::{Map, Script};
+use lighttravel_sight::{ColorFinder, Image, ImageFinder, Picture, Rgb, Thing, same_spot};
+use lighttravel_windows::Window;
 use serde_json::{Value, json};
 
+use crate::acting::key_name;
 use crate::asked::{
     Done, No, any_text, between, first, float, halt, in_one_line, is, is_there, number, strip, text, whole,
 };
 use crate::desk::{Desk, Job};
 use crate::parts::{Rule, Sight, Start};
-use crate::seeing::{FILM_BYTES, View, colors, say, spot};
+use crate::seeing::{FILM_BYTES, View, colors, goes_on, room, say, spot};
 
 const FILM_WIDTH: usize = 312; // of one moment from while a program ran
 const PLAY_LIMIT: f64 = 50.0; // for a program of the AI, so that it hears about it before its app gives up
 const EXPLORE: f64 = 25.0; // enough to try all keys, some of them twice
 const AFTER: f64 = 2.0; // for its last words, once its time is up
+const MOMENT: f64 = 0.15; // seconds between two pictures that show what goes on without it
 const STILL: u32 = 40; // seconds. Nothing useful takes that much longer, also not on a slow computer
 
 /// Where the programs of one AI run, one after the other. What they keep for the next time belongs to that thread.
@@ -48,7 +50,7 @@ impl Programs {
             // A program that has broken something in here ends this thread, and what it had kept goes with it.
             while next.recv().is_ok_and(|program| program(&mut memory)) {}
         };
-        let thread = thread::Builder::new().name("lightsuit-program".into()).stack_size(8 << 20).spawn(work);
+        let thread = thread::Builder::new().name("lighttravel-program".into()).stack_size(8 << 20).spawn(work);
         thread.map(|_| Programs(jobs)).map_err(|_| No::Broken("OSError"))
     }
 }
@@ -135,6 +137,17 @@ impl Desk {
 }
 
 impl Job<'_> {
+    /// Whether the person has to say yes before it works by itself for a while, with these keys. Whoever has asked LightTravel
+    /// itself for something has said yes with that, unless one of the keys sends or deletes something there.
+    fn asks_before(&self, keys: &[String], window: Window) -> bool {
+        let Some(wish) = self.session.wish() else { return true };
+        let (app, title) = self.names_of(window);
+        keys.iter().any(|keys| {
+            let keys: Vec<_> = keys.split('+').map(key_name).collect();
+            stands_for(&keys, &app, &title).is_some_and(|button| needs_a_yes(button, &wish))
+        })
+    }
+
     pub fn react(&mut self, args: &Value) -> Done<Vec<Value>> {
         let rule = first(&in_one_line(&text(args, "rule")), 500);
         let given = [!rule.is_empty(), is_there(args, "when"), is_there(args, "program")];
@@ -157,7 +170,7 @@ impl Job<'_> {
         let keys = any_text(args, "press");
         let keys: Vec<_> = keys.split('+').map(|key| strip(key).to_owned()).filter(|key| !key.is_empty()).collect();
         if !keys.is_empty() && blocked("press_hotkey", &json!({"keys": keys})) {
-            return halt("Lightsuit does not use that shortcut.");
+            return halt("LightTravel does not use that shortcut.");
         }
         let view = match self.own.view.clone() {
             Some(view) => view,
@@ -171,8 +184,8 @@ impl Job<'_> {
         let (plan, kind, detail) = if by_rule {
             let Some(judge) = &parts.judge else {
                 return halt(
-                    "Lightsuit has no quick model for this yet. The person can add a Gemini key or any other model to \
-                     Lightsuit's .env file. Until then, use act.",
+                    "LightTravel has no quick model for this yet. The person can add a Gemini key or any other model to \
+                     LightTravel's .env file. Until then, use act.",
                 );
             };
             let gets = if see { format!("gets pictures of {place}") } else { format!("reads the words in {place}") };
@@ -187,14 +200,17 @@ impl Job<'_> {
             (format!("React to {what}"), "react", detail)
         };
         desk.set_plan(vec![plan.clone()], 0);
-        self.review(kind, &format!("Let {} click on its own for {seconds:.0} seconds?", self.session.who), &detail)?;
+        if self.asks_before(&[keys.join("+")], window) {
+            let question = format!("Let {} click on its own for {seconds:.0} seconds?", self.session.who);
+            self.review(kind, &question, &detail)?;
+        }
         desk.tell(State::Working);
 
         let (real, mut light) = (Cell::new(false), desk.light(window));
         let mut act = |x: i32, y: i32, item: Option<&Item>| {
             let target = json!({"target_description": item.map_or("", |item| &item.text)});
             if blocked("click_visual_target", &target) {
-                return Err(Refused("Lightsuit does not click there.".into()));
+                return Err(Refused("LightTravel does not click there.".into()));
             }
             if sensitive("click_visual_target", &target) {
                 let text = item.map_or("", |item| &item.text);
@@ -232,7 +248,7 @@ impl Job<'_> {
         desk.audit.finish(record, run.seconds * 1000.0, "succeeded", true, None);
         let who = match &parts.judge {
             Some(judge) if by_rule => format!("{} decided", judge.name()),
-            _ => "Lightsuit made".into(),
+            _ => "LightTravel made".into(),
         };
         let mut note = format!("{who} {} clicks in {:.1} seconds.", run.clicks, run.seconds);
         if !run.delays.is_empty() {
@@ -296,8 +312,10 @@ impl Job<'_> {
         };
         drop(script);
         desk.set_plan(vec![plan.clone()], 0);
-        let question = format!("Let {} act on its own for {seconds:.0} seconds?", self.session.who);
-        self.review(&kind, &question, &detail)?;
+        if self.asks_before(&keys, window) {
+            let question = format!("Let {} act on its own for {seconds:.0} seconds?", self.session.who);
+            self.review(&kind, &question, &detail)?;
+        }
         desk.tell(State::Working);
         self.own.script = Some(source.clone());
         if let (true, Some(judge)) = (known.thinks, &parts.judge) {
@@ -369,7 +387,7 @@ impl Job<'_> {
                     still += u32::from(over);
                     if still > STILL {
                         // It hears nothing any more, not even Stop, and it still has hands. So it has to end with all else.
-                        lightsuit_settings::log::note("A program of an AI does not end, so Lightsuit does.");
+                        lighttravel_settings::log::note("A program of an AI does not end, so LightTravel does.");
                         hands::let_go();
                         process::exit(1);
                     }
@@ -406,12 +424,12 @@ impl Job<'_> {
         );
         let calls = |names: &[String], and: &str| names.iter().map(|n| format!("{n}()")).collect::<Vec<_>>().join(and);
         if !known.begun.is_empty() {
-            note += &format!(" Nothing in it called {}(), so Lightsuit did.", known.begun);
+            note += &format!(" Nothing in it called {}(), so LightTravel did.", known.begun);
         } else if !known.unused.is_empty() {
             note += &format!(" Nothing in it calls {}.", calls(&known.unused, " or "));
         }
         if !known.own.is_empty() {
-            note += &format!(" It has its own {}, so Lightsuit's was not used.", calls(&known.own, " and "));
+            note += &format!(" It has its own {}, so LightTravel's was not used.", calls(&known.own, " and "));
         }
         if !run.delays.is_empty() {
             let typical = middle(&run.delays);
@@ -479,9 +497,20 @@ impl Job<'_> {
         if let Some((film, acted)) = film {
             let film: Vec<_> = film.iter().map(|picture| picture.view()).collect();
             let facts = colors(view.shot.view(), view.scale(), (0, 0), &film, acted);
-            note = format!("{}\n{facts}\n", note.trim_end_matches(lightsuit_policy::is_space));
+            note = format!("{}\n{facts}\n", note.trim_end_matches(lighttravel_policy::is_space));
+            if let Some(this) = self.goes_on_without_it(&view) {
+                note += &format!("The program has ended, but this goes on by itself: {this}.\n");
+            }
         }
         Ok(self.report(view, note, row))
+    }
+
+    /// Looks once more. An AI takes a game for over as soon as its program is, and leaves in the middle of it.
+    fn goes_on_without_it(&mut self, view: &View) -> Option<String> {
+        let since = self.desk.parts.eyes.now() - view.shot.at;
+        thread::sleep(Duration::from_secs_f64((MOMENT - since).clamp(0.0, MOMENT)));
+        let later = self.grab(None, 0.0).ok()?;
+        goes_on(view.shot.view(), later.view(), view.scale(), later.at - view.shot.at)
     }
 
     /// A reflex sees and acts in one window: which one, and which part of its picture.
@@ -599,8 +628,7 @@ impl Job<'_> {
         }
         let seconds = between(3.0, number(args, "seconds", 14.0)?, 60.0);
         // The notes look for a place that has no words yet.
-        let map = parts.eyes.base64(&edge_density(everything.view(), 1280));
-        desk.parts.bar.send(Command::Density { map });
+        desk.parts.bar.send(room(&*parts.eyes, &everything.image));
         desk.parts.bar.send(Command::Draw { items: marks, seconds, replace: true });
         Ok(vec![say("The person can see your notes now.")])
     }

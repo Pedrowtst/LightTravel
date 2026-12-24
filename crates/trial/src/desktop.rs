@@ -1,7 +1,7 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What the trials ask Windows about its desktop: which windows are there, and what the person's mouse and keyboard do.
 //!
-//! Nothing here comes from Lightsuit. Whoever looks from the outside whether something works cannot ask that very thing.
+//! Nothing here comes from LightTravel. Whoever looks from the outside whether something works cannot ask that very thing.
 
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
@@ -78,12 +78,12 @@ impl Window {
         process
     }
 
-    /// Lightsuit's own bar and drawings. The page of a browser could have the same title, so its program counts, too.
+    /// LightTravel's own bar and drawings. The page of a browser could have the same title, so its program counts, too.
     pub fn is_ours(self) -> bool {
-        matches!(&*self.title(), "Lightsuit" | "Lightsuit Canvas")
+        matches!(&*self.title(), "LightTravel" | "LightTravel Canvas")
             && program_of(self.process()).is_some_and(|file| {
                 let name = file.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-                name.starts_with("lightsuit")
+                name.starts_with("lighttravel")
             })
     }
 
@@ -174,7 +174,7 @@ pub fn top_windows() -> Vec<Window> {
     }
 }
 
-/// Those that somebody can see or turn to, front to back. Lightsuit's own are not for an AI.
+/// Those that somebody can see or turn to, front to back. LightTravel's own are not for an AI.
 pub fn open_windows() -> Vec<Window> {
     top_windows().into_iter().filter(|window| window.is_open()).collect()
 }
@@ -188,7 +188,7 @@ pub fn front_window() -> Option<Window> {
 pub fn name_of(window: Option<Window>) -> String {
     let Some(window) = window else { return "nothing".into() };
     let name = Some(window.title()).filter(|title| !title.is_empty()).unwrap_or_else(|| window.class());
-    name + if window.is_ours() { " (Lightsuit itself)" } else { "" }
+    name + if window.is_ours() { " (LightTravel itself)" } else { "" }
 }
 
 // --- the person's mouse and keyboard --------------------------------------------------------------
@@ -224,7 +224,7 @@ fn send(kind: INPUT_TYPE, what: INPUT_0) {
     unsafe { SendInput(&[INPUT { r#type: kind, Anonymous: what }], size_of::<INPUT>() as i32) };
 }
 
-/// Without the mark by which Lightsuit knows its own clicks. For Windows and for Lightsuit, that is a real mouse.
+/// Without the mark by which LightTravel knows its own clicks. For Windows and for LightTravel, that is a real mouse.
 pub fn use_the_mouse(how: MOUSE_EVENT_FLAGS) {
     send(INPUT_MOUSE, INPUT_0 { mi: MOUSEINPUT { dwFlags: how, ..Default::default() } });
 }

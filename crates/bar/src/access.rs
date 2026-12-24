@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What people get who do not see the bar: its words, its buttons and its field, through the interface
 //! that Windows has for screen readers.
 //!
@@ -38,7 +38,7 @@ struct Thing {
 struct Told {
     things: Vec<Thing>,
     area: Area,
-    shares_screen: bool,
+    hears: bool,
     text: String, // in the field
     secret: bool,
 }
@@ -133,13 +133,13 @@ fn copy_of(bar: &Bar) -> Told {
     }));
     let secret = bar.field.secret;
     let text = if secret { String::new() } else { bar.field.text() };
-    Told { things, area: pixels(bar.bar), shares_screen: bar.sharing, text, secret }
+    Told { things, area: pixels(bar.bar), hears: bar.hears(), text, secret }
 }
 
 /// What stands in the bar beside its buttons.
 fn words_of(bar: &Bar) -> String {
     match bar.view {
-        View::Busy | View::Done => bar.name().to_owned(),
+        View::Busy | View::Voice | View::Done => bar.name().to_owned(),
         View::Plan => format!("{}: {}", bar.name(), bar.drive.steps.join(", ")),
         View::Trouble => bar.trouble.clone(),
         View::Paused => bar.title(),
@@ -151,15 +151,16 @@ fn words_of(bar: &Bar) -> String {
 fn number_of(control: Control) -> i32 {
     match control {
         Control::Field => 0,
-        Control::Mic => 1,
-        Control::Close => 2,
-        Control::Stop => 3,
-        Control::Allow => 4,
-        Control::Always => 5,
-        Control::Deny => 6,
-        Control::Resume => 7,
-        Control::Reveal => 8,
-        Control::App(row) => 9 + row as i32,
+        Control::Mode => 1,
+        Control::Mic => 2,
+        Control::Close => 3,
+        Control::Stop => 4,
+        Control::Allow => 5,
+        Control::Always => 6,
+        Control::Deny => 7,
+        Control::Resume => 8,
+        Control::Reveal => 9,
+        Control::App(row) => 10 + row as i32,
     }
 }
 
@@ -186,11 +187,11 @@ impl IRawElementProviderSimple_Impl for Whole_Impl {
     }
 
     fn GetPropertyValue(&self, property: UIA_PROPERTY_ID) -> Result<VARIANT> {
-        let sharing = if self.shared.told().shares_screen { "Screen shared with Gemini" } else { "Screen sharing off" };
+        let hears = if self.shared.told().hears { "The microphone is on" } else { "The microphone is off" };
         Ok(match property {
             UIA_ControlTypePropertyId => VARIANT::from(UIA_PaneControlTypeId.0),
-            UIA_NamePropertyId => VARIANT::from("Lightsuit desktop assistant"),
-            UIA_FullDescriptionPropertyId | UIA_HelpTextPropertyId => VARIANT::from(sharing),
+            UIA_NamePropertyId => VARIANT::from("LightTravel desktop assistant"),
+            UIA_FullDescriptionPropertyId | UIA_HelpTextPropertyId => VARIANT::from(hears),
             _ => VARIANT::default(),
         })
     }

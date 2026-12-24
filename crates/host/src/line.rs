@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! The private line between AI apps and Lightsuit. Both sides prove that they know the same key before anything else is
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! The private line between AI apps and LightTravel. Both sides prove that they know the same key before anything else is
 //! said. Connectors go on running for days after an update, so this must not change. crates/connector/src/link.rs has the
 //! other end.
 
@@ -17,7 +17,7 @@ const SHORT: usize = 256; // bytes. No message of this conversation is longer
 
 /// What the pipe is called. Tests give theirs a name of its own.
 pub fn name() -> String {
-    env::var("LIGHTSUIT_PIPE").unwrap_or_else(|_| r"\\.\pipe\lightsuit-desktop".into())
+    env::var("LIGHTTRAVEL_PIPE").unwrap_or_else(|_| r"\\.\pipe\lighttravel-desktop".into())
 }
 
 /// Whoever comes first makes the key. Only this user can read it.
@@ -62,7 +62,7 @@ fn is_same(said: &[u8], wanted: &[u8]) -> bool {
     said.len() == wanted.len() && said.iter().zip(wanted).fold(0, |all, (a, b)| all | (a ^ b)) == 0
 }
 
-/// Asks a small host to make room for the app. One that belongs to another copy of Lightsuit does not listen, but leaves
+/// Asks a small host to make room for the app. One that belongs to another copy of LightTravel does not listen, but leaves
 /// when it is idle.
 pub fn ask_to_leave(name: &str, key: &[u8]) {
     let ask = || {
@@ -77,7 +77,7 @@ pub fn ask_to_leave(name: &str, key: &[u8]) {
         && !is(&no, ERROR_FILE_NOT_FOUND)
         && !is(&no, ERROR_BROKEN_PIPE)
     {
-        lightsuit_settings::log::note(&format!("The other host could not be asked to leave: {no}"));
+        lighttravel_settings::log::note(&format!("The other host could not be asked to leave: {no}"));
     }
 }
 

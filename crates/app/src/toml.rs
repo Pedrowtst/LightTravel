@@ -1,9 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Reads TOML, only to see that a change to somebody's settings has changed nothing else in them. It accepts and refuses
-//! what TOML 1.0 does. Numbers and dates stay as they are written, because they are only compared.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Reads TOML, to see that a change to somebody's settings has changed nothing else in them, and writes a table of it. It
+//! accepts and refuses what TOML 1.0 does. Numbers and dates stay as they are written, because they are only compared.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem::take;
+
+use crate::json::quoted;
 
 const SPACE: &[u8] = b" \t";
 const DEEPEST: usize = 200; // lists inside each other
@@ -19,6 +21,40 @@ pub enum Toml {
 
 pub type Table = BTreeMap<String, Toml>;
 type Key = Vec<String>;
+
+/// A table with its header, and the tables inside it below.
+pub fn write(header: &str, table: &Table, end: &str) -> String {
+    let (tables, values): (Vec<_>, Vec<_>) = table.iter().partition(|(_, value)| matches!(value, Toml::Table(_)));
+    let mut parts = vec![];
+    if !values.is_empty() || tables.is_empty() {
+        let lines = values.iter().map(|(name, value)| format!("{} = {}{end}", key(name), written(value)));
+        parts.push(format!("[{header}]{end}{}", lines.collect::<String>()));
+    }
+    for (name, value) in tables {
+        if let Toml::Table(inner) = value {
+            parts.push(write(&format!("{header}.{}", key(name)), inner, end));
+        }
+    }
+    parts.join(end)
+}
+
+fn key(name: &str) -> String {
+    let is_bare = !name.is_empty() && name.bytes().all(|sign| sign.is_ascii_alphanumeric() || b"_-".contains(&sign));
+    if is_bare { name.into() } else { quoted(name) }
+}
+
+fn written(value: &Toml) -> String {
+    match value {
+        Toml::Text(text) => quoted(text),
+        Toml::Word(word) => word.clone(),
+        Toml::List(list) => format!("[{}]", list.iter().map(written).collect::<Vec<_>>().join(", ")),
+        Toml::Table(table) => {
+            let pairs: Vec<_> =
+                table.iter().map(|(name, value)| format!("{} = {}", key(name), written(value))).collect();
+            format!("{{{}}}", pairs.join(", "))
+        }
+    }
+}
 
 /// Nothing when it is not TOML.
 pub fn read(text: &str) -> Option<Table> {
@@ -425,7 +461,7 @@ mod tests {
     /// Another reader of this format gave the answers.
     #[test]
     fn it_reads_and_refuses_as_recorded() {
-        let file = std::env::var("LIGHTSUIT_TOML").map(|file| std::fs::read_to_string(file).unwrap()); // a larger one
+        let file = std::env::var("LIGHTTRAVEL_TOML").map(|file| std::fs::read_to_string(file).unwrap()); // a larger one
         let file = file.unwrap_or_else(|_| include_str!("../tests/expected/toml.json").into());
         let asked: Vec<(String, Value)> = serde_json::from_str(&file).unwrap();
         assert!(asked.len() > 300);

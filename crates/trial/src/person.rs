@@ -1,5 +1,5 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
-//! Sits at this computer and answers the bar with the real mouse. Lightsuit has no other way to be allowed anything, and
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+//! Sits at this computer and answers the bar with the real mouse. LightTravel has no other way to be allowed anything, and
 //! nothing in it knows that this is a trial.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
@@ -85,7 +85,7 @@ impl Person {
         move_pointer(area.middle());
         use_the_mouse(MOUSEEVENTF_LEFTDOWN);
         use_the_mouse(MOUSEEVENTF_LEFTUP);
-        sleep(Duration::from_millis(500)); // nobody's hand is gone sooner, and Lightsuit looks at where it was
+        sleep(Duration::from_millis(500)); // nobody's hand is gone sooner, and LightTravel looks at where it was
         move_pointer(before);
     }
 

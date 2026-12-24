@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Gives the program its icon, its name and its version, as Windows shows them. Microsoft's linker takes them from a
 //! resource file, which is simple enough to be written here.
 
@@ -8,7 +8,7 @@ use std::{env, fs};
 #[path = "src/credit.rs"]
 mod credit;
 
-const ICON: &str = "../../assets/lightsuit.ico";
+const ICON: &str = "../../assets/lighttravel.ico";
 /// Buttons as everywhere in Windows, sharp letters on every screen, and paths of any length.
 const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
@@ -38,7 +38,7 @@ fn main() {
     println!("cargo:rerun-if-changed=credit.txt");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={ICON}");
-    let file = PathBuf::from(env::var("OUT_DIR").unwrap()).join("lightsuit.res");
+    let file = PathBuf::from(env::var("OUT_DIR").unwrap()).join("lighttravel.res");
     fs::write(&file, resources(&fs::read(ICON).unwrap(), &env::var("CARGO_PKG_VERSION").unwrap())).unwrap();
     if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|kind| kind == "msvc") {
         println!("cargo:rustc-link-arg-bins={}", file.display());
@@ -104,12 +104,12 @@ fn about(version: &str) -> Vec<u8> {
     let fixed = fixed.map(u32::to_le_bytes).concat();
     let texts = [
         ("CompanyName", "Pedrowtst"),
-        ("FileDescription", "Lightsuit"),
+        ("FileDescription", "LightTravel"),
         ("FileVersion", version),
-        ("InternalName", "lightsuit"),
+        ("InternalName", "lighttravel"),
         ("LegalCopyright", "Developed by Pedro. Apache License 2.0"),
-        ("OriginalFilename", "lightsuit.exe"),
-        ("ProductName", "Lightsuit"),
+        ("OriginalFilename", "lighttravel.exe"),
+        ("ProductName", "LightTravel"),
         ("ProductVersion", version),
     ];
     let texts = texts.map(|(name, text)| part(name, (text.encode_utf16().count() + 1, &wide(text)), true, &[]));

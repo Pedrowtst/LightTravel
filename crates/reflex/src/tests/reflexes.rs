@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! Reflexes: what they click, and above all what they do not click.
 
 use std::cell::{Cell, RefCell};
@@ -6,9 +6,9 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use lightsuit_eyes::{Item, Part, Shot, Unseen};
-use lightsuit_judge::{Choice, Judge, Trouble};
-use lightsuit_sight::{Image, Picture, Thing};
+use lighttravel_eyes::{Item, Part, Shot, Unseen};
+use lighttravel_judge::{Choice, Judge, Trouble};
+use lighttravel_sight::{Image, Picture, Thing};
 
 use super::made_up::{CORNER, Clock, Oracle, THINKS_S, choice};
 use crate::words::lay_out;

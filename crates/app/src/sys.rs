@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What Windows does for the app: folders that lead to others, its list of apps, shortcuts and programs. All unsafe code of
 //! this crate is here, behind functions that are safe to call.
 
@@ -183,7 +183,7 @@ fn program_of(process: u32) -> Option<String> {
 /// Groups our windows under one icon, whichever version they belong to.
 pub fn name_this_app() {
     // SAFETY: it only gets a text.
-    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(w!("Lightsuit.Desktop")) };
+    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(w!("LightTravel.Desktop")) };
 }
 
 /// Which Windows it is. 19041 is the one from May 2020.
@@ -291,12 +291,6 @@ pub fn use_the_console() -> bool {
     }
 }
 
-/// For this program and all that it starts.
-pub fn remember(name: &str, value: &str) {
-    // SAFETY: on Windows, that is safe at any time. It says so where it is described.
-    unsafe { env::set_var(name, value) };
-}
-
 /// Whether somebody has given us a file or another program to read from. A person at a console types to the console's own
 /// program, which does not wait for one with windows.
 pub fn has_input() -> bool {
@@ -316,7 +310,7 @@ pub fn warn(text: &str) {
 
 fn message(text: &str, how: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     // SAFETY: both texts live until the person has answered.
-    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Lightsuit"), how | MB_SETFOREGROUND | MB_TOPMOST) }
+    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("LightTravel"), how | MB_SETFOREGROUND | MB_TOPMOST) }
 }
 
 #[cfg(test)]
@@ -345,7 +339,7 @@ mod tests {
 
     #[test]
     fn a_folder_can_lead_to_another_one_and_then_to_the_next() {
-        let home = env::temp_dir().join(format!("lightsuit lead {}", std::process::id()));
+        let home = env::temp_dir().join(format!("lighttravel lead {}", std::process::id()));
         for name in ["one", "two"] {
             fs::create_dir_all(home.join(name)).unwrap();
             fs::write(home.join(name).join("name"), name).unwrap();
@@ -365,9 +359,9 @@ mod tests {
 
     #[test]
     fn windows_remembers_us_until_we_go() {
-        let key = format!(r"Software\Lightsuit test {}", std::process::id());
-        assert!(note(&key, "DisplayName", "Lightsuit é") && note(&key, "NoModify", "1"));
-        assert_eq!(registered(HKEY_CURRENT_USER, &key, "DisplayName").as_deref(), Some("Lightsuit é"));
+        let key = format!(r"Software\LightTravel test {}", std::process::id());
+        assert!(note(&key, "DisplayName", "LightTravel é") && note(&key, "NoModify", "1"));
+        assert_eq!(registered(HKEY_CURRENT_USER, &key, "DisplayName").as_deref(), Some("LightTravel é"));
         assert_eq!(registered(HKEY_CURRENT_USER, &key, "NoModify"), None, "it is a number");
         forget(&key);
         assert_eq!(registered(HKEY_CURRENT_USER, &key, "DisplayName"), None);
@@ -377,7 +371,7 @@ mod tests {
     #[test]
     fn shortcuts_are_written_where_the_person_has_their_folders() {
         assert!(shortcut_folders().iter().all(|folder| folder.is_dir()) && shortcut_folders().len() == 2);
-        let file = env::temp_dir().join(format!("lightsuit é {}.lnk", std::process::id()));
+        let file = env::temp_dir().join(format!("lighttravel é {}.lnk", std::process::id()));
         let own = env::current_exe().unwrap();
         let what = Shortcut { program: &own, folder: own.parent().unwrap(), icon: &own, about: "A test" };
         assert!(write_shortcuts(std::slice::from_ref(&file), &what));

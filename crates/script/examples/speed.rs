@@ -1,11 +1,11 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! How many steps the language makes in a second, in a few typical programs, and how long it takes to read them.
 //!
-//!     cargo run --release -p lightsuit-script --example speed [how often]
+//!     cargo run --release -p lighttravel-script --example speed [how often]
 
 use std::time::Instant;
 
-use lightsuit_script::{Args, End, Fault, STEPS, Script, Steps, Value, World};
+use lighttravel_script::{Args, End, Fault, STEPS, Script, Steps, Value, World};
 
 struct Desk {
     steps: i64,

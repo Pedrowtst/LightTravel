@@ -1,4 +1,4 @@
-// Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
+// LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! A made-up desktop. It answers what Windows would, so that tests run through the real logic. Its time only passes
 //! while somebody waits for it, so nothing depends on how fast the computer is.
 
@@ -41,7 +41,7 @@ pub struct Pane {
     pub on_top: bool,
     /// What the window inside it is called.
     pub inside: &'static str,
-    /// What Lightsuit has left on it.
+    /// What LightTravel has left on it.
     pub notes: HashMap<String, i64>,
 }
 
