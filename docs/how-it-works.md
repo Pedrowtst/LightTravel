@@ -94,6 +94,8 @@ picture of how it looks right now. The AI does it, calls `listen` again with wha
 - **Your words are your yes.** They come from the bar, where LightTravel lets no AI write. After "send it to Ana", it presses
   *Send* without asking again. That holds until it listens the next time.
 - **Stop and Esc** end what it does, and then it has to listen to you before it can do anything else.
+- **Your AI app asks, too**, the first time that it uses each of the five tools. *Always allow* is fine there, because
+  LightTravel itself asks you about everything that matters.
 - **It does not wait for ever**, because each time that it goes on waiting costs a little of your plan. Claude Code goes on
   without a tool that takes longer than two minutes, so the AI calls it anew before that. After ten minutes without a word,
   it is told to end. Close the bar, and it is told so at once.
