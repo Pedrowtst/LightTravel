@@ -96,7 +96,7 @@ fn locked<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn log(line: &str) {
-    println!("{}", line.chars().take(1500).collect::<String>());
+    println!("{}", line.chars().take(4000).collect::<String>());
 }
 
 // --- nobody is asked ---------------------------------------------------------------------------

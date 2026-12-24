@@ -22,7 +22,7 @@ use super::fake::{Desktop, Did, FORM, HEIGHT, Pane, Stage, WIDTH, area, norm, pl
 use crate::acting::{describe, reason};
 use crate::asked::No as Refusal;
 use crate::desk::{LIMITS, Session, Ticket};
-use crate::seeing::{View, colors, matching, name_items};
+use crate::seeing::{View, colors, goes_on, matching, name_items};
 use crate::{Halt, locked};
 
 fn sleep(milliseconds: u64) {
@@ -822,6 +822,19 @@ fn it_is_told_what_has_never_moved() {
     film[3] = picture(200, 120, &[still, (150, 65, 162, 77, BLUE), (10, 100, 20, 110, DARK)]);
     has!(told_of(&film, false), "moved or changed: of #16202e 10x10 at 14,104; #1f7ae0. All");
     lacks!(told_of(&film[3..], false), "Since");
+}
+
+#[test]
+fn it_is_told_what_goes_on_after_its_program() {
+    // A model took a game for over that went on for five more seconds.
+    let drop = |top: usize| picture(400, 300, &[(100, 250, 160, 262, DARK), (300, top, 340, top + 40, BLUE)]);
+    let on = |top: usize| goes_on(drop(40).view(), drop(top).view(), 1.0, 0.1);
+    assert_eq!((on(56).as_deref(), on(40)), (Some("#1f7ae0 40x40 goes down 160 a second"), None));
+
+    let (stage, _) = programs();
+    lacks!(play(&stage, "press(\"left\")"), "goes on by itself");
+    *locked(&stage.fake.blinks) = Some(Box::new(|desktop| desktop.pane(1).controls[1].1.0 += 10)); // at each look
+    has!(play(&stage, "press(\"left\")"), "\nThe program has ended, but this goes on by itself: #");
 }
 
 #[test]

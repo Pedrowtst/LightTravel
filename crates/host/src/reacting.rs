@@ -27,12 +27,13 @@ use crate::asked::{
 };
 use crate::desk::{Desk, Job};
 use crate::parts::{Rule, Sight, Start};
-use crate::seeing::{FILM_BYTES, View, colors, room, say, spot};
+use crate::seeing::{FILM_BYTES, View, colors, goes_on, room, say, spot};
 
 const FILM_WIDTH: usize = 312; // of one moment from while a program ran
 const PLAY_LIMIT: f64 = 50.0; // for a program of the AI, so that it hears about it before its app gives up
 const EXPLORE: f64 = 25.0; // enough to try all keys, some of them twice
 const AFTER: f64 = 2.0; // for its last words, once its time is up
+const MOMENT: f64 = 0.15; // seconds between two pictures that show what goes on without it
 const STILL: u32 = 40; // seconds. Nothing useful takes that much longer, also not on a slow computer
 
 /// Where the programs of one AI run, one after the other. What they keep for the next time belongs to that thread.
@@ -497,8 +498,19 @@ impl Job<'_> {
             let film: Vec<_> = film.iter().map(|picture| picture.view()).collect();
             let facts = colors(view.shot.view(), view.scale(), (0, 0), &film, acted);
             note = format!("{}\n{facts}\n", note.trim_end_matches(lighttravel_policy::is_space));
+            if let Some(this) = self.goes_on_without_it(&view) {
+                note += &format!("The program has ended, but this goes on by itself: {this}.\n");
+            }
         }
         Ok(self.report(view, note, row))
+    }
+
+    /// Looks once more. An AI takes a game for over as soon as its program is, and leaves in the middle of it.
+    fn goes_on_without_it(&mut self, view: &View) -> Option<String> {
+        let since = self.desk.parts.eyes.now() - view.shot.at;
+        thread::sleep(Duration::from_secs_f64((MOMENT - since).clamp(0.0, MOMENT)));
+        let later = self.grab(None, 0.0).ok()?;
+        goes_on(view.shot.view(), later.view(), view.scale(), later.at - view.shot.at)
     }
 
     /// A reflex sees and acts in one window: which one, and which part of its picture.

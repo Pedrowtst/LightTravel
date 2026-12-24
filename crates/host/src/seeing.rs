@@ -6,7 +6,7 @@ use std::thread;
 
 use lighttravel_bar::talk::{Command, State};
 use lighttravel_eyes::{Control, Item, Shot, Unseen};
-use lighttravel_sight::{Image, Picture, changed, edge_density, made_of, name, same_spot};
+use lighttravel_sight::{Image, Picture, Watcher, changed, edge_density, made_of, name, same_spot, what_moved};
 use lighttravel_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 
@@ -595,6 +595,16 @@ fn moved(last: &View, now: &View) -> Option<String> {
 pub fn spot(item: &Item) -> (f64, f64) {
     let (x, y) = item.middle();
     (x.into(), y.into())
+}
+
+/// What moves although nobody does anything. In one picture, a game that is over looks like one that is not.
+pub fn goes_on(before: Picture, after: Picture, scale: f64, seconds: f64) -> Option<String> {
+    if (before.width, before.height) != (after.width, after.height) {
+        return None;
+    }
+    let [before, after] = [before, after].map(Image::half_of);
+    let moving = Watcher::new(scale).rest(before.view(), after.view());
+    (!moving.is_empty()).then(|| what_moved(&moving, seconds, None, 3))
 }
 
 /// What a picture is made of. An AI guesses colours and places by eye, and a program needs them exactly.
