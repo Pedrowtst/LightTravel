@@ -268,7 +268,7 @@ fn install(source: &Path, tell: Tell) -> Result<(), Trouble> {
             program: &home.join("current").join("lighttravel.exe"),
             folder: &home,
             icon: &home.join("current").join("assets").join("lighttravel.ico"),
-            about: "Any AI puts it on and works on your computer while you watch",
+            about: "Say it, and watch it happen on your desktop",
         };
         sys::write_shortcuts(&shortcuts(), &what);
         start(&home, !before.is_empty());
