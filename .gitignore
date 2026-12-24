@@ -4,10 +4,6 @@ host-key
 logs/
 *.sqlite3*
 
-# yours as well, from versions before 0.6: the profile of a browser, and NVIDIA's own programs
-.noca-browser/
-noca-controllers/
-
 # made by tools
 dist/
 target/
