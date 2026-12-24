@@ -267,6 +267,20 @@ note(read([0, 0, 100, 50]), numbers(read([0, 0, 100, 50])), [(w.text, w.x) for w
 }
 
 #[test]
+fn numbers_are_those_that_stand_there_and_not_those_of_the_place() {
+    // Sonnet 5.6 wrote numbers([50, 128, 135, 162]) for the points of a game, and got 50 for as long as it played.
+    let played = play_in(
+        &with_texts(),
+        r##"
+look()
+note(numbers([0, 0, 100, 50]), numbers((0, 60, 100, 100)), numbers(words()[0]), numbers(words()))
+note(numbers("x1, y22"), numbers(7.5), numbers([1, 2, 3]), numbers([]), numbers([200, 0, 250, 40]))
+"##,
+    );
+    assert_eq!(notes(&played), ["[12] [3] [12] [12, 3]", "[1, 22] [7.5] [1, 2, 3] [] []"]);
+}
+
+#[test]
 fn what_it_keeps_is_there_in_the_next_run() {
     let mut how = How::default();
     let text = "memory['tries'] = memory.get('tries', 0) + 1\nnote(memory)";

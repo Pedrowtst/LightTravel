@@ -276,7 +276,7 @@ pub const PROGRAM: &str = "\
     largest first, each with .x .y .left .top .right .bottom .width .height .size. like([l,t,r,b]) gives all places \
     that look like that part of your last screenshot. color(x,y), is_color(x,y,\"#rrggbb\"). words(\"Play\") gives \
     all places where that is written, words() everything, each with .text and a place. read([l,t,r,b]) one text, \
-    numbers(text) the numbers in it. width, height.\n\
+    numbers([l,t,r,b]) or numbers(text) the numbers in it. width, height.\n\
     To act: press(\"left\", times=1, seconds=0). hold(\"left\",\"up\") keeps exactly these down until the next \
     hold(), release(). click(thing), click(x,y) or click(\"Play\"), with seconds=1 for a long press. move(x,y), \
     drag([[x,y],...], curve=False), scroll(\"down\",3), type(\"text\").\n\

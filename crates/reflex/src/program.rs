@@ -179,11 +179,12 @@ static WORDS: &[Word] = &[
     }),
     word("seconds", "", 0, 0, |w, _| Ok(Value::Float(w.seconds()))),
     word("explore", "keys", 0, ANY, |w, args| w.explore(args.given).map(|()| Value::None)),
+    timed("numbers", "text", 1, 1, |w, args| w.numbers(args.get(0, "text").unwrap_or(&Value::None))),
 ];
 /// time.sleep(), which many write out of habit.
 static SLEEP: Word = word("sleep", "seconds", 1, 1, wait);
-/// The other names that a script finds there. The first two are words of the language itself.
-const MORE: &[&str] = &["numbers", "distance", "width", "height", "memory", "print", "time"];
+/// The other names that a script finds there. The first one is a word of the language itself.
+const MORE: &[&str] = &["distance", "width", "height", "memory", "print", "time"];
 const READING: &[&str] =
     &["look", "things", "like", "color", "is_color", "alike", "words", "read", "find", "ask", "explore"];
 

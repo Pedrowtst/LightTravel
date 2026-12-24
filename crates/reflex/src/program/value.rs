@@ -73,6 +73,15 @@ pub fn pair(value: &Value) -> Result<(f64, f64), Fault> {
     }
 }
 
+/// What stands there, when it is something that was read.
+pub fn written_on(value: &Value) -> Option<String> {
+    let Value::Thing(thing) = value else { return None };
+    match thing.part("text") {
+        Some(Value::Str(text)) if !text.is_empty() => Some(text.to_string()),
+        _ => None,
+    }
+}
+
 /// The same as a name for it.
 pub fn briefly(where_: &[Value]) -> Result<String, Fault> {
     if let [Value::Thing(thing)] = where_

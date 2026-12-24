@@ -34,7 +34,7 @@ pub use script::{End, Run, Script};
 pub use table::Map;
 pub use text::{briefly, in_words};
 pub use value::{Deque, Dict, List, Module, Set, Thing, Value};
-pub use words::Args;
+pub use words::{Args, numbers_in};
 
 /// What a script can see and do besides the language itself.
 pub trait World {

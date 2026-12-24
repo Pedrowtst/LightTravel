@@ -72,6 +72,12 @@ impl Word {
     }
 }
 
+/// The numbers in what a value looks like as a text.
+pub fn numbers_in(value: &Value) -> Result<Value, Fault> {
+    let text = if let Value::Float(_) = value { Form::default().of(value)? } else { in_words(value) }; // with all its digits
+    Ok(Value::list(numbers(&text)))
+}
+
 /// All words that a script knows without the host.
 pub fn usual() -> Vec<(Rc<str>, Value)> {
     let part = |word: &'static Word| (Rc::from(word.name), Value::Word(word));
@@ -194,11 +200,7 @@ static WORDS: &[Word] = &[
         let first = iter(&args.given[0])?.next().or(args.given.get(1).cloned());
         first.ok_or_else(|| Fault::new("there is nothing in it. Give next() a second value for that case"))
     }),
-    word("numbers", "text", 1, 1, |_, _, args| {
-        let value = &args.given[0];
-        let text = if let Value::Float(_) = value { Form::default().of(value)? } else { in_words(value) }; // with all its digits
-        Ok(Value::list(numbers(&text)))
-    }),
+    word("numbers", "text", 1, 1, |_, _, args| numbers_in(&args.given[0])),
     word("ord", "letter", 1, 1, |_, _, args| match &args.given[0] {
         Value::Str(text) if text.len() == 1 => Ok(Value::Int(text.letter(0) as i64)),
         value => said(format!(
