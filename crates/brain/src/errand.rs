@@ -5,7 +5,7 @@
 //! before everything it had in mind.
 
 use std::sync::mpsc::{Sender, channel};
-use std::thread;
+use std::thread::{self, ScopedJoinHandle};
 
 use serde_json::{Value, json};
 
@@ -275,9 +275,15 @@ impl Errand<'_> {
         let has_better = self.has_better;
         thread::scope(|scope| {
             let (mut steps, mut acting): (Option<Sender<Value>>, _) = (None, None);
-            let mut first_acts = true;
+            let (mut first_acts, mut has_failed) = (true, false);
             let thought = self.mind.think(&mut |said| {
                 if stopped() {
+                    return false;
+                }
+                // Nobody does the steps that are left, because one has failed or the person has said more. It has to hear of
+                // that now, and not once it has written all the others.
+                has_failed = acting.as_ref().is_some_and(|acting: &ScopedJoinHandle<Done>| acting.is_finished());
+                if has_failed {
                     return false;
                 }
                 match said {
@@ -311,6 +317,8 @@ impl Errand<'_> {
             }
             drop(steps);
             let done = acting.map(|acting| acting.join().unwrap_or_else(|_| broke()));
+            let is_cut = has_failed && !stopped() && thought == Err(Trouble::Stopped);
+            let thought = if is_cut { self.mind.cut_short().ok_or(Trouble::Stopped) } else { thought };
             (thought, done)
         })
     }

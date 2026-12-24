@@ -49,6 +49,8 @@ pub struct Claude {
     long: u64,
     last: Instant,
     point: Point,
+    /// What it was saying when somebody ended it.
+    cut: Option<Hears>,
 }
 
 impl Claude {
@@ -85,6 +87,7 @@ impl Claude {
             long: 0,
             last: Instant::now(),
             point: Point::default(),
+            cut: None,
         }
     }
 
@@ -237,7 +240,10 @@ impl Mind for Claude {
                 })
             });
             let trouble = match reply {
-                _ if hears.stopped => return Err(Trouble::Stopped),
+                _ if hears.stopped => {
+                    self.cut = Some(hears);
+                    return Err(Trouble::Stopped);
+                }
                 Ok(reply) if (200..300).contains(&reply.status) => match hears.trouble.take() {
                     None if hears.is_over => {
                         let (thought, content) = hears.through()?;
@@ -264,6 +270,13 @@ impl Mind for Claude {
                 None => return Err(trouble),
             }
         }
+    }
+
+    fn cut_short(&mut self) -> Option<Thought> {
+        let (thought, content) = self.cut.take()?.cut_short()?;
+        self.open = thought.calls.iter().map(|call| (call.id.clone(), call.tool.clone())).collect();
+        self.talk.push(json!({"role": "assistant", "content": content}));
+        Some(thought)
     }
 
     fn tidy(&mut self) {
@@ -403,6 +416,23 @@ impl Hears {
         }
         self.stopped = !goes_on;
         goes_on
+    }
+
+    /// The same for one that was ended while it wrote its first act: the steps that were whole by then.
+    fn cut_short(mut self) -> Option<(Thought, Vec<Value>)> {
+        let (at, steps) = self.calls.into_iter().next()?; // whatever came after the first one does not count either
+        let is_whole = |block: &Value| match block["type"].as_str().unwrap_or_default() {
+            "thinking" => !block["signature"].as_str().unwrap_or_default().is_empty(),
+            "text" => !block["text"].as_str().unwrap_or_default().trim().is_empty(),
+            other => other == "tool_use" || other == "redacted_thinking",
+        };
+        self.blocks.truncate(at + 1);
+        let block = self.blocks.last_mut().filter(|block| block["name"] == "act")?;
+        block["input"] = steps.so_far();
+        let text = |name: &str| block[name].as_str().unwrap_or_default().to_owned();
+        let call = Call { id: text("id"), tool: text("name"), args: Some(block["input"].clone()) };
+        self.blocks.retain(is_whole);
+        Some((Thought { calls: vec![call], used: self.used, ..Thought::default() }, self.blocks))
     }
 
     /// What it all means, and how it has to be sent back.

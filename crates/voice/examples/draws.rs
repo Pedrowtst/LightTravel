@@ -292,7 +292,8 @@ impl Desk for World {
             let takes = seconds(&step);
             self.logs("step", json!({"step": step, "takes": takes}));
             thread::sleep(Duration::from_secs_f64(takes));
-            if let Err(why) = lock(&self.paint).does(&step) {
+            let done = lock(&self.paint).does(&step);
+            if let Err(why) = done {
                 self.says(&format!("        {why}"));
                 notes.push(format!("{}. Not done: {why}\nNo later step was run.", notes.len() + 1));
                 return Ok((self.sees(&notes.join("\n")), false));

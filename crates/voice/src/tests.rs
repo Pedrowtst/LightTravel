@@ -182,6 +182,9 @@ impl Mind for Model {
         thinks.unwrap_or_else(|| says("?"))(tell)
     }
     fn begins(&mut self) {}
+    fn cut_short(&mut self) -> Option<Thought> {
+        None
+    }
     fn undo(&mut self) {
         self.0.does(format!("{} takes it back", self.name()));
     }

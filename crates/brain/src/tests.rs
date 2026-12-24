@@ -347,8 +347,11 @@ fn a_step_that_fails_ends_the_others_and_it_hears_about_that() {
     assert_eq!(scene.did(), ["click Gone", "look"]);
     let results = scene.heard()[1]["messages"][2]["content"].clone();
     assert_eq!(results[0]["content"][1]["type"], "image", "it sees what went wrong");
-    assert_eq!((&results[0]["is_error"], &results[1]["is_error"]), (&Value::Null, &json!(true)));
-    assert!(results[1]["content"][0]["text"].as_str().unwrap().starts_with("Not done"));
+    assert_eq!(results[0]["is_error"], Value::Null);
+    // Most of the time, it has not even said the second one by then.
+    for other in &results.as_array().unwrap()[1..] {
+        assert!(other["is_error"] == true && other["content"][0]["text"].as_str().unwrap().starts_with("Not done"));
+    }
 }
 
 #[test]
@@ -491,6 +494,35 @@ fn it_looks_again_after_more_than_a_few_steps() {
     assert_eq!((scene.run("dark mode"), scene.heard().len()), (End::Done, 2));
     let mut scene = Scene::with("high", &[act("t1", &many)]);
     assert_eq!((scene.run("dark mode"), scene.heard().len()), (End::Done, 1));
+}
+
+#[test]
+fn nobody_waits_for_the_rest_of_a_plan_that_has_failed() {
+    let step = |target: &str| json!({"do": "click", "target": target});
+    let steps: Vec<_> = ["Brush", "Gone"].into_iter().map(step).chain((0..400).map(|i| step(&i.to_string()))).collect();
+    let plan = json!({"about": "Draw a cow", "steps": steps, "finished": true}).to_string();
+    let mut scene = Scene::with("high", &[]);
+    let server = Arc::new(Server {
+        says: Mutex::new(
+            [
+                (200, claude(&[Thinks(&["Hm\n"]), Tool("t1", "act", &plan)], "tool_use")),
+                (200, claude(&[Tool("t2", "act", OPEN)], "tool_use")),
+            ]
+            .into(),
+        ),
+        pause: Duration::from_millis(1),
+        ..Default::default()
+    });
+    scene.mind = Claude::new(server.clone(), "claude-sonnet-5-6", "low", "Be good.", &json!([]));
+    scene.hands.fails = Some("Gone");
+    assert_eq!(scene.run("draw a cow"), End::Done);
+    let heard = server.heard.lock().unwrap();
+    let talk = heard[1]["messages"].as_array().unwrap();
+    let (said, did) = (&talk[1]["content"], &talk[2]["content"][0]);
+    assert_eq!((&said[0]["type"], &said[1]["input"]["about"]), (&json!("thinking"), &json!("Draw a cow")));
+    let known = said[1]["input"]["steps"].as_array().unwrap().len();
+    assert!((2..200).contains(&known), "it was still writing when it heard of that, after {known} steps");
+    assert_eq!(did["tool_use_id"], "t1");
 }
 
 #[test]
@@ -784,6 +816,9 @@ impl Mind for Watched<'_> {
     }
     fn begins(&mut self) {}
     fn undo(&mut self) {}
+    fn cut_short(&mut self) -> Option<Thought> {
+        self.0.cut_short()
+    }
     fn tidy(&mut self) {}
     fn forget(&mut self) {}
     fn remembers(&self) -> bool {

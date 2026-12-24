@@ -179,6 +179,8 @@ pub trait Mind: Send {
     fn learn(&mut self, outcomes: Vec<Outcome>, more: Vec<Part>);
     /// Thinks once. tell hears every piece, and says false to end it.
     fn think(&mut self, tell: &mut dyn FnMut(Said) -> bool) -> Result<Thought, Trouble>;
+    /// What it had said until tell ended it. From now on, that was all of it. Nothing when it wanted nothing done yet.
+    fn cut_short(&mut self) -> Option<Thought>;
     /// The request is over. A quick one forgets it, so that a long day costs no more than a short one. One that thinks goes on
     /// with the same conversation, because the next request often changes what it has just made.
     fn tidy(&mut self);

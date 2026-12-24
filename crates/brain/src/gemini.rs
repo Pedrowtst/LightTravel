@@ -193,6 +193,11 @@ impl Mind for Gemini {
         }
     }
 
+    /// Google sends whole calls, so there is nothing to cut.
+    fn cut_short(&mut self) -> Option<Thought> {
+        None
+    }
+
     fn tidy(&mut self) {
         if !self.thinks || self.long > LONG {
             self.forget();
