@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::agent::{Agent, News, Outside};
 use crate::around::{Around, Bar, Desk, Diary};
-use crate::errands::tools;
+use crate::errands::{Wits, tools};
 use crate::line::{In, Line};
 use crate::live;
 use crate::lock;
@@ -37,6 +37,12 @@ struct World {
     thoughts: Mutex<VecDeque<Thinks>>,
     /// What the model has heard, without pictures.
     heard: Mutex<Vec<String>>,
+    /// The same for the one that takes its time.
+    deep_thoughts: Mutex<VecDeque<Thinks>>,
+    deep_heard: Mutex<Vec<String>>,
+    /// What the one beside the work makes of what they say, and what that was. Without anything, it is for LightTravel.
+    asides: Mutex<VecDeque<&'static str>>,
+    overheard: Mutex<Vec<String>>,
     lines: Mutex<Vec<Arc<Wire>>>,
     tells: Mutex<Option<Hears>>,
     played: Mutex<Vec<u8>>,
@@ -129,26 +135,56 @@ impl Diary for World {
     }
 }
 
-struct Model(Arc<World>);
+struct Model(Arc<World>, Who);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Who {
+    Quick,
+    Deep,
+    Aside,
+}
 
 impl Mind for Model {
     fn hear(&mut self, parts: Vec<Part>) {
         let words = parts.into_iter().filter_map(|part| if let Part::Words(words) = part { Some(words) } else { None });
         let is_no_clock = |words: &String| !words.starts_with("(Here it is ");
-        lock(&self.0.heard).extend(words.filter(is_no_clock));
+        let heard = match self.1 {
+            Who::Quick => &self.0.heard,
+            Who::Deep => &self.0.deep_heard,
+            Who::Aside => &self.0.overheard,
+        };
+        lock(heard).extend(words.filter(is_no_clock));
     }
     fn learn(&mut self, outcomes: Vec<Outcome>, more: Vec<Part>) {
         outcomes.into_iter().for_each(|outcome| self.hear(outcome.parts));
         self.hear(more);
     }
     fn think(&mut self, tell: &mut dyn FnMut(Said) -> bool) -> Result<Thought, Trouble> {
-        let thinks = lock(&self.0.thoughts).pop_front();
+        let thinks = match self.1 {
+            Who::Quick => lock(&self.0.thoughts).pop_front(),
+            Who::Deep => lock(&self.0.deep_thoughts).pop_front(),
+            Who::Aside => Some(calls(lock(&self.0.asides).pop_front().unwrap_or("interrupt"), json!({}))),
+        };
         thinks.unwrap_or_else(|| says("?"))(tell)
     }
     fn tidy(&mut self) {}
-    fn name(&self) -> &str {
-        "made-up"
+    fn forget(&mut self) {}
+    fn remembers(&self) -> bool {
+        self.1 == Who::Deep
     }
+    fn name(&self) -> &str {
+        if self.1 == Who::Deep { "made-up, high" } else { "made-up" }
+    }
+}
+
+fn calls(tool: &'static str, args: Value) -> Thinks {
+    Box::new(move |tell| {
+        tell(Said::Begins);
+        if let Some(about) = args["about"].as_str() {
+            tell(Said::About(about.into()));
+        }
+        Ok(Thought { calls: vec![Call { id: "1".into(), tool: tool.into(), args: Some(args) }], ..Thought::default() })
+    })
 }
 
 fn says(words: &'static str) -> Thinks {
@@ -175,10 +211,7 @@ fn acts(about: &'static str, targets: &'static [&'static str], finished: bool) -
 
 /// Has nothing to say to that.
 fn silence() -> Thinks {
-    Box::new(|_| {
-        let call = Call { id: "1".into(), tool: "stay_silent".into(), args: Some(json!({})) };
-        Ok(Thought { calls: vec![call], ..Thought::default() })
-    })
+    calls("stay_silent", json!({}))
 }
 
 /// So many steps, each a little later than the one before.
@@ -270,8 +303,9 @@ impl Scene {
                 Ok(Box::new(Speaker(sound.clone())))
             }),
             minds: Box::new(move |settings| {
-                let one = || Box::new(Model(model.clone())) as Box<dyn Mind>;
-                (0..usize::from(!settings.claude_key.is_empty()) + 1).map(|_| one()).collect()
+                let one = |who| Box::new(Model(model.clone(), who)) as Box<dyn Mind>;
+                let all = || Wits { quick: one(Who::Quick), deep: Some(one(Who::Deep)), aside: one(Who::Aside) };
+                (0..usize::from(!settings.claude_key.is_empty()) + 1).map(|_| all()).collect()
             }),
             warms_up: Box::new(move || _ = warm.warmed.fetch_add(1, SeqCst)),
         };
@@ -432,7 +466,7 @@ fn what_needs_no_thought_gets_none() {
     assert!(lock(&scene.world.heard).is_empty());
     scene.types("is it open?");
     scene.did_until("finish false");
-    assert_eq!(lock(&scene.world.heard)[1], "(LightTravel has just done this for them: Open Paint!)");
+    assert_eq!(lock(&scene.world.heard)[0], "What was before:\nThe person: Open Paint!\nYou did: Open Paint!");
 }
 
 #[test]
@@ -560,8 +594,122 @@ fn what_needs_no_thought_does_not_wait_for_the_rest() {
     scene.pauses(1.0);
     scene.did_until("click Circle");
     let heard = lock(&scene.world.heard).join("\n");
-    assert!(heard.contains("(LightTravel has just done this for them: Open Paint.)"), "{heard}");
+    assert!(heard.contains("You did: Open Paint.\n"), "{heard}");
     assert!(heard.contains("\nand draw a circle.") && !heard.contains("\nOpen Paint"), "{heard}");
+}
+
+/// The quick one says that this is too hard for it.
+fn hard(about: &'static str) -> Thinks {
+    calls("take_time", json!({"about": about}))
+}
+
+/// What the bar says that it is at.
+fn shown(scene: &Scene) -> Vec<String> {
+    let seen = lock(&scene.world.seen);
+    let mut shown: Vec<_> = seen
+        .iter()
+        .filter_map(|c| match c {
+            Command::Status { state, detail } if state == "ACTING" => Some(detail.clone()),
+            _ => None,
+        })
+        .collect();
+    shown.dedup();
+    shown
+}
+
+#[test]
+fn what_is_hard_goes_to_one_that_takes_its_time() {
+    let scene = Scene::new(settings(), vec![hard("Draw a cow"), acts("Save", &["Save"], true)]);
+    lock(&scene.world.deep_thoughts).push_back(Box::new(|tell| {
+        tell(Said::Ponders("Planning the outline".into()));
+        acts("Cow", &["Brush", "Black"], true)(tell)
+    }));
+    scene.types("draw a cow");
+    let did = scene.did_until("finish true");
+    let all = ["wants \"draw a cow\"", "look", "title Draw a cow", "title Cow", "click Brush", "click Black", "finish true"];
+    assert_eq!(did, all, "one look is enough for both");
+    assert_eq!(*lock(&scene.world.deep_heard), ["Screenshot", "draw a cow", "Finished."]);
+    scene.until_state("READY");
+    assert_eq!(shown(&scene), ["", "Draw a cow", "Planning the outline", "Cow"]);
+    // Both know what the other one has done.
+    scene.types("save it");
+    scene.did_until("finish true");
+    let before = "What was before:\nThe person: draw a cow\nYou did: Cow";
+    assert!(lock(&scene.world.heard).contains(&before.to_owned()));
+    lock(&scene.world.thoughts).push_back(hard("Another cow"));
+    lock(&scene.world.deep_thoughts).push_back(says("Here it is."));
+    scene.types("and another one");
+    scene.until("the answer", |_| scene.wrote() == "Here it is.");
+    let meanwhile = "Meanwhile:\nThe person: save it\nYou did: Save".to_owned();
+    assert!(lock(&scene.world.deep_heard).contains(&meanwhile), "it was there when the cow was drawn");
+}
+
+#[test]
+fn it_takes_its_time_only_once_they_have_finished() {
+    let scene = heard(settings(), vec![hard("A cow"), hard("A brown cow")]);
+    lock(&scene.world.deep_thoughts).push_back(acts("Brown cow", &["Brown"], true));
+    let line = scene.line(1);
+    scene.speaks(20);
+    line.drafts("Draw a cow.");
+    scene.pauses(0.6);
+    scene.thinks_about("Draw a cow.");
+    scene.speaks(20);
+    line.drafts("Draw a cow. A brown one.");
+    scene.pauses(0.6);
+    scene.thinks_about("Draw a cow. A brown one.");
+    assert!(lock(&scene.world.deep_heard).is_empty(), "that costs more, and they may still go on");
+    scene.pauses(0.6);
+    let did = scene.did_until("finish true");
+    assert!(did.contains(&"click Brown".to_owned()), "{did:?}");
+    assert!(lock(&scene.world.deep_heard).contains(&"Draw a cow. A brown one.".to_owned()));
+}
+
+#[test]
+fn a_remark_does_not_stop_its_hand() {
+    let scene = heard(settings(), vec![slowly("Write", 60), acts("Then", &["Sun"], true)]);
+    lock(&scene.world.asides).extend(["ignore", "queue"]);
+    let line = scene.line(1);
+    scene.speaks(20);
+    line.drafts("Write a book.");
+    scene.pauses(1.0);
+    scene.did_until("click 0");
+    scene.speaks(20);
+    line.drafts("Write a book. Wow, look at that.");
+    scene.pauses(1.0);
+    scene.until("the remark", |world| lock(&world.overheard).len() == 1);
+    scene.speaks(20);
+    line.drafts("Write a book. Wow, look at that. And then add a sun.");
+    scene.pauses(1.0);
+    let did = scene.did_until("finish true");
+    let at = |what: &str| did.iter().position(|did| did == what).unwrap_or_else(|| panic!("{what}: {did:?}"));
+    assert!(at("click 59") < at("click Sun"), "first what it was at, and then the rest");
+    assert!(did.contains(&"wants more \"And then add a sun.\"".to_owned()) && !did.iter().any(|did| did.contains("Wow")));
+    let overheard = lock(&scene.world.overheard).join("\n");
+    assert!(overheard.contains("They have asked: “Write a book.”\nMeanwhile they say: “Wow, look at that.”"), "{overheard}");
+    assert!(!lock(&scene.world.heard).iter().any(|heard| heard.contains("Wow")));
+}
+
+#[test]
+fn what_they_say_at_the_very_end_is_not_lost() {
+    let scene = heard(settings(), vec![acts("Paint", &["Paint"], true), acts("Red", &["Red"], true)]);
+    let line = scene.line(1);
+    scene.speaks(20);
+    line.drafts("Show me Paint.");
+    // Its request is over before anybody has judged the next words.
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    lock(&scene.world.thoughts).push_front(Box::new(move |tell| {
+        tell(Said::Begins);
+        tell(Said::Step(0, 0, json!({"do": "click", "target": "Start"})));
+        wait.recv_timeout(PATIENCE).unwrap();
+        acts("Start", &["Start"], true)(tell)
+    }));
+    scene.pauses(1.0);
+    scene.did_until("click Start");
+    scene.speaks(20);
+    line.drafts("Show me Paint. Take the red one.");
+    scene.pauses(1.0);
+    go.send(()).unwrap();
+    scene.until("the red one", |world| lock(&world.heard).iter().any(|heard| heard.contains("Take the red one.")));
 }
 
 #[test]
@@ -866,9 +1014,13 @@ fn a_conversation_that_is_not_understood_begins_anew() {
 
 #[test]
 fn what_a_model_can_call_makes_sense() {
-    let tools = tools();
-    let names: Vec<_> = tools.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["look", "act", "react", "show", "answer", "hear_on", "stay_silent"]);
+    let names = |tools: &Value| -> Vec<String> {
+        tools.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_owned()).collect()
+    };
+    let (tools, more) = (tools(false), tools(true));
+    assert_eq!(names(&tools), ["look", "act", "react", "show", "answer", "hear_on", "stay_silent"]);
+    assert_eq!(names(&more)[..7], names(&tools)[..]);
+    assert_eq!(names(&more)[7], "take_time");
     let act = &tools[1]["inputSchema"];
     assert_eq!(act["required"], json!(["about", "steps", "finished"]));
     assert!(

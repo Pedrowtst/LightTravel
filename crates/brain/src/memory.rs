@@ -1,43 +1,69 @@
 // LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! What was said and done before, in a few words, so that a new request knows what it goes on with. There is nothing from the
 //! screen in it.
+//!
+//! All minds share it, because one of them may go on with what another one has begun.
 
-use crate::{ANSWER, Part, Thought};
+use std::collections::HashMap;
+
+use crate::{ANSWER, Thought};
 
 const REMEMBERED: usize = 16; // lines of it
 const PERSON: &str = "The person";
 
 #[derive(Default)]
-pub struct Memory(Vec<(&'static str, String)>);
+pub struct Memory {
+    /// The number of the line, who, and what.
+    lines: Vec<(u64, &'static str, String)>,
+    count: u64,
+    /// Up to which line each mind was there itself.
+    known: HashMap<String, u64>,
+}
 
 impl Memory {
-    /// The person says something. What was before that comes back, as a text for the model.
-    pub fn hears(&mut self, parts: &[Part]) -> Option<String> {
-        // The last words are theirs. Those in brackets are ours.
-        let words = parts.iter().rev().find_map(|part| if let Part::Words(words) = part { Some(words) } else { None });
-        let words = words.filter(|words| !words.starts_with('('));
-        if let Some(words) = words {
-            // They were only taking a breath, and now all of the sentence is there.
-            self.0.pop_if(|(who, before)| *who == PERSON && goes_on(before, words));
-        }
-        let lines: Vec<_> = self.0.iter().map(|(who, what)| format!("{who}: {what}")).collect();
-        self.0.extend(words.map(|words| (PERSON, words.clone())));
-        (!lines.is_empty()).then(|| format!("What was before:\n{}", lines.join("\n")))
+    /// The person says this to a mind. What was before comes back, as a text for it. remembers: it still knows its own last
+    /// conversation, so it only gets what has happened without it.
+    pub fn hears(&mut self, mind: &str, remembers: bool, words: &str) -> Option<String> {
+        // They were only taking a breath, and now all of the sentence is there. Or somebody else takes it over.
+        self.lines.pop_if(|(_, who, before)| *who == PERSON && goes_on(before, words));
+        let known = self.known.get(mind).copied().filter(|_| remembers).unwrap_or(0);
+        let news = self.lines.iter().filter(|(number, ..)| *number > known);
+        let news: Vec<_> = news.map(|(_, who, what)| format!("{who}: {what}")).collect();
+        self.add(mind, PERSON, words);
+        let begins = if known == 0 { "What was before:" } else { "Meanwhile:" };
+        (!news.is_empty()).then(|| format!("{begins}\n{}", news.join("\n")))
     }
 
-    pub fn thinks(&mut self, thought: &Thought) {
+    /// They say more, while that mind is at it.
+    pub fn hears_more(&mut self, mind: &str, words: &str) {
+        self.add(mind, PERSON, words);
+    }
+
+    /// LightTravel has done something for them without any mind.
+    pub fn did(&mut self, what: &str) {
+        self.hears("", false, what);
+        self.add("", "You did", what);
+    }
+
+    pub fn thinks(&mut self, mind: &str, thought: &Thought) {
         for call in &thought.calls {
             let said = |name: &str| call.args.as_ref()?[name].as_str().map(str::trim).filter(|text| !text.is_empty());
             match (call.tool == ANSWER, said("text"), said("about")) {
-                (true, Some(text), _) => self.0.push(("You", text.to_owned())),
-                (false, _, Some(about)) => self.0.push(("You did", about.to_owned())),
+                (true, Some(text), _) => self.add(mind, "You", text),
+                (false, _, Some(about)) if call.tool != crate::DEEPER => self.add(mind, "You did", about),
                 _ => {}
             }
         }
         if thought.calls.is_empty() && !thought.words.trim().is_empty() {
-            self.0.push(("You", thought.words.trim().to_owned()));
+            self.add(mind, "You", thought.words.trim());
         }
-        self.0.drain(..self.0.len().saturating_sub(REMEMBERED));
+    }
+
+    fn add(&mut self, mind: &str, who: &'static str, what: &str) {
+        self.count += 1;
+        self.lines.push((self.count, who, what.to_owned()));
+        self.lines.drain(..self.lines.len().saturating_sub(REMEMBERED));
+        self.known.insert(mind.to_owned(), self.count);
     }
 }
 
@@ -58,27 +84,45 @@ mod tests {
     use crate::Call;
     use serde_json::json;
 
+    fn calls(tool: &str, args: serde_json::Value) -> Thought {
+        Thought { calls: vec![Call { id: "1".into(), tool: tool.into(), args: Some(args) }], ..Thought::default() }
+    }
+
     #[test]
     fn it_knows_what_was_said_and_done() {
         let mut memory = Memory::default();
-        let hears = |memory: &mut Memory, words: &str| {
-            memory.hears(&[Part::Words("Screenshot".into()), Part::Words(words.into())])
-        };
-        assert_eq!(hears(&mut memory, "I want you to"), None);
-        assert_eq!(hears(&mut memory, "I want you to open Paint."), None, "that is one sentence");
-        let call = |tool: &str, args| Call { id: "1".into(), tool: tool.into(), args: Some(args) };
-        memory.thinks(&Thought {
-            calls: vec![call("act", json!({"about": "Open Paint", "steps": []}))],
-            ..Thought::default()
-        });
-        memory.thinks(&Thought { calls: vec![call("stay_silent", json!({}))], ..Thought::default() });
+        assert_eq!(memory.hears("quick", false, "I want you to"), None);
+        assert_eq!(memory.hears("quick", false, "I want you to open Paint."), None, "that is one sentence");
+        memory.thinks("quick", &calls("act", json!({"about": "Open Paint", "steps": []})));
+        memory.thinks("quick", &calls("stay_silent", json!({})));
         let before = "What was before:\nThe person: I want you to open Paint.\nYou did: Open Paint";
-        assert_eq!(hears(&mut memory, "and now a circle").unwrap(), before);
-        memory
-            .thinks(&Thought { calls: vec![call("answer", json!({"text": " Which colour? "}))], ..Thought::default() });
-        assert!(hears(&mut memory, "red").unwrap().ends_with("The person: and now a circle\nYou: Which colour?"));
-        (0..40).for_each(|i| memory.thinks(&Thought { words: format!("{i}"), ..Thought::default() }));
-        assert_eq!(hears(&mut memory, "well").unwrap().lines().count(), 1 + REMEMBERED);
+        assert_eq!(memory.hears("quick", false, "and now a circle").unwrap(), before);
+        memory.thinks("quick", &calls("answer", json!({"text": " Which colour? "})));
+        let before = memory.hears("quick", false, "red").unwrap();
+        assert!(before.ends_with("The person: and now a circle\nYou: Which colour?"));
+        (0..40).for_each(|i| memory.thinks("quick", &Thought { words: format!("{i}"), ..Thought::default() }));
+        assert_eq!(memory.hears("quick", false, "well").unwrap().lines().count(), 1 + REMEMBERED);
+    }
+
+    #[test]
+    fn who_takes_over_hears_what_the_others_have_done() {
+        let mut memory = Memory::default();
+        assert_eq!(memory.hears("quick", false, "Draw a cow."), None);
+        memory.thinks("quick", &calls("take_time", json!({"about": "Draw a cow"})));
+        assert_eq!(memory.hears("clever", false, "Draw a cow."), None, "it was said only once");
+        memory.thinks("clever", &calls("act", json!({"about": "Draw a cow"})));
+        memory.hears_more("clever", "a brown one");
+        // It was there itself, and still knows it. The quick one was not.
+        let before = "What was before:\nThe person: Draw a cow.\nYou did: Draw a cow\nThe person: a brown one";
+        assert_eq!(memory.hears("quick", false, "Make it larger.").unwrap(), before);
+        assert_eq!(memory.hears("clever", true, "Make it larger."), None);
+        memory.thinks("clever", &calls("act", json!({"about": "Larger cow"})));
+        memory.hears("quick", false, "Save it.");
+        memory.thinks("quick", &calls("act", json!({"about": "Save"})));
+        memory.did("Open Word");
+        let news = "Meanwhile:\nThe person: Save it.\nYou did: Save\nThe person: Open Word\nYou did: Open Word";
+        assert_eq!(memory.hears("clever", true, "And now a horse.").unwrap(), news);
+        assert!(memory.hears("clever", false, "And a dog.").unwrap().starts_with("What was before:\nThe person: Draw"));
     }
 
     #[test]

@@ -5,6 +5,7 @@
 //! It answers in pieces, and every piece counts. The title of a task shows while the model still writes, and a step is
 //! done as soon as it stands there whole. Nothing in here knows Windows or the internet: both come from outside.
 
+mod aside;
 mod claude;
 mod errand;
 mod gemini;
@@ -19,14 +20,28 @@ use std::fmt;
 
 use serde_json::Value;
 
-pub use claude::{Claude, VERSION as CLAUDE_VERSION};
+pub use aside::Aside;
+pub use claude::{Claude, TITLES as CLAUDE_TITLES, VERSION as CLAUDE_VERSION};
 pub use errand::{Done, End, Errand, Hands, News};
 pub use gemini::Gemini;
+pub use memory::Memory;
 pub use words::{instructions, replies};
 
 /// What a model calls when it has something to say. With every other of its replies, it has nothing to say.
 pub const ANSWER: &str = "answer";
+/// What a quick model calls when a request is too hard for it. Then one that thinks takes over.
+pub const DEEPER: &str = "take_time";
 const SILENT: [&str; 2] = ["hear_on", "stay_silent"];
+
+/// What became of a call that a request has ended with, and whether that was a no. A model wants to hear it with the next one.
+fn left_open(tool: &str) -> (bool, &'static str) {
+    match tool {
+        ANSWER => (false, "They have read it."),
+        DEEPER => (false, "That has been done."),
+        tool if SILENT.contains(&tool) => (false, "So be it."),
+        _ => (true, "The person stopped this."),
+    }
+}
 
 /// As much of what a server says as anybody wants to read in a log.
 fn first(words: &str) -> String {
@@ -70,6 +85,8 @@ pub struct Outcome {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Said {
     Words(String),
+    /// What it thinks about right now, in a few words.
+    Ponders(String),
     /// Now it writes a call, so what it has said before was only talk.
     Begins,
     /// What that is about.
@@ -95,6 +112,8 @@ pub struct Thought {
     pub words: String,
     pub calls: Vec<Call>,
     pub used: Used,
+    /// It had more to say than there was room for.
+    pub is_cut: bool,
 }
 
 /// What it has read and written, in tokens.
@@ -152,7 +171,13 @@ pub trait Mind: Send {
     fn learn(&mut self, outcomes: Vec<Outcome>, more: Vec<Part>);
     /// Thinks once. tell hears every piece, and says false to end it.
     fn think(&mut self, tell: &mut dyn FnMut(Said) -> bool) -> Result<Thought, Trouble>;
-    /// Forgets all but the words of the last requests, so that a long day costs no more than a short one.
+    /// The request is over. A quick one forgets it, so that a long day costs no more than a short one. One that thinks goes on
+    /// with the same conversation, because the next request often changes what it has just made.
     fn tidy(&mut self);
+    /// Begins with an empty head.
+    fn forget(&mut self);
+    /// Whether it still knows its last conversation.
+    fn remembers(&self) -> bool;
+    /// No other mind has the same.
     fn name(&self) -> &str;
 }

@@ -9,9 +9,11 @@ use std::thread;
 
 use serde_json::{Value, json};
 
-use crate::{ANSWER, Call, Mind, Outcome, Part, SILENT, Said, Thought, Trouble, Used};
+use crate::{ANSWER, Call, DEEPER, Memory, Mind, Outcome, Part, SILENT, Said, Thought, Trouble, Used};
 
 const ROUNDS: usize = 60; // of thinking for one request. Whoever needs more goes round in circles
+const TRIES: usize = 6; // that somebody quick has, before somebody cleverer takes over,
+const FAILS: usize = 2; // and how many of them may go wrong
 const TALK: usize = 170; // letters. What is longer is an answer, and not only talk before a call
 const TITLE: usize = 40; // letters, too
 const BREAKS: usize = 3; // times that a line may break while something is done
@@ -39,6 +41,8 @@ pub struct Done {
 pub enum News {
     /// What it is about now, in a few words.
     Title(String),
+    /// What it thinks about right now.
+    Ponders(String),
     /// More of an answer, or of a question.
     Words(String),
     /// It thinks again, or it does something again.
@@ -53,6 +57,8 @@ pub enum End {
     Answered,
     /// That was not meant for it.
     Nothing,
+    /// That takes somebody who thinks for longer.
+    TooHard,
     Stopped,
     /// It goes round in circles.
     Lost,
@@ -61,6 +67,9 @@ pub enum End {
 
 pub struct Errand<'a> {
     pub mind: &'a mut dyn Mind,
+    pub memory: &'a mut Memory,
+    /// Somebody cleverer can take over.
+    pub has_better: bool,
     pub hands: &'a dyn Hands,
     pub tell: &'a (dyn Fn(News) + Sync),
     /// Whether the person has ended it.
@@ -119,11 +128,16 @@ fn is_rest(sign: char) -> bool {
 
 impl Errand<'_> {
     /// words: what the person wants. seen: what is on their screen, which goes before it.
-    pub fn run(&mut self, words: &str, mut seen: Vec<Part>) -> End {
-        seen.push(Part::Words(words.to_owned()));
-        self.mind.hear(seen);
-        let (mut breaks, mut acted) = (0, false);
-        for _ in 0..ROUNDS {
+    pub fn run(&mut self, words: &str, seen: Vec<Part>) -> End {
+        let name = self.mind.name().to_owned();
+        let before = self.memory.hears(&name, self.mind.remembers(), words);
+        let hears = before.map(Part::Words).into_iter().chain(seen).chain([Part::Words(words.to_owned())]);
+        self.mind.hear(hears.collect());
+        let (mut breaks, mut acted, mut fails) = (0, false, 0);
+        for round in 0..ROUNDS {
+            if self.has_better && (round >= TRIES || fails >= FAILS) {
+                return End::TooHard;
+            }
             if (self.stopped)() {
                 return End::Stopped;
             }
@@ -136,7 +150,7 @@ impl Errand<'_> {
                 Err(Trouble::Stopped) => {
                     // They have said more, so it begins anew with that.
                     let mut hears = begun.map_or(vec![], |done| done.parts);
-                    hears.extend((self.more)().into_iter().map(Part::Words));
+                    hears.extend(self.hears_more(&name));
                     self.mind.hear(hears);
                     continue;
                 }
@@ -150,22 +164,38 @@ impl Errand<'_> {
                 Err(trouble) => return End::Trouble(trouble),
             };
             self.used += thought.used;
+            self.memory.thinks(&name, &thought);
             if thought.calls.is_empty() {
                 let has_said = saying.ends(&self.tell);
-                let more = (self.more)();
+                let more = self.hears_more(&name);
                 if more.is_empty() {
-                    return if has_said { End::Answered } else { End::Nothing };
+                    return match (has_said, acted) {
+                        (true, _) => End::Answered,
+                        (false, _) if thought.is_cut => End::Lost,
+                        (false, true) => End::Done,
+                        (false, false) => End::Nothing,
+                    };
                 }
-                let mut hears = self.hands.look();
-                hears.extend(more.into_iter().map(Part::Words));
-                self.mind.hear(hears);
+                let hears = self.hands.look().into_iter().chain(more);
+                self.mind.hear(hears.collect());
+                continue;
+            }
+            if let [reply] = &thought.calls[..]
+                && reply.tool == DEEPER
+            {
+                if self.has_better {
+                    return End::TooHard;
+                }
+                let parts = vec![Part::Words("Nobody else is there. Do it yourself, as well as you can.".into())];
+                let alone = Outcome { id: reply.id.clone(), tool: reply.tool.clone(), parts, failed: false };
+                self.mind.learn(vec![alone], vec![]);
                 continue;
             }
             if let [reply] = &thought.calls[..]
                 && let Some(words) = said_in(reply)
             {
                 // It has something to say, or nothing. Then it is their turn, unless they have said more meanwhile.
-                let more = (self.more)();
+                let more = self.hears_more(&name);
                 if more.is_empty() {
                     return match (words.is_empty(), acted) {
                         (true, true) => End::Done,
@@ -178,7 +208,7 @@ impl Errand<'_> {
                 }
                 let unseen = vec![Part::Words("They have gone on before they could see that.".into())];
                 let outcome = Outcome { id: reply.id.clone(), tool: reply.tool.clone(), parts: unseen, failed: false };
-                let hears = self.hands.look().into_iter().chain(more.into_iter().map(Part::Words));
+                let hears = self.hands.look().into_iter().chain(more);
                 self.mind.learn(vec![outcome], hears.collect());
                 continue;
             }
@@ -186,7 +216,8 @@ impl Errand<'_> {
             let finished = thought.calls.iter().any(|call| finishes(call));
             let (outcomes, halted) = self.carry_out(thought.calls, begun);
             let failed = outcomes.iter().any(|outcome| outcome.failed);
-            let more: Vec<_> = (self.more)().into_iter().map(Part::Words).collect();
+            fails += usize::from(failed);
+            let more = self.hears_more(&name);
             let is_over = halted || (self.stopped)();
             let is_done = finished && !failed && more.is_empty();
             self.mind.learn(outcomes, more);
@@ -198,6 +229,13 @@ impl Errand<'_> {
             }
         }
         End::Lost
+    }
+
+    /// What they have said since.
+    fn hears_more(&mut self, name: &str) -> Vec<Part> {
+        let more = (self.more)();
+        more.iter().for_each(|words| self.memory.hears_more(name, words));
+        more.into_iter().map(Part::Words).collect()
     }
 
     /// Thinks once. The steps of its first act are done meanwhile, and what came of them is the second half.
@@ -213,12 +251,8 @@ impl Errand<'_> {
                 match said {
                     Said::Words(more) => saying.add(&more, tell),
                     Said::Begins => saying.begins(),
-                    Said::About(about) => {
-                        let title = about.trim_matches(|sign: char| sign.is_whitespace() || ".:…".contains(sign));
-                        if !title.is_empty() {
-                            tell(News::Title(title.chars().take(TITLE).collect()));
-                        }
-                    }
+                    Said::About(about) => _ = short(&about).map(|title| tell(News::Title(title))),
+                    Said::Ponders(about) => _ = short(&about).map(|title| tell(News::Ponders(title))),
                     Said::Step(0, number, step) if first_acts => {
                         if number == 0 {
                             let (give, get) = channel::<Value>();
@@ -279,6 +313,14 @@ impl Errand<'_> {
         }
         (outcomes, halted)
     }
+}
+
+/// As much of a title as fits into the bar.
+fn short(about: &str) -> Option<String> {
+    let title = about.trim_matches(|sign: char| sign.is_whitespace() || ".:…".contains(sign));
+    let cut: String = title.chars().take(TITLE).collect();
+    let cut = if cut.len() < title.len() { format!("{}…", cut.trim_end()) } else { cut };
+    (!title.is_empty()).then_some(cut)
 }
 
 fn finishes(call: &Call) -> bool {

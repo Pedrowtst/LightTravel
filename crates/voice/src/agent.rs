@@ -19,7 +19,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use lighttravel_bar::talk::{Command, Event};
-use lighttravel_brain::{End, News as Tells, Used};
+use lighttravel_brain::{Aside, End, News as Tells, Used};
 use lighttravel_eyes::{norm, now};
 use lighttravel_policy::{STOP_WORDS, Simple, simple_request};
 use lighttravel_settings::Settings;
@@ -52,6 +52,8 @@ pub enum News {
     Heard(Ear),
     Line(u64, In),
     Errand(u64, What),
+    /// Whether something that they have said while this was worked on is meant for it.
+    Aside(Arc<Request>, String, Aside),
     /// What the AI app has to say that they work with.
     Says(String),
 }
@@ -81,13 +83,16 @@ struct Work {
     /// The number under which the model that talks waits for it.
     call: Option<String>,
     said: String,
+    /// What it is about, and what it thinks about right now, in a few words.
+    title: String,
+    ponders: String,
     since: Instant,
     /// How long it took until something happened.
     first: Option<Duration>,
     /// Nothing when they have typed it.
     heard: Option<Said>,
     /// It is over, but they have not seen its answer yet.
-    over: Option<(End, Used)>,
+    over: Option<(End, Used, bool)>,
 }
 
 /// What somebody has said out loud, and it was thought about before anybody knew whether that was all.
@@ -184,6 +189,11 @@ impl Work {
     fn plain(&self) -> &str {
         self.heard.as_ref().map_or("", |heard| &heard.plain)
     }
+
+    /// What the bar says of it.
+    fn about(&self) -> &str {
+        if self.ponders.is_empty() { &self.title } else { &self.ponders }
+    }
 }
 
 fn open(name: &str) -> Vec<Value> {
@@ -195,7 +205,9 @@ impl Agent {
         let (tell, news) = channel();
         let door = tell.clone();
         let told = move |number, what| _ = door.send(News::Errand(number, what));
-        let errands = Errands::new((outside.minds)(settings), around.desk.clone(), told);
+        let door = tell.clone();
+        let judged = move |request, words, aside| _ = door.send(News::Aside(request, words, aside));
+        let errands = Errands::new((outside.minds)(settings), around.desk.clone(), told, Box::new(judged));
         let record = around.diary.begin(&settings.brain_model, &settings.ears_model);
         let (aloud, door) = (Arc::new(AtomicBool::new(false)), tell.clone());
         let speaks = aloud.clone();
@@ -278,6 +290,7 @@ impl Agent {
             News::Line(number, what) if number == self.lines => self.on_line(what),
             News::Line(..) => {} // one that was closed already
             News::Errand(number, what) => self.on_errand(number, what),
+            News::Aside(request, words, aside) => self.on_aside(&request, &words, aside),
             News::Says(words) => self.on_says(&words),
         }
     }
@@ -308,13 +321,14 @@ impl Agent {
     /// What it is doing right now, for the bar.
     fn show_state(&self) {
         self.aloud.store(self.talks_now(), SeqCst);
-        let state = match () {
-            _ if self.speaks => "SPEAKING",
-            _ if self.work.as_ref().is_some_and(|work| work.heard.as_ref().is_none_or(Said::is_shown)) => "ACTING",
-            _ if self.hears => "LISTENING",
-            _ => "READY",
+        let work = self.work.as_ref().filter(|work| work.heard.as_ref().is_none_or(Said::is_shown));
+        let (state, about) = match work {
+            _ if self.speaks => ("SPEAKING", ""),
+            Some(work) => ("ACTING", work.about()),
+            None if self.hears => ("LISTENING", ""),
+            None => ("READY", ""),
         };
-        self.around.status(state, "");
+        self.around.status(state, about);
     }
 
     // --- what the person does ---------------------------------------------------------------
@@ -330,7 +344,7 @@ impl Agent {
                 self.words = text.trim().to_owned();
                 self.say(live::text(text.trim()));
             }
-            Event::UserText { text } => self.on_words(&text),
+            Event::UserText { text } => self.on_words(&text, false),
             Event::ToggleMic => self.toggle_voice(),
             Event::ToggleTalk => self.toggle_talk(),
             Event::StopAction | Event::DriveStop => self.stop_work(),
@@ -584,7 +598,7 @@ impl Agent {
         if is_at_work || ends_it || matches!(is_simple, Some(Simple::MinimizeAll | Simple::Clear)) {
             if is_over || is_at_work && ends_it {
                 self.turn.is_given(self.turn.list());
-                self.on_words(&fresh);
+                self.on_words(&fresh, true);
             }
             return;
         }
@@ -615,10 +629,10 @@ impl Agent {
         }
         if is_over
             && quiet >= WRITES
-            && let Some((end, used)) = self.work.as_mut().and_then(|work| work.over.take())
+            && let Some((end, used, took_time)) = self.work.as_mut().and_then(|work| work.over.take())
         {
             self.is_seen();
-            self.on_end(&end, &used);
+            self.on_end(&end, &used, took_time);
         }
     }
 
@@ -642,7 +656,7 @@ impl Agent {
     }
 
     /// Something that they have written, or said, and that a model has written down.
-    fn on_words(&mut self, words: &str) {
+    fn on_words(&mut self, words: &str, is_spoken: bool) {
         let (words, plain) = (words.trim(), norm(words));
         if plain.is_empty() || HUMS.contains(&plain.as_str()) {
             return self.show_state();
@@ -654,6 +668,10 @@ impl Agent {
             return self.stop_work();
         }
         if let Some(work) = &self.work {
+            if is_spoken {
+                // People talk while they watch. A remark must not stop its hand.
+                return self.errands.overhear(work.request.clone(), words);
+            }
             work.request.means(&*self.around.desk, words);
             return work.request.add(words);
         }
@@ -667,6 +685,22 @@ impl Agent {
             None => vec![],
         };
         self.begin(words, words, steps, None, None);
+    }
+
+    /// Now it is known whether that was meant for it.
+    fn on_aside(&mut self, request: &Arc<Request>, words: &str, aside: Aside) {
+        if aside == Aside::Nothing || request.is_stopped() {
+            return;
+        }
+        if !self.work.as_ref().is_some_and(|work| Arc::ptr_eq(&work.request, request)) {
+            return self.on_words(words, false); // what they wanted before is done already
+        }
+        request.means(&*self.around.desk, words);
+        if aside == Aside::Now {
+            request.add(words);
+        } else {
+            request.add_later(words);
+        }
     }
 
     /// Whether the AI app that they work with gets it. What LightTravel itself is doing for them comes first.
@@ -695,8 +729,8 @@ impl Agent {
         let is_sure = heard.as_ref().is_none_or(|heard| heard.is_sure);
         let request = Request::new(self.numbers, words, wish, steps, is_sure);
         self.errands.begin(request.clone());
-        let (said, since) = (String::new(), Instant::now());
-        self.work = Some(Work { request, call, said, since, first: None, heard, over: None });
+        let ((said, title, ponders), since) = (Default::default(), Instant::now());
+        self.work = Some(Work { request, call, said, title, ponders, since, first: None, heard, over: None });
         self.show_state();
     }
 
@@ -714,40 +748,55 @@ impl Agent {
             }
             What::News(Tells::Acts) => {
                 work.first.get_or_insert(work.since.elapsed());
-                if work.request.has_begun() {
-                    self.is_seen();
-                }
+                work.ponders.clear();
+                self.goes_on();
             }
-            What::News(Tells::Title(_) | Tells::Thinks) => {}
-            What::Ends(end, used) => {
+            What::News(Tells::Title(title)) => {
+                (work.title, work.ponders) = (title, String::new());
+                self.goes_on();
+            }
+            What::News(Tells::Ponders(about)) => {
+                work.ponders = about;
+                self.goes_on();
+            }
+            What::News(Tells::Thinks) => self.goes_on(),
+            What::Ends(end, used, took_time) => {
                 if work.request.has_begun() {
                     self.is_seen();
                 } else if self.work.as_ref().is_some_and(Work::is_only_a_thought) {
-                    return self.on_thought(end, used);
+                    return self.on_thought(end, used, took_time);
                 }
-                self.on_end(&end, &used);
+                self.on_end(&end, &used, took_time);
             }
         }
     }
 
+    /// The bar says how far it is, once they may see something of it.
+    fn goes_on(&mut self) {
+        if self.work.as_ref().is_some_and(|work| work.request.has_begun()) {
+            self.is_seen();
+        }
+        self.show_state();
+    }
+
     /// It is through before they have seen anything of it.
-    fn on_thought(&mut self, end: End, used: Used) {
+    fn on_thought(&mut self, end: End, used: Used, took_time: bool) {
         if end == End::Nothing {
             let Some(work) = self.work.take() else { return };
-            note(&summary(&end, &used, work.since.elapsed(), work.first));
+            note(&summary(&end, &used, work.since.elapsed(), work.first, took_time));
             // It stays with the turn: when they go on, all of it is thought about once more.
             self.turn.nothing = work.plain().to_owned();
             return self.show_state();
         }
         if let Some(work) = &mut self.work {
-            work.over = Some((end, used));
+            work.over = Some((end, used, took_time));
         }
         self.weigh();
     }
 
-    fn on_end(&mut self, end: &End, used: &Used) {
+    fn on_end(&mut self, end: &End, used: &Used, took_time: bool) {
         let Some(work) = self.work.take() else { return };
-        note(&summary(end, used, work.since.elapsed(), work.first));
+        note(&summary(end, used, work.since.elapsed(), work.first, took_time));
         let (excuse, rest) = (excuse(end), work.request.rest().join("\n"));
         match work.call {
             Some(call) => {

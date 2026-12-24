@@ -2,6 +2,7 @@
 //! A made-up server and made-up hands, so that every way a request can go is gone once.
 
 use std::collections::VecDeque;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::thread::sleep;
@@ -24,11 +25,15 @@ struct Server {
 impl Wire for Server {
     fn ask(&self, _: &str, body: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<Reply, String> {
         let asked: Value = serde_json::from_str(body).unwrap();
-        if asked["messages"].is_array() {
+        let signature = if asked["messages"].is_array() {
             as_claude_wants_it(&asked["messages"]);
-        }
+            signed(asked["messages"].as_array().unwrap())
+        } else {
+            String::new()
+        };
         self.heard.lock().unwrap().push(asked);
         let (status, says) = self.says.lock().unwrap().pop_front().ok_or("nobody is there")?;
+        let says = says.replace("SIGNATURE", &signature);
         if status != 200 {
             return Ok(Reply { status, no: says.into_bytes() });
         }
@@ -42,10 +47,21 @@ impl Wire for Server {
     }
 }
 
+/// A thought belongs to all that stood before it.
+fn signed(before: &[Value]) -> String {
+    let mut before = before.to_vec();
+    for block in before.iter_mut().flat_map(|message| message["content"].as_array_mut().unwrap()) {
+        block.as_object_mut().unwrap().remove("cache_control");
+    }
+    let mut hash = DefaultHasher::new();
+    json!(before).to_string().hash(&mut hash);
+    format!("{:x}", hash.finish())
+}
+
 /// The real one answers 400 to everything else. Each of these rules was tried there, on 23 December 2026.
 fn as_claude_wants_it(talk: &Value) {
     let (mut side, mut open, mut marks) = ("assistant", vec![], 0);
-    for message in talk.as_array().unwrap() {
+    for (number, message) in talk.as_array().unwrap().iter().enumerate() {
         let role = message["role"].as_str().unwrap();
         assert_ne!(role, side, "they take turns, and the person begins: {talk}");
         side = if role == "user" { "user" } else { "assistant" };
@@ -61,6 +77,7 @@ fn as_claude_wants_it(talk: &Value) {
                 "image" => &["source"],
                 "tool_use" => &["id", "name", "input"],
                 "tool_result" => &["tool_use_id", "content", "is_error"],
+                "thinking" => &["thinking", "signature"],
                 _ => panic!("what is {kind}?"),
             };
             for field in
@@ -72,6 +89,10 @@ fn as_claude_wants_it(talk: &Value) {
             let is_said = |block: &Value| block["type"] != "text" || !block["text"].as_str().unwrap().trim().is_empty();
             assert!(is_said(block), "an empty text: {talk}");
             match kind {
+                "thinking" => {
+                    let before = signed(&talk.as_array().unwrap()[..number]);
+                    assert_eq!(block["signature"], before, "that thought is bound to a different conversation: {talk}");
+                }
                 "tool_use" => {
                     assert!(block["input"].is_object(), "{block}");
                     open.push(block["id"].clone());
@@ -91,6 +112,8 @@ fn as_claude_wants_it(talk: &Value) {
 }
 
 enum Block<'a> {
+    /// What it says that it thinks about.
+    Thinks(&'a [&'a str]),
     Text(&'a str),
     Tool(&'a str, &'a str, &'a str),
 }
@@ -107,6 +130,11 @@ fn claude(blocks: &[Block], ends: &str) -> String {
     let mut all = event("message_start", json!({"message": {"usage": usage}}));
     for (i, block) in blocks.iter().enumerate() {
         let (start, deltas): (Value, Vec<Value>) = match block {
+            Thinks(titles) => {
+                let titles = titles.iter().map(|title| json!({"type": "thinking_delta", "thinking": title}));
+                let signature = json!({"type": "signature_delta", "signature": "SIGNATURE"});
+                (json!({"type": "thinking", "thinking": "", "signature": ""}), titles.chain([signature]).collect())
+            }
             Text(text) => {
                 let cut = text.len() / 2;
                 let cut = (0..=cut).rev().find(|at| text.is_char_boundary(*at)).unwrap();
@@ -173,6 +201,8 @@ impl Hands for Notes {
 struct Scene {
     server: Arc<Server>,
     mind: Claude,
+    memory: Memory,
+    has_better: bool,
     hands: Notes,
     news: Mutex<Vec<News>>,
     stopped: AtomicBool,
@@ -181,17 +211,23 @@ struct Scene {
 
 impl Scene {
     fn new(says: &[(u16, String)]) -> Scene {
+        Scene::with("quick", says)
+    }
+
+    fn with(thinking: &str, says: &[(u16, String)]) -> Scene {
         let server = Arc::new(Server { says: Mutex::new(says.to_vec().into()), ..Default::default() });
         let tools = json!([{"name": "act", "title": "x", "description": "Does it", "inputSchema": {"type": "object"}}]);
-        let mind = Claude::new(server.clone(), "claude-haiku-5-5", "quick", "Be good.", &tools);
-        let (hands, news, more) = Default::default();
-        Scene { server, mind, hands, news, stopped: AtomicBool::new(false), more }
+        let mind = Claude::new(server.clone(), "claude-haiku-5-5", thinking, "Be good.", &tools);
+        let (memory, hands, news, more) = Default::default();
+        Scene { server, mind, memory, has_better: false, hands, news, stopped: AtomicBool::new(false), more }
     }
 
     fn run(&mut self, words: &str) -> End {
         let (news, stopped, more) = (&self.news, &self.stopped, &self.more);
         let mut errand = Errand {
             mind: &mut self.mind,
+            memory: &mut self.memory,
+            has_better: self.has_better,
             hands: &self.hands,
             tell: &|what| news.lock().unwrap().push(what),
             stopped: &|| stopped.load(SeqCst),
@@ -408,10 +444,108 @@ fn old_pictures_go_in_one_sweep() {
     assert!(left.len() <= 8 && left.ends_with(&[10, 11]), "{left:?}");
     assert!((0..12).all(|i| sent.contains(&format!("request {i}"))), "but not a word of the person");
     scene.mind.tidy();
-    scene.mind.hear(vec![Part::Words("and now".into())]);
-    let _ = scene.mind.think(&mut |_| true);
-    let sent = scene.heard().pop().unwrap()["messages"].to_string();
-    assert!(sent.contains("What was before") && sent.contains("request 11") && !sent.contains("P11"));
+    assert!(!scene.mind.remembers());
+}
+
+const DRAW: &str = r#"{"about": "Draw a cow", "steps": [{"do": "draw", "target": "cow"}]}"#;
+
+#[test]
+fn what_is_too_hard_is_handed_over() {
+    let hard = Tool("t1", "take_time", r#"{"about": "Draw a cow."}"#);
+    let mut scene = Scene::new(&[(200, claude(&[hard], "tool_use"))]);
+    scene.has_better = true;
+    assert_eq!(scene.run("draw a cow"), End::TooHard);
+    assert_eq!((scene.told(), scene.did()), (vec![News::Title("Draw a cow".into())], vec![]), "they see what it is about");
+    // Whoever has nobody has to do it alone.
+    let hard = Tool("t1", "take_time", "{}");
+    let says = [claude(&[hard], "tool_use"), claude(&[Tool("t2", "act", OPEN)], "tool_use")];
+    let mut scene = Scene::new(&says.map(|says| (200, says)));
+    assert_eq!(scene.run("draw a cow"), End::Done);
+    let told = scene.heard()[1]["messages"][2]["content"][0]["content"][0]["text"].clone();
+    assert!(told.as_str().unwrap().starts_with("Nobody else is there."));
+}
+
+#[test]
+fn who_fails_again_and_again_lets_somebody_else_try() {
+    let click = r#"{"steps": [{"do": "click", "target": "Gone"}]}"#;
+    let says = [(200, claude(&[Tool("t1", "act", click)], "tool_use")), (200, claude(&[Tool("t2", "act", click)], "tool_use"))];
+    let mut scene = Scene::new(&says);
+    (scene.has_better, scene.hands.fails) = (true, Some("Gone"));
+    assert_eq!((scene.run("click it"), scene.heard().len()), (End::TooHard, 2));
+    // Six looks are enough for what a few clicks settle.
+    let many: Vec<_> = (0..9).map(|_| (200, claude(&[Tool("t", "act", click)], "tool_use"))).collect();
+    let mut scene = Scene::new(&many);
+    scene.has_better = true;
+    assert_eq!((scene.run("click it"), scene.heard().len()), (End::TooHard, 6));
+}
+
+#[test]
+fn one_that_thinks_says_so_and_goes_on_with_its_conversation() {
+    let titles = ["Planning the outline of the cow and its four legs\n", "", "Choosing colours\n"];
+    let mut scene = Scene::with(
+        "high",
+        &[
+            (200, claude(&[Thinks(&titles), Tool("t1", "act", DRAW)], "tool_use")),
+            (200, claude(&[Thinks(&[]), Tool("t2", "stay_silent", "{}")], "tool_use")),
+            (200, claude(&[Text("The legs are longer now.")], "end_turn")),
+            (200, claude(&[Thinks(&["Hm\n"]), Tool("t4", "act", OPEN)], "tool_use")),
+        ],
+    );
+    assert_eq!(scene.run("draw a cow"), End::Done);
+    let ponders = |words: &str| News::Ponders(words.into());
+    let told = [ponders("Planning the outline of the cow and its…"), ponders("Choosing colours"), News::Title("Draw a cow".into())];
+    assert_eq!(scene.told(), told);
+    let asked = &scene.heard()[0];
+    assert_eq!((&asked["thinking"], &asked["output_config"]["effort"]), (&json!({"type": "adaptive"}), &json!("high")));
+    assert_eq!(asked["tool_choice"]["type"], "auto", "whoever has to choose does not think before");
+    // The next request goes on from there, and it knows its own strokes.
+    scene.mind.tidy();
+    assert!(scene.mind.remembers());
+    assert_eq!(scene.run("make the legs longer"), End::Answered);
+    let talk = scene.heard()[2]["messages"].clone();
+    assert_eq!(talk[1]["content"][1]["input"]["steps"][0]["target"], "cow");
+    assert_eq!(talk[4]["content"][0]["content"][0]["text"], "So be it.");
+    assert_eq!(scene.run("open paint"), End::Done);
+    scene.mind.forget();
+    assert!(!scene.mind.remembers());
+}
+
+#[test]
+fn thoughts_go_with_what_they_were_about() {
+    let mut scene = Scene::with("high", &[]);
+    for i in 0..40 {
+        let act = claude(&[Thinks(&["Hm\n"]), Tool("t", "act", r#"{"steps": []}"#)], "tool_use");
+        scene.server.says.lock().unwrap().push_back((200, act));
+        if i == 0 {
+            scene.mind.hear(vec![Part::Picture("first".into()), Part::Words("draw".into())]);
+        }
+        scene.mind.think(&mut |_| true).unwrap(); // the made-up Claude looks closely at every thought that comes back
+        let parts = vec![Part::Words(format!("Screenshot {i}")), Part::Picture(format!("P{i}"))];
+        scene.mind.learn(vec![Outcome { id: "t".into(), tool: "act".into(), parts, failed: false }], vec![]);
+    }
+    let thoughts = |body: &Value| body["messages"].to_string().matches("\"thinking\"").count() / 2;
+    let heard = scene.heard();
+    assert_eq!((thoughts(&heard[23]), thoughts(&heard[24])), (23, 0), "they stay as long as the pictures do");
+    assert!(thoughts(&heard[39]) > 10, "and then it begins to collect them once more");
+}
+
+#[test]
+fn who_may_not_see_its_titles_does_without() {
+    let no = r#"{"error": {"type": "invalid_request_error", "message": "thinking.display: titles needs a beta"}}"#;
+    let mut scene = Scene::with("high", &[(200, claude(&[Text("Yes.")], "end_turn")), (200, claude(&[Text("No.")], "end_turn"))]);
+    let titles = Arc::new(Server { says: Mutex::new([(400, no.into())].into()), ..Default::default() });
+    let mind = Claude::new(scene.server.clone(), "claude-haiku-5-5", "high", "Be good.", &json!([]));
+    scene.mind = mind.with_titles(titles.clone());
+    assert_eq!((scene.run("is it so"), scene.run("really")), (End::Answered, End::Answered));
+    let asked = titles.heard.lock().unwrap().clone();
+    assert_eq!((asked.len(), &asked[0]["thinking"]["display"]), (1, &json!("titles")), "it is asked only once");
+    assert!(scene.heard().iter().all(|body| body["thinking"] == json!({"type": "adaptive"})) && scene.heard().len() == 2);
+}
+
+#[test]
+fn a_thought_without_an_end_is_no_answer() {
+    let mut scene = Scene::with("high", &[(200, claude(&[Thinks(&["Hm\n"])], "max_tokens"))]);
+    assert_eq!(scene.run("draw a cow"), End::Lost);
 }
 
 #[test]
@@ -485,9 +619,11 @@ fn gemini_does_the_same() {
         .extend([says(first), says(json!([{"functionCall": {"name": "act", "args": act, "id": "g7"}}]))]);
     let tools = json!([{"name": "act", "description": "Does it", "inputSchema": {"type": "object"}}]);
     let mut mind = Gemini::new(server.clone(), "gemini-3.5-flash-lite", "quick", "Be good.", &tools);
-    let (hands, news) = (Notes::default(), Mutex::new(vec![]));
+    let (hands, news, mut memory) = (Notes::default(), Mutex::new(vec![]), Memory::default());
     let mut errand = Errand {
         mind: &mut mind,
+        memory: &mut memory,
+        has_better: false,
         hands: &hands,
         tell: &|what| news.lock().unwrap().push(what),
         stopped: &|| false,
@@ -523,6 +659,8 @@ fn the_first_step_begins_before_the_last_one_is_written() {
     let mut mind = Watched(&mut scene.mind, &hands, &written);
     let mut errand = Errand {
         mind: &mut mind,
+        memory: &mut scene.memory,
+        has_better: false,
         hands: &hands,
         tell: &|what| news.lock().unwrap().push(what),
         stopped: &|| false,
@@ -552,6 +690,10 @@ impl Mind for Watched<'_> {
         thought
     }
     fn tidy(&mut self) {}
+    fn forget(&mut self) {}
+    fn remembers(&self) -> bool {
+        false
+    }
     fn name(&self) -> &str {
         "watched"
     }

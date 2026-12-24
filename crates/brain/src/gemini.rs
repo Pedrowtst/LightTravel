@@ -7,23 +7,25 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::memory::Memory;
 use crate::pieces::Events;
-use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire, first};
+use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire, first, left_open};
 
 const PICTURES: usize = 3; // Google asks the full price for old ones each time
+const LONG: u64 = 30_000; // tokens, after which one that thinks begins a new conversation
 
 pub struct Gemini {
     wire: Arc<dyn Wire>,
-    model: String,
+    name: String,
+    thinks: bool,
     path: String,
     /// What stands behind the conversation.
     behind: String,
     talk: Vec<Value>,
     /// The calls that nobody has answered yet: the number and the tool.
     open: Vec<(String, String)>,
-    memory: Memory,
     calls: usize,
+    /// How long the conversation was the last time, in tokens.
+    long: u64,
 }
 
 impl Gemini {
@@ -35,13 +37,12 @@ impl Gemini {
                 "parameters_json_schema": tool["inputSchema"],
             })
         });
-        let level = match thinking {
-            "low" | "medium" | "high" => thinking.to_uppercase(),
-            _ => "MINIMAL".into(),
-        };
+        let thinks = ["low", "medium", "high"].contains(&thinking);
+        let level = if thinks { thinking.to_uppercase() } else { "MINIMAL".into() };
         Gemini {
             wire,
-            model: model.to_owned(),
+            name: if thinks { format!("{model}, {thinking}") } else { model.to_owned() },
+            thinks,
             path: format!("/v1beta/models/{model}:streamGenerateContent?alt=sse"),
             behind: format!(
                 r#", "systemInstruction": {}, "tools": [{}], "toolConfig": {{"functionCallingConfig": {{"mode": "ANY"}}}}, "generationConfig": {}}}"#,
@@ -51,9 +52,15 @@ impl Gemini {
             ),
             talk: vec![],
             open: vec![],
-            memory: Memory::default(),
             calls: 0,
+            long: 0,
         }
+    }
+
+    /// What becomes of the calls that nobody has answered.
+    fn unanswered(&mut self) -> Vec<Value> {
+        let left = self.open.drain(..);
+        left.flat_map(|(id, tool)| result(&id, &tool, vec![Part::Words(left_open(&tool).1.into())])).collect()
     }
 
     fn push(&mut self, parts: Vec<Value>) {
@@ -83,7 +90,7 @@ fn result(id: &str, tool: &str, parts: Vec<Part>) -> Vec<Value> {
             Part::Picture(_) => pictures.push(part(one)),
         }
     }
-    let words = if words.is_empty() { "The person stopped this.".into() } else { words.join("\n") };
+    let words = if words.is_empty() { left_open("").1.into() } else { words.join("\n") };
     let mut reply = json!({"name": tool, "response": {"result": words}});
     if !id.starts_with("own-") {
         reply["id"] = id.into();
@@ -95,9 +102,7 @@ fn result(id: &str, tool: &str, parts: Vec<Part>) -> Vec<Value> {
 
 impl Mind for Gemini {
     fn hear(&mut self, parts: Vec<Part>) {
-        let mut all: Vec<_> = self.open.drain(..).flat_map(|(id, tool)| result(&id, &tool, vec![])).collect();
-        let before = self.memory.hears(&parts).filter(|_| self.talk.is_empty());
-        all.extend(before.map(|before| json!({"text": before})));
+        let mut all = self.unanswered();
         all.extend(parts.into_iter().map(part));
         self.push(all);
     }
@@ -105,7 +110,7 @@ impl Mind for Gemini {
     fn learn(&mut self, outcomes: Vec<Outcome>, more: Vec<Part>) {
         self.open.retain(|(id, _)| outcomes.iter().all(|outcome| outcome.id != *id));
         let mut all: Vec<_> = outcomes.into_iter().flat_map(|o| result(&o.id, &o.tool, o.parts)).collect();
-        all.extend(self.open.drain(..).flat_map(|(id, tool)| result(&id, &tool, vec![])));
+        all.extend(self.unanswered());
         all.extend(more.into_iter().map(part));
         self.push(all);
     }
@@ -162,7 +167,7 @@ impl Mind for Gemini {
                 Ok(reply) if reply.status == 200 && !parts.is_empty() => {
                     self.calls = calls;
                     self.open = thought.calls.iter().map(|call| (call.id.clone(), call.tool.clone())).collect();
-                    self.memory.thinks(&thought);
+                    self.long = thought.used.read + thought.used.again;
                     self.talk.push(json!({"role": "model", "parts": parts}));
                     return Ok(thought);
                 }
@@ -178,11 +183,21 @@ impl Mind for Gemini {
     }
 
     fn tidy(&mut self) {
-        (self.talk, self.open) = (vec![], vec![]);
+        if !self.thinks || self.long > LONG {
+            self.forget();
+        }
+    }
+
+    fn forget(&mut self) {
+        (self.talk, self.open, self.long) = (vec![], vec![], 0);
+    }
+
+    fn remembers(&self) -> bool {
+        !self.talk.is_empty()
     }
 
     fn name(&self) -> &str {
-        &self.model
+        &self.name
     }
 }
 

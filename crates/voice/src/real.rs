@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use lighttravel_bar::talk::Command;
-use lighttravel_brain::{CLAUDE_VERSION, Claude, Gemini, Mind, Reply, Wire, instructions};
+use lighttravel_brain::{Aside, CLAUDE_TITLES, CLAUDE_VERSION, Claude, Gemini, Mind, Reply, Wire, instructions};
 use lighttravel_host::{self as host, Audit, Halt, Overlay, Session};
 use lighttravel_settings::Settings;
 use lighttravel_web::{Client, Trouble};
@@ -15,10 +15,11 @@ use serde_json::Value;
 
 use crate::agent::Outside;
 use crate::around::{Around, Bar, Desk, Diary};
-use crate::errands::{Minds, tools};
+use crate::errands::{Minds, Wits, tools};
 use crate::{device, line, live, lock};
 
-const PATIENCE: Duration = Duration::from_secs(20); // with a model that says nothing
+const PATIENCE: Duration = Duration::from_secs(20); // with a model that says nothing,
+const MORE_PATIENCE: Duration = Duration::from_secs(90); // and with one that thinks before it says something
 const ASKS: Duration = Duration::from_millis(20); // between two looks whether its answer is still wanted
 const WARM: Duration = Duration::from_secs(45); // so long a line surely stays open
 /// Helps out when nobody has given a key for the other one, or when that has no more to give.
@@ -100,8 +101,8 @@ struct Phone {
 }
 
 impl Phone {
-    fn new(base: &str, headers: &[(&str, &str)], hello: String) -> Arc<Phone> {
-        let client = Arc::new(Client::new(base, headers, PATIENCE));
+    fn new(base: &str, headers: &[(&str, &str)], hello: String, patience: Duration) -> Arc<Phone> {
+        let client = Arc::new(Client::new(base, headers, patience));
         Arc::new(Phone { client, hello, used: Mutex::default() })
     }
 
@@ -147,22 +148,52 @@ impl Wire for Phone {
 
 /// The models for which there is a key, the chosen one first.
 fn minds(settings: &Settings) -> (Minds, Vec<Arc<Phone>>) {
-    let (tools, words, chosen) = (tools(), instructions(), settings.brain_model.as_str());
+    let (chosen, level) = (settings.brain_model.as_str(), settings.deep_thinking.as_str());
     let thinking = if settings.thinking == "minimal" { "quick" } else { &settings.thinking };
+    let takes_time = ["low", "medium", "high"].contains(&level);
+    let (words, tools, ears, kinds) = (instructions(false), tools(takes_time), Aside::instructions(), Aside::tools());
+    let (more_words, all_tools) = (instructions(true), self::tools(false));
+    // Who takes their time for what is hard: the one that somebody has chosen, or else the same.
+    let deep_of = |maker: &str, model: &str| match settings.deep_model.as_str() {
+        deep if deep.starts_with(maker) => deep.to_owned(),
+        _ => model.to_owned(),
+    };
     let (mut minds, mut phones): (Minds, _) = (vec![], vec![]);
     if !settings.claude_key.is_empty() {
         let model = if chosen.starts_with("claude") { chosen } else { CLAUDE };
         let headers = [("x-api-key", settings.claude_key.as_str()), ("anthropic-version", CLAUDE_VERSION)];
-        let phone = Phone::new("https://api.anthropic.com", &headers, format!("/v1/models/{model}"));
-        minds.push(Box::new(Claude::new(phone.clone(), model, thinking, &words, &tools)) as Box<dyn Mind>);
+        let with_titles = [headers[0], headers[1], ("anthropic-beta", CLAUDE_TITLES)];
+        let dial = |headers: &[(&str, &str)], patience| {
+            Phone::new("https://api.anthropic.com", headers, format!("/v1/models/{model}"), patience)
+        };
+        let phone = dial(&headers, PATIENCE);
+        let deep = takes_time.then(|| {
+            let (plain, titles) = (dial(&headers, MORE_PATIENCE), dial(&with_titles, MORE_PATIENCE));
+            let deep = Claude::new(plain, &deep_of("claude", model), level, &more_words, &all_tools);
+            Box::new(deep.with_titles(titles)) as Box<dyn Mind>
+        });
+        minds.push(Wits {
+            quick: Box::new(Claude::new(phone.clone(), model, thinking, &words, &tools)),
+            deep,
+            aside: Box::new(Claude::new(phone.clone(), model, "quick", &ears, &kinds)),
+        });
         phones.push(phone);
     }
     if !settings.gemini_key.is_empty() {
         let model = if chosen.starts_with("gemini") { chosen } else { GEMINI };
         let headers = [("x-goog-api-key", settings.gemini_key.as_str())];
         let google = "https://generativelanguage.googleapis.com";
-        let phone = Phone::new(google, &headers, format!("/v1beta/models/{model}"));
-        minds.push(Box::new(Gemini::new(phone.clone(), model, thinking, &words, &tools)));
+        let dial = |patience| Phone::new(google, &headers, format!("/v1beta/models/{model}"), patience);
+        let phone = dial(PATIENCE);
+        let deep = takes_time.then(|| {
+            let deep = deep_of("gemini", model);
+            Box::new(Gemini::new(dial(MORE_PATIENCE), &deep, level, &more_words, &all_tools)) as Box<dyn Mind>
+        });
+        minds.push(Wits {
+            quick: Box::new(Gemini::new(phone.clone(), model, thinking, &words, &tools)),
+            deep,
+            aside: Box::new(Gemini::new(phone.clone(), model, "quick", &ears, &kinds)),
+        });
         phones.push(phone);
     }
     if chosen.starts_with("gemini") {

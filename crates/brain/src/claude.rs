@@ -3,36 +3,48 @@
 //!
 //! What stands at the beginning never changes, so Claude reads it again for a tenth of the price and in less time. That
 //! is why the conversation only grows at its end, and old pictures go in one sweep and not one by one.
+//!
+//! Its thoughts come back to it, or it would forget why it did something. They only count in the very conversation that they
+//! were thought in: once anything before them has changed, all of them have to go.
 
 use std::sync::Arc;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::memory::Memory;
 use crate::pieces::Events;
 use crate::steps::Steps;
-use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire, first};
+use crate::{Call, Mind, Outcome, PAUSES, Part, Reply, Said, Thought, Trouble, Used, Wire, first, left_open};
 
 /// Of the API, which goes along with every request.
 pub const VERSION: &str = "2026-10-21";
+/// The header anthropic-beta of a line on which it says what it thinks about.
+pub const TITLES: &str = "thinking-display-titles-2026-12-01";
 const PATH: &str = "/v1/messages";
-const MOST: u32 = 8000; // tokens of one thought
-const PICTURES: usize = 8; // with more than that, all but the newest go,
-const KEPT: usize = 2; // which are so many
+const MOST: u32 = 8000; // tokens of one reply,
+const MOST_THOUGHT: u32 = 24_000; // and of one with thoughts
+const PICTURES: (usize, usize) = (8, 2); // with more than the first, all but the newest go, which are the second
+const MORE_PICTURES: (usize, usize) = (24, 4); // for one that thinks, because its thoughts go with them
 const SHORT: usize = 240; // letters that stay of what a step said long ago
+const LONG: u64 = 40_000; // tokens, after which one that thinks begins a new conversation. From 100,000 on, each costs more
+const OLD: Duration = Duration::from_secs(600); // after such a pause it does as well
 
 pub struct Claude {
     wire: Arc<dyn Wire>,
-    model: String,
-    /// What stands before and behind the conversation, ready to send.
+    /// Over this one it says what it thinks about.
+    titles: Option<Arc<dyn Wire>>,
+    name: String,
+    thinks: bool,
+    /// What stands before and behind the way of thinking, and before the conversation. All of it ready to send.
     before: String,
     behind: String,
     talk: Vec<Value>,
-    /// The calls that nobody has answered yet.
-    open: Vec<String>,
-    memory: Memory,
+    /// The calls that nobody has answered yet: the number and the tool.
+    open: Vec<(String, String)>,
+    /// How long the conversation was the last time, in tokens, and when that was.
+    long: u64,
+    last: Instant,
 }
 
 impl Claude {
@@ -46,29 +58,41 @@ impl Claude {
                 "eager_input_streaming": true,
             })
         });
-        // It always has to choose what to do. When it may write, it comments on everything it hears.
-        let (thinks, effort, choice) = match thinking {
-            "low" | "medium" | "high" => (json!({"type": "adaptive"}), thinking, "auto"), // it cannot do both
-            _ => (json!({"type": "disabled"}), "low", "any"),
-        };
+        // One that is quick always has to choose what to do. When it may write, it comments on everything it hears. But whoever
+        // has to choose does not think before.
+        let thinks = ["low", "medium", "high"].contains(&thinking);
+        let (effort, choice, most) = if thinks { (thinking, "auto", MOST_THOUGHT) } else { ("low", "any", MOST) };
         let system = json!([{"type": "text", "text": instructions, "cache_control": {"type": "ephemeral"}}]);
         Claude {
             wire,
-            model: model.to_owned(),
-            before: format!(
-                r#"{{"model": {}, "max_tokens": {MOST}, "stream": true, "thinking": {thinks}, "output_config": {{"effort": "{effort}"}}, "tool_choice": {{"type": "{choice}", "disable_parallel_tool_use": true}}, "tools": {}, "system": {system}, "messages": "#,
-                json!(model),
+            titles: None,
+            name: if thinks { format!("{model}, {thinking}") } else { model.to_owned() },
+            thinks,
+            before: format!(r#"{{"model": {}, "max_tokens": {most}, "stream": true, "thinking": "#, json!(model)),
+            behind: format!(
+                r#", "output_config": {{"effort": "{effort}"}}, "tool_choice": {{"type": "{choice}", "disable_parallel_tool_use": true}}, "tools": {}, "system": {system}, "messages": "#,
                 json!(tools.collect::<Vec<_>>()),
             ),
-            behind: "}".to_owned(),
             talk: vec![],
             open: vec![],
-            memory: Memory::default(),
+            long: 0,
+            last: Instant::now(),
         }
+    }
+
+    /// Over this line it also says what it thinks about. It has the header with TITLES. When Claude does not accept that, the
+    /// plain one does.
+    pub fn with_titles(self, wire: Arc<dyn Wire>) -> Claude {
+        Claude { titles: Some(wire).filter(|_| self.thinks), ..self }
     }
 
     /// The newest block carries a mark, up to which Claude remembers everything until the next question.
     fn body(&mut self) -> String {
+        let how = match (self.thinks, &self.titles) {
+            (false, _) => r#"{"type": "disabled"}"#,
+            (true, None) => r#"{"type": "adaptive"}"#,
+            (true, Some(_)) => r#"{"type": "adaptive", "display": "titles"}"#,
+        };
         let last = self.talk.last_mut().and_then(|message| message["content"].as_array_mut()?.last_mut());
         if let Some(block) = last {
             block["cache_control"] = json!({"type": "ephemeral"});
@@ -77,7 +101,7 @@ impl Claude {
         for block in self.talk.iter_mut().flat_map(|message| message["content"].as_array_mut()).flatten() {
             block.as_object_mut().map(|block| block.remove("cache_control"));
         }
-        format!("{}{talk}{}", self.before, self.behind)
+        format!("{}{how}{}{talk}}}", self.before, self.behind)
     }
 
     /// Two messages of the same side in a row are one.
@@ -91,6 +115,15 @@ impl Claude {
         self.forget_pictures();
     }
 
+    /// What becomes of the calls that nobody has answered.
+    fn unanswered(&mut self) -> Vec<Value> {
+        let left = self.open.drain(..).map(|(id, tool)| {
+            let (failed, words) = left_open(&tool);
+            result(&id, vec![Part::Words(words.into())], failed)
+        });
+        left.collect()
+    }
+
     fn forget_pictures(&mut self) {
         let is_picture = |block: &Value| block["type"] == "image";
         let inner =
@@ -99,16 +132,21 @@ impl Claude {
             let all = talk.iter().filter_map(|message| message["content"].as_array()).flatten();
             all.map(|block| usize::from(is_picture(block)) + inner(block)).sum()
         };
+        let (most, kept) = if self.thinks { MORE_PICTURES } else { PICTURES };
         let mut left = blocks(&self.talk);
-        if left <= PICTURES {
+        if left <= most {
             return;
+        }
+        for content in self.talk.iter_mut().filter_map(|message| message["content"].as_array_mut()) {
+            content.retain(|block| block["type"] != "thinking" && block["type"] != "redacted_thinking");
+            if content.is_empty() {
+                content.push(json!({"type": "text", "text": "(nothing to say)"}));
+            }
         }
         for message in &mut self.talk {
             let Some(content) = message["content"].as_array_mut() else { continue };
-            // What it thought then was about more than what is left of it now.
-            content.retain(|block| block["type"] != "thinking" && block["type"] != "redacted_thinking");
             for block in content.iter_mut() {
-                if left <= KEPT {
+                if left <= kept {
                     return;
                 }
                 if is_picture(block) {
@@ -145,34 +183,36 @@ fn block(part: Part) -> Option<Value> {
 
 impl Mind for Claude {
     fn hear(&mut self, parts: Vec<Part>) {
-        let mut content: Vec<Value> = self.open.drain(..).map(|id| result(&id, vec![], true)).collect();
-        let before = self.memory.hears(&parts).filter(|_| self.talk.is_empty());
-        content.extend(before.map(|before| json!({"type": "text", "text": before})));
+        if self.last.elapsed() > OLD {
+            self.forget();
+        }
+        let mut content = self.unanswered();
         content.extend(parts.into_iter().filter_map(block));
         self.push(content);
     }
 
     fn learn(&mut self, outcomes: Vec<Outcome>, more: Vec<Part>) {
-        self.open.retain(|id| outcomes.iter().all(|outcome| outcome.id != *id));
+        self.open.retain(|(id, _)| outcomes.iter().all(|outcome| outcome.id != *id));
         let mut content: Vec<_> = outcomes.into_iter().map(|o| result(&o.id, o.parts, o.failed)).collect();
-        content.extend(self.open.drain(..).map(|id| result(&id, vec![], true)));
+        content.extend(self.unanswered());
         content.extend(more.into_iter().filter_map(block));
         self.push(content);
     }
 
     fn think(&mut self, tell: &mut dyn FnMut(Said) -> bool) -> Result<Thought, Trouble> {
-        let body = self.body();
+        let mut body = self.body();
         let mut pauses = PAUSES.into_iter();
         loop {
             let (mut hears, mut events, mut told) = (Hears::default(), Events::default(), false);
-            let reply = self.wire.ask(PATH, &body, &mut |piece| {
+            let wire = self.titles.as_ref().unwrap_or(&self.wire).clone();
+            let reply = wire.ask(PATH, &body, &mut |piece| {
                 if piece.is_empty() {
                     hears.stopped = !tell(Said::Nothing);
                     return !hears.stopped;
                 }
                 events.add(piece, |event| {
                     hears.event(&event, &mut |said| {
-                        told = true;
+                        told |= !matches!(said, Said::Ponders(_));
                         tell(said)
                     })
                 })
@@ -182,8 +222,8 @@ impl Mind for Claude {
                 Ok(reply) if (200..300).contains(&reply.status) => match hears.trouble.take() {
                     None if hears.is_over => {
                         let (thought, content) = hears.through()?;
-                        self.open = thought.calls.iter().map(|call| call.id.clone()).collect();
-                        self.memory.thinks(&thought);
+                        self.open = thought.calls.iter().map(|call| (call.id.clone(), call.tool.clone())).collect();
+                        (self.long, self.last) = (thought.used.read + thought.used.again, Instant::now());
                         if !content.is_empty() {
                             self.talk.push(json!({"role": "assistant", "content": content}));
                         }
@@ -195,6 +235,10 @@ impl Mind for Claude {
                 Ok(reply) => why(&reply),
                 Err(broken) => Trouble::Line(broken),
             };
+            if matches!(trouble, Trouble::Senseless(_)) && self.titles.take().is_some() {
+                body = self.body(); // not every account may see them, and it thinks as well without
+                continue;
+            }
             // What the person has seen of an answer must not begin once more.
             match pauses.next().filter(|_| !told && matches!(trouble, Trouble::Line(_))) {
                 Some(pause) => sleep(Duration::from_secs_f64(pause)),
@@ -204,18 +248,28 @@ impl Mind for Claude {
     }
 
     fn tidy(&mut self) {
-        (self.talk, self.open) = (vec![], vec![]);
+        if !self.thinks || self.long > LONG {
+            self.forget();
+        }
+    }
+
+    fn forget(&mut self) {
+        (self.talk, self.open, self.long) = (vec![], vec![], 0);
+    }
+
+    fn remembers(&self) -> bool {
+        !self.talk.is_empty() && self.last.elapsed() <= OLD
     }
 
     fn name(&self) -> &str {
-        &self.model
+        &self.name
     }
 }
 
 fn result(id: &str, parts: Vec<Part>, failed: bool) -> Value {
     let mut content: Vec<_> = parts.into_iter().filter_map(block).collect();
     if content.is_empty() {
-        content.push(json!({"type": "text", "text": "The person stopped this."}));
+        content.push(json!({"type": "text", "text": left_open("").1}));
     }
     // Claude refuses an error with a picture. The picture is worth more, and the words say what has failed.
     let only_words = content.iter().all(|block| block["type"] == "text");
@@ -295,7 +349,10 @@ impl Hears {
                 };
                 match delta["type"].as_str().unwrap_or_default() {
                     "text_delta" => goes_on = tell(Said::Words(add("text"))),
-                    "thinking_delta" => drop(add("thinking")),
+                    "thinking_delta" => {
+                        let title = add("thinking");
+                        goes_on = title.trim().is_empty() || tell(Said::Ponders(title.trim().to_owned()));
+                    }
                     "signature_delta" => drop(add("signature")),
                     "input_json_delta" => {
                         let more = delta["partial_json"].as_str().unwrap_or_default();
@@ -334,7 +391,7 @@ impl Hears {
         if self.ended == "refusal" {
             return Err(Trouble::Refused);
         }
-        let mut thought = Thought { used: self.used, ..Default::default() };
+        let mut thought = Thought { used: self.used, is_cut: self.ended == "max_tokens", ..Default::default() };
         for (at, steps) in &self.calls {
             // A call that was cut off can look whole, and still be only the half of it.
             let args = steps.whole().filter(|_| self.ended == "tool_use");

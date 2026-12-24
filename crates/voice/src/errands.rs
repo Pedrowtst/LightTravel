@@ -2,6 +2,9 @@
 //! Works off what the person wants, one request after the other, on a thread of its own: a model thinks, and the desk does
 //! it. What needs no thought is done without a model.
 //!
+//! There are two of them, because nobody is quick and clever at once. The quick one hears everything first. It does what a few
+//! clicks settle, and hands on the rest to one that takes its time.
+//!
 //! A request can begin before the person has finished. Then a model thinks about it already, and all that it wants done waits
 //! at a gate, until they have finished or go on.
 
@@ -11,7 +14,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lighttravel_brain::{self as brain, Done, End, Errand, Hands, Mind, News, Part, Trouble, Used};
+use lighttravel_brain::{self as brain, Aside, Done, End, Errand, Hands, Memory, Mind, News, Part, Trouble, Used};
 use lighttravel_host::Halt;
 use lighttravel_settings::log::{note, today};
 use serde_json::{Value, json};
@@ -23,13 +26,25 @@ use crate::texts;
 const FRESH: Duration = Duration::from_millis(2500); // so long a look at the screen is still right
 const RESTS: Duration = Duration::from_secs(600); // for a model that has no more to give, until it is asked again
 
-pub type Minds = Vec<Box<dyn Mind>>;
+/// Who thinks with the key of one maker.
+pub struct Wits {
+    /// Hears everything, and does what a few clicks settle.
+    pub quick: Box<dyn Mind>,
+    /// Takes over what is harder.
+    pub deep: Option<Box<dyn Mind>>,
+    /// Hears what they say while one of the others is at work.
+    pub aside: Box<dyn Mind>,
+}
+
+/// Those that are asked first, and those that help out when they cannot.
+pub type Minds = Vec<Wits>;
 
 /// What comes of a request.
 #[derive(Debug, PartialEq)]
 pub enum What {
     News(News),
-    Ends(End, Used),
+    /// Also whether somebody took their time for it.
+    Ends(End, Used, bool),
 }
 
 /// Something that the person wants. Whoever holds it can add to it and end it, while somebody else works on it.
@@ -41,6 +56,8 @@ pub struct Request {
     /// What they have really said, which is their yes, and whether the desk has heard it.
     wish: Mutex<(String, bool)>,
     more: Mutex<Vec<String>>,
+    /// The same, but it can wait until the steps that are under way are done.
+    later: Mutex<Vec<String>>,
     stopped: AtomicBool,
     gate: Mutex<Gate>,
     opens: Condvar,
@@ -60,8 +77,8 @@ impl Request {
     pub fn new(number: u64, words: &str, wish: &str, steps: Vec<Value>, is_sure: bool) -> Arc<Request> {
         let (words, wish) = (words.to_owned(), Mutex::new((wish.to_owned(), false)));
         let gate = Mutex::new(if is_sure { Gate::Open } else { Gate::Closed });
-        let (more, stopped, opens) = Default::default();
-        Arc::new(Request { number, words, steps, wish, more, stopped, gate, opens })
+        let (more, later, stopped, opens) = Default::default();
+        Arc::new(Request { number, words, steps, wish, more, later, stopped, gate, opens })
     }
 
     /// They have finished, or go on after all. What has begun already goes on in both cases.
@@ -97,6 +114,11 @@ impl Request {
         lock(&self.more).push(words.to_owned());
     }
 
+    /// They want something more, once this is done.
+    pub fn add_later(&self, words: &str) {
+        lock(&self.later).push(words.to_owned());
+    }
+
     /// Something that they have really said themselves.
     pub fn means(&self, desk: &dyn Desk, words: &str) {
         let mut wish = lock(&self.wish);
@@ -114,10 +136,11 @@ impl Request {
 
     /// What was added and nobody has heard.
     pub fn rest(&self) -> Vec<String> {
-        std::mem::take(&mut lock(&self.more))
+        let more = std::mem::take(&mut *lock(&self.more));
+        more.into_iter().chain(std::mem::take(&mut *lock(&self.later))).collect()
     }
 
-    fn is_stopped(&self) -> bool {
+    pub fn is_stopped(&self) -> bool {
         self.stopped.load(SeqCst)
     }
 }
@@ -125,41 +148,89 @@ impl Request {
 enum Order {
     Look,
     Do(Arc<Request>),
-    Minds(Minds),
+    Minds(Vec<Resting>),
 }
 
-/// The door to the thread. It ends when nobody holds this any more.
-pub struct Errands(Sender<Order>);
+/// Something that they have said while a request was worked on.
+enum Remark {
+    Said(Arc<Request>, String),
+    Mind(Option<Box<dyn Mind>>),
+}
+
+/// Hears what becomes of such a remark: the request, the words, and whether they are for it.
+type Judged = Box<dyn Fn(Arc<Request>, String, Aside) + Send>;
+
+/// The doors to the thread that works and to the one that listens beside it. Both end when nobody holds this any more.
+pub struct Errands {
+    work: Sender<Order>,
+    beside: Sender<Remark>,
+}
 
 impl Errands {
-    /// minds: the one that is asked first, and those that help out when it cannot. tell: the number of a request, and what
-    /// comes of it.
-    pub fn new(minds: Minds, desk: Arc<dyn Desk>, tell: impl Fn(u64, What) + Send + Sync + 'static) -> Errands {
-        let (door, orders) = channel();
-        let minds = awake(minds);
-        thread::spawn(move || Worker { minds, desk, tell: Box::new(tell), seen: None, before: vec![] }.run(orders));
-        Errands(door)
+    /// tell: the number of a request, and what comes of it.
+    pub fn new(
+        minds: Minds,
+        desk: Arc<dyn Desk>,
+        tell: impl Fn(u64, What) + Send + Sync + 'static,
+        judged: Judged,
+    ) -> Errands {
+        let ((work, orders), (beside, remarks)) = (channel(), channel());
+        let (minds, mind) = awake(minds);
+        let worker = Worker { minds, desk, tell: Box::new(tell), seen: None, before: vec![], memory: Memory::default() };
+        thread::spawn(move || worker.run(orders));
+        thread::spawn(move || listen_beside(mind, &remarks, &judged));
+        Errands { work, beside }
     }
 
     /// Somebody has just finished a sentence. Until its words are there, the look at the screen is done.
     pub fn look(&self) {
-        let _ = self.0.send(Order::Look);
+        let _ = self.work.send(Order::Look);
     }
 
     pub fn begin(&self, request: Arc<Request>) {
-        let _ = self.0.send(Order::Do(request));
+        let _ = self.work.send(Order::Do(request));
+    }
+
+    /// They say something while this is worked on, and nobody knows yet whether it is meant for LightTravel.
+    pub fn overhear(&self, request: Arc<Request>, words: &str) {
+        let _ = self.beside.send(Remark::Said(request, words.to_owned()));
     }
 
     pub fn change(&self, minds: Minds) {
-        let _ = self.0.send(Order::Minds(minds));
+        let (minds, mind) = awake(minds);
+        let _ = self.beside.send(Remark::Mind(mind));
+        let _ = self.work.send(Order::Minds(minds));
     }
 }
 
-/// A mind, and until when it is of no use.
-type Resting = (Box<dyn Mind>, Option<Instant>);
+fn listen_beside(mut mind: Option<Box<dyn Mind>>, remarks: &Receiver<Remark>, judged: &Judged) {
+    for remark in remarks {
+        match remark {
+            Remark::Mind(other) => mind = other,
+            Remark::Said(request, words) => {
+                let aside = mind.as_mut().map_or(Aside::Now, |mind| Aside::of(&mut **mind, &request.words, &words));
+                judged(request, words, aside);
+            }
+        }
+    }
+}
 
-fn awake(minds: Minds) -> Vec<Resting> {
-    minds.into_iter().map(|mind| (mind, None)).collect()
+/// Who thinks, and until when they are of no use.
+struct Resting {
+    quick: Box<dyn Mind>,
+    deep: Option<Box<dyn Mind>>,
+    until: Option<Instant>,
+}
+
+/// Those that work, and the first of those that listen beside.
+fn awake(minds: Minds) -> (Vec<Resting>, Option<Box<dyn Mind>>) {
+    let mut first = None;
+    let mut rest = |wits: Wits| {
+        first.get_or_insert(wits.aside);
+        Resting { quick: wits.quick, deep: wits.deep, until: None }
+    };
+    let minds = minds.into_iter().map(&mut rest).collect();
+    (minds, first)
 }
 
 struct Worker {
@@ -167,31 +238,33 @@ struct Worker {
     desk: Arc<dyn Desk>,
     tell: Box<dyn Fn(u64, What) + Send + Sync>,
     seen: Option<(Vec<Part>, Instant)>,
-    /// What was done without a model since one has thought the last time.
+    /// What went wrong without a model since one has thought the last time.
     before: Vec<String>,
+    memory: Memory,
 }
 
 impl Worker {
     fn run(mut self, orders: Receiver<Order>) {
         for order in orders {
             match order {
-                Order::Minds(minds) => self.minds = awake(minds),
+                Order::Minds(minds) => self.minds = minds,
                 Order::Look => {
                     self.desk.wants(""); // nobody knows yet what it is about
                     self.seen = Some((look(&*self.desk), Instant::now()));
                 }
                 Order::Do(request) => {
-                    let (end, used) = self.work_off(&request);
+                    let (end, used, took_time) = self.work_off(&request);
                     self.seen.take_if(|_| request.has_begun()); // it looks different now
-                    (self.tell)(request.number, What::Ends(end, used));
+                    (self.tell)(request.number, What::Ends(end, used, took_time));
                 }
             }
         }
     }
 
-    fn work_off(&mut self, request: &Request) -> (End, Used) {
+    /// What came of it, what it took, and whether somebody took their time for it.
+    fn work_off(&mut self, request: &Request) -> (End, Used, bool) {
         if request.is_stopped() {
-            return (End::Stopped, Used::default());
+            return (End::Stopped, Used::default(), false);
         }
         {
             let mut wish = lock(&request.wish);
@@ -204,20 +277,26 @@ impl Worker {
         let mut acted = false;
         if !request.steps.is_empty() {
             match self.by_hand(request) {
-                Ok(end) => return (end, Used::default()),
+                Ok(end) => return (end, Used::default(), false),
                 Err(why) => {
                     self.before.push(format!("LightTravel has tried “{}” by itself. {why}", request.words));
                     seen = None;
                 }
             }
         }
-        let (mut all, mut anew) = (Used::default(), false);
+        let (mut all, mut anew, mut is_hard, mut words) = (Used::default(), false, false, request.words.clone());
         loop {
             let now = Instant::now();
-            let at = self.minds.iter().position(|(_, rests)| rests.is_none_or(|until| until < now)).unwrap_or(0);
-            let Some((mind, _)) = self.minds.get_mut(at) else {
-                return (End::Trouble(Trouble::Key("there is none".into())), all);
+            let at = self.minds.iter().position(|minds| minds.until.is_none_or(|until| until < now)).unwrap_or(0);
+            let Some(Resting { quick, deep, .. }) = self.minds.get_mut(at) else {
+                return (End::Trouble(Trouble::Key("there is none".into())), all, is_hard);
             };
+            // That takes a while and costs more, so it begins only once they have finished.
+            if is_hard && !request.may_begin() {
+                return (End::Stopped, all, is_hard);
+            }
+            let has_better = !is_hard && deep.is_some();
+            let mind = deep.as_mut().filter(|_| is_hard).unwrap_or(quick);
             let mut parts = seen.take().unwrap_or_else(|| {
                 let seen = look(&*self.desk);
                 self.seen = Some((seen.clone(), Instant::now()));
@@ -233,6 +312,8 @@ impl Worker {
             let hands = AtTheDesk { desk: &*self.desk, request, acted: AtomicBool::new(acted) };
             let mut errand = Errand {
                 mind: &mut **mind,
+                memory: &mut self.memory,
+                has_better,
                 hands: &hands,
                 tell: &|news| {
                     if let News::Title(title) = &news {
@@ -245,17 +326,28 @@ impl Worker {
                 more: &|| request.rest(),
                 used: Used::default(),
             };
-            let end = errand.run(&request.words, parts);
+            let end = errand.run(&words, parts);
             all += errand.used;
             acted = hands.acted.load(SeqCst);
-            mind.tidy();
             match end {
+                // Whoever has stopped it wants something else.
+                End::Stopped | End::Lost | End::Trouble(_) => mind.forget(),
+                _ => mind.tidy(),
+            }
+            match end {
+                End::TooHard => {
+                    is_hard = true;
+                    words = [words].into_iter().chain(request.rest()).collect::<Vec<_>>().join("\n");
+                    // Nothing looks different yet, so it can begin at once.
+                    let is_fresh = |(_, at): &&(_, Instant)| !acted && at.elapsed() < FRESH;
+                    seen = self.seen.as_ref().filter(is_fresh).map(|(seen, _)| seen.clone());
+                }
                 End::Trouble(why @ (Trouble::Key(_) | Trouble::Limit(_)))
                     if self.minds.len() > 1 && self.other_is_awake(at) =>
                 {
-                    let (mind, rests) = &mut self.minds[at];
-                    *rests = Some(Instant::now() + RESTS);
-                    note(&format!("{} cannot help for a while, so another model does: {why}", mind.name()));
+                    let minds = &mut self.minds[at];
+                    minds.until = Some(Instant::now() + RESTS);
+                    note(&format!("{} cannot help for a while, so another model does: {why}", minds.quick.name()));
                 }
                 // The model does not understand the conversation any more. Once, it begins a new one, from what is there now.
                 End::Trouble(why @ Trouble::Senseless(_)) if !std::mem::replace(&mut anew, true) => {
@@ -263,7 +355,7 @@ impl Worker {
                 }
                 end => {
                     self.desk.finish(acted && matches!(end, End::Done | End::Answered));
-                    return (end, all);
+                    return (end, all, is_hard);
                 }
             }
         }
@@ -271,7 +363,7 @@ impl Worker {
 
     fn other_is_awake(&self, but: usize) -> bool {
         let now = Instant::now();
-        self.minds.iter().enumerate().any(|(i, (_, rests))| i != but && rests.is_none_or(|until| until < now))
+        self.minds.iter().enumerate().any(|(i, minds)| i != but && minds.until.is_none_or(|until| until < now))
     }
 
     /// Does what needs no thought. The error says what went wrong, and then a model has to find another way.
@@ -285,7 +377,7 @@ impl Worker {
         let done = self.desk.act(&mut steps.take_while(|_| !request.is_stopped()));
         let end = match done {
             Ok((_, true)) => {
-                self.before.push(format!("LightTravel has just done this for them: {}", request.words));
+                self.memory.did(&request.words);
                 End::Done
             }
             Err(_) if self.desk.is_stopped() => End::Stopped,
@@ -370,12 +462,12 @@ fn parts(content: Vec<Value>) -> Vec<Part> {
 }
 
 /// What a model can call: the same that AI apps get, and with an act it says what that is about and whether it is the last.
-/// Besides, it can answer, or say that there is nothing to do.
-pub fn tools() -> Value {
+/// Besides, it can answer, or say that there is nothing to do. has_better: or hand it over.
+pub fn tools(has_better: bool) -> Value {
     let mut tools: Value = serde_json::from_str(texts::TOOLS).expect("a test reads them");
     if let Some(all) = tools.as_array_mut() {
         all.retain(|tool| tool["name"] != "listen"); // it hears them anyway
-        all.extend(brain::replies());
+        all.extend(brain::replies(has_better));
     }
     for tool in tools.as_array_mut().into_iter().flatten() {
         let name = tool["name"].take();
@@ -411,12 +503,14 @@ pub fn excuse(end: &End) -> Option<String> {
         End::Trouble(Trouble::Senseless(_)) => {
             "Something went wrong between me and the model. Please say it again.".into()
         }
-        End::Done | End::Answered | End::Nothing | End::Stopped | End::Trouble(Trouble::Stopped) => return None,
+        End::Done | End::Answered | End::Nothing | End::TooHard | End::Stopped | End::Trouble(Trouble::Stopped) => {
+            return None;
+        }
     })
 }
 
 /// For the log, without a word of what was said.
-pub fn summary(end: &End, used: &Used, took: Duration, first: Option<Duration>) -> String {
+pub fn summary(end: &End, used: &Used, took: Duration, first: Option<Duration>, took_time: bool) -> String {
     let seconds = |time: Duration| format!("{:.1} s", time.as_secs_f64());
     let first = first.map_or(String::new(), |first| format!(", the first step after {}", seconds(first)));
     let how = match end {
@@ -424,8 +518,7 @@ pub fn summary(end: &End, used: &Used, took: Duration, first: Option<Duration>) 
         other => format!("{other:?}").to_lowercase(),
     };
     let brain::Used { read, again, written } = used;
-    format!(
-        "A request: {how} after {}{first}. Tokens: {read} read, {again} read again, {written} written.",
-        seconds(took)
-    )
+    let kind = if took_time { "A hard request" } else { "A request" };
+    let took = seconds(took);
+    format!("{kind}: {how} after {took}{first}. Tokens: {read} read, {again} read again, {written} written.")
 }
