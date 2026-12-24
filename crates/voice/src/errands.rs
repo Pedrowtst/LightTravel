@@ -347,19 +347,20 @@ impl Worker {
             }
             let has_better = !is_hard && deep.is_some();
             let mind = deep.as_mut().filter(|_| is_hard).unwrap_or(quick);
+            if is_hard
+                && mind.remembers()
+                && let Ok(last) = self.desk.call("look", &json!({"window": "last"}))
+            {
+                // It goes on with what it has made there. Never two pictures at once, because each has places of its own, and
+                // it would mix them up.
+                seen = Some(parts(last));
+            }
             let mut parts = seen.take().unwrap_or_else(|| {
                 let seen = look(&*self.desk);
                 self.seen = Some((seen.clone(), Instant::now()));
                 seen
             });
             parts.insert(0, Part::Words(format!("({})", today())));
-            if is_hard && mind.remembers() {
-                // What it has made is in there, and only in this picture are its places the ones that it knows.
-                if let Ok(last) = self.desk.call("look", &json!({"window": "last"})) {
-                    parts.push(Part::Words("(And this is the window that you have worked in last.)".into()));
-                    parts.extend(self::parts(last));
-                }
-            }
             parts.extend(std::mem::take(&mut self.before).into_iter().map(|what| Part::Words(format!("({what})"))));
             if acted {
                 parts.push(Part::Words(

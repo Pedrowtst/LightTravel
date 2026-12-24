@@ -53,6 +53,7 @@ crates/brain/src/lib.rs
 crates/brain/src/memory.rs
 crates/brain/src/pieces.rs
 crates/brain/src/steps.rs
+crates/brain/src/whom.rs
 crates/brain/src/words.rs
 crates/connector/Cargo.toml
 crates/connector/src/json.rs
