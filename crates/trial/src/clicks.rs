@@ -8,7 +8,7 @@
 //! browser that nobody sees falls asleep.
 //!
 //! What the model gets to see is said in race.rs. Between rounds there is a minute's rest, because the model's free plan
-//! counts what it reads per minute.
+//! counts what it reads per minute. With --no-rest there is none, for a model that nobody counts.
 
 use std::sync::Arc;
 use std::thread::sleep;
@@ -20,6 +20,7 @@ use crate::programs::{CONNECTOR, Programs};
 use crate::race::{MODES, Rounds};
 
 const REST: Duration = Duration::from_secs(60);
+const BREATH: Duration = Duration::from_secs(3);
 
 /// Such as look:60.
 fn round(word: &str) -> Done<(&str, f64)> {
@@ -33,15 +34,16 @@ fn round(word: &str) -> Done<(&str, f64)> {
 }
 
 pub fn run(words: &[String]) -> Done {
-    let unseen = words.iter().any(|word| word == "--unseen");
-    let mut rounds =
-        words.iter().filter(|word| *word != "--unseen").map(|word| round(word)).collect::<Done<Vec<_>>>()?;
+    let (options, words): (Vec<&str>, Vec<&str>) =
+        words.iter().map(String::as_str).partition(|word| ["--unseen", "--no-rest"].contains(word));
+    let (unseen, rest) = (options.contains(&"--unseen"), if options.contains(&"--no-rest") { BREATH } else { REST });
+    let mut rounds = words.into_iter().map(round).collect::<Done<Vec<_>>>()?;
     if rounds.is_empty() {
         rounds = vec![("look", 60.0), ("one", 30.0)];
     }
     let programs = Arc::new(Programs::built()?);
     let takes = rounds.iter().map(|(_, seconds)| seconds + 6.0).sum::<f64>();
-    let minutes = (takes + REST.as_secs_f64() * (rounds.len() - 1) as f64) / 60.0;
+    let minutes = (takes + rest.as_secs_f64() * (rounds.len() - 1) as f64) / 60.0;
     println!(
         "LightTravel asks at the top of your screen whether “The clicking test” may use this computer, and then whether\n\
          it may click on its own. With “Allow all like this”, it asks only once for each kind of round.\n\
@@ -52,7 +54,7 @@ pub fn run(words: &[String]) -> Done {
     let mut app = App::open(programs.command(CONNECTOR), "The clicking test")?;
     let play = Rounds::new(&programs, unseen);
     for (i, (mode, seconds)) in rounds.into_iter().enumerate() {
-        sleep(if i > 0 { REST } else { Duration::ZERO });
+        sleep(if i > 0 { rest } else { Duration::ZERO });
         println!("--- {mode}, {seconds} s");
         match play.play(&mut app, mode, seconds) {
             Ok(score) => println!("The test says:    {score}"),
