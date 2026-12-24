@@ -15,13 +15,13 @@ The form is public. Please leave out names, mails and pictures of private things
 ## Measure a model
 
 Do you have a model on your own computer, or a key for one that is not in
-[the table](README.md#which-models-work-best)? Get the source and run:
+[the table](docs/models.md)? Get the source and run:
 
 ```
 cargo run --release -p lighttravel-judge --example models -- model-name@http://127.0.0.1:11434/v1
 ```
 
-Then paste the result into [this form](https://github.com/Pedrowtst/lightsuit/issues/new?template=model.yml).
+Then paste the result into [this form](https://github.com/Pedrowtst/LightTravel/issues/new?template=model.yml).
 The questions are made up, so nothing of your screen is sent.
 
 ## Change something
@@ -29,7 +29,7 @@ The questions are made up, so nothing of your screen is sent.
 For anything bigger than a small repair, please open an issue first, so that nobody works for nothing.
 
 ```
-git clone https://github.com/Pedrowtst/lightsuit
+git clone https://github.com/Pedrowtst/LightTravel
 cd lighttravel
 cargo test --workspace
 ```
@@ -41,7 +41,7 @@ itself.
 
 For every change, GitHub also starts a machine with a real desktop. There, a trial (`crates/trial`) works in
 Notepad, Settings, Explorer, Chrome, Edge and Firefox the way an AI would. What it saw is attached to
-[each run](https://github.com/Pedrowtst/lightsuit/actions) as pictures. If you repair something for one
+[each run](https://github.com/Pedrowtst/LightTravel/actions) as pictures. If you repair something for one
 program, that is the best place to show it.
 
 What matters here:

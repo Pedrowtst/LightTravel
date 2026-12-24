@@ -5,7 +5,7 @@ LightTravel gives an AI a mouse and a keyboard. So a hole in it matters, and rep
 ## Report a hole in private
 
 Please do not open a public issue for it. Use
-[Report a vulnerability](https://github.com/Pedrowtst/lightsuit/security/advisories/new) instead: only the
+[Report a vulnerability](https://github.com/Pedrowtst/LightTravel/security/advisories/new) instead: only the
 people who maintain LightTravel can read that. Say what an attacker could do, and how you did it. This is a
 small project without paid staff, so please allow some days for an answer.
 
@@ -33,16 +33,16 @@ Only the newest version gets repairs. LightTravel offers it to you by itself.
 
 ## Is this download real?
 
-LightTravel is only given out at https://github.com/Pedrowtst/lightsuit/releases. GitHub builds every release from
+LightTravel is only given out at https://github.com/Pedrowtst/LightTravel/releases. GitHub builds every release from
 the source you see here and signs a proof of that. The proof stands in a public record with the date and the name
 of this repository, and nobody can change it later. With [GitHub's own tool](https://cli.github.com) you can check it:
 
 ```
-gh attestation verify LightTravel-Windows.zip --repo Pedrowtst/lightsuit
+gh attestation verify LightTravel-Windows.zip --repo Pedrowtst/LightTravel
 ```
 
 Without that tool, compare the fingerprint of your download with the one at `sha256` in
-[latest.json](https://github.com/Pedrowtst/lightsuit/releases/latest/download/latest.json):
+[latest.json](https://github.com/Pedrowtst/LightTravel/releases/latest/download/latest.json):
 
 ```
 certutil -hashfile LightTravel-Windows.zip SHA256

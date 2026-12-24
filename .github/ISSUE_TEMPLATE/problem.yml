@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         **Everybody can read this page.** Please leave out names, mails and pictures of private things.
-        Is it about security? Then please [report it in private](https://github.com/Pedrowtst/lightsuit/security/advisories/new).
+        Is it about security? Then please [report it in private](https://github.com/Pedrowtst/LightTravel/security/advisories/new).
   - type: textarea
     id: steps
     attributes:

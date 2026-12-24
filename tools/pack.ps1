@@ -10,7 +10,7 @@ to see whether it is up to date.
 param([string] $Programs)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-$page = 'https://github.com/Pedrowtst/lightsuit'
+$page = 'https://github.com/Pedrowtst/LightTravel'
 $target = 'x86_64-pc-windows-msvc'
 $root = Split-Path $PSScriptRoot
 Set-Location $root

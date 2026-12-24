@@ -8,7 +8,7 @@ version = "0.6.0"
 edition = "2024"
 authors = ["Pedro"]
 license = "Apache-2.0"
-repository = "https://github.com/Pedrowtst/lightsuit"
+repository = "https://github.com/Pedrowtst/LightTravel"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
