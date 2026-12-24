@@ -299,6 +299,7 @@ impl Diary for World {
         String::new()
     }
     fn end(&self, _: &str, _: &str) {}
+    fn record(&self, _: &str) {}
 }
 
 fn main() {

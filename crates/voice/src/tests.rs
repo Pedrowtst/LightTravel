@@ -51,6 +51,8 @@ struct World {
     /// An AI app works with them through the bar.
     has_partner: AtomicBool,
     says: Mutex<Option<Says>>,
+    /// For whoever wants to know what was said and done.
+    records: Mutex<Vec<String>>,
 }
 
 type Says = Box<dyn Fn(&str) -> bool + Send + Sync>;
@@ -132,6 +134,9 @@ impl Diary for World {
     }
     fn end(&self, session: &str, status: &str) {
         self.does(format!("{session} is {status}"));
+    }
+    fn record(&self, what: &str) {
+        lock(&self.records).push(what.to_owned());
     }
 }
 
@@ -630,6 +635,14 @@ fn what_is_hard_goes_to_one_that_takes_its_time() {
         ["wants \"draw a cow\"", "look", "title Draw a cow", "title Cow", "click Brush", "click Black", "finish true"];
     assert_eq!(did, all, "one look is enough for both");
     assert_eq!(*lock(&scene.world.deep_heard), ["Screenshot", "draw a cow", "Finished."]);
+    let records = lock(&scene.world.records).join("\n");
+    for part in [
+        "They say: draw a cow\nmade-up: take_time {",
+        "\nmade-up, high: act {\"about\":\"Cow\"",
+        "\n  Finished.\n  Done",
+    ] {
+        assert!(records.contains(part), "{part}: {records}");
+    }
     scene.until_state("READY");
     assert_eq!(shown(&scene), ["", "Draw a cow", "Planning the outline", "Cow"]);
     // Both know what the other one has done.

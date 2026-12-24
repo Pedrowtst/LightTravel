@@ -10,6 +10,8 @@ use std::panic;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
+const LONGEST: u64 = 4 << 20; // bytes of what somebody has asked. Then it begins anew
+
 static FILE: Mutex<Option<File>> = Mutex::new(None);
 /// What an error could repeat, and nobody shall find in here.
 static KEYS: Mutex<Vec<String>> = Mutex::new(vec![]);
@@ -48,10 +50,25 @@ fn take_stderr(log: File) {
 
 /// One line. It gets lost when there is no file.
 pub fn note(text: &str) {
-    let text = open(&KEYS).iter().fold(text.to_owned(), |text, key| text.replace(key, "(the key)"));
+    let text = without_keys(text);
     if let Some(file) = &mut *open(&FILE) {
         let _ = file.write_all(format!("{} {text}\n", now()).as_bytes());
     }
+}
+
+/// What somebody asks for and what comes of it, in a file of its own. Only for whoever has switched that on in the settings.
+pub fn record(data: &Path, text: &str) {
+    let file = data.join("logs").join("requests.log");
+    let is_long = fs::metadata(&file).is_ok_and(|about| about.len() > LONGEST);
+    let mut how = File::options();
+    let how = if is_long { how.write(true).truncate(true) } else { how.append(true) };
+    if let Ok(mut file) = how.create(true).open(file) {
+        let _ = file.write_all(format!("{} {}\n", now(), without_keys(text)).as_bytes());
+    }
+}
+
+fn without_keys(text: &str) -> String {
+    open(&KEYS).iter().fold(text.to_owned(), |text, key| text.replace(key, "(the key)"))
 }
 
 /// From now on, "(the key)" stands there instead. Settings::load() says so for the keys in the settings.

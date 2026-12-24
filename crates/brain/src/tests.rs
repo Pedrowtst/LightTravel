@@ -245,7 +245,7 @@ impl Scene {
     /// What was told, without when it thinks and when it acts.
     fn told(&self) -> Vec<News> {
         let news = self.news.lock().unwrap();
-        news.iter().filter(|news| !matches!(news, News::Thinks | News::Acts)).cloned().collect()
+        news.iter().filter(|news| !matches!(news, News::Thinks | News::Acts | News::Detail(_))).cloned().collect()
     }
 
     fn heard(&self) -> Vec<Value> {

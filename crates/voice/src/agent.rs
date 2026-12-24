@@ -207,7 +207,8 @@ impl Agent {
         let told = move |number, what| _ = door.send(News::Errand(number, what));
         let door = tell.clone();
         let judged = move |request, words, aside| _ = door.send(News::Aside(request, words, aside));
-        let errands = Errands::new((outside.minds)(settings), around.desk.clone(), told, Box::new(judged));
+        let (minds, desk, diary) = ((outside.minds)(settings), around.desk.clone(), around.diary.clone());
+        let errands = Errands::new(minds, desk, diary, told, Box::new(judged));
         let record = around.diary.begin(&settings.brain_model, &settings.ears_model);
         let (aloud, door) = (Arc::new(AtomicBool::new(false)), tell.clone());
         let speaks = aloud.clone();
@@ -760,6 +761,7 @@ impl Agent {
                 self.goes_on();
             }
             What::News(Tells::Thinks) => self.goes_on(),
+            What::News(Tells::Detail(_)) => {} // that goes into the record, or nowhere
             What::Ends(end, used, took_time) => {
                 if work.request.has_begun() {
                     self.is_seen();

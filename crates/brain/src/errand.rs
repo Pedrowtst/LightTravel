@@ -16,6 +16,7 @@ const TRIES: usize = 6; // that somebody quick has, before somebody cleverer tak
 const FAILS: usize = 2; // and how many of them may go wrong
 const TALK: usize = 170; // letters. What is longer is an answer, and not only talk before a call
 const TITLE: usize = 40; // letters, too
+const SEEN: usize = 1200; // letters of what came of a call, in a record
 const FEW: usize = 2; // steps, after which nobody has to look whether they worked. With more, one can go wrong without a word
 /// For a model that takes its request for done. Measured on 24 December 2026 with 40 looks at real programs: it always went on
 /// when something was missing, and never said a word when nothing was. Without this, it summed up in most cases what it had done.
@@ -53,6 +54,8 @@ pub enum News {
     /// It thinks again, or it does something again.
     Thinks,
     Acts,
+    /// What it has thought and what came of it, word for word. For nobody but a record that the person has asked for.
+    Detail(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -170,6 +173,13 @@ impl Errand<'_> {
             };
             self.used += thought.used;
             self.memory.thinks(&name, &thought);
+            if !thought.words.trim().is_empty() {
+                (self.tell)(News::Detail(format!("{name} says: {}", thought.words.trim())));
+            }
+            for call in &thought.calls {
+                let args = call.args.as_ref().map_or("(broken)".into(), Value::to_string);
+                (self.tell)(News::Detail(format!("{name}: {} {args}", call.tool)));
+            }
             if thought.calls.is_empty() {
                 let has_said = saying.ends(&self.tell);
                 let more = self.hears_more(&name);
@@ -227,6 +237,11 @@ impl Errand<'_> {
                 last.parts.push(Part::Words(LOOK_AGAIN.into()));
             }
             let failed = outcomes.iter().any(|outcome| outcome.failed);
+            for part in outcomes.iter().flat_map(|outcome| &outcome.parts) {
+                if let Part::Words(words) = part {
+                    (self.tell)(News::Detail(format!("  {}", words.chars().take(SEEN).collect::<String>())));
+                }
+            }
             fails += usize::from(failed);
             let more = self.hears_more(&name);
             let is_over = halted || (self.stopped)();

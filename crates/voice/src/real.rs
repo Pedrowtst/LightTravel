@@ -1,6 +1,7 @@
 // LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay.
 //! The real bar, desk, sound and models, for what the assistant asks of them. It only passes on.
 
+use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -10,6 +11,7 @@ use lighttravel_bar::talk::Command;
 use lighttravel_brain::{Aside, CLAUDE_TITLES, CLAUDE_VERSION, Claude, Gemini, Mind, Reply, Wire, instructions};
 use lighttravel_host::{self as host, Audit, Halt, Overlay, Session};
 use lighttravel_settings::Settings;
+use lighttravel_settings::log::record;
 use lighttravel_web::{Client, Trouble};
 use serde_json::Value;
 
@@ -31,10 +33,14 @@ struct Real {
     desk: Arc<host::Desk>,
     session: Session,
     audit: Audit,
+    /// Where a record goes, if the person wants one.
+    record: Option<PathBuf>,
 }
 
 pub fn around(settings: &Settings, overlay: Arc<Overlay>, desk: Arc<host::Desk>) -> Around {
-    let real = Arc::new(Real { overlay, desk, session: Session::of_the_person(), audit: Audit::open(settings) });
+    let record = settings.record.then(|| settings.data.clone());
+    let real =
+        Arc::new(Real { overlay, desk, session: Session::of_the_person(), audit: Audit::open(settings), record });
     Around { bar: real.clone(), desk: real.clone(), diary: real }
 }
 
@@ -89,6 +95,9 @@ impl Diary for Real {
     }
     fn end(&self, session: &str, status: &str) {
         self.audit.end(session, status);
+    }
+    fn record(&self, what: &str) {
+        self.record.iter().for_each(|data| record(data, what));
     }
 }
 

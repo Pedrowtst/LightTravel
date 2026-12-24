@@ -38,10 +38,12 @@ pub trait Desk: Send + Sync {
     fn on_say(&self, says: Box<dyn Fn(&str) -> bool + Send + Sync>);
 }
 
-/// When it ran, and what thought and heard. Never what was said.
+/// When it ran, and what thought and heard. What was said only when they want that.
 pub trait Diary: Send + Sync {
     fn begin(&self, brain: &str, ears: &str) -> String;
     fn end(&self, session: &str, status: &str);
+    /// What was said, thought and done, word for word. It goes nowhere, unless the person has switched that on.
+    fn record(&self, what: &str);
 }
 
 #[derive(Clone)]

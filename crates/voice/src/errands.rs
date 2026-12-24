@@ -19,7 +19,7 @@ use lighttravel_host::Halt;
 use lighttravel_settings::log::{note, today};
 use serde_json::{Value, json};
 
-use crate::around::Desk;
+use crate::around::{Desk, Diary};
 use crate::lock;
 use crate::texts;
 
@@ -171,15 +171,16 @@ impl Errands {
     pub fn new(
         minds: Minds,
         desk: Arc<dyn Desk>,
+        diary: Arc<dyn Diary>,
         tell: impl Fn(u64, What) + Send + Sync + 'static,
         judged: Judged,
     ) -> Errands {
         let ((work, orders), (beside, remarks)) = (channel(), channel());
-        let (minds, mind) = awake(minds);
+        let ((minds, mind), its) = (awake(minds), diary.clone());
         let worker =
-            Worker { minds, desk, tell: Box::new(tell), seen: None, before: vec![], memory: Memory::default() };
+            Worker { minds, desk, diary, tell: Box::new(tell), seen: None, before: vec![], memory: Memory::default() };
         thread::spawn(move || worker.run(orders));
-        thread::spawn(move || listen_beside(mind, &remarks, &judged));
+        thread::spawn(move || listen_beside(mind, &*its, &remarks, &judged));
         Errands { work, beside }
     }
 
@@ -204,12 +205,13 @@ impl Errands {
     }
 }
 
-fn listen_beside(mut mind: Option<Box<dyn Mind>>, remarks: &Receiver<Remark>, judged: &Judged) {
+fn listen_beside(mut mind: Option<Box<dyn Mind>>, diary: &dyn Diary, remarks: &Receiver<Remark>, judged: &Judged) {
     for remark in remarks {
         match remark {
             Remark::Mind(other) => mind = other,
             Remark::Said(request, words) => {
                 let aside = mind.as_mut().map_or(Aside::Now, |mind| Aside::of(&mut **mind, &request.words, &words));
+                diary.record(&format!("Meanwhile they say: {words} ({aside:?})"));
                 judged(request, words, aside);
             }
         }
@@ -237,6 +239,7 @@ fn awake(minds: Minds) -> (Vec<Resting>, Option<Box<dyn Mind>>) {
 struct Worker {
     minds: Vec<Resting>,
     desk: Arc<dyn Desk>,
+    diary: Arc<dyn Diary>,
     tell: Box<dyn Fn(u64, What) + Send + Sync>,
     seen: Option<(Vec<Part>, Instant)>,
     /// What went wrong without a model since one has thought the last time.
@@ -254,7 +257,9 @@ impl Worker {
                     self.seen = Some((look(&*self.desk), Instant::now()));
                 }
                 Order::Do(request) => {
+                    self.diary.record(&format!("They say: {}", request.words));
                     let (end, used, took_time) = self.work_off(&request);
+                    self.diary.record(&format!("  {end:?}"));
                     self.seen.take_if(|_| request.has_begun()); // it looks different now
                     (self.tell)(request.number, What::Ends(end, used, took_time));
                 }
@@ -316,11 +321,14 @@ impl Worker {
                 memory: &mut self.memory,
                 has_better,
                 hands: &hands,
-                tell: &|news| {
-                    if let News::Title(title) = &news {
-                        self.desk.set_title(title);
+                tell: &|news| match news {
+                    News::Detail(words) => self.diary.record(&words),
+                    news => {
+                        if let News::Title(title) = &news {
+                            self.desk.set_title(title);
+                        }
+                        (self.tell)(request.number, What::News(news));
                     }
-                    (self.tell)(request.number, What::News(news));
                 },
                 stopped: &|| request.is_stopped(),
                 has_more: &|| !lock(&request.more).is_empty(),

@@ -50,6 +50,8 @@ pub struct Settings {
     pub overlay: bool,
     pub text_only: bool,
     pub voice_start: bool,
+    /// Write down what they ask and what comes of it, so that somebody can find out what went wrong.
+    pub record: bool,
     /// The person has allowed the microphone.
     pub may_hear: bool,
     /// It answers aloud. Otherwise it writes.
@@ -160,6 +162,7 @@ impl Settings {
             overlay: yes("OVERLAY", true),
             text_only: yes("TEXT_ONLY", false),
             voice_start: yes("VOICE_START", false),
+            record: yes("RECORD", false),
             may_hear: false,
             talks: false,
             browser: Some(strip(&of("BROWSER_EXECUTABLE_PATH").unwrap_or_default()).into()),
