@@ -4,14 +4,14 @@
 use std::sync::Arc;
 use std::thread;
 
-use lighttravel_bar::talk::State;
+use lighttravel_bar::talk::{Command, State};
 use lighttravel_eyes::{Control, Item, Shot, Unseen};
-use lighttravel_sight::{Image, Picture, changed, made_of, name, same_spot};
+use lighttravel_sight::{Image, Picture, changed, edge_density, made_of, name, same_spot};
 use lighttravel_windows::{Area, Listed, Window};
 use serde_json::{Value, json};
 
 use crate::asked::{Done, No, first, halt, is_there, numbers, rounded, strip, text};
-use crate::desk::Job;
+use crate::desk::{Desk, Job};
 use crate::parts::Eyes;
 
 const SHOT_WIDTH: usize = 1280; // what the AI sees. Items are read at full resolution
@@ -145,6 +145,27 @@ pub fn say(text: impl Into<String>) -> Value {
     json!({"type": "text", "text": text.into()})
 }
 
+impl Desk {
+    /// Tells the bar where there is nothing to read, so that what it writes covers nothing. Nobody else gets to know that. It
+    /// takes a moment, and nobody has to wait for it.
+    fn tell_room(&self, screen: &Shot) {
+        let (bar, eyes, image) = (self.parts.bar.clone(), self.parts.eyes.clone(), screen.image.clone());
+        thread::spawn(move || bar.send(room(&*eyes, &image)));
+    }
+
+    /// The same for something that is written right after it.
+    pub(crate) fn tell_room_now(&self) {
+        if let Ok(screen) = self.parts.eyes.screen().grab() {
+            self.parts.bar.send(room(&*self.parts.eyes, &screen.image));
+        }
+    }
+}
+
+/// Where on it there is something to read, for the bar.
+pub fn room(eyes: &dyn Eyes, screen: &Image) -> Command {
+    Command::Density { map: eyes.base64(&edge_density(screen.view(), 1280)) }
+}
+
 impl Job<'_> {
     pub fn look(&mut self, args: &Value) -> Done<Vec<Value>> {
         // Their own assistant looks before it knows whether there is anything to do at all.
@@ -171,6 +192,9 @@ impl Job<'_> {
             }
         }
         let view = self.see(true, None)?;
+        if !view.window.is_some() {
+            self.desk.tell_room(&view.shot);
+        }
         Ok(self.report(view, note, vec![]))
     }
 

@@ -19,7 +19,8 @@ use lighttravel_windows::Window;
 use serde_json::{Value, json};
 
 use super::fake::{Desktop, Did, FORM, HEIGHT, Pane, Stage, WIDTH, area, norm, played};
-use crate::acting::describe;
+use crate::acting::{describe, reason};
+use crate::asked::No as Refusal;
 use crate::desk::{LIMITS, Session, Ticket};
 use crate::seeing::{View, colors, matching, name_items};
 use crate::{Halt, locked};
@@ -1690,4 +1691,12 @@ fn everybody_waits_as_long_as_measured() {
     let limits = [LIMITS.turn, LIMITS.plan, LIMITS.answer, LIMITS.quiet, LIMITS.open, LIMITS.soon, LIMITS.tab];
     assert_eq!(limits, [3.0, 48.0, 40.0, 25.0, 6.0, 5.0, 5.0]);
     assert_eq!(FORM.len(), 3);
+}
+
+#[test]
+fn a_reason_tells_no_names() {
+    let no = |text: &str| reason(&Refusal::Halt(text.into()));
+    assert_eq!(no("That spot has changed."), "That spot has changed.");
+    assert_eq!(no("“Pay Ana” is not in “My bank”. Look again."), "“…” is not in “…”. Look again.");
+    assert_eq!(no("It opened “a\nb"), "It opened “…”");
 }

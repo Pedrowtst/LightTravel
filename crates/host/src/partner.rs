@@ -310,6 +310,7 @@ impl Desk {
         if says.is_some_and(|says| says(words)) || words.is_empty() {
             return;
         }
+        self.tell_room_now();
         self.parts.bar.send(Command::ClearAnswer);
         self.parts.bar.send(Command::AssistantChunk { text: words.to_owned() });
         self.parts.bar.send(Command::AssistantDone);

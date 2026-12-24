@@ -13,7 +13,8 @@ use crate::talk::Item;
 use crate::text::{Fonts, Words};
 
 const MOST: usize = 12;
-const FULL: f64 = 35.0; // of a place with so much on it, somebody reads there. 255 is the most
+const FULL: f64 = 20.0; // of a place with so much on it, somebody reads there. 255 is the most
+const ANSWERS: f64 = 0.05; // how much each pixel counts that an answer is away from the bar
 const ANSWER: u64 = 0; // the number of the mark with the answer, of which there is only one
 const PER_S: f64 = 75.0; // letters that flow out of the pen in a second. It hurries when it has fallen behind
 
@@ -408,12 +409,20 @@ impl Room {
         let bar = &avoid[0];
         let here = Area::new(bar.center().0 - w / 2.0, bar.bottom(), w, h);
         let is_free = avoid[1..].iter().all(|other| !here.meets(other)) && self.cost(&here) < FULL;
-        if is_free { here } else { self.place(w, h, avoid, Some(bar)) }
+        if is_free { here } else { self.find(w, h, avoid, here.center(), ANSWERS, |_| 0.0) }
     }
 
     /// The nearest free room first, and never over a thing if there is any other place.
     pub fn place(&self, w: f64, h: f64, avoid: &[Area], thing: Option<&Area>) -> Area {
-        let target = thing.map_or((self.width * 0.61, self.height * 0.64), |t| t.center());
+        match thing {
+            Some(thing) => self.find(w, h, avoid, thing.center(), 0.11, |here| 0.4 * self.way(thing, here)),
+            None => self.find(w, h, avoid, (self.width * 0.61, self.height * 0.64), 0.035, |_| 0.0),
+        }
+    }
+
+    /// Where the least is covered. near and far: where it should be, and how much each pixel from there counts. A place full
+    /// of text counts up to 255.
+    fn find(&self, w: f64, h: f64, avoid: &[Area], near: (f64, f64), far: f64, besides: impl Fn(&Area) -> f64) -> Area {
         let taken: Vec<Area> = avoid.iter().map(|a| a.grown(12.0)).collect();
         let last_x = ((self.width - w - 12.0) as i32).max(12);
         let last_y = ((self.height - h - 40.0) as i32).max(12);
@@ -433,11 +442,8 @@ impl Room {
                     continue;
                 }
                 let (cx, cy) = here.center();
-                let far = (cx - target.0).hypot(cy - target.1);
-                let score = overlap
-                    + far * if thing.is_some() { 0.11 } else { 0.035 }
-                    + self.cost(&here)
-                    + thing.map_or(0.0, |thing| 0.4 * self.way(thing, &here));
+                let way = (cx - near.0).hypot(cy - near.1);
+                let score = overlap + way * far + self.cost(&here) + besides(&here);
                 if score < best {
                     (best, found) = (score, here);
                 }
@@ -545,6 +551,24 @@ mod tests {
         assert_eq!(ink.marks[0].text, "Another one");
         ink.clear_answer(&mut stage);
         assert!(ink.marks.is_empty());
+    }
+
+    #[test]
+    fn an_answer_covers_nothing_that_somebody_reads() {
+        let (mut ink, mut stage) = ink(1536, 864);
+        let bar = Rect::new(608, 12, 320, 48);
+        // A page with text in the middle, and nothing on its right.
+        let page: Vec<u8> = (0..COLUMNS * ROWS).map(|i| if i % COLUMNS < 60 { 140 } else { 0 }).collect();
+        ink.room.load(&encode(&page));
+        ink.append_answer("Canberra, and not Sydney.", bar, &mut stage);
+        let note = ink.marks[0].note.unwrap();
+        assert!(note.x >= 1536.0 * 60.0 / 96.0 - 1.0 && note.y < 200.0, "beside the text, and near the bar: {note:?}");
+        assert!(ink.room.cost(&note) < 1.0);
+        // On an empty one it is right below.
+        ink.clear_answer(&mut stage);
+        ink.room.load(&encode(&[0; COLUMNS * ROWS]));
+        ink.append_answer("Canberra, and not Sydney.", bar, &mut stage);
+        assert_eq!(ink.marks[0].note.unwrap().y, 78.0);
     }
 
     #[test]

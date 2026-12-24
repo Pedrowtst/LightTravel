@@ -17,7 +17,7 @@ use lighttravel_policy::{blocked, sensitive};
 use lighttravel_reflex::program::{self, Played};
 use lighttravel_reflex::{Limits, Refused, Run, Theirs};
 use lighttravel_script::{Map, Script};
-use lighttravel_sight::{ColorFinder, Image, ImageFinder, Picture, Rgb, Thing, edge_density, same_spot};
+use lighttravel_sight::{ColorFinder, Image, ImageFinder, Picture, Rgb, Thing, same_spot};
 use lighttravel_windows::Window;
 use serde_json::{Value, json};
 
@@ -26,7 +26,7 @@ use crate::asked::{
 };
 use crate::desk::{Desk, Job};
 use crate::parts::{Rule, Sight, Start};
-use crate::seeing::{FILM_BYTES, View, colors, say, spot};
+use crate::seeing::{FILM_BYTES, View, colors, room, say, spot};
 
 const FILM_WIDTH: usize = 312; // of one moment from while a program ran
 const PLAY_LIMIT: f64 = 50.0; // for a program of the AI, so that it hears about it before its app gives up
@@ -599,8 +599,7 @@ impl Job<'_> {
         }
         let seconds = between(3.0, number(args, "seconds", 14.0)?, 60.0);
         // The notes look for a place that has no words yet.
-        let map = parts.eyes.base64(&edge_density(everything.view(), 1280));
-        desk.parts.bar.send(Command::Density { map });
+        desk.parts.bar.send(room(&*parts.eyes, &everything.image));
         desk.parts.bar.send(Command::Draw { items: marks, seconds, replace: true });
         Ok(vec![say("The person can see your notes now.")])
     }

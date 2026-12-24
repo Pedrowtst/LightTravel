@@ -100,6 +100,22 @@ pub fn describe(step: &Value) -> Done<String> {
     })
 }
 
+/// Why a step was not done, for the record. That never says what somebody has on their screen, so the names go.
+pub fn reason(no: &No) -> String {
+    let text = match no {
+        No::Halt(text) => text,
+        No::Unseen(no) => &no.text,
+        No::Late => "The person came in between.",
+        No::Broken(what) => what,
+    };
+    let parts = text.split('“').enumerate().map(|(i, part)| match part.split_once('”') {
+        Some((_, rest)) if i > 0 => format!("“…”{rest}"),
+        _ if i > 0 => "“…”".into(), // a name with more than one line
+        _ => part.into(),
+    });
+    first(&parts.collect::<String>(), 160)
+}
+
 /// An AI that is only told "Done" believes that every key did what it had in mind.
 fn what_keys_did(job: &Job, row: &mut Steps, view: &View, guessing: bool) -> Vec<String> {
     let place = |x: f64, y: f64| ((2.0 * x + 1.0) / view.scale(), (2.0 * y + 1.0) / view.scale());
@@ -171,7 +187,8 @@ impl Job<'_> {
             let after = i.checked_sub(1).map(|before| steps[before]);
             let done = self.one_step(step, after, &mut row);
             let took = (desk.parts.eyes.now() - started) * 1000.0;
-            desk.audit.finish(record, took, if done.is_ok() { "succeeded" } else { "failed" }, true, None);
+            let (status, why) = (if done.is_ok() { "succeeded" } else { "failed" }, done.as_ref().err().map(reason));
+            desk.audit.finish(record, took, status, true, why.as_deref());
             match done {
                 Ok(hint) => notes.push(format!("{}. Done: {}{hint}", i + 1, plan[i])),
                 Err(No::Halt(why) | No::Unseen(Unseen { text: why, .. })) => {
@@ -241,7 +258,8 @@ impl Job<'_> {
             }
             let done = self.step(&step);
             let took = (desk.parts.eyes.now() - started) * 1000.0;
-            desk.audit.finish(record, took, if done.is_ok() { "succeeded" } else { "failed" }, true, None);
+            let (status, why) = (if done.is_ok() { "succeeded" } else { "failed" }, done.as_ref().err().map(reason));
+            desk.audit.finish(record, took, status, true, why.as_deref());
             waited = is(&step, "do", "wait_for");
             match done {
                 Ok(hint) => notes.push(format!("{number}. Done: {}{hint}", plan[number - 1])),

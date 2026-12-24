@@ -72,7 +72,11 @@ fn texts(call: &Receiver<Said>) -> Vec<String> {
 fn it_waits_for_them_and_does_what_they_say() {
     let stage = stage(|_| ());
     let call = listens(&stage, "Hello. What shall we do?");
-    assert_eq!(wrote(&stage), ["Hello. What shall we do?"]);
+    soon("it is written", || wrote(&stage) == ["Hello. What shall we do?"]);
+    let told = stage.fake.said().commands.clone();
+    let at = |is: fn(&Command) -> bool| told.iter().position(is).unwrap();
+    let knows_the_room = at(|command| matches!(command, Command::Density { .. }));
+    assert!(knows_the_room < at(|command| matches!(command, Command::AssistantChunk { .. })), "so it covers nothing");
     assert!(call.recv_timeout(Duration::from_millis(50)).is_err(), "it waits");
     types(&stage, "send it to Andrew");
     let said = texts(&call);
