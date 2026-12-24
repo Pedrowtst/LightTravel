@@ -96,6 +96,9 @@ impl Hands for Notes {
     fn act(&self, steps: &mut dyn Iterator<Item = Value>) -> Done {
         let mut failed = false;
         for step in steps {
+            if step["finished"] == json!(true) {
+                return Done { parts: vec![Part::Words("Finished.".into())], failed: false, halted: self.halts };
+            }
             let step = format!("{} {}", step["do"].as_str().unwrap(), step["target"].as_str().unwrap_or_default());
             failed = self.fails.is_some_and(|fails| step.contains(fails));
             self.did.lock().unwrap().push(step);
@@ -187,7 +190,7 @@ fn a_request_is_done_in_one_go() {
     let says = [Text("I am opening Paint for you now."), Tool("t1", "act", OPEN)];
     let mut scene = Scene::new(&[(200, claude(&says, "tool_use"))]);
     assert_eq!(scene.run("abre o paint"), End::Done);
-    assert_eq!(scene.did(), ["open Paint", "click a \"}] trap", "look"]);
+    assert_eq!(scene.did(), ["open Paint", "click a \"}] trap"], "and nobody has to look at it afterwards");
     assert_eq!(scene.told(), [News::Title("Paint".into())], "a title, and not a word of what they see anyway");
     let asked = &scene.heard()[0];
     assert_eq!((&asked["thinking"]["type"], &asked["output_config"]["effort"]), (&json!("disabled"), &json!("low")));
@@ -269,7 +272,7 @@ fn the_person_stops_it_or_says_more() {
     ]);
     scene.more.lock().unwrap().push("no, Word".into());
     assert_eq!(scene.run("open paint"), End::Done);
-    assert_eq!(scene.did(), ["open Word", "look"], "what they said last counts");
+    assert_eq!(scene.did(), ["open Word"], "what they said last counts");
     let talk = scene.heard()[1]["messages"].clone();
     assert_eq!((talk.as_array().unwrap().len(), &talk[0]["content"][2]["text"]), (1, &json!("no, Word")));
 
@@ -351,7 +354,7 @@ fn gemini_does_the_same() {
     };
     assert_eq!(errand.run("open paint", hands.look()), End::Done);
     assert_eq!(errand.used, Used { read: 100, again: 0, written: 14 });
-    assert_eq!(*hands.did.lock().unwrap(), ["look", "show", "open Paint", "click a \"}] trap", "look"]);
+    assert_eq!(*hands.did.lock().unwrap(), ["look", "show", "open Paint", "click a \"}] trap"]);
     assert!(news.lock().unwrap().contains(&News::Title("Paint".into())));
     assert!(!news.lock().unwrap().iter().any(|news| matches!(news, News::Words(_))));
     let heard = server.heard.lock().unwrap();
@@ -386,7 +389,7 @@ fn the_first_step_begins_before_the_last_one_is_written() {
     assert_eq!(errand.run("many", vec![]), End::Done);
     let done_by_then = written.lock().unwrap().unwrap();
     assert!(done_by_then >= 3, "only {done_by_then} steps were done when the model was through");
-    assert_eq!(hands.did.lock().unwrap().len(), 13);
+    assert_eq!(hands.did.lock().unwrap().len(), 12);
 }
 
 /// Notes how much was done when the model was through with its answer.

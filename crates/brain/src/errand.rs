@@ -20,7 +20,8 @@ const BREAKS: usize = 3; // times that a line may break while something is done
 pub trait Hands: Sync {
     /// What is on the screen right now.
     fn look(&self) -> Vec<Part>;
-    /// Does the steps of an act in their order, while they still come. Then it shows what that looks like.
+    /// Does the steps of an act in their order, while they still come. Then it shows what that looks like, unless the last
+    /// one only says {"finished": true}.
     fn act(&self, steps: &mut dyn Iterator<Item = Value>) -> Done;
     fn call(&self, tool: &str, args: &Value) -> Done;
 }
@@ -184,6 +185,9 @@ impl Errand<'_> {
             let (mut steps, mut acting): (Option<Sender<Value>>, _) = (None, None);
             let mut first_acts = true;
             let thought = self.mind.think(&mut |said| {
+                if stopped() {
+                    return false;
+                }
                 match said {
                     Said::Words(more) => saying.add(&more, tell),
                     Said::Begins => saying.begins(),
@@ -199,7 +203,7 @@ impl Errand<'_> {
                             steps = Some(give);
                             tell(News::Acts);
                             // What they say now counts more than the steps that are left.
-                            let mut coming = get.into_iter().take_while(move |_| !has_more());
+                            let mut coming = get.into_iter().take_while(move |_| !has_more() && !stopped());
                             acting = Some(scope.spawn(move || hands.act(&mut coming)));
                         }
                         // It fails when a step has failed, and then the others do not count either.
@@ -209,6 +213,13 @@ impl Errand<'_> {
                 }
                 !stopped() && (acting.is_some() || !has_more())
             });
+            if let (Some(steps), Ok(Thought { calls, .. })) = (&steps, &thought)
+                && let [only] = &calls[..]
+                && finishes(only)
+            {
+                // Then nobody needs to look at what came of them, and it is over sooner.
+                let _ = steps.send(json!({"finished": true}));
+            }
             drop(steps);
             let done = acting.map(|acting| acting.join().unwrap_or_else(|_| broke()));
             (thought, done)
