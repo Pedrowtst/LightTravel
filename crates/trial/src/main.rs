@@ -26,7 +26,7 @@ mod witness;
 use std::env;
 use std::process::ExitCode;
 
-const HELP: &str = "usage: lighttravel-trial clicks [--unseen] [--no-rest] [look:60] [color:60] [one:30] [board:11]
+const HELP: &str = "usage: lighttravel-trial clicks [--unseen] [look:60] [color:60] [one:30] [board:11]
        lighttravel-trial real FOLDER [parts]
        lighttravel-trial package FOLDER
 
