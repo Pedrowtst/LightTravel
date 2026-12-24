@@ -162,6 +162,8 @@ pub struct Agent {
     silence: Silence,
     /// When it has asked them something, in seconds of sound.
     asked: f64,
+    /// Something that they should know once this is done.
+    notice: Option<String>,
     /// How loud the bar thinks that somebody speaks.
     level: f64,
     speaks: bool,
@@ -250,6 +252,7 @@ impl Agent {
             waiting: vec![],
             silence: Silence::default(),
             asked: f64::NEG_INFINITY,
+            notice: None,
             level: 0.0,
             speaks: false,
             phase: Phase::Nothing,
@@ -783,6 +786,10 @@ impl Agent {
     }
 
     fn on_errand(&mut self, number: u64, what: What) {
+        if let What::Notice(words) = what {
+            self.notice = Some(words);
+            return;
+        }
         let Some(work) = self.work.as_mut().filter(|work| work.request.number == number) else {
             return; // it was stopped
         };
@@ -808,7 +815,7 @@ impl Agent {
                 self.goes_on();
             }
             What::News(Tells::Thinks) => self.goes_on(),
-            What::News(Tells::Detail(_)) => {} // that goes into the record, or nowhere
+            What::News(Tells::Detail(_)) | What::Notice(_) => {} // that goes into the record, or nowhere
             What::Ends(end, used, took_time) => {
                 if work.request.has_begun() {
                     self.is_seen();
@@ -849,24 +856,28 @@ impl Agent {
         let is_question = work.said.trim_end().ends_with('?');
         self.asked = if is_question { self.clock } else { f64::NEG_INFINITY };
         let (excuse, rest) = (excuse(end), work.request.rest().join("\n"));
+        // Below an answer, but not below a question: that has to be answered first.
+        let notice = self.notice.take_if(|_| !is_question && matches!(end, End::Done | End::Answered));
+        let said = [work.said.trim(), notice.as_deref().unwrap_or_default()].join("\n\n").trim().to_owned();
         match work.call {
             Some(call) => {
-                let (said, quiet) = match (&excuse, end) {
+                let (result, quiet) = match (&excuse, end) {
                     (Some(excuse), _) => (excuse.as_str(), false),
-                    (None, End::Answered) => (work.said.as_str(), false),
+                    (None, End::Answered) => (said.as_str(), false),
+                    (None, End::Done) if notice.is_some() => (said.as_str(), false),
                     (None, End::Done) => (SEEN, false),
                     (None, End::Stopped) => ("The person has stopped it.", true),
                     (None, _) => ("There was nothing to do.", true),
                 };
                 if self.talks_now() {
-                    self.say(live::result(&call, said, quiet));
-                } else if !work.said.is_empty() {
-                    self.around.notice(&work.said); // they have switched the voice off meanwhile
+                    self.say(live::result(&call, result, quiet));
+                } else if !said.is_empty() {
+                    self.around.notice(&said); // they have switched the voice off meanwhile
                 }
             }
             None => match excuse {
                 Some(excuse) => self.around.notice(&excuse),
-                None if work.heard.is_some() && !work.said.is_empty() => self.around.notice(&work.said),
+                None if (work.heard.is_some() || notice.is_some()) && !said.is_empty() => self.around.notice(&said),
                 None => self.around.bar.send(Command::AssistantDone),
             },
         }

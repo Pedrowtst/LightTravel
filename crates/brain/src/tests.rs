@@ -394,7 +394,7 @@ fn every_no_of_the_server_has_a_name() {
     let End::Trouble(Trouble::Key(why)) = ends(400, no("invalid_request_error", whole)) else { panic!() };
     assert!(why.contains("one workspace"));
     let empty = "Your credit balance is too low to access the Claude API.";
-    assert!(matches!(ends(400, no("invalid_request_error", empty)), End::Trouble(Trouble::Limit(_))));
+    assert_eq!(ends(400, no("invalid_request_error", empty)), End::Trouble(Trouble::Spent));
     assert_eq!(ends(200, claude(&[], "refusal")), End::Trouble(Trouble::Refused));
     // What it does not understand, it does not understand the next time either.
     let mut scene =

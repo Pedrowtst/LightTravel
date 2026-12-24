@@ -52,6 +52,8 @@ pub type Minds = Vec<Wits>;
 #[derive(Debug, PartialEq)]
 pub enum What {
     News(News),
+    /// Something else that they should know. It can wait until this is done.
+    Notice(String),
     /// Also whether somebody took their time for it.
     Ends(End, Used, bool),
 }
@@ -207,7 +209,7 @@ impl Errands {
         let ((work, orders), (beside, remarks)) = (channel(), channel());
         let ((minds, ears), its) = (awake(minds), diary.clone());
         let (seen, before, memory, last) = Default::default();
-        let worker = Worker { minds, desk, diary, tell: Box::new(tell), seen, before, memory, last };
+        let worker = Worker { minds, desk, diary, tell: Box::new(tell), seen, before, memory, last, told: false };
         thread::spawn(move || worker.run(orders));
         thread::spawn(move || listen_beside(ears, &*its, &remarks, &judge));
         Errands { work, beside }
@@ -243,7 +245,7 @@ impl Errands {
 fn ask<T>(ears: &mut [Ears], ask: impl Fn(&mut Ears) -> Result<T, Trouble>) -> Option<T> {
     for _ in 0..ears.len() {
         match ask(ears.first_mut()?) {
-            Err(Trouble::Key(_) | Trouble::Limit(_)) => ears.rotate_left(1),
+            Err(why) if why.is_of_the_key() => ears.rotate_left(1),
             said => return said.ok(),
         }
     }
@@ -295,13 +297,15 @@ struct Worker {
     memory: Memory,
     /// The last request, how much the memory held before it, and which of the minds has heard it.
     last: Option<(Arc<Request>, u64, usize)>,
+    /// Whether they know that one of their keys is of no use any more.
+    told: bool,
 }
 
 impl Worker {
     fn run(mut self, orders: Receiver<Order>) {
         for order in orders {
             match order {
-                Order::Minds(minds) => self.minds = minds,
+                Order::Minds(minds) => (self.minds, self.told) = (minds, false),
                 Order::Look => {
                     self.desk.wants(""); // nobody knows yet what it is about
                     let remembers = self.minds.get(self.first_awake()).is_some_and(|minds| minds.quick.remembers());
@@ -416,12 +420,15 @@ impl Worker {
                     let is_fresh = |(_, at): &&(_, Instant)| !acted && at.elapsed() < FRESH;
                     seen = self.seen.as_ref().filter(is_fresh).map(|(seen, _)| seen.clone());
                 }
-                End::Trouble(why @ (Trouble::Key(_) | Trouble::Limit(_)))
-                    if self.minds.len() > 1 && self.other_is_awake(at) =>
-                {
+                End::Trouble(why) if why.is_of_the_key() && self.minds.len() > 1 && self.other_is_awake(at) => {
                     let minds = &mut self.minds[at];
                     minds.until = Some(Instant::now() + RESTS);
                     note(&format!("{} cannot help for a while, so another model does: {why}", minds.quick.name()));
+                    if let Some(notice) = takes_over(minds.quick.name(), &why)
+                        && !std::mem::replace(&mut self.told, true)
+                    {
+                        (self.tell)(request.number, What::Notice(notice));
+                    }
                 }
                 // The model does not understand the conversation any more. Once, it begins a new one, from what is there now.
                 End::Trouble(why @ Trouble::Senseless(_)) if !std::mem::replace(&mut anew, true) => {
@@ -570,15 +577,33 @@ pub fn tools(has_better: bool) -> Value {
     tools
 }
 
+/// What to tell the person when another model has to take over until they do something about it. They would only notice that
+/// LightTravel is not the same any more, and not why.
+fn takes_over(name: &str, why: &Trouble) -> Option<String> {
+    let maker = if name.starts_with("gemini") { "Google" } else { "Claude" };
+    let what = match why {
+        Trouble::Key(_) => format!("Your key for {maker} does not work any more"),
+        Trouble::Spent => format!("The credit of your key for {maker} is used up"),
+        _ => return None,
+    };
+    Some(format!(
+        "{what}, so another model thinks for me now. For a new one, right-click my symbol beside the clock, choose “Connect \
+         AI apps”, and then “Change key”."
+    ))
+}
+
 /// What to tell the person when nothing came of it. They know best what to do about it.
 pub fn excuse(end: &End) -> Option<String> {
     Some(match end {
         End::Lost => "I could not get this done. Tell me how you would do it, and I try that.".into(),
         End::Trouble(Trouble::Refused) => "That is something I cannot do.".into(),
         End::Trouble(Trouble::Key(_)) => {
-            "The key for the model does not work any more. Right-click my symbol beside the clock, choose “Connect AI \
-             apps”, and then “Add a key”."
+            "The key for the model does not work any more. For a new one, right-click my symbol beside the clock, choose \
+             “Connect AI apps”, and then “Change key”."
                 .into()
+        }
+        End::Trouble(Trouble::Spent) => {
+            "The credit of your key is used up. With some more, or with another key, it goes on.".into()
         }
         End::Trouble(Trouble::Limit(_)) => {
             "The limit of your key is reached. With another key, or a little later, it goes on.".into()

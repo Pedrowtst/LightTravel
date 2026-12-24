@@ -326,9 +326,7 @@ fn trouble(status: u16, kind: &str, words: &str) -> Trouble {
         _ if says(&["anthropic-workspace-id"]) => {
             Trouble::Key("it is for a whole organization, and has to be for one workspace".into())
         }
-        _ if says(&["credit balance", "spend limit", "usage limit"]) => {
-            Trouble::Limit("nothing is left of the credit or of the spend limit".into())
-        }
+        _ if says(&["credit balance", "spend limit", "usage limit"]) => Trouble::Spent,
         (401, _) | (_, "authentication_error") => Trouble::Key("Claude does not know it, or it has expired".into()),
         (403, _) | (_, "permission_error") => Trouble::Key("it may not be used for this".into()),
         (429, _) | (_, "rate_limit_error") => Trouble::Limit("too many requests in one minute".into()),

@@ -143,7 +143,9 @@ pub enum Trouble {
     Stopped,
     /// The key is wrong, or may not be used for this.
     Key(String),
-    /// Too much was asked for, or nothing is left of what was paid for.
+    /// Nothing is left of what was paid for.
+    Spent,
+    /// Too much was asked for. That is over by itself.
     Limit(String),
     /// It does not want to do this.
     Refused,
@@ -153,12 +155,20 @@ pub enum Trouble {
     Line(String),
 }
 
+impl Trouble {
+    /// Whether it lies in the key, so that a model with another key may do it.
+    pub fn is_of_the_key(&self) -> bool {
+        matches!(self, Trouble::Key(_) | Trouble::Spent | Trouble::Limit(_))
+    }
+}
+
 impl fmt::Display for Trouble {
     /// For the log: never what the person has said.
     fn fmt(&self, to: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Trouble::Stopped => to.write_str("stopped"),
             Trouble::Key(why) => write!(to, "the key does not work: {why}"),
+            Trouble::Spent => to.write_str("nothing is left of the credit or of the spend limit"),
             Trouble::Limit(why) => write!(to, "a limit is reached: {why}"),
             Trouble::Refused => to.write_str("the model refused"),
             Trouble::Senseless(why) => write!(to, "it does not understand us: {why}"),

@@ -1113,6 +1113,40 @@ fn another_model_helps_out() {
 }
 
 #[test]
+fn what_was_begun_aloud_ends_without_a_word_when_they_write_again() {
+    let thoughts = vec![slowly("Tidy up", 40), calls("seen", json!({}))];
+    let scene = heard(Settings { talks: true, ..settings() }, thoughts);
+    let tidy_up = json!({"id": "a", "name": "do", "args": {"request": "Tidy up"}});
+    scene.line(1).says(json!({"toolCall": {"functionCalls": [tidy_up]}}));
+    scene.did_until("click 2");
+    scene.presses(Event::ToggleTalk);
+    scene.did_until("finish true");
+    scene.until("the end", |world| {
+        let is_through = |c: &Command| *c == Command::Status { state: "LISTENING".into(), detail: String::new() };
+        lock(&world.seen).last().is_some_and(is_through)
+    });
+    assert_eq!(scene.wrote(), "", "they see that it is done");
+}
+
+#[test]
+fn they_hear_once_that_a_key_has_run_out() {
+    let no: fn(Trouble) -> Thinks = |why| Box::new(|_| Err(why));
+    let both = Settings { claude_key: "made-up".into(), ..settings() };
+    let thoughts = vec![no(Trouble::Spent), says("Which street?"), says("It is dry."), says("Yes.")];
+    let scene = Scene::new(both, thoughts);
+    scene.types("is it raining there?");
+    scene.until("the question", |_| scene.wrote() == "Which street?");
+    scene.until_state("READY");
+    scene.types("mine");
+    // A question has to be answered first, so it comes below the next answer.
+    let notice = "It is dry.\n\nThe credit of your key for Claude is used up, so another model thinks for me now.";
+    scene.until("the notice", |_| scene.wrote().contains(notice));
+    scene.until_state("READY");
+    scene.types("and now?");
+    scene.until("only the answer", |_| scene.wrote().ends_with("“Change key”.Yes."));
+}
+
+#[test]
 fn other_ears_help_out_as_well() {
     let scene = heard(Settings { claude_key: "made-up".into(), ..settings() }, vec![says("Hello, mum!"), says("Yes.")]);
     lock(&scene.world.whom).extend(["no key", "for_somebody_else"]);
