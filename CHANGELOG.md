@@ -41,6 +41,11 @@ version on, updates come by themselves again.
 - Say "good night" to it, and it says good night. Say it to your children, and it keeps quiet.
 - It draws well, and quickly. "Draw a lighthouse at sunset" takes about 20 seconds, with colours. "Now add a boat" works as well,
   because it knows what it has drawn.
+- It works out what nobody has explained to it. Of 43 jobs that no AI had seen before, such as a game with unknown rules or a
+  hunt through 58 invoices, it finished 42:
+  https://github.com/Pedrowtst/LightTravel/blob/main/docs/tests.md#lighttravels-own-assistant
+- Ask it to play a game, and it plays. It asks only when that could send or delete something.
+- When your key has run out, it says so once, and another model goes on.
 - What you say while it works does not stop it, unless it is meant to. "Wow, nice" is nothing, "and then add a sun" comes
   next, and "no, further left" counts at once.
 - It writes, or it talks. It writes unless you choose otherwise, with the pen in the bar.
@@ -85,6 +90,12 @@ version on, updates come by themselves again.
 - Keys also arrive in Chrome, Edge and all apps built like them when you turn to another window while an AI is at work
   there. A key that it holds down stays down.
 - An AI that learns a game is also told about a new score when something has moved just above it or left of it.
+- After its program, an AI is told what still moves by itself. Before, it could take a game for over that went on.
+- In a program, `numbers([left, top, right, bottom])` gives the numbers that stand there. Before, it gave back those four, so a
+  program that wanted to know its points always got the same.
+- When a model names a field of a picture, the click lands on the thing in it. Before, it went to the middle, also where there
+  was nothing.
+- An AI that had named nearly the whole window got a wrong hint about how it counts places.
 - A line that an AI draws in a browser no longer begins with a jump to where your mouse is. That happened to 7 lines of 1,000.
 - In a program that an AI writes, `else` after a loop and several `except` do what they say.
 - While you held Ctrl or Shift for another program, the first click of the AI could get it, too.

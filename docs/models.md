@@ -29,6 +29,9 @@ We gave the same requests, instructions, tools and pictures of a screen to each 
 | A simple request costs about | **0.04 cents** | 0.9 cents |
 | A whole drawing costs about | **0.5 cents** | 6 cents |
 
+Then Sonnet got [five jobs that no AI had seen before](tests.md#lighttravels-own-assistant), such as a game with unknown rules or a
+hunt through 58 invoices. It reached 42 of 43 goals, for 5 cents each.
+
 The first row is the middle of 23 requests, the second of 25. Haiku's times with a helper are from its real use on one
 computer. Haiku stays the choice for whoever wants to pay next to nothing: write `LIGHTTRAVEL_BRAIN_MODEL=claude-haiku-5-5`
 into [the settings](../.env.example).
@@ -56,6 +59,7 @@ me through LightTravel"*. We have not measured that yet. [Tell us how it went](h
 
 Nearly. Sonnet 5.6 sees, thinks and acts alone. It cannot hear, so another model writes down what you say. And whether a
 sentence was meant for LightTravel at all has to be known at once, so the smallest one decides that at the same moment.
+Reflexes are not its job either: it was made to think and to act, and a model that only decides is quicker.
 
 ## In your AI app
 
@@ -66,7 +70,7 @@ so this is the wrong place to save.
 |---|---|
 | **Claude Opus 5.6** | **Measured.** 432 right and 0 wrong in the matching game, through the same connector that AI apps use |
 | **`gemini-4-hydrogen`** | **Measured.** Won a [game with unknown rules](tests.md#goals-that-no-ai-has-seen-before) at the first try, for about 18 cents |
-| Claude Sonnet 5.6 | Thinks for LightTravel's own assistant. Not tried in an AI app yet, but a good first choice |
+| Claude Sonnet 5.6 | Thinks for LightTravel's own assistant, and reached [42 of 43 goals](tests.md#lighttravels-own-assistant) there. Not tried in an AI app yet, but a good first choice |
 | GPT-6.1 Terra | The one to choose in ChatGPT. Not measured yet |
 | `gemini-helium` | Looks just as good as hydrogen at the same price, but was only seen in practice so far |
 | `gemini-3.5-flash-lite` | Costs 1 or 2 cents a job. Fine for clear ones such as a form or a table, too weak for unknown games |

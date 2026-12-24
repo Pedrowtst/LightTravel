@@ -193,8 +193,14 @@ while look():
         release()
 ```
 
-Two colours fall, and every new game decides which of them costs points. That has to be found out first. Written by
+Two colours fall, and chance decides which of them costs points. That has to be found out first. Written by
 somebody who knew it, this program got 19, 21 and 21 points in three games, and 15 were asked for.
+
+When a program has ended, the AI is told what still moves by itself. A game that is over and one that goes on look the same in
+a single picture.
+
+An AI app's program begins only after your yes, and the card says which keys it can press. When you have asked LightTravel
+itself, that was your yes. Then it asks only about a program that can press a key which sends or deletes something.
 
 Where colours and words are not enough, a program can ask the quick model: `find("the red car")` or
 `ask("Which way is free?", ["left", "right"])`. That takes about half a second, and the picture goes to that model.
