@@ -79,6 +79,24 @@ impl Client {
         self.whole("POST", path, json)
     }
 
+    /// Like post(), for an answer that comes in parts, such as the words of a model that still thinks. The function says
+    /// false to end it, and hears nothing of an answer that says no: that one is in the reply. The timeout is for each part.
+    pub fn stream(&self, path: &str, json: &str, part: &mut dyn FnMut(&[u8]) -> bool) -> Result<Reply, Trouble> {
+        let line = self.ask("POST", path, json, self.end())?;
+        let mut reply = Reply { status: line.status()?, body: vec![] };
+        let is_told = (200..300).contains(&reply.status);
+        while reply.body.len() <= LARGEST {
+            let (came, _) = line.next(self.end())?;
+            if came.is_empty() || (is_told && !part(&came)) {
+                return Ok(reply);
+            }
+            if !is_told {
+                reply.body.extend(came);
+            }
+        }
+        Err(Trouble::say("the answer is far too large"))
+    }
+
     /// A large file, in parts as they come. The function says false to end it, and hears nothing of an answer that is
     /// not the file, such as 404.
     pub fn download(&self, path: &str, part: &mut dyn FnMut(&[u8]) -> bool) -> Result<u16, Trouble> {

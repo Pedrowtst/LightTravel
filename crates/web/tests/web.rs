@@ -45,6 +45,39 @@ fn it_sends_and_brings_everything() {
 }
 
 #[test]
+fn an_answer_is_heard_while_it_still_comes() {
+    let (heard, hears) = channel();
+    let hears = Mutex::new(hears);
+    let server = Server::new(move |request, to| {
+        if request.body == b"no" {
+            return say(to, 429, "", b"Too much");
+        }
+        write!(to, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")?;
+        for word in ["one ", "two ", "three"] {
+            write!(to, "{:x}\r\n{word}\r\n", word.len())?;
+            // The next one goes out only when this one has arrived.
+            let arrived = hears.lock().unwrap().recv_timeout(PATIENCE);
+            if arrived != Ok(word.to_owned()) {
+                return Ok(false);
+            }
+        }
+        write!(to, "0\r\n\r\n")?;
+        Ok(true)
+    });
+    let client = client(&server);
+    let mut tell = |part: &[u8]| heard.send(String::from_utf8(part.to_vec()).unwrap()).is_ok();
+    assert_eq!(client.stream("/", "yes", &mut tell), Ok(Reply { status: 200, body: vec![] }));
+    assert_eq!(client.stream("/", "no", &mut tell), Ok(Reply { status: 429, body: b"Too much".to_vec() }));
+    let mut parts = 0;
+    let mut enough = |_: &[u8]| {
+        parts += 1;
+        false
+    };
+    assert_eq!(client.stream("/", "yes", &mut enough).map(|reply| reply.status), Ok(200));
+    assert_eq!(parts, 1);
+}
+
+#[test]
 fn the_line_stays_open() {
     let server = Server::new(|request, to| say(to, 200, "", &request.body));
     let client = client(&server);
