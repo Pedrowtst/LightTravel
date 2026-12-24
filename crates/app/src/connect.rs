@@ -513,7 +513,7 @@ pub fn main(words: &[String], places: &Places, say: Tell) -> u8 {
             }
         }
         let state = if app.is_connected() { "connected" } else { "not connected" };
-        say(&format!("{:<12} {:<18} {state}{note}", app.key, app.name));
+        say(&format!("{:<12} {:<20} {state}{note}", app.key, app.name));
     }
     if keys.is_empty() {
         say("\nTo connect one:   lighttravel connect claude");
@@ -787,18 +787,19 @@ mod tests {
             (code, said.into_inner().join("\n"))
         };
         let (code, all) = said(&[]);
-        let list = "chatgpt      ChatGPT and Codex  not connected\ncursor       Cursor             not connected\n\n";
+        let list =
+            "chatgpt      ChatGPT and Codex    not connected\ncursor       Cursor               not connected\n\n";
         assert!(code == 0 && all.starts_with(list) && all.ends_with(&places.command().unwrap()), "{all}");
         assert_eq!(said(&["excel", "cursor"]), (2, "Not found here: excel. Found: chatgpt, cursor.".into()));
         let (code, all) = said(&["CURSOR"]);
         assert_eq!(
             (code, all.lines().last()),
-            (0, Some("cursor       Cursor             connected  Restart Cursor if it is open."))
+            (0, Some("cursor       Cursor               connected  Restart Cursor if it is open."))
         );
         let (code, all) = said(&["cursor", "--remove"]);
-        assert_eq!((code, all.lines().last()), (0, Some("cursor       Cursor             not connected")));
+        assert_eq!((code, all.lines().last()), (0, Some("cursor       Cursor               not connected")));
         let (code, all) = said(&["chatgpt"]);
-        let why = "chatgpt      ChatGPT and Codex  not connected  LightTravel cannot read ChatGPT and Codex's settings, so it changed nothing.";
+        let why = "chatgpt      ChatGPT and Codex    not connected  LightTravel cannot read ChatGPT and Codex's settings, so it changed nothing.";
         assert_eq!((code, all.lines().next()), (1, Some(why)));
     }
 }
