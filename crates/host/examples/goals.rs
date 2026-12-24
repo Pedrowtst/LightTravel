@@ -63,6 +63,7 @@ from_the_source! {
     reacting: "../src/reacting.rs",
     seeing: "../src/seeing.rs",
     sqlite: "../src/sqlite.rs",
+    svg: "../src/svg.rs",
     sys: "../src/sys.rs",
     json: "../../connector/src/json.rs",
     texts: "../../connector/src/texts.rs",
@@ -454,6 +455,8 @@ impl Body for World {
         scroll(window: Window, at: (i32, i32), direction: &str, amount: i32) -> Result<Way, No>;
         drag(window: Window, from: (i32, i32), onto: Window, to: (i32, i32)) -> Result<Way, No>;
         draw(window: Window, way: &[Step], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No>;
+        sketch(window: Window, lines: &[Vec<Step>], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No>;
+        is_wanted(wanted: bool);
         way_along(points: &[(f64, f64)], curve: bool) -> Vec<Step>;
         is_their_turn(window: Window) -> bool;
         must_wait() -> bool;

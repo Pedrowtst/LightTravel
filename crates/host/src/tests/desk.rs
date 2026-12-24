@@ -993,6 +993,82 @@ fn what_went_wrong_is_told() {
     has!(draw(&stage, json!([[20, 20], [80, 20]])), "1. Not done: Draw a line. That window is gone.\n");
 }
 
+fn shapes(stage: &Stage, svg: &str) -> String {
+    stage.act(json!([{"do": "draw", "svg": svg}]))
+}
+
+#[test]
+fn shapes_become_lines_where_they_were_meant() {
+    let stage = Stage::new();
+    stage.say("look", json!({"window": "form"}));
+    let told = shapes(&stage, "<path d='M20 40 L80 40 L80 90 Z'/><circle cx='200' cy='150' r='30'/>");
+    has!(&told, "1. Done: Draw\n");
+    let did = stage.fake.did();
+    let [Did::Draw(1, first), Did::Draw(1, second)] = &did[..] else { panic!("each shape is one line: {did:?}") };
+    let corner = stage.fake.windows().pane(1).area;
+    let at = |x: i32, y: i32| (corner.left + x, corner.top + y);
+    assert_eq!((first[0], *first.last().unwrap()), (at(20, 40), at(20, 40)), "it is closed");
+    assert!(first.contains(&at(80, 40)) && first.contains(&at(80, 90)));
+    assert_eq!((second[0], *second.last().unwrap()), (at(200, 120), at(200, 120)));
+    let far = |(x, y): &(i32, i32)| f64::from(x - corner.left - 200).hypot(f64::from(y - corner.top - 150));
+    assert!(second.iter().all(|spot| (far(spot) - 30.0).abs() < 1.2) && second.len() > 12);
+    // A little too far is no reason to refuse it. At the very edge, the window would grow.
+    has!(shapes(&stage, "<line x1='20' y1='100' x2='330' y2='100'/>"), "1. Done: Draw\n");
+    let (_, line) = way(&stage);
+    assert!(line.iter().all(|(x, _)| *x < corner.right - 4), "{line:?}");
+}
+
+#[test]
+fn a_drawing_that_makes_no_sense_is_explained() {
+    let stage = Stage::new();
+    has!(shapes(&stage, "<circle cx='50' cy='50' r='9'/>"), "Look first.");
+    stage.say("look", json!({"window": "form"}));
+    has!(shapes(&stage, "a cow"), "1. Not done: Draw. svg breaks off, or makes no sense, at “");
+    has!(shapes(&stage, "<text>Moo</text>"), "makes no letters");
+    has!(stage.act(json!([{"do": "draw"}])), "There is no shape in svg");
+    let long = "<ellipse cx='150' cy='120' rx='110' ry='60'/>".repeat(150);
+    has!(shapes(&stage, &long), "Draw it in parts.");
+    has!(shapes(&stage, "<circle cx='700' cy='700' r='90'/>"), "You seem to count from 0 to 1000");
+    assert_eq!(stage.fake.did(), []);
+}
+
+#[test]
+fn nobody_can_click_with_a_line() {
+    let stage = Stage::new();
+    stage.say("look", json!({"window": "form"}));
+    let (_, x, y) = FORM[1]; // Send
+    let dot = format!("<circle cx='{x}' cy='{y}' r='2'/>");
+    has!(
+        shapes(&stage, &format!("<line x1='20' y1='100' x2='90' y2='100'/>{dot}")),
+        "would press “Send”. Use click for that."
+    );
+    has!(draw(&stage, json!([[x, y], [x + 2, y]])), "would press “Send”. Use click for that.");
+    assert_eq!(stage.fake.did(), []);
+    // From there to somewhere else, it presses nothing.
+    has!(draw(&stage, json!([[x, y], [x, y + 60]])), "1. Done");
+}
+
+#[test]
+fn a_link_in_a_browser_is_no_program() {
+    for (app, is_link) in [("chrome", true), ("explorer", false)] {
+        let stage = Stage::new();
+        stage.fake.windows().pane(1).app = app.into();
+        stage.fake.windows().pane(1).controls[0].0 = "youtube.com".into();
+        stage.say("look", json!({"window": "form"}));
+        let told = stage.act(json!([{"do": "click", "target": "youtube.com"}]));
+        assert_eq!(told.contains("LightTravel does not open “youtube.com”."), !is_link, "{app}: {told}");
+        assert_eq!(stage.fake.did().is_empty(), !is_link);
+    }
+}
+
+#[test]
+fn one_thing_that_is_there_twice_is_one_thing() {
+    let items = [item("list item", "Black", 635.0, 50.0, 16.0, 16.0), item("button", "Black", 636.0, 51.0, 16.0, 16.0)];
+    assert_eq!(matching(&items, "black", norm).len(), 1);
+    let apart = [item("button", "Edit", 10.0, 10.0, 40.0, 16.0), item("button", "Edit", 10.0, 90.0, 40.0, 16.0)];
+    assert_eq!(matching(&apart, "edit", norm).len(), 2);
+}
+
 #[test]
 fn a_key_can_stay_down_for_a_while() {
     let stage = Stage::new();

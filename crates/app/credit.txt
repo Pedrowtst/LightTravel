@@ -45,6 +45,7 @@ crates/bar/src/times.rs
 crates/bar/src/tray.rs
 crates/bar/src/window.rs
 crates/brain/Cargo.toml
+crates/brain/src/aside.rs
 crates/brain/src/claude.rs
 crates/brain/src/errand.rs
 crates/brain/src/gemini.rs
@@ -103,6 +104,7 @@ crates/host/src/parts.rs
 crates/host/src/reacting.rs
 crates/host/src/seeing.rs
 crates/host/src/sqlite.rs
+crates/host/src/svg.rs
 crates/host/src/sys.rs
 crates/judge/Cargo.toml
 crates/judge/src/chat.rs

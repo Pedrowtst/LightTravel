@@ -425,6 +425,7 @@ impl Desk {
         let _turn = self.take_turn(&session.who, Some((session, ticket))).map_err(|Halt(text)| No::Halt(text))?;
         let _ending = Ending(self, session);
         self.parts.body.set_home(&session.home);
+        self.parts.body.is_wanted(session.wish().is_some());
         let mut job = Job { desk: self, session, own: locked(&session.own), work: locked(&self.work) };
         job.permission()?;
         action(&mut job)
@@ -515,7 +516,9 @@ impl Desk {
 
     /// After a while without another call, the AI has finished.
     pub(crate) fn begin_quiet(&self, session: &Session) {
-        let after = if self.partner.is(session) { self.limits.thinks } else { self.limits.quiet };
+        // Whoever takes their time for the person says nothing for a while, and LightTravel knows itself when that is over.
+        let is_slow = self.partner.is(session) || session.wish().is_some();
+        let after = if is_slow { self.limits.thinks } else { self.limits.quiet };
         let mut state = self.state();
         state.quiet = Some(Instant::now() + Duration::from_secs_f64(after));
         if std::mem::replace(&mut state.minded, true) {

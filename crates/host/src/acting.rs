@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use lighttravel_bar::talk::{Command, Kind, State};
 use lighttravel_eyes::{Item, Shot, Unseen};
-use lighttravel_hands::{self as hands, Way};
+use lighttravel_hands::{self as hands, Way, way_through};
 use lighttravel_policy::{blocked, is_a_chat, is_letter, is_space, needs_a_yes, quoted, sensitive, stands_for};
 use lighttravel_sight::{self as sight, Steps, Watcher, same_spot, what_changed};
 use lighttravel_windows::{Listed, Window};
@@ -19,6 +19,7 @@ use crate::asked::{
 use crate::desk::Job;
 use crate::parts::Body;
 use crate::seeing::{View, say};
+use crate::svg;
 
 const NO_CLICK: &str = " (changed without a click, because another window is in front. If the app has not noticed, use \
                         focus and click again)";
@@ -26,6 +27,8 @@ const CROSSED: &str = " (the person's mouse came in between, so see whether it i
 pub const BROWSERS: &[&str] = &["chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "arc"];
 pub const ROW: usize = 5; // keys as in a game. An AI that sends more in one plan is guessing
 const SEEN_S: f64 = 0.3; // how long to wait for what one of them does
+const EDGE: i32 = 6; // pixels at the edge of a window, where the mouse would change its size
+const SKETCH_S: f64 = 40.0; // the longest that one drawing may take, because apps give up on a tool after a minute
 
 /// Where a step points: in the newest picture of a window, or of the whole screen.
 struct Place {
@@ -92,6 +95,7 @@ pub fn describe(step: &Value) -> Done<String> {
         "press" if long => format!("Hold {keys}"),
         "press" => format!("Press {keys}"),
         "scroll" => format!("Scroll {}", step.get("direction").map_or("down".into(), lighttravel_policy::said)),
+        "draw" => "Draw".into(),
         "drag" if is_there(step, "path") => "Draw a line".into(),
         "drag" => format!("Drag {at}"),
         "wait_for" => format!("Wait for “{short}”"),
@@ -336,6 +340,7 @@ impl Job<'_> {
             "focus" => self.focus(&target)?,
             "scroll" => self.scroll(step)?,
             "drag" => return self.drag(step),
+            "draw" => return self.sketch(step),
             "wait_for" => {
                 let limit = between(0.5, number(step, "seconds", 10.0)?, 30.0);
                 self.await_item(&any_text(step, "text"), limit)?;
@@ -494,7 +499,10 @@ impl Job<'_> {
         let mut asked = None;
         for _ in 0..3 {
             let place = self.place(step, &text(step, "target"), ["x", "y"])?;
-            let what = json!({"target_description": place.name()});
+            let mut what = json!({"target_description": place.name()});
+            if place.name().to_ascii_lowercase().contains(".com") {
+                what["in_browser"] = BROWSERS.contains(&self.names_of(place.window).0.as_str()).into();
+            }
             self.allow(place.window, false)?;
             if blocked("click_visual_target", &what) {
                 return halt(format!("LightTravel does not open “{}”.", place.name()));
@@ -812,15 +820,70 @@ impl Job<'_> {
         if !(2..=400).contains(&points.len()) {
             return halt("A path has between 2 and 400 places.");
         }
-        let seen = self.own.view.clone();
-        if let Some(seen) = &seen {
+        if let Some(seen) = self.own.view.clone() {
             let (wide, high) = seen.size();
             if points.iter().any(|(x, y)| *x >= wide as f64 || *y >= high as f64) {
-                return self.beyond(seen, &points);
+                return self.beyond(&seen, &points);
             }
         }
+        let curve = is_there(step, "curve");
+        self.follow_lines(&[points], |job, window, lines| {
+            let way = job.desk.parts.body.way_along(&lines[0], curve);
+            let area = job.desk.parts.windows.frame_of(window);
+            if way.iter().any(|(a, b, _)| !area.holds((*a).into(), (*b).into())) {
+                return halt("That path leaves the window. Stay inside it.");
+            }
+            let mut light = job.desk.light(window);
+            job.with_hands(|hands| hands.draw(window, &way, &mut |x, y| light(x, y, (0.0, 0.0))))
+        })
+    }
+
+    /// Shapes, with the pen and the colour that the app has right now. Each outline is one line.
+    fn sketch(&mut self, step: &Value) -> Done<String> {
+        let mut lines = svg::strokes(&any_text(step, "svg")).or_else(halt)?;
+        let Some(seen) = self.own.view.clone() else {
+            return halt("Look first. The places in svg are pixels of your last screenshot.");
+        };
+        let (wide, high) = (seen.size().0 as f64, seen.size().1 as f64);
+        let all: Vec<_> = lines.iter().flatten().copied().collect();
+        let is_inside = |(x, y): &&(f64, f64)| (0.0..wide).contains(x) && (0.0..high).contains(y);
+        if 2 * all.iter().filter(is_inside).count() < all.len() {
+            return self.beyond(&seen, &all); // it counts in another way
+        }
+        // A little too far is no reason to refuse a whole drawing. The line only goes along the edge there.
+        for (x, y) in lines.iter_mut().flatten() {
+            (*x, *y) = (x.clamp(0.0, wide - 1.0), y.clamp(0.0, high - 1.0));
+        }
+        self.follow_lines(&lines, |job, window, lines| {
+            let area = job.desk.parts.windows.frame_of(window);
+            // At its very edge, a window would be made larger.
+            let side = |at: f64, from: i32, to: i32| {
+                let (from, to) = (f64::from(from + EDGE), f64::from(to - EDGE));
+                at.clamp(from, to.max(from))
+            };
+            let inside = |(x, y): &(f64, f64)| (side(*x, area.left, area.right), side(*y, area.top, area.bottom));
+            let ways = lines.iter().map(|line| way_through(&line.iter().map(inside).collect::<Vec<_>>()));
+            let ways: Vec<_> = ways.collect();
+            if ways.iter().flatten().map(|step| step.2).sum::<f64>() > SKETCH_S {
+                return halt("That would take too long for one step. Draw it in parts.");
+            }
+            let mut light = job.desk.light(window);
+            job.with_hands(|hands| hands.sketch(window, &ways, &mut |x, y| light(x, y, (0.0, 0.0))))
+        })
+    }
+
+    /// Draws lines that are given in pixels of the last picture. draw gets them in pixels of the screen, and the window.
+    fn follow_lines(
+        &mut self,
+        lines: &[Vec<(f64, f64)>],
+        draw: impl Fn(&Self, Window, &[Vec<(f64, f64)>]) -> Done<Way>,
+    ) -> Done<String> {
+        let (seen, begins) = (self.own.view.clone(), lines[0][0]);
+        if let Some(seen) = &seen {
+            lines.iter().try_for_each(|line| self.presses_nothing(seen, line))?;
+        }
         // As texts, because JSON knows no infinite numbers, and an AI can send one.
-        let first = json!({"x": points[0].0.to_string(), "y": points[0].1.to_string()});
+        let first = json!({"x": begins.0.to_string(), "y": begins.1.to_string()});
         for _ in 0..3 {
             let start = self.place(&first, "", ["x", "y"])?;
             self.allow(start.window, false)?;
@@ -828,17 +891,13 @@ impl Job<'_> {
             self.ready(start.window)?;
             let Some(seen) = &seen else { break }; // place() has refused that already
             let (at, scale) = (floats(start.on_screen()), seen.scale());
-            let (x, y) = (at.0 - points[0].0 * scale, at.1 - points[0].1 * scale);
-            let points: Vec<_> = points.iter().map(|(a, b)| (x + a * scale, y + b * scale)).collect();
-            points.iter().try_for_each(|(a, b)| rounded(*a).and(rounded(*b)).map(drop))?;
-            let way = self.desk.parts.body.way_along(&points, is_there(step, "curve"));
-            let area = self.desk.parts.windows.frame_of(start.window);
-            if way.iter().any(|(a, b, _)| !area.holds((*a).into(), (*b).into())) {
-                return halt("That path leaves the window. Stay inside it.");
-            }
-            let mut light = self.desk.light(start.window);
-            let done = self.with_hands(|hands| hands.draw(start.window, &way, &mut |x, y| light(x, y, (0.0, 0.0))));
-            let how = match done {
+            let (x, y) = (at.0 - begins.0 * scale, at.1 - begins.1 * scale);
+            let on_screen = |line: &Vec<(f64, f64)>| -> Done<Vec<(f64, f64)>> {
+                let line: Vec<_> = line.iter().map(|(a, b)| (x + a * scale, y + b * scale)).collect();
+                line.iter().try_for_each(|(a, b)| rounded(*a).and(rounded(*b)).map(drop))?;
+                Ok(line)
+            };
+            let how = match draw(self, start.window, &lines.iter().map(on_screen).collect::<Done<Vec<_>>>()?) {
                 Err(No::Late) => continue,
                 done => done?,
             };
@@ -846,6 +905,23 @@ impl Job<'_> {
             return Ok(if how == Way::Crossed { CROSSED } else { "" }.into());
         }
         halt("The person is using the mouse there. Try again later.")
+    }
+
+    /// A line that begins and ends on the same button presses it. That is a click, and has to ask like one.
+    fn presses_nothing(&self, view: &View, line: &[(f64, f64)]) -> Done<()> {
+        let scaled = |spot: Option<&(f64, f64)>| spot.map(|(x, y)| (x * view.scale(), y * view.scale()));
+        let (Some(first), Some(last)) = (scaled(line.first()), scaled(line.last())) else { return Ok(()) };
+        for item in view.items.iter().filter(|item| item.holds(first.0, first.1) && item.holds(last.0, last.1)) {
+            let what = json!({"target_description": item.text});
+            let asks = match self.session.wish() {
+                Some(wish) => needs_a_yes(&item.text, &wish),
+                None => sensitive("click_visual_target", &what),
+            };
+            if asks || blocked("click_visual_target", &what) {
+                return halt(format!("A line there would press “{}”. Use click for that.", item.text));
+            }
+        }
+        Ok(())
     }
 
     fn drag(&mut self, step: &Value) -> Done<String> {

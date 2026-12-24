@@ -180,7 +180,13 @@ pub trait Body: Send + Sync {
     fn scroll(&self, window: Window, at: (i32, i32), direction: &str, amount: i32) -> Result<Way, No>;
     fn drag(&self, window: Window, from: (i32, i32), onto: Window, to: (i32, i32)) -> Result<Way, No>;
     fn draw(&self, window: Window, way: &[Step], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No>;
+    /// Several lines, one after the other.
+    fn sketch(&self, window: Window, lines: &[Vec<Step>], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No> {
+        lines.iter().try_fold(Way::Message, |_, way| self.draw(window, way, seen))
+    }
     fn way_along(&self, points: &[(f64, f64)], curve: bool) -> Vec<Step>;
+    /// The person has asked LightTravel itself for what comes now, and wants to see it.
+    fn is_wanted(&self, _wanted: bool) {}
     fn open_app(&self, target: &str) -> Opened;
     /// For the person, who has asked for it on the bar.
     fn open_page(&self, address: &str);
@@ -355,6 +361,12 @@ impl Body for Computer {
     }
     fn draw(&self, window: Window, way: &[Step], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No> {
         self.hands.draw(window, way, seen)
+    }
+    fn sketch(&self, window: Window, lines: &[Vec<Step>], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No> {
+        self.hands.sketch(window, lines, seen)
+    }
+    fn is_wanted(&self, wanted: bool) {
+        self.hands.is_wanted(wanted);
     }
     fn way_along(&self, points: &[(f64, f64)], curve: bool) -> Vec<Step> {
         hands::way_along(points, curve)

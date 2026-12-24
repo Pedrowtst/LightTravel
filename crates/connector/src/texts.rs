@@ -98,11 +98,12 @@ pub const TOOLS: &str = r##"[
                   "type",
                   "press",
                   "scroll",
+                  "draw",
                   "drag",
                   "wait_for",
                   "wait"
                 ],
-                "description": "open: an app, folder, file or web address in target. focus: switch to a window or a browser tab by its title in target."
+                "description": "open: an app, folder, file or web address in target. focus: switch to a window or a browser tab by its title in target. draw: the pointer draws svg."
               },
               "target": {
                 "type": "string",
@@ -121,6 +122,10 @@ pub const TOOLS: &str = r##"[
               "to": {"type": "string", "description": "For drag: the target to drop on."},
               "to_x": {"type": "number"},
               "to_y": {"type": "number"},
+              "svg": {
+                "type": "string",
+                "description": "For draw: SVG shapes in pixels of the last screenshot, such as <path d='M300 400 C320 380 …'/><ellipse cx='…' cy='…' rx='…' ry='…'/>, always with single quotes. The pointer follows each outline as one stroke, with the pen and the colour that the app has now. One draw for each part of a picture, such as the head: first the large shapes, then the details."
+              },
               "path": {
                 "type": "array",
                 "items": {"type": "array", "items": {"type": "number"}},

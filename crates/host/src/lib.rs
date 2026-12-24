@@ -14,6 +14,7 @@ mod parts;
 mod reacting;
 mod seeing;
 mod sqlite;
+mod svg;
 mod sys;
 #[cfg(test)]
 mod tests;

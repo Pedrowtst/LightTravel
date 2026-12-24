@@ -14,6 +14,7 @@ use crate::asked::{Done, No, first, halt, is_there, numbers, rounded, strip, tex
 use crate::desk::{Desk, Job};
 use crate::parts::Eyes;
 
+const SAME_PX: i32 = 6; // two things with one name that are closer than that are one
 const SHOT_WIDTH: usize = 1280; // what the AI sees. Items are read at full resolution
 pub const SQUARE: usize = 1000; // or this in both directions, for an AI that counts every picture from 0 to 1000
 pub const SHOT_BYTES: usize = 95_000; // some apps refuse larger results
@@ -138,7 +139,18 @@ pub fn matching<'a>(items: &'a [Item], target: &str, norm: impl Fn(&str) -> Stri
         found = items.iter().filter(|i| format!(" {} ", norm(&i.text)).contains(&within)).collect();
     }
     let controls: Vec<_> = found.iter().copied().filter(|i| i.kind != "text").collect();
-    if controls.is_empty() { found } else { controls }
+    let mut apart: Vec<&Item> = vec![];
+    for item in if controls.is_empty() { found } else { controls } {
+        // A colour in Paint is an item in a list and the button in it. Whichever is meant, it is the same place.
+        let is_there = |other: &&Item| {
+            let ((x, y), (a, b)) = (item.middle(), other.middle());
+            (x - a).abs() <= SAME_PX && (y - b).abs() <= SAME_PX
+        };
+        if !apart.iter().any(is_there) {
+            apart.push(item);
+        }
+    }
+    apart
 }
 
 pub fn say(text: impl Into<String>) -> Value {
