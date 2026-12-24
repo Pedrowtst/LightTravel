@@ -395,6 +395,7 @@ pub struct Fake {
     pub blinks: Mutex<Option<Box<dyn FnMut(&mut Desktop) + Send>>>,
     pub desk: Mutex<Weak<Desk>>,
     pub gone: AtomicBool,
+    pub assistant: AtomicBool,
     pub flags: Mutex<Vec<Arc<AtomicBool>>>,
     /// What keys_in() and powers() say in a recorded story.
     pub known: Mutex<Option<(Vec<String>, String)>>,
@@ -440,6 +441,7 @@ impl Fake {
             blinks: Mutex::default(),
             desk: Mutex::default(),
             gone: AtomicBool::new(false),
+            assistant: AtomicBool::new(false),
             flags: Mutex::default(),
             known: Mutex::default(),
             loose: AtomicU32::new(0),
@@ -547,6 +549,9 @@ impl Bar for Fake {
     }
     fn stops(&self, flag: Arc<AtomicBool>) {
         locked(&self.flags).push(flag);
+    }
+    fn is_assistant(&self) -> bool {
+        self.assistant.load(SeqCst)
     }
 }
 

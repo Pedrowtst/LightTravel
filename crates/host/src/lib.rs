@@ -9,6 +9,7 @@ mod desk;
 mod host;
 mod line;
 mod overlay;
+mod partner;
 mod parts;
 mod reacting;
 mod seeing;

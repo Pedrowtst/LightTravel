@@ -38,6 +38,8 @@ pub trait Bar: Send + Sync {
     fn is_there(&self) -> bool;
     /// Raises this flag at the moment when the bar goes away.
     fn stops(&self, flag: Arc<AtomicBool>);
+    /// LightTravel's own assistant is there, and hears what the person says on the bar.
+    fn is_assistant(&self) -> bool;
 }
 
 impl Bar for Overlay {
@@ -52,6 +54,9 @@ impl Bar for Overlay {
     }
     fn stops(&self, flag: Arc<AtomicBool>) {
         self.stops(flag)
+    }
+    fn is_assistant(&self) -> bool {
+        self.is_assistant()
     }
 }
 

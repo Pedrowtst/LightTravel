@@ -24,9 +24,10 @@ use lighttravel_windows::Window;
 use serde_json::Value;
 
 use crate::asked::{Done, No, halt};
+use crate::partner::{LISTEN, Partner};
 use crate::parts::{Computer, Eye, Parts};
 use crate::reacting::Programs;
-use crate::seeing::View;
+use crate::seeing::{View, say};
 use crate::{Audit, Halt, locked};
 
 const HARDLY: f64 = 0.3; // with less than this of the AI's window in sight, the person can ask to see it
@@ -47,9 +48,27 @@ pub struct Limits {
     pub soon: f64,
     /// A browser that has just started may need seconds until another tab shows.
     pub tab: f64,
+    /// The longest that a single call waits for what the person says next.
+    pub listens: f64,
+    /// When neither of them has said anything for this long, an AI shall not wait any more. Each time that it asks again
+    /// costs the person a little of their plan.
+    pub silence: f64,
+    /// An AI that the person works with may think for this long before it is taken for gone.
+    pub thinks: f64,
 }
 
-pub const LIMITS: Limits = Limits { turn: 3.0, plan: 48.0, answer: 40.0, quiet: 25.0, open: 6.0, soon: 5.0, tab: 5.0 };
+pub const LIMITS: Limits = Limits {
+    turn: 3.0,
+    plan: 48.0,
+    answer: 40.0,
+    quiet: 25.0,
+    open: 6.0,
+    soon: 5.0,
+    tab: 5.0,
+    listens: 570.0,
+    silence: 600.0,
+    thinks: 90.0,
+};
 
 /// One connected AI app.
 #[derive(Clone)]
@@ -61,11 +80,13 @@ pub struct App {
     pub home: HashSet<u32>,
     allowed: AtomicBool,
     paused: AtomicBool,
+    /// The person has stopped it, and it has to listen to them before it does anything else.
+    stopped: AtomicBool,
     gone: AtomicBool,
     window: AtomicIsize,
     eye: Mutex<Option<(Window, Arc<dyn Eye>)>>,
     own: Mutex<Own>,
-    /// What the person wants, in their own words. Only their own assistant knows that.
+    /// What the person wants, in their own words. Only what they talk to through the bar knows that.
     wish: Mutex<Option<String>>,
     /// What that is about, in a few words for the bar.
     title: Mutex<String>,
@@ -104,6 +125,7 @@ impl Session {
             home,
             allowed: AtomicBool::new(false),
             paused: AtomicBool::new(false),
+            stopped: AtomicBool::new(false),
             gone: AtomicBool::new(false),
             window: AtomicIsize::new(0),
             eye: Mutex::new(None),
@@ -133,6 +155,26 @@ impl Session {
         own.granted.clear();
     }
 
+    /// An AI app knows from the bar what they want now. It goes on where it was, and with what it may always do.
+    pub(crate) fn hears(&self, words: &str) {
+        *locked(&self.wish) = Some(words.to_owned());
+    }
+
+    /// Nothing that they have said before counts any more.
+    pub(crate) fn starts_over(&self) {
+        *locked(&self.wish) = None;
+        self.stopped.store(false, SeqCst);
+    }
+
+    /// Whether the person has nothing to say to that.
+    pub(crate) fn may_work(&self) -> bool {
+        self.allowed.load(SeqCst) && !self.paused.load(SeqCst)
+    }
+
+    pub(crate) fn is_gone(&self) -> bool {
+        self.gone.load(SeqCst)
+    }
+
     /// They have said more, and that counts as well.
     pub fn wants_more(&self, words: &str) {
         if let Some(wish) = &mut *locked(&self.wish) {
@@ -148,7 +190,7 @@ impl Session {
         locked(&self.wish).clone()
     }
 
-    fn is(&self, other: &Session) -> bool {
+    pub(crate) fn is(&self, other: &Session) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
 
@@ -254,6 +296,7 @@ pub struct Desk {
     telling: Mutex<()>,
     work: Mutex<Work>,
     on_escape: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    pub(crate) partner: Partner,
     computer: Option<Arc<Computer>>,
 }
 
@@ -274,7 +317,7 @@ impl Drop for Ending<'_> {
         if desk.is_stopped() && !session.paused.load(SeqCst) {
             desk.finish(false);
         }
-        desk.begin_quiet();
+        desk.begin_quiet(session);
     }
 }
 
@@ -301,6 +344,7 @@ impl Desk {
             telling: Mutex::default(),
             work: Mutex::default(),
             on_escape: Mutex::default(),
+            partner: Partner::default(),
             computer,
         })
     }
@@ -315,7 +359,7 @@ impl Desk {
 
     // --- calls from an AI -----------------------------------------------------------
 
-    /// look, act, react or show. It comes back when it is done. The answer is the content for MCP.
+    /// look, act, react, show or listen. It comes back when it is done. The answer is the content for MCP.
     pub fn call(&self, session: &Session, tool: &str, args: &Value) -> Result<Vec<Value>, Halt> {
         self.call_with(session, tool, args, &Ticket::default())
     }
@@ -337,7 +381,16 @@ impl Desk {
         args: &Value,
         ticket: &Ticket,
     ) -> Result<Vec<Value>, Halt> {
-        self.guarded(|| self.run(session, tool, args, ticket))
+        if tool == "listen" {
+            return self.guarded(|| self.listen(session, args, ticket));
+        }
+        self.partner_works(session);
+        let done = self.guarded(|| self.run(session, tool, args, ticket));
+        match (self.meanwhile(session), done) {
+            (None, done) => done,
+            (Some(words), Ok(content)) => Ok(content.into_iter().chain([say(words)]).collect()),
+            (Some(words), Err(Halt(why))) => Err(Halt(format!("{why}\n{words}"))),
+        }
     }
 
     fn guarded<T>(&self, act: impl FnOnce() -> Done<T>) -> Result<T, Halt> {
@@ -364,7 +417,12 @@ impl Desk {
         })
     }
 
-    fn with_turn<T>(&self, session: &Session, ticket: &Ticket, action: impl FnOnce(&mut Job) -> Done<T>) -> Done<T> {
+    pub(crate) fn with_turn<T>(
+        &self,
+        session: &Session,
+        ticket: &Ticket,
+        action: impl FnOnce(&mut Job) -> Done<T>,
+    ) -> Done<T> {
         let _turn = self.take_turn(&session.who, Some((session, ticket))).map_err(|Halt(text)| No::Halt(text))?;
         let _ending = Ending(self, session);
         self.parts.body.set_home(&session.home);
@@ -431,7 +489,7 @@ impl Desk {
         self.finish_if(done, |_| true);
     }
 
-    /// The same for the person's own assistant, which must not fold away what an app does.
+    /// The same for one of them, which must not fold away what another one does.
     pub fn finish_own(&self, session: &Session, done: bool) {
         self.finish_if(done, |state| state.driver.as_ref().is_some_and(|driver| driver.is(session)));
     }
@@ -457,9 +515,10 @@ impl Desk {
     }
 
     /// After a while without another call, the AI has finished.
-    fn begin_quiet(&self) {
+    pub(crate) fn begin_quiet(&self, session: &Session) {
+        let after = if self.partner.is(session) { self.limits.thinks } else { self.limits.quiet };
         let mut state = self.state();
-        state.quiet = Some(Instant::now() + Duration::from_secs_f64(self.limits.quiet));
+        state.quiet = Some(Instant::now() + Duration::from_secs_f64(after));
         if std::mem::replace(&mut state.minded, true) {
             return;
         }
@@ -476,7 +535,9 @@ impl Desk {
                     None => return,
                     Some(Duration::ZERO) => {
                         let over = |state: &Shared| state.quiet.is_some_and(|end| end <= Instant::now());
-                        return desk.finish_if(false, over);
+                        desk.finish_if(false, over);
+                        desk.partner_is_there();
+                        return;
                     }
                     Some(left) => {
                         drop(desk);
@@ -494,6 +555,7 @@ impl Desk {
     /// The app disconnected.
     pub(crate) fn leave(&self, session: &Session) {
         session.gone.store(true, SeqCst);
+        self.partner_leaves(session);
         {
             let mut state = self.state();
             if state.driver.as_ref().is_some_and(|driver| driver.is(session)) {
@@ -522,8 +584,9 @@ impl Desk {
         let paused = {
             let mut state = self.state();
             match state.driver.clone().filter(|_| state.active) {
-                // Their own assistant does not wait to go on: it does that with their next words.
+                // What they talk to does not wait to go on: it does that with their next words.
                 Some(driver) if driver.wish().is_some() => {
+                    driver.stopped.store(self.partner.is(&driver), SeqCst);
                     self.interrupt(&mut state, "The person stopped you.");
                     false
                 }
@@ -570,6 +633,16 @@ impl Desk {
 
     /// What the person pressed on the bar.
     pub(crate) fn on_event(&self, event: &Event) {
+        match event {
+            Event::Away => return self.partner_goes(),
+            Event::UserText { text } if !self.parts.bar.is_assistant() => {
+                if !self.pass_on(text, text) {
+                    self.show_person("Nobody listens here any more. Write to your AI app in its own window.");
+                }
+                return;
+            }
+            _ => {}
+        }
         let mut state = self.state();
         match event {
             Event::DriveAnswer { id, answer } => {
@@ -592,7 +665,10 @@ impl Desk {
             }
             Event::DriveStop => {
                 if let Some(driver) = &state.driver {
-                    driver.allowed.store(false, SeqCst);
+                    // One that they talk to only has to listen again.
+                    let listens = self.partner.is(driver);
+                    driver.allowed.store(listens, SeqCst);
+                    driver.stopped.store(listens, SeqCst);
                     driver.paused.store(false, SeqCst);
                     state.resumed = true;
                     self.interrupt(&mut state, "The person stopped you.");
@@ -609,9 +685,15 @@ impl Desk {
     }
 
     pub(crate) fn why(&self) -> String {
-        let reason = self.state().reason.clone();
+        let (reason, driver) = {
+            let state = self.state();
+            (state.reason.clone(), state.driver.clone())
+        };
         let reason = if reason.is_empty() { CLOSED } else { &reason };
-        format!("{reason} Stop, and ask them before you do anything else.")
+        match driver {
+            Some(driver) if self.partner.is(&driver) => format!("{reason} {LISTEN}"),
+            _ => format!("{reason} Stop, and ask them before you do anything else."),
+        }
     }
 
     pub(crate) fn check(&self) -> Done<()> {
@@ -772,7 +854,8 @@ impl Desk {
                     self.interrupt(&mut self.state(), "The person said no."); // that ends all of it
                 }
                 self.finish(false);
-                return halt("The person said no. Do not try it another way.");
+                let next = if self.partner.is(session) { LISTEN } else { "Do not try it another way." };
+                return halt(format!("The person said no. {next}"));
             }
             Answer::Always if !kind.is_empty() => _ = own.granted.insert(kind.into()),
             Answer::Always | Answer::Allow => {}
@@ -786,6 +869,9 @@ impl Job<'_> {
     fn permission(&mut self) -> Done<()> {
         let (desk, session) = (self.desk, self.session);
         desk.check()?;
+        if session.stopped.load(SeqCst) {
+            return halt(format!("The person stopped you. {LISTEN}"));
+        }
         if session.paused.load(SeqCst) {
             desk.tell(State::Paused);
             let go_on = desk.wait(desk.limits.answer, |state| (state.resumed || desk.is_stopped()).then_some(()));

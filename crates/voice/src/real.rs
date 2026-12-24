@@ -69,6 +69,15 @@ impl Desk for Real {
     fn minimize_all(&self) {
         lighttravel_windows::window_control("minimize_all", None);
     }
+    fn pass_on(&self, request: &str, said: &str) -> bool {
+        self.desk.pass_on(request, said)
+    }
+    fn has_partner(&self) -> bool {
+        self.desk.has_partner()
+    }
+    fn on_say(&self, says: Box<dyn Fn(&str) -> bool + Send + Sync>) {
+        self.desk.on_say(says);
+    }
 }
 
 impl Diary for Real {

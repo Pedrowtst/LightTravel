@@ -404,6 +404,39 @@ fn a_request_goes_out() {
 }
 
 #[test]
+fn an_ai_app_waits_for_what_they_say() {
+    let mut p = Person::new(false);
+    assert_eq!(p.bar.view, View::Hidden, "there is nobody to talk to");
+    p.bar.set_listens("Claude".into());
+    assert_eq!((p.bar.view, &*p.bar.field.placeholder), (View::Ready, "Tell Claude what to do"));
+    assert!(p.bar.rect_of(Control::Mic).is_none(), "nobody could hear them");
+    p.bar.take_keyboard();
+    p.gets_keyboard();
+    p.write("draw a house");
+    p.bar.set_listens("Claude".into()); // it asks once more, while they write
+    p.write(" and a tree");
+    p.key(VK_RETURN);
+    assert_eq!(p.said(), [Event::UserText { text: "draw a house and a tree".into() }]);
+    assert!(!p.bar.busy, "the host shows what that AI does");
+    p.bar.set_listens(String::new());
+    assert_eq!(p.bar.view, View::Hidden);
+    // They close it, and that AI is told. When it wants something from them, the bar is there again.
+    p.bar.set_listens("Claude".into());
+    p.bar.input(Input::Move(p.symbol()));
+    p.click(Control::Close);
+    assert_eq!((p.said(), p.bar.view), (vec![Event::Away], View::Hidden));
+    p.bar.set_listens(String::new());
+    p.bar.set_listens("Claude".into());
+    assert_eq!(p.bar.view, View::Ready);
+    // LightTravel's own assistant is still there when that app is not.
+    let mut p = Person::new(true);
+    p.bar.set_listens("ChatGPT".into());
+    assert!(p.bar.rect_of(Control::Mic).is_some());
+    p.bar.set_listens(String::new());
+    assert_eq!((p.bar.view, &*p.bar.field.placeholder), (View::Ready, "Ask anything"));
+}
+
+#[test]
 fn escape_ends_one_thing_after_the_other() {
     let mut p = Person::new(true);
     p.click(Control::Field);

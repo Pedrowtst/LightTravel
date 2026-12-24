@@ -156,6 +156,7 @@ fn session(
                     Err(why) => body.open_apps(&why),
                 },
                 Ok(Event::Close) | Err(_) => return,
+                Ok(Event::UserText { .. }) => {} // that was for an AI app, which has got it from the host
                 Ok(event) => early.push(event),
             }
         }

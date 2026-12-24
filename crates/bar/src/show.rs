@@ -109,6 +109,7 @@ pub fn hear(command: Command, bar: &mut Bar, ink: &mut Ink) {
             bar.assistant = true;
             bar.take_keyboard();
         }
+        Command::Listens { who } => bar.set_listens(who),
         Command::Draw { items, seconds, replace } => {
             ink.draw(&items, seconds, replace, bar.whole().moved(bar.place), &mut bar.stage);
         }

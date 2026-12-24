@@ -58,6 +58,7 @@ from_the_source! {
     by_hand: "../src/by_hand.rs",
     desk: "../src/desk.rs",
     line: "../src/line.rs",
+    partner: "../src/partner.rs",
     parts: "../src/parts.rs",
     reacting: "../src/reacting.rs",
     seeing: "../src/seeing.rs",
@@ -119,6 +120,10 @@ impl Overlay {
     }
 
     fn stops(&self, _: Arc<AtomicBool>) {}
+
+    fn is_assistant(&self) -> bool {
+        false
+    }
 }
 
 // --- all there is on this computer -------------------------------------------------------------
@@ -585,7 +590,7 @@ fn instructions() -> String {
 fn tools(write: impl Fn(String, String, String) -> String) -> String {
     let all = texts::TOOLS.replace("\"PROGRAM\"", &quoted(texts::PROGRAM));
     let tools = Json::read(all.as_bytes()).into_iter().flat_map(Json::items).filter_map(|tool| {
-        let part = |name| Some(tool.get(name)?.written());
+        let part = |name| Some(tool.get(name)?.written()).filter(|part| part != r#""listen""#); // nobody is there
         Some(write(part("name")?, part("description")?, part("inputSchema")?))
     });
     tools.collect::<Vec<_>>().join(", ")

@@ -68,6 +68,11 @@ pub enum Command {
     },
     /// From a bar that only shows other AIs at work to one that the person can talk to.
     Assistant,
+    /// This AI app waits for what the person says next. Without a name, nobody does.
+    Listens {
+        #[serde(default)]
+        who: String,
+    },
     Draw {
         items: Vec<Item>,
         seconds: f64,
@@ -215,6 +220,8 @@ pub enum Event {
     UpdateNow,
     UpdatePage,
     FeedbackPage,
+    /// The person has closed the bar while an AI app waited for them there.
+    Away,
     Close,
 }
 

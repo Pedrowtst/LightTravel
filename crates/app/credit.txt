@@ -97,6 +97,7 @@ crates/host/src/host.rs
 crates/host/src/lib.rs
 crates/host/src/line.rs
 crates/host/src/overlay.rs
+crates/host/src/partner.rs
 crates/host/src/parts.rs
 crates/host/src/reacting.rs
 crates/host/src/seeing.rs

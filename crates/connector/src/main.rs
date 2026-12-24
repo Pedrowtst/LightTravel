@@ -20,7 +20,7 @@ use std::thread;
 use json::{Json, quoted};
 use link::Problem;
 use sys::Pipe;
-use texts::{INSTRUCTIONS, NAMES, PROGRAM, TOOLS, VERSION, VERSIONS};
+use texts::{INSTRUCTIONS, NAMES, PROGRAM, PROMPT, TOOLS, VERSION, VERSIONS};
 
 /// A connection to the host, for as long as it lasts.
 struct Link {
@@ -85,12 +85,25 @@ impl Server {
                 send(
                     &key,
                     &format!(
-                        r#""result": {{"protocolVersion": "{version}", "capabilities": {{"tools": {{}}}}, "serverInfo": {{"name": "lighttravel", "title": "LightTravel", "version": "{VERSION}"}}, "instructions": {instructions}}}"#
+                        r#""result": {{"protocolVersion": "{version}", "capabilities": {{"tools": {{}}, "prompts": {{}}}}, "serverInfo": {{"name": "lighttravel", "title": "LightTravel", "version": "{VERSION}"}}, "instructions": {instructions}}}"#
                     ),
                 );
             }
             "ping" => send(&key, r#""result": {}"#),
             "tools/list" => send(&key, &format!(r#""result": {{"tools": {}}}"#, tools())),
+            "prompts/list" => {
+                let [name, title, about, _] = prompt();
+                let only = format!(r#"{{"name": {name}, "title": {title}, "description": {about}}}"#);
+                send(&key, &format!(r#""result": {{"prompts": [{only}]}}"#));
+            }
+            "prompts/get" => {
+                let [name, _, about, text] = prompt();
+                let message = format!(r#"{{"role": "user", "content": {{"type": "text", "text": {text}}}}}"#);
+                match params.get("name").map(Json::written) == Some(name) {
+                    true => send(&key, &format!(r#""result": {{"description": {about}, "messages": [{message}]}}"#)),
+                    false => send(&key, r#""error": {"code": -32602, "message": "Unknown prompt"}"#),
+                }
+            }
             "tools/call" => {
                 let tool = params.get("name").map_or("null".into(), Json::written);
                 let args =
@@ -204,6 +217,11 @@ fn fail(key: &str, text: &str) {
 fn tools() -> String {
     let all = TOOLS.replace("\"PROGRAM\"", &quoted(PROGRAM));
     Json::read(all.as_bytes()).map(Json::written).expect("texts.rs has JSON")
+}
+
+fn prompt() -> [String; 4] {
+    let (name, title, about, text) = PROMPT;
+    [name, title, about, text].map(quoted)
 }
 
 /// How the person knows the app, from what it calls itself.

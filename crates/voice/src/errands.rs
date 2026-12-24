@@ -300,6 +300,9 @@ fn parts(content: Vec<Value>) -> Vec<Part> {
 /// What a model can call: the same that AI apps get, and with an act it says what that is about and whether it is the last.
 pub fn tools() -> Value {
     let mut tools: Value = serde_json::from_str(texts::TOOLS).expect("a test reads them");
+    if let Some(all) = tools.as_array_mut() {
+        all.retain(|tool| tool["name"] != "listen"); // it hears them anyway
+    }
     for tool in tools.as_array_mut().into_iter().flatten() {
         let name = tool["name"].take();
         let schema = &mut tool["inputSchema"];

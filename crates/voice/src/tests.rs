@@ -42,7 +42,12 @@ struct World {
     played: Mutex<Vec<u8>>,
     plays: AtomicBool,
     warmed: AtomicU32,
+    /// An AI app works with them through the bar.
+    has_partner: AtomicBool,
+    says: Mutex<Option<Says>>,
 }
+
+type Says = Box<dyn Fn(&str) -> bool + Send + Sync>;
 
 impl Bar for World {
     fn send(&self, command: Command) {
@@ -99,6 +104,19 @@ impl Desk for World {
     }
     fn minimize_all(&self) {
         self.does("minimize all".into());
+    }
+    fn pass_on(&self, request: &str, said: &str) -> bool {
+        let has_partner = self.has_partner();
+        if has_partner {
+            self.does(format!("passes on {request:?} for {said:?}"));
+        }
+        has_partner
+    }
+    fn has_partner(&self) -> bool {
+        self.has_partner.load(SeqCst)
+    }
+    fn on_say(&self, says: Says) {
+        *lock(&self.says) = Some(says);
     }
 }
 
@@ -532,6 +550,58 @@ fn it_talks_when_they_want_that() {
     scene.presses(Event::ToggleTalk);
     assert_eq!(scene.line(2).setup["setup"]["model"], "models/gemini-transcribe-live-1");
     assert!(lock(&scene.world.seen).contains(&Command::Talks { on: false }));
+}
+
+#[test]
+fn an_ai_app_gets_what_they_say() {
+    let scene = heard(settings(), vec![says("It is me.")]);
+    let says = |words: &str| lock(&scene.world.says).as_ref().unwrap()(words);
+    scene.world.has_partner.store(true, SeqCst);
+    scene.types("draw a house");
+    scene.speaks(20);
+    scene.line(1).hears("with a red roof");
+    let did = scene.did_until("passes on \"with a red roof\" for \"with a red roof\"");
+    assert_eq!(did.len(), 2, "and nobody looks at the screen for it: {did:?}");
+    assert_eq!(did[0], "passes on \"draw a house\" for \"draw a house\"");
+    assert_eq!(scene.world.warmed.load(SeqCst), 0, "nobody else has to think");
+    assert!(!says("Done."), "it writes, so the bar has to show it");
+    scene.until_state("LISTENING");
+    // As soon as that app has gone, LightTravel thinks for itself again.
+    scene.world.has_partner.store(false, SeqCst);
+    scene.types("who are you?");
+    scene.until("its own answer", |_| scene.wrote() == "It is me.");
+}
+
+#[test]
+fn it_says_aloud_what_an_ai_app_has_to_say() {
+    let scene = heard(Settings { talks: true, ..settings() }, vec![]);
+    let says = |words: &str| lock(&scene.world.says).as_ref().unwrap()(words);
+    scene.world.has_partner.store(true, SeqCst);
+    let line = scene.line(1);
+    let result = |words: &str, call: &str| {
+        scene.until(words, |_| lock(&line.sent).last().is_some_and(|last| last.contains(words)));
+        let answer: Value = serde_json::from_str(&lock(&line.sent).pop().unwrap()).unwrap();
+        assert_eq!(answer["toolResponse"]["functionResponses"][0]["id"], call);
+    };
+    let wants = |call: &str| {
+        scene.speaks(20);
+        scene.sentence(&line);
+        line.hears("Open, uh, Paint");
+        let call = json!({"id": call, "name": "do", "args": {"request": "Open Paint"}});
+        line.says(json!({"toolCall": {"functionCalls": [call]}}));
+        scene.did_until("passes on \"Open Paint\" for \"Open, uh, Paint\"");
+    };
+    wants("a");
+    assert!(says("Paint is open."));
+    result("Paint is open.", "a");
+    wants("b");
+    assert!(says(""));
+    result("they have seen it", "b");
+    wants("c");
+    scene.presses(Event::DriveStop);
+    result("has stopped it", "c");
+    assert!(says("What now?"), "nobody has asked for that, so it is written");
+    scene.until("the question", |_| scene.wrote() == "What now?");
 }
 
 #[test]

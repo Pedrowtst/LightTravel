@@ -30,6 +30,12 @@ pub trait Desk: Send + Sync {
     /// It is over, and the bar folds away.
     fn finish(&self, done: bool);
     fn minimize_all(&self);
+    /// Gives what they say to the AI app that they work with through the bar. False when there is none. request: what is to
+    /// be done. said: their own words, which are their yes.
+    fn pass_on(&self, request: &str, said: &str) -> bool;
+    fn has_partner(&self) -> bool;
+    /// What that AI has to say to them comes here first. The answer is whether it is said aloud, or else it is written.
+    fn on_say(&self, says: Box<dyn Fn(&str) -> bool + Send + Sync>);
 }
 
 /// When it ran, and what thought and heard. Never what was said.

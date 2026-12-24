@@ -5,10 +5,13 @@
 //! and the one that works answers on the screen, where it is quiet. Or it talks: then a model that speaks has the
 //! conversation, and passes on what has to be done.
 //!
+//! When the person works with an AI app through the bar, that app gets what they say, and this only hears and speaks for it.
+//!
 //! Everything that happens comes through one door and is worked off one after the other. So nothing in here has to be locked,
 //! and nothing waits where it could not be stopped.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -32,6 +35,7 @@ const WORDS_S: f64 = 3.0; // after a sentence, until its words have to be there
 const SPOKEN_S: f64 = 0.1; // between two looks whether it still speaks
 const TRIES: u32 = 3; // to get a sentence through on a line that breaks
 const MICROPHONE: &str = "microphone"; // the number of the question whether LightTravel may hear the person
+const SEEN: &str = "Done, and they have seen it."; // for the model that talks
 /// What people say while they think, as norm() writes it.
 const HUMS: [&str; 12] = ["hm", "hmm", "hum", "uh", "uhm", "um", "ah", "eh", "er", "oh", "mm", "mhm"];
 
@@ -43,6 +47,8 @@ pub enum News {
     Heard(Ear),
     Line(u64, In),
     Errand(u64, What),
+    /// What the AI app has to say that they work with.
+    Says(String),
 }
 
 /// Opens a line with the key and the first message. The function hears what comes of it, on another thread.
@@ -108,6 +114,10 @@ pub struct Agent {
 
     work: Option<Work>,
     numbers: u64,
+    /// The number under which the model that talks waits for what an AI app does.
+    passed_on: Option<String>,
+    /// Whether it says aloud what that AI app has to say.
+    aloud: Arc<AtomicBool>,
     stopped: bool,
 }
 
@@ -133,6 +143,10 @@ impl Agent {
         let told = move |number, what| _ = door.send(News::Errand(number, what));
         let errands = Errands::new((outside.minds)(settings), around.desk.clone(), told);
         let record = around.diary.begin(&settings.brain_model, &settings.ears_model);
+        let (aloud, door) = (Arc::new(AtomicBool::new(false)), tell.clone());
+        let speaks = aloud.clone();
+        let says = move |words: &str| speaks.load(SeqCst) && door.send(News::Says(words.to_owned())).is_ok();
+        around.desk.on_say(Box::new(says));
         Agent {
             around,
             settings: settings.clone(),
@@ -157,6 +171,8 @@ impl Agent {
             words: String::new(),
             work: None,
             numbers: 0,
+            passed_on: None,
+            aloud,
             stopped: false,
         }
     }
@@ -204,6 +220,7 @@ impl Agent {
             News::Line(number, what) if number == self.lines => self.on_line(what),
             News::Line(..) => {} // one that was closed already
             News::Errand(number, what) => self.on_errand(number, what),
+            News::Says(words) => self.on_says(&words),
         }
     }
 
@@ -231,6 +248,7 @@ impl Agent {
 
     /// What it is doing right now, for the bar.
     fn show_state(&self) {
+        self.aloud.store(self.talks_now(), SeqCst);
         let state = match () {
             _ if self.speaks => "SPEAKING",
             _ if self.work.is_some() => "ACTING",
@@ -248,6 +266,7 @@ impl Agent {
                 self.stopped = true;
                 self.stop_work();
             }
+            Event::UserText { text } if self.passes_on(text.trim(), text.trim()) => self.show_state(),
             Event::UserText { text } if self.talks_now() && !text.trim().is_empty() => {
                 self.words = text.trim().to_owned();
                 self.say(live::text(text.trim()));
@@ -367,12 +386,14 @@ impl Agent {
     fn stop_work(&mut self) {
         self.sound.iter().for_each(|sound| sound.clear());
         self.speaks = false;
+        let mut call = self.passed_on.take();
         if let Some(work) = self.work.take() {
             work.request.stop();
             self.around.desk.halt();
-            if let Some(call) = work.call {
-                self.say(live::result(&call, "The person has stopped it.", true));
-            }
+            call = work.call.or(call);
+        }
+        if let Some(call) = call {
+            self.say(live::result(&call, "The person has stopped it.", true));
         }
         self.around.bar.send(Command::ClearAnswer);
         self.around.bar.send(Command::ClearAnnotations);
@@ -404,7 +425,9 @@ impl Agent {
             Heard::Begins(all) => {
                 self.sound.iter().for_each(|sound| sound.clear()); // whoever is interrupted falls silent
                 self.speaks = false;
-                (self.outside.warms_up)();
+                if !self.around.desk.has_partner() {
+                    (self.outside.warms_up)();
+                }
                 self.understood();
                 self.words.clear();
                 self.sentence_goes_on(live::BEGINS.into());
@@ -415,7 +438,7 @@ impl Agent {
             Heard::Ends => {
                 self.sentence_goes_on(live::ENDS.into());
                 self.ended_at = Some(now);
-                if self.work.is_none() && !self.settings.talks {
+                if self.work.is_none() && !self.settings.talks && !self.around.desk.has_partner() {
                     self.errands.look();
                 }
             }
@@ -445,6 +468,9 @@ impl Agent {
         if plain.is_empty() || HUMS.contains(&plain.as_str()) {
             return self.show_state();
         }
+        if self.passes_on(words, words) {
+            return self.show_state();
+        }
         if STOP_WORDS.contains(&plain.as_str()) {
             return self.stop_work();
         }
@@ -462,6 +488,22 @@ impl Agent {
             None => vec![],
         };
         self.begin(words, words, steps, None);
+    }
+
+    /// Whether the AI app that they work with gets it. What LightTravel itself is doing for them comes first.
+    fn passes_on(&self, request: &str, said: &str) -> bool {
+        self.work.is_none() && !request.is_empty() && self.around.desk.pass_on(request, said)
+    }
+
+    /// That AI app has done it, or has something to say.
+    fn on_says(&mut self, words: &str) {
+        match self.passed_on.take() {
+            Some(call) if self.talks_now() => {
+                self.say(live::result(&call, if words.is_empty() { SEEN } else { words }, false));
+            }
+            _ if words.is_empty() => {}
+            _ => self.around.notice(words),
+        }
     }
 
     // --- what is done for them --------------------------------------------------------------
@@ -502,7 +544,7 @@ impl Agent {
                 let (said, quiet) = match (&excuse, end) {
                     (Some(excuse), _) => (excuse.as_str(), false),
                     (None, End::Answered) => (work.said.as_str(), false),
-                    (None, End::Done) => ("Done, and they have seen it.", false),
+                    (None, End::Done) => (SEEN, false),
                     (None, End::Stopped) => ("The person has stopped it.", true),
                     (None, _) => ("There was nothing to do.", true),
                 };
@@ -644,6 +686,8 @@ impl Agent {
             self.words += &heard;
             if STOP_WORDS.contains(&norm(&self.words).as_str()) {
                 self.understood();
+                let words = std::mem::take(&mut self.words);
+                self.passes_on(&words, &words); // an AI app has to stop, too
                 return self.stop_work();
             }
             if let Some(work) = &self.work {
@@ -684,6 +728,12 @@ impl Agent {
         }
         // Only what they have said themselves is their yes.
         let wish = self.words.clone();
+        if self.passes_on(&request, &wish) {
+            if let Some(before) = self.passed_on.replace(call.id.clone()) {
+                self.say(live::result(&before, "It is told, and goes on with that.", true));
+            }
+            return self.show_state();
+        }
         self.begin(&request, &wish, vec![], Some(call.id.clone()));
     }
 

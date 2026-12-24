@@ -215,6 +215,7 @@ pub struct Bar {
 
     pub assistant: bool, // the person can talk to it. Else it appears only while an AI works
     pub away: bool,      // they have closed it. It lives on the taskbar until they call it
+    listens: String,     // the AI app that waits for what they say next
     pub busy: bool,
     speaks: bool,
     pub talks: bool, // it answers aloud, and otherwise it writes
@@ -268,6 +269,7 @@ impl Bar {
             wishes: vec![],
             assistant,
             away: false,
+            listens: String::new(),
             busy: false,
             speaks: false,
             talks: false,
@@ -337,7 +339,7 @@ impl Bar {
         if let Some(card) = self.card {
             return card;
         }
-        if !self.assistant || self.away || self.closed {
+        if !self.is_open() {
             return View::Hidden;
         }
         if !self.trouble.is_empty() {
@@ -353,10 +355,12 @@ impl Bar {
 
     /// Whether there is anything to show, or would be if the person did not play or watch something.
     pub fn has_something(&self) -> bool {
-        self.view != View::Hidden
-            || self.drive.state != State::Nobody
-            || self.card.is_some()
-            || (self.assistant && !self.away)
+        self.view != View::Hidden || self.drive.state != State::Nobody || self.card.is_some() || self.is_open()
+    }
+
+    /// Whether somebody is there for what the person says.
+    fn is_open(&self) -> bool {
+        (self.assistant || !self.listens.is_empty()) && !self.away && !self.closed
     }
 
     fn sync(&mut self) {
@@ -383,7 +387,11 @@ impl Bar {
             self.field = Field::new(if secret { "Paste your key here" } else { "" }, secret);
         }
         if !secret {
-            self.field.placeholder = if self.mic_on { "Talk or type" } else { "Ask anything" }.to_owned();
+            self.field.placeholder = match (self.listens.as_str(), self.mic_on) {
+                ("", true) => "Talk or type".to_owned(),
+                ("", false) => "Ask anything".to_owned(),
+                (who, _) => format!("Tell {who} what to do"),
+            };
         }
     }
 
@@ -403,7 +411,8 @@ impl Bar {
         match view {
             View::Ready => {
                 let mut edge = right - 10; // the round end leaves room for the drop at its corner
-                for (control, there) in [(Control::Stop, self.busy), (Control::Mic, true), (Control::Mode, true)] {
+                let hears = self.assistant; // without a key there is nobody to hear them, but they can write
+                for (control, there) in [(Control::Stop, self.busy), (Control::Mic, hears), (Control::Mode, hears)] {
                     if there {
                         self.show(control, Rect::new(edge - 30, middle - 15, 30, 30));
                         edge -= 32;
@@ -479,6 +488,7 @@ impl Bar {
         };
         let news = self.news.0;
         match (self.view, control) {
+            (_, Field) if !self.listens.is_empty() => made("", &self.field.placeholder, Deed::Nothing),
             (_, Field) => made("", "Ask LightTravel or type an instruction", Deed::Nothing),
             (_, Mode) if self.talks => made("\u{e767}", "It talks. Let it write", Deed::Say(Event::ToggleTalk)),
             (_, Mode) => made("\u{e70f}", "It writes. Let it talk", Deed::Say(Event::ToggleTalk)),
@@ -1086,7 +1096,9 @@ impl Bar {
             self.field.clear();
             self.return_focus();
             self.trouble.clear();
-            self.set_status("ACTING", "");
+            if self.listens.is_empty() {
+                self.set_status("ACTING", "");
+            }
             self.say(Event::UserText { text });
         }
     }
@@ -1145,9 +1157,12 @@ impl Bar {
         } else if !self.trouble.is_empty() {
             self.trouble.clear();
             self.sync();
-        } else if self.assistant && !self.away {
+        } else if self.is_open() {
             if self.mic_on {
                 self.say(Event::ToggleMic);
+            }
+            if !self.listens.is_empty() {
+                self.say(Event::Away);
             }
             self.away = true;
             self.return_focus();
@@ -1242,6 +1257,14 @@ impl Bar {
 
     pub fn set_talks(&mut self, talks: bool) {
         self.talks = talks;
+        self.sync();
+    }
+
+    /// An AI app waits for the person, or not any more. That brings the bar back if they had closed it.
+    pub fn set_listens(&mut self, who: String) {
+        self.away &= who.is_empty();
+        self.listens = who;
+        self.dress();
         self.sync();
     }
 

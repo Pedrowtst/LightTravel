@@ -247,7 +247,7 @@ fn every_line_gets_its_answer() {
     let answer = |id: &str, says: &str| format!(r#"{{"jsonrpc": "2.0", "id": {id}, {says}}}"#);
     let hello = |id: &str, version: &str| {
         let about = format!(r#"{{"name": "lighttravel", "title": "LightTravel", "version": "{}"}}"#, texts::VERSION);
-        let can = r#""capabilities": {"tools": {}}"#;
+        let can = r#""capabilities": {"tools": {}, "prompts": {}}"#;
         let says = format!(
             r#""protocolVersion": "{version}", {can}, "serverInfo": {about}, "instructions": {}"#,
             json!(texts::INSTRUCTIONS)
@@ -260,6 +260,10 @@ fn every_line_gets_its_answer() {
         |id: &str, code: i32, why: &str| answer(id, &format!(r#""error": {{"code": {code}, "message": "{why}"}}"#));
     let unknown = |id: &str, what: &str| wrong(id, -32601, &format!("Unknown method: {what}"));
     let no_json = || wrong("null", -32700, "Not JSON");
+    let (name, title, about, text) = texts::PROMPT;
+    let only = format!(r#"{{"name": "{name}", "title": "{title}", "description": "{about}"}}"#);
+    let words = format!(r#"{{"role": "user", "content": {{"type": "text", "text": "{text}"}}}}"#);
+    let chosen = format!(r#""result": {{"description": "{about}", "messages": [{words}]}}"#);
     let first = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"x"}}}"#;
     let long = "[".repeat(100_000);
     let all: Vec<(&[u8], String)> = vec![
@@ -294,6 +298,9 @@ fn every_line_gets_its_answer() {
         (br#"{"id":7,"method":"\ud83d"}"#, unknown("7", "\u{fffd}")), // half an emoji
         (long.as_bytes(), no_json()),
         (br#"{"method":"notifications/cancelled","params":"x"}"#, String::new()),
+        (br#"{"id":13,"method":"prompts/list"}"#, answer("13", &format!(r#""result": {{"prompts": [{only}]}}"#))),
+        (br#"{"id":14,"method":"prompts/get","params":{"name":"work_with_me"}}"#, answer("14", &chosen)),
+        (br#"{"id":15,"method":"prompts/get","params":{"name":"x"}}"#, wrong("15", -32602, "Unknown prompt")),
         (br#"{"id":11,"method":"ping"}"#, fine("11")),
         (br#"{"id":12"#, no_json()), // and the last line is cut off
     ];
@@ -325,7 +332,7 @@ fn what_an_ai_reads_before_it_begins() {
     let tools = all.as_array().unwrap();
     assert_eq!(
         tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect::<Vec<_>>(),
-        ["look", "act", "react", "show"]
+        ["look", "act", "react", "show", "listen"]
     );
     for tool in tools {
         let says = |hint: &str| tool["annotations"][hint].is_boolean();

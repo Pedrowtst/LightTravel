@@ -5,4 +5,5 @@ mod by_hand;
 mod desk;
 pub mod fake;
 mod host;
+mod partner;
 mod recorded;
