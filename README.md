@@ -34,7 +34,7 @@ recording.</sub>
 ## What it does
 
 <table>
-<tr>
+<tr valign="top">
 <td width="50%"><img src="docs/pictures/voice.webp" alt="At the top of the screen, a drop of glass lights up over a small label that says: Listening"><br>
 <b>It listens.</b> Say what you want, in your language. It lets you finish, does it, and answers in writing or aloud. "Good night"
 gets an answer, and what you say to somebody else does not.</td>
@@ -42,13 +42,13 @@ gets an answer, and what you say to somebody else does not.</td>
 <b>Your mouse stays yours.</b> It clicks and types straight into its window, even behind yours, so you both work at the same
 time.</td>
 </tr>
-<tr>
+<tr valign="top">
 <td><img src="docs/pictures/plan.webp" alt="A list of steps, some of them done, beside a mail that is being written"><br>
 <b>You see every step.</b> The light in the window is its own cursor. Hold Esc and it stops.</td>
 <td><img src="docs/pictures/question.webp" alt="A glass card asks: Click Send?"><br>
 <b>It asks before it sends, buys or deletes,</b> unless you have asked for just that.</td>
 </tr>
-<tr>
+<tr valign="top">
 <td><img src="docs/pictures/notes.webp" alt="Two notes point at the subject and the attach button of a mail"><br>
 <b>It can show you instead.</b> Ask "where do I…?" and it points things out on your own screen.</td>
 <td><img src="docs/pictures/apps.webp" alt="A list of AI apps with Connect buttons"><br>
