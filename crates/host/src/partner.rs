@@ -164,8 +164,8 @@ impl Desk {
         session.starts_over();
         let words = text(args, "say");
         self.partner.begins_to_wait(session, !words.is_empty());
-        self.show_person(&words);
         self.parts.bar.send(Command::Listens { who: session.who.clone() });
+        self.show_person(&words); // below the bar, so that has to be there first
         if is_new {
             self.parts.bar.send(Command::Focus); // their hand is at the bar already
         }

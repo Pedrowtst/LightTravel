@@ -303,6 +303,7 @@ impl<'a> Show<'a> {
         self.stale |= now >= self.bar.due().min(self.ink.due());
         self.bar.tick();
         self.ink.tick(&mut self.bar.stage);
+        self.ink.hang_on(self.bar.whole().moved(self.bar.place), &mut self.bar.stage);
         self.grant();
         self.place();
         if self.stale {

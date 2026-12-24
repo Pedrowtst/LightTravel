@@ -58,6 +58,7 @@ fn main() {
                 ink.now = bar.now;
                 bar.tick();
                 ink.tick(&mut bar.stage);
+                ink.hang_on(bar.whole().moved(bar.place), &mut bar.stage);
             }
         };
         let desk = read(folder.join(text("desk"))).unwrap();

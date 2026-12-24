@@ -13,6 +13,7 @@ use crate::talk::Item;
 use crate::text::{Fonts, Words};
 
 const MOST: usize = 12;
+const FULL: f64 = 35.0; // of a place with so much on it, somebody reads there. 255 is the most
 const ANSWER: u64 = 0; // the number of the mark with the answer, of which there is only one
 const PER_S: f64 = 75.0; // letters that flow out of the pen in a second. It hurries when it has fallen behind
 
@@ -108,7 +109,7 @@ impl Ink {
     }
 
     pub fn draw(&mut self, items: &[Item], seconds: f64, replace: bool, bar: Rect, stage: &mut Stage) {
-        self.bar = Area::new(bar.x as f64 - 20.0, bar.y as f64 - 12.0, bar.w as f64 + 40.0, bar.h as f64 + 30.0);
+        self.know(bar);
         if replace {
             self.marks.clear();
         }
@@ -139,6 +140,26 @@ impl Ink {
         self.mold(stage);
     }
 
+    /// Where the bar is. One that is hidden comes back to where it was.
+    fn know(&mut self, bar: Rect) {
+        if bar.w > 0 {
+            self.bar = Area::new(bar.x as f64 - 20.0, bar.y as f64 - 12.0, bar.w as f64 + 40.0, bar.h as f64 + 30.0);
+        }
+    }
+
+    /// An answer hangs on the bar. When a card opens there, it makes room, and afterwards it comes back.
+    pub fn hang_on(&mut self, bar: Rect, stage: &mut Stage) {
+        let before = self.bar;
+        let Some(at) = self.marks.iter().position(|m| m.form == Form::Answer) else { return };
+        self.know(bar);
+        let Some(note) = self.marks[at].note.filter(|_| self.bar != before) else { return };
+        let others = self.marks.iter().filter(|m| m.form != Form::Answer);
+        let avoid: Vec<Area> =
+            std::iter::once(self.bar).chain(others.flat_map(|m| std::iter::once(m.rect).chain(m.note))).collect();
+        self.marks[at].note = Some(self.room.below(note.w, note.h, &avoid));
+        self.mold(stage);
+    }
+
     fn lay_out(&mut self) {
         let mut avoid = vec![self.bar];
         for m in &self.marks {
@@ -155,7 +176,11 @@ impl Ink {
             // A growing answer keeps its lines, so that they do not jump about while it is written.
             let Ok(words) = self.fonts.note(&m.text, limit, !answer) else { continue };
             let (w, h) = (words.width.max(40.0), (words.height + 4.0).min(self.room.height - 80.0));
-            let note = self.room.place(w + 32.0, h + 16.0, &avoid, (!answer).then_some(&m.rect));
+            let (w, h) = (w + 32.0, h + 16.0);
+            let note = match answer {
+                true => self.room.below(w, h, &avoid),
+                false => self.room.place(w, h, &avoid, Some(&m.rect)),
+            };
             avoid.push(note);
             (m.words, m.note) = (Some(words), Some(note));
         }
@@ -191,7 +216,7 @@ impl Ink {
         let fits = frame.contains(&same)
             && !self.bar.meets(&same)
             && self.marks.iter().all(free)
-            && self.room.cost(&same) < 35.0;
+            && self.room.cost(&same) < FULL;
         if fits { same } else { new }
     }
 
@@ -377,6 +402,15 @@ impl Room {
         self.cost(&Area::new(middle - 8.0, top, 16.0, bottom - top))
     }
 
+    /// An answer belongs to the bar, where the person looks and writes. So it comes right below, unless there is much to
+    /// read or something else already. The bar is the first thing to avoid.
+    fn below(&self, w: f64, h: f64, avoid: &[Area]) -> Area {
+        let bar = &avoid[0];
+        let here = Area::new(bar.center().0 - w / 2.0, bar.bottom(), w, h);
+        let is_free = avoid[1..].iter().all(|other| !here.meets(other)) && self.cost(&here) < FULL;
+        if is_free { here } else { self.place(w, h, avoid, Some(bar)) }
+    }
+
     /// The nearest free room first, and never over a thing if there is any other place.
     pub fn place(&self, w: f64, h: f64, avoid: &[Area], thing: Option<&Area>) -> Area {
         let target = thing.map_or((self.width * 0.61, self.height * 0.64), |t| t.center());
@@ -497,7 +531,15 @@ mod tests {
         assert_eq!(ink.marks[0].text, "The file is here. It lies beside the others, in the folder for this year.");
         let grown = ink.marks[0].note.unwrap();
         assert!(grown.w > first.w && (grown.center().0 - first.center().0).abs() < 1.0);
+        assert_eq!((grown.y, grown.center().0.round()), (78.0, 768.0), "right below the bar");
         assert_eq!(stage.notes.len(), 1, "still the same card");
+        // A card opens in the bar, and is gone again.
+        ink.hang_on(Rect::new(568, 12, 400, 180), &mut stage);
+        assert_eq!(ink.marks[0].note.unwrap(), Area { y: 210.0, ..grown });
+        ink.hang_on(Rect::default(), &mut stage);
+        assert_eq!(ink.marks[0].note.unwrap().y, 210.0, "without a bar it stays");
+        ink.hang_on(bar, &mut stage);
+        assert_eq!(ink.marks[0].note.unwrap(), grown);
         ink.finish_answer();
         ink.append_answer("Another one", bar, &mut stage);
         assert_eq!(ink.marks[0].text, "Another one");
