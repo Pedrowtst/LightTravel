@@ -20,7 +20,7 @@ const WHO: &str = "\
     How you reply: always with a call, and never with words beside it. act does something for them. answer writes on their \
     screen: what they have asked you, or a friendly word back when they speak to you, also to a mere hello or good night. \
     show points at things that are visible there. Never offer to do something or to look something up: do it, and then \
-    answer. Whoever speaks to you gets a reply, always, also when they only greet, thank, praise or complain. When their \
+    answer. Whoever speaks to you gets a reply, always, also when they only greet you, thank you or like it. When their \
     sentence stops in the middle, answer asks for the rest of it, in a few words. Only when a call of yours has just \
     reached what they wanted, call seen.\n\
     \n\
@@ -88,7 +88,7 @@ pub fn replies(has_better: bool) -> Vec<Value> {
     let about = "What this is about, in 2 to 4 words of the person's language, such as \"Draw a cow\".";
     let deeper = json!({
         "name": DEEPER,
-        "description": "Hands the request to your slower and far more capable self, which sees the same screen and does all of it. Call it at once, before any step, whenever the result needs skill, judgement or several decisions: to draw or design something, to write a text in your own words, even a short one, to compare, explain, translate or summarize, to plan, to play, to find out why something does not work, for a task with many parts, and whenever they are not happy with what was done. You yourself are for what a few clicks, keys or words that you are sure of settle.",
+        "description": "Hands the request to your slower and far more capable self, which sees the same screen and does all of it. Call it at once, before any step, whenever the result needs skill, judgement or several decisions: to draw or design something, to write a text in your own words, even a short one, to compare, explain, translate or summarize, to plan, to play, to find out why something does not work, for a task with many parts, and whenever they are not happy with what was done. You yourself are for what a few clicks, keys or words that you are sure of settle, such as to undo, save, clear or close something, to play music, or to draw one circle.",
         "inputSchema": {"type": "object", "properties": {"about": {"type": "string", "description": about}}, "required": ["about"]},
     });
     let others = [

@@ -608,6 +608,29 @@ fn half_a_sentence_gets_time() {
 }
 
 #[test]
+fn an_answer_to_its_question_is_for_it() {
+    let scene = heard(settings(), vec![says("Which Andrew?"), says("Done."), says("Yes.")]);
+    lock(&scene.world.whom).extend(["for_it", "for_somebody_else"]);
+    let line = scene.line(1);
+    scene.speaks(20);
+    line.drafts("Write to Andrew.");
+    scene.pauses(1.5);
+    scene.until("the question", |_| scene.wrote() == "Which Andrew?");
+    scene.speaks(20);
+    line.drafts("Write to Andrew. Andrew Hanly.");
+    scene.pauses(1.5);
+    scene.until("that it goes on", |_| scene.wrote() == "Which Andrew?Done.");
+    assert_eq!(lock(&scene.world.judged).len(), 1, "nobody has to ask whom that was for");
+    // And then nothing is asked any more.
+    scene.speaks(20);
+    line.drafts("Write to Andrew. Andrew Hanly. Dinner is ready!");
+    scene.pauses(1.5);
+    scene.until("its judgement", |world| lock(&world.judged).len() == 2);
+    scene.until_state("LISTENING");
+    assert_eq!(scene.wrote(), "Which Andrew?Done.");
+}
+
+#[test]
 fn what_is_for_somebody_else_gets_no_answer() {
     let scene = heard(settings(), vec![says("I do not eat."), acts("The letter", &["Letter"], true)]);
     lock(&scene.world.whom).push_back("for_somebody_else");
@@ -701,7 +724,7 @@ fn what_is_hard_goes_to_one_that_takes_its_time() {
     let meanwhile = "Meanwhile:\nThe person: save it\nYou did: Save".to_owned();
     let heard = lock(&scene.world.deep_heard).clone();
     assert!(heard.contains(&meanwhile), "it was there when the cow was drawn");
-    assert!(heard.contains(&"(And this is the window that you have worked in last.)".to_owned()));
+    assert_eq!(heard.iter().filter(|heard| *heard == "Screenshot").count(), 2, "one picture for each request");
 }
 
 #[test]

@@ -32,7 +32,7 @@ use crate::line::{In, Line};
 use crate::live::{self, from_base64};
 use crate::sound::{Ear, OpensSound, Silence, Sound};
 use crate::speech::{BLOCK_S, Heard, LISTENS, Speech, TALKS, is_unfinished};
-use crate::turn::{ASKS, FADES, LOOKS, NO_WORD, PASSES_ON, SLOW, Turn, WRITES, is_enough, patience};
+use crate::turn::{ANSWERS, ASKS, FADES, LOOKS, NO_WORD, PASSES_ON, SLOW, Turn, WRITES, is_enough, patience};
 
 const CONNECT_S: f64 = 12.0;
 const WORDS_S: f64 = 1.5; // after a sentence, until its last words have to be there
@@ -157,6 +157,8 @@ pub struct Agent {
     /// What they say while the last sentence is still being written down. Nothing would hear it now.
     waiting: Vec<String>,
     silence: Silence,
+    /// When it has asked them something, in seconds of sound.
+    asked: f64,
     /// How loud the bar thinks that somebody speaks, and what they say.
     level: f64,
     hearing: String,
@@ -245,6 +247,7 @@ impl Agent {
             looked: false,
             waiting: vec![],
             silence: Silence::default(),
+            asked: f64::NEG_INFINITY,
             level: 0.0,
             hearing: String::new(),
             speaks: false,
@@ -649,8 +652,9 @@ impl Agent {
         }
         if is_over || is_enough(&fresh, quiet) {
             let steps = if let Some(Simple::Open(name)) = is_simple { open(&name) } else { vec![] };
-            // Nobody says “Open Paint” to somebody else.
-            let whom = (!steps.is_empty()).then_some(Whom::It);
+            // Nobody says “Open Paint” to somebody else, and what comes after a question is the answer.
+            let is_for_it = !steps.is_empty() || self.clock - self.asked < ANSWERS;
+            let whom = is_for_it.then_some(Whom::It);
             let (all, is_sure) = (self.turn.list(), is_over && whom.is_some());
             let heard = Said { plain, all, is_sure, is_slow: false, is_seen: false, whom };
             self.begin(&fresh, &fresh, steps, None, Some(heard));
@@ -859,6 +863,8 @@ impl Agent {
     fn on_end(&mut self, end: &End, used: &Used, took_time: bool) {
         let Some(work) = self.work.take() else { return };
         note(&summary(end, used, work.since.elapsed(), work.first, took_time));
+        let is_question = work.said.trim_end().ends_with('?');
+        self.asked = if is_question { self.clock } else { f64::NEG_INFINITY };
         let (excuse, rest) = (excuse(end), work.request.rest().join("\n"));
         match work.call {
             Some(call) => {
