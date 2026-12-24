@@ -177,9 +177,8 @@ impl Session {
 
     /// They have said more, and that counts as well.
     pub fn wants_more(&self, words: &str) {
-        if let Some(wish) = &mut *locked(&self.wish) {
-            *wish = format!("{wish}\n{words}");
-        }
+        let mut wish = locked(&self.wish);
+        *wish = Some(wish.take().map_or(words.to_owned(), |wish| format!("{wish}\n{words}")));
     }
 
     pub fn set_title(&self, title: &str) {

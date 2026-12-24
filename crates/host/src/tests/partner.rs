@@ -126,6 +126,7 @@ fn no_word_gets_lost_while_it_works() {
     types(&stage, "please");
     let said = texts(&call);
     assert_eq!(said.last().unwrap(), "Meanwhile the person says: the one from May\nplease");
+    assert_eq!(stage.session.wish().unwrap(), "find the invoice\nthe one from May\nplease");
     // Also when it thinks just then, and when a call fails.
     types(&stage, "or June");
     assert!(stage.say("dance", json!({})).ends_with("dance.\nMeanwhile the person says: or June"));
@@ -196,6 +197,17 @@ fn it_ends_when_they_close_the_bar_or_the_app_or_take_another_one() {
     let _ = theirs.join().unwrap();
     assert!(!stage.desk.has_partner() && names(&stage).pop().unwrap().is_empty());
 
+    // An app that is closed while it works on something, and they have said more.
+    let call = listens(&stage, "");
+    types(&stage, "find it");
+    texts(&call);
+    types(&stage, "in the mails");
+    let session = crate::Session::new("Claude", Default::default());
+    session.allow();
+    stage.desk.leave(&stage.session);
+    assert_eq!(wrote(&stage).pop().unwrap(), "Claude has not come back for that. Write to it in its own window.");
+
+    let stage = Stage { session, ..stage };
     let call = listens(&stage, "");
     stage.fake.lose_the_bar();
     assert!(texts(&call)[0].contains("The person closed LightTravel."));

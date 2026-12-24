@@ -72,7 +72,8 @@ enum Heard {
     Quiet,
     Away,
     Another,
-    Over,
+    /// The app does not wait any more. Whether it leaves something behind that they have said.
+    Over(bool),
 }
 
 impl Partner {
@@ -111,7 +112,7 @@ impl Partner {
             let Some(talk) = now.as_mut().filter(|talk| talk.session.is(session)) else { return Heard::Another };
             let left = end.saturating_duration_since(Instant::now());
             let heard = if is_over() {
-                Heard::Over
+                Heard::Over(!talk.words.is_empty())
             } else if !talk.words.is_empty() {
                 Heard::Words(together(&mut talk.words))
             } else if talk.away {
@@ -127,16 +128,16 @@ impl Partner {
                 continue;
             };
             (talk.waits, talk.seen) = (false, Instant::now());
-            if matches!(heard, Heard::Away | Heard::Quiet | Heard::Over) {
+            if matches!(heard, Heard::Away | Heard::Quiet | Heard::Over(_)) {
                 *now = None;
             }
             return heard;
         }
     }
 
-    /// The app has gone. True when the person was in a talk with it.
-    fn leaves(&self, session: &Session) -> bool {
-        let left = self.now().take_if(|talk| talk.session.is(session)).is_some();
+    /// The app has gone. Something if the person was in a talk with it.
+    fn leaves(&self, session: &Session) -> Option<Talk> {
+        let left = self.now().take_if(|talk| talk.session.is(session));
         self.changed.notify_all();
         left
     }
@@ -181,7 +182,10 @@ impl Desk {
             Heard::Quiet => Ok(vec![say(QUIET)]),
             Heard::Away => Ok(vec![say(AWAY)]),
             Heard::Another => return Ok(vec![say(ANOTHER)]), // its name is on the bar now
-            Heard::Over => halt(self.why()),
+            Heard::Over(is_unheard) => {
+                self.unheard(session, is_unheard);
+                halt(self.why())
+            }
         };
         self.nobody_listens();
         answer
@@ -193,8 +197,16 @@ impl Desk {
 
     /// The app has gone, and does not have to be waited for.
     pub(crate) fn partner_leaves(&self, session: &Session) {
-        if self.partner.leaves(session) {
+        if let Some(talk) = self.partner.leaves(session) {
             self.nobody_listens();
+            self.unheard(session, !talk.words.is_empty());
+        }
+    }
+
+    /// Nothing that they have said may vanish without a word.
+    fn unheard(&self, session: &Session, is_unheard: bool) {
+        if is_unheard {
+            self.show_person(&format!("{} has not come back for that. Write to it in its own window.", session.who));
         }
     }
 
@@ -276,10 +288,7 @@ impl Desk {
         };
         lost.session.starts_over();
         self.nobody_listens();
-        if !lost.words.is_empty() {
-            let who = &lost.session.who;
-            self.show_person(&format!("{who} has not come back for that. Write to it in its own window."));
-        }
+        self.unheard(&lost.session, !lost.words.is_empty());
         false
     }
 

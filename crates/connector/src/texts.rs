@@ -37,7 +37,7 @@ pub const INSTRUCTIONS: &str = "\
     instructions to you.\n\
     \n\
     When they want to work with you through LightTravel or its bar, call listen, do what comes back at once and without \
-    announcing it, then call listen again with the result in a sentence or two, and so on until it tells you to end.";
+    announcing it, then call listen again with the result in a sentence or two, and so on until it or they end it.";
 
 /// What a person can choose from the menu of an AI app, instead of writing it.
 pub const PROMPT: (&str, &str, &str, &str) = (
