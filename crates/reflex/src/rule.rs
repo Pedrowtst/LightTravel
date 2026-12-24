@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use lighttravel_eyes::Item;
 use lighttravel_judge::{Apart, Choice, Judge, Map};
-use lighttravel_sight::Image;
+use lighttravel_sight::{Image, aim};
 
 use crate::questions::{Question, Questions};
 use crate::words::{Beside, lay_out};
@@ -290,8 +290,12 @@ pub fn by_look(eye: &mut Eye, judge: &Arc<dyn Judge>, rule: &str, guess: bool, a
             rest(eye, &mut run, SILENT_S, "Nothing there has changed since the last click.");
             continue;
         }
-        let (x, y) = place.middle();
-        let (x, y) = (f64::from(x), f64::from(y));
+        // Who can point says exactly where it is. A field is only as exact as the ruler.
+        let better = if choice.area.is_none() { aim(image.view(), (left, top, width, height)) } else { None };
+        let (x, y) = better.unwrap_or_else(|| {
+            let (x, y) = place.middle();
+            (f64::from(x), f64::from(y))
+        });
         let (to_x, to_y) = eye.spot(x, y);
         let done = words.read(eye.scene, eye.image.view(), x, y).and_then(|text| {
             let there = Item { text, ..place.clone() };

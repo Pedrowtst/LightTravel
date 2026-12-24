@@ -3,6 +3,7 @@
 //!
 //! Nothing in here looks at a screen or a window. It gets pictures as rows of pixels, and says what is in them.
 
+mod aim;
 mod colors;
 mod explore;
 mod find;
@@ -12,6 +13,7 @@ mod picture;
 mod settle;
 mod wave;
 
+pub use aim::aim;
 pub use colors::{made_of, main_colors, nearest_color};
 pub use explore::{Change, Item, Moved, Steps, There, Watcher, in_both, what_changed, what_moved};
 pub use find::{ColorFinder, Thing};
