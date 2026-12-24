@@ -19,6 +19,8 @@ use crate::toml::{self, Table, Toml};
 use crate::{Bar, Tell, Trouble, sys};
 
 const NAME: &str = "lighttravel";
+/// What a person can do as soon as an app is connected.
+const THEN: &str = "Then say there: “Work with me through LightTravel.”";
 /// Entries with these names are ours. The first one is from before this was called LightTravel.
 const OURS: [&str; 2] = ["lightsuit", NAME];
 /// What LightTravel itself says in its entry. All else there comes from the person, such as what an AI may always do.
@@ -256,7 +258,7 @@ impl App {
             let told = [
                 ("command", Toml::Text(command.into())),
                 ("startup_timeout_sec", Toml::Word("20".into())),
-                ("tool_timeout_sec", Toml::Word("120".into())),
+                ("tool_timeout_sec", Toml::Word("600".into())), // listen waits for the person, see crates/host/src/partner.rs
             ];
             entry.extend(told.map(|(name, value)| (name.into(), value)));
             new += &toml::write(&format!("{}.{NAME}", self.under), &entry, end);
@@ -470,7 +472,7 @@ impl Connections {
         let app = |key: &str| places.apps().into_iter().find(|app| app.key == key);
         let done = match &press {
             Press::Open => None,
-            Press::Connect(key) => app(key).map(|app| app.connect().map(|()| app.finish.to_string())),
+            Press::Connect(key) => app(key).map(|app| app.connect().map(|()| format!("{} {THEN}", app.finish))),
             Press::Disconnect(key) => {
                 app(key).map(|app| app.disconnect().map(|()| format!("{} is disconnected.", app.name)))
             }
@@ -655,7 +657,7 @@ mod tests {
             assert!(app.is_connected());
         }
         let command = quoted(&places.command().unwrap());
-        let told = format!("command = {command}\nstartup_timeout_sec = 20\ntool_timeout_sec = 120\n");
+        let told = format!("command = {command}\nstartup_timeout_sec = 20\ntool_timeout_sec = 600\n");
         let new = format!("[mcp_servers.lighttravel]\n{told}\n[mcp_servers.lighttravel.{tool}");
         assert_eq!(fs::read_to_string(toml).unwrap(), new);
         let list: serde_json::Value = serde_json::from_slice(&fs::read(json).unwrap()).unwrap();
@@ -761,7 +763,7 @@ mod tests {
         assert_eq!(shown(Press::Open, None), (cursor(false), "".into()));
         assert_eq!(
             shown(Press::Connect("cursor".into()), None),
-            (cursor(true), "Restart Cursor if it is open.".into())
+            (cursor(true), "Restart Cursor if it is open. Then say there: “Work with me through LightTravel.”".into())
         );
         assert_eq!(shown(Press::Disconnect("cursor".into()), None), (cursor(false), "Cursor is disconnected.".into()));
         assert_eq!(shown(Press::Connect("nobody".into()), None), (cursor(false), "".into()));
