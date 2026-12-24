@@ -3,9 +3,10 @@
 //!
 //!     cargo run --release -p lighttravel-host --example goals -- gemini-helium[@low] [fox] [rain:3] [paint] [booking:11-13]
 //!     cargo run --release -p lighttravel-host --example goals -- qwen3.5:4b@http://127.0.0.1:11434/v1
+//!     cargo run --release -p lighttravel-host --example goals -- claude-sonnet-5-6
 //!
 //! The AI gets one sentence, as a person would say it, with the instructions and the tools that LightTravel gives to every
-//! AI app. Nobody tells it the rules of a game, or that the short way does not work. Each goal is a page of
+//! AI app. With a model of Anthropic, LightTravel's own assistant does it, just as when somebody talks to it. Nobody tells it the rules of a game, or that the short way does not work. Each goal is a page of
 //! tests/goals.html, which knows by itself whether it was reached: fox, rain, paint, office and booking. The number after a
 //! goal is how often it is tried, each time with another arrangement; 11-13 are just those three. Number 1 is for practice:
 //! LightTravel was improved while watching it. The word after the model is how much it thinks before each step. Behind an
@@ -26,16 +27,17 @@ use std::net::{TcpListener, TcpStream};
 use std::ops::RangeInclusive;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, process, thread};
 
 use lighttravel_bar::talk::{Answer, Command, Drive, Event, Kind};
+use lighttravel_brain::{self as brain, End, Errand, Memory, Mind, News, Part};
 use lighttravel_eyes::{self as eyes, Control, Item, Shot, Unseen};
 use lighttravel_hands::{Awake, Hands, HumanWatch, No, Opened, Step, Way};
 use lighttravel_host::Halt;
-use lighttravel_settings::{Settings, limit_memory};
+use lighttravel_settings::{Settings, limit_memory, log::today};
 use lighttravel_sight::{Image, Picture};
 use lighttravel_web::Client;
 use lighttravel_windows::{Area, Listed, Window};
@@ -404,9 +406,10 @@ impl Windows for World {
         is_terminal(window: Window, by_title: bool) -> bool;
         is_locked() -> bool;
         in_full_screen(but: &HashSet<u32>) -> bool;
-        raise_window(window: Window);
         show_window(window: Window, behind: Window);
     }
+    /// A window that nobody sees must not take the keyboard away from the person.
+    fn raise_window(&self, _: Window) {}
 }
 
 impl Eyes for World {
@@ -443,6 +446,8 @@ impl Body for World {
     fn back(&self, _: Window, _: bool) {}
     /// The windows of the person are not for this program to move.
     fn rescue(&self) {}
+    /// The person has asked for nothing of this, so they come first.
+    fn is_wanted(&self, _: bool) {}
     as_usual! {
         set_home(home: &HashSet<u32>);
         click(window: Window, at: (i32, i32), button: &str, count: u32) -> Result<Way, No>;
@@ -456,7 +461,6 @@ impl Body for World {
         drag(window: Window, from: (i32, i32), onto: Window, to: (i32, i32)) -> Result<Way, No>;
         draw(window: Window, way: &[Step], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No>;
         sketch(window: Window, lines: &[Vec<Step>], seen: &mut dyn FnMut(i32, i32)) -> Result<Way, No>;
-        is_wanted(wanted: bool);
         way_along(points: &[(f64, f64)], curve: bool) -> Vec<Step>;
         is_their_turn(window: Window) -> bool;
         must_wait() -> bool;
@@ -817,13 +821,156 @@ impl Driver for Chat {
     }
 }
 
-fn driver_for(name: &str, settings: &Settings) -> Result<Box<dyn Driver>, String> {
+// --- the part of LightTravel's own assistant ---------------------------------------------------
+
+/// A line to Claude, over which nobody interrupts.
+struct Phone(Client);
+
+impl brain::Wire for Phone {
+    fn ask(&self, path: &str, body: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<brain::Reply, String> {
+        let reply = self.0.stream(path, body, piece).map_err(|why| format!("{why:?}"))?;
+        Ok(brain::Reply { status: reply.status, no: reply.body })
+    }
+}
+
+/// With the mind, the words and the tools that it has for the person.
+struct Assistant(brain::Claude);
+
+impl Assistant {
+    fn new(model: &str, level: &str, key: &str) -> Result<Assistant, String> {
+        if key.is_empty() {
+            return Err("There is no key for Claude in LightTravel's settings.".into());
+        }
+        let headers = [
+            ("x-api-key", key),
+            ("anthropic-version", brain::CLAUDE_VERSION),
+            ("anthropic-beta", brain::CLAUDE_TITLES),
+        ];
+        let dial = |headers| Arc::new(Phone(Client::new("https://api.anthropic.com", headers, ANSWER)));
+        let level = if level.is_empty() { "quick" } else { level };
+        let tools = brain::tools(texts::TOOLS, texts::PROGRAM, false);
+        let mind = brain::Claude::new(dial(&headers[..2]), model, level, &brain::instructions(true), &tools);
+        Ok(Assistant(mind.with_titles(dial(&headers))))
+    }
+
+    /// Until it says that it is done, or that it cannot do it.
+    fn play(&mut self, wish: &str, desk: &Desk, session: &Session) -> Result<(String, Used), Stop> {
+        let (began, said, calls) = (Instant::now(), Mutex::<String>::default(), AtomicU64::new(0));
+        session.wants(wish);
+        self.0.forget();
+        let hands = AtTheDesk { desk, session, calls: &calls };
+        let seen = [Part::Words(format!("({})", today()))].into_iter().chain(brain::Hands::look(&hands));
+        let mut errand = Errand {
+            mind: &mut self.0,
+            memory: &mut Memory::default(),
+            has_better: false,
+            hands: &hands,
+            tell: &|news| match news {
+                News::Words(more) => *locked(&said) += &more,
+                News::Detail(words) => words.lines().for_each(|line| log(&format!("  {line}"))),
+                _ => {}
+            },
+            stopped: &|| began.elapsed().as_secs_f64() > LIMIT,
+            has_more: &|| false,
+            more: &Vec::new,
+            used: brain::Used::default(),
+        };
+        let end = errand.run(wish, seen.collect());
+        let brain::Used { read, again, written } = errand.used;
+        desk.finish_own(session, end == End::Done);
+        let said = locked(&said).clone();
+        let said = match end {
+            End::Trouble(why) => return Err(Stop::Broken(why.to_string())),
+            End::Stopped => format!("{said} (no time left)"),
+            End::Lost => format!("{said} (it went round in circles)"),
+            _ => said,
+        };
+        Ok((said, Used { calls: calls.load(SeqCst), read, again, written, waited: 0.0 }))
+    }
+}
+
+/// As in crates/voice/src/errands.rs, but nobody waits for the person here.
+struct AtTheDesk<'a> {
+    desk: &'a Desk,
+    session: &'a Session,
+    calls: &'a AtomicU64,
+}
+
+impl AtTheDesk<'_> {
+    fn no(&self, Halt(why): Halt) -> brain::Done {
+        brain::Done { parts: vec![Part::Words(why)], failed: true, halted: self.desk.is_stopped() }
+    }
+}
+
+impl brain::Hands for AtTheDesk<'_> {
+    fn look(&self) -> Vec<Part> {
+        let seen = self.desk.call(self.session, "look", &json!({"window": "screen"}));
+        seen.map_or_else(|Halt(why)| vec![Part::Words(why)], parts_of)
+    }
+
+    fn act(&self, steps: &mut dyn Iterator<Item = Value>) -> brain::Done {
+        self.calls.fetch_add(1, SeqCst);
+        match self.desk.act_along(self.session, steps) {
+            Ok((content, well)) => brain::Done { parts: parts_of(content), failed: !well, halted: false },
+            Err(why) => self.no(why),
+        }
+    }
+
+    fn call(&self, tool: &str, args: &Value) -> brain::Done {
+        if tool == "act" {
+            let finished = (args["finished"] == true).then(|| json!({"finished": true}));
+            let steps = args["steps"].as_array().into_iter().flatten().cloned();
+            return self.act(&mut steps.chain(finished));
+        }
+        self.calls.fetch_add(1, SeqCst);
+        match self.desk.call(self.session, tool, args) {
+            Ok(content) => brain::Done { parts: parts_of(content), failed: false, halted: false },
+            Err(why) => self.no(why),
+        }
+    }
+}
+
+fn parts_of(content: Vec<Value>) -> Vec<Part> {
+    let text = |part: &Value, name: &str| part[name].as_str().map(str::to_owned);
+    let part = |part: Value| match part["type"].as_str()? {
+        "text" => text(&part, "text").map(Part::Words),
+        _ => text(&part, "data").map(Part::Picture),
+    };
+    content.into_iter().filter_map(part).collect()
+}
+
+/// Who has to reach the goals.
+enum Player {
+    App(Box<dyn Driver>),
+    Own(Box<Assistant>),
+}
+
+impl Player {
+    fn session(&self) -> Session {
+        match self {
+            Player::App(_) => Session::new("Claude", lighttravel_windows::family_of(process::id())),
+            Player::Own(_) => Session::of_the_person(),
+        }
+    }
+
+    fn play(&mut self, wish: &str, desk: &Desk, session: &Session) -> Result<(String, Used), Stop> {
+        match self {
+            Player::App(driver) => play(&mut **driver, wish, desk, session),
+            Player::Own(assistant) => assistant.play(wish, desk, session),
+        }
+    }
+}
+
+fn player_for(name: &str, settings: &Settings) -> Result<Player, String> {
     let (model, url) =
         name.split_once("@http").map_or((name, None), |(model, url)| (model, Some(format!("http{url}"))));
     let (model, level) = model.split_once('@').unwrap_or((model, ""));
     Ok(match url {
-        Some(url) => Box::new(Chat::new(model, level, &url, &settings.quick_key)),
-        None => Box::new(Gemini::new(model, level, &settings.gemini_key)?),
+        Some(url) => Player::App(Box::new(Chat::new(model, level, &url, &settings.quick_key))),
+        None if model.starts_with("claude") => {
+            Player::Own(Box::new(Assistant::new(model, level, &settings.claude_key)?))
+        }
+        None => Player::App(Box::new(Gemini::new(model, level, &settings.gemini_key)?)),
     })
 }
 
@@ -879,23 +1026,23 @@ fn reached(goal: &str, reports: &[Json], said: &str) -> bool {
 
 /// Whether it was reached, and all there is to know about it as JSON.
 fn one(
-    driver: &mut dyn Driver,
+    player: &mut Player,
     desk: &Desk,
     only: &OnlyTheGoal,
     (goal, wish): (&str, &str),
     seed: u32,
 ) -> Result<(bool, String), Stop> {
     only.begin(goal, seed).map_err(Stop::Broken)?;
-    let app = Session::new("Claude", lighttravel_windows::family_of(process::id()));
+    let app = player.session();
     let mut work = || {
         while !only.is_ready().map_err(Stop::Broken)? {
             thread::sleep(Duration::from_millis(100));
         }
         thread::sleep(Duration::from_secs(1));
         let began = Instant::now();
-        let (said, used) = play(driver, wish, desk, &app)?;
+        let (said, used) = player.play(wish, desk, &app)?;
         let seconds = began.elapsed().as_secs_f64() - used.waited;
-        thread::sleep(Duration::from_millis(300));
+        thread::sleep(Duration::from_millis(1200)); // a drawing comes a moment after its last line
         Ok((said, used, seconds, std::mem::take(&mut *locked(&only.reports))))
     };
     let done = work();
@@ -953,14 +1100,14 @@ fn run() -> Result<(), String> {
     let wanted = wanted.into_iter().map(|(goal, times)| Ok((goal, seeds(&times)?)));
     let wanted: Vec<_> = wanted.collect::<Result<_, String>>()?;
     let settings = Settings::load();
-    let mut driver = driver_for(name, &settings)?;
+    let mut player = player_for(name, &settings)?;
     fs::create_dir_all(out()).map_err(|why| format!("{}: {why}", out().display()))?;
     let only = OnlyTheGoal::new().map_err(|why| format!("The pages cannot be served: {why}"))?;
     let desk = desk_for(&only, &settings);
     let mut results = vec![];
     for (goal, seed) in wanted.into_iter().flat_map(|(goal, seeds)| seeds.map(move |seed| (goal, seed))) {
         log(&format!("--- {} {seed}: {}", goal.0, goal.1));
-        match one(&mut *driver, &desk, &only, goal, seed) {
+        match one(&mut player, &desk, &only, goal, seed) {
             Ok((is_reached, line)) => {
                 results.push(is_reached);
                 log(&format!("=== {line}"));

@@ -36,7 +36,8 @@ features = [
 ]
 
 [dev-dependencies]
-lighttravel-web = { path = "../web" } # for examples/goals.rs, which asks a model
+lighttravel-brain = { path = "../brain" } # for examples/goals.rs, where LightTravel's own assistant has to show what it can,
+lighttravel-web = { path = "../web" } # and other models as well
 
 [dev-dependencies.windows] # for the tests with real windows, and the browser in examples/goals.rs
 workspace = true

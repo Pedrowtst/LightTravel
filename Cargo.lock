@@ -73,6 +73,7 @@ name = "lighttravel-host"
 version = "0.6.0"
 dependencies = [
  "lighttravel-bar",
+ "lighttravel-brain",
  "lighttravel-eyes",
  "lighttravel-hands",
  "lighttravel-judge",
