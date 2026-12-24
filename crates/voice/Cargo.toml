@@ -20,6 +20,9 @@ lighttravel-windows = { path = "../windows" }
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+lighttravel-sight = { path = "../sight" } # for the made-up Paint in examples/draws.rs
+
 [dependencies.windows]
 workspace = true
 features = [

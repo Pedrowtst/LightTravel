@@ -162,6 +162,7 @@ dependencies = [
  "lighttravel-host",
  "lighttravel-policy",
  "lighttravel-settings",
+ "lighttravel-sight",
  "lighttravel-web",
  "lighttravel-windows",
  "serde",
