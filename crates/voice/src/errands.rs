@@ -14,7 +14,9 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lighttravel_brain::{self as brain, Aside, Done, End, Errand, Hands, Memory, Mind, News, Part, Trouble, Used};
+use lighttravel_brain::{
+    self as brain, Aside, Done, End, Errand, Hands, Memory, Mind, News, Part, Trouble, Used, Whom,
+};
 use lighttravel_host::Halt;
 use lighttravel_settings::log::{note, today};
 use serde_json::{Value, json};
@@ -32,7 +34,14 @@ pub struct Wits {
     pub quick: Box<dyn Mind>,
     /// Takes over what is harder.
     pub deep: Option<Box<dyn Mind>>,
-    /// Hears what they say while one of the others is at work.
+    pub ears: Ears,
+}
+
+/// Those that only listen, and need a moment for it.
+pub struct Ears {
+    /// Hears whom somebody talks to.
+    pub whom: Box<dyn Mind>,
+    /// Hears what they say while something is being done for them.
     pub aside: Box<dyn Mind>,
 }
 
@@ -59,6 +68,8 @@ pub struct Request {
     /// The same, but it can wait until the steps that are under way are done.
     later: Mutex<Vec<String>>,
     stopped: AtomicBool,
+    /// Nobody has seen anything of it, and nobody will.
+    forgotten: AtomicBool,
     gate: Mutex<Gate>,
     opens: Condvar,
 }
@@ -77,8 +88,8 @@ impl Request {
     pub fn new(number: u64, words: &str, wish: &str, steps: Vec<Value>, is_sure: bool) -> Arc<Request> {
         let (words, wish) = (words.to_owned(), Mutex::new((wish.to_owned(), false)));
         let gate = Mutex::new(if is_sure { Gate::Open } else { Gate::Closed });
-        let (more, later, stopped, opens) = Default::default();
-        Arc::new(Request { number, words, steps, wish, more, later, stopped, gate, opens })
+        let (more, later, stopped, forgotten, opens) = Default::default();
+        Arc::new(Request { number, words, steps, wish, more, later, stopped, forgotten, gate, opens })
     }
 
     /// They have finished, or go on after all. What has begun already goes on in both cases.
@@ -134,6 +145,12 @@ impl Request {
         self.opens.notify_all();
     }
 
+    /// It was only a thought, and it is not wanted any more.
+    pub fn forget(&self) {
+        self.forgotten.store(true, SeqCst);
+        self.stop();
+    }
+
     /// What was added and nobody has heard.
     pub fn rest(&self) -> Vec<String> {
         let more = std::mem::take(&mut *lock(&self.more));
@@ -151,14 +168,22 @@ enum Order {
     Minds(Vec<Resting>),
 }
 
-/// Something that they have said while a request was worked on.
 enum Remark {
-    Said(Arc<Request>, String),
-    Mind(Option<Box<dyn Mind>>),
+    /// Something that may be meant for LightTravel, or for somebody else.
+    New(Arc<Request>),
+    /// Something that they have said while a request was worked on.
+    Meanwhile(Arc<Request>, String),
+    Ears(Option<Ears>),
 }
 
-/// Hears what becomes of such a remark: the request, the words, and whether they are for it.
-type Judged = Box<dyn Fn(Arc<Request>, String, Aside) + Send>;
+/// What the ears make of it.
+pub enum Judged {
+    Whom(Arc<Request>, Whom),
+    /// The words, and whether they are for that request.
+    Aside(Arc<Request>, String, Aside),
+}
+
+type Judge = Box<dyn Fn(Judged) + Send>;
 
 /// The doors to the thread that works and to the one that listens beside it. Both end when nobody holds this any more.
 pub struct Errands {
@@ -173,14 +198,14 @@ impl Errands {
         desk: Arc<dyn Desk>,
         diary: Arc<dyn Diary>,
         tell: impl Fn(u64, What) + Send + Sync + 'static,
-        judged: Judged,
+        judge: Judge,
     ) -> Errands {
         let ((work, orders), (beside, remarks)) = (channel(), channel());
-        let ((minds, mind), its) = (awake(minds), diary.clone());
-        let worker =
-            Worker { minds, desk, diary, tell: Box::new(tell), seen: None, before: vec![], memory: Memory::default() };
+        let ((minds, ears), its) = (awake(minds), diary.clone());
+        let (seen, before, memory, last) = Default::default();
+        let worker = Worker { minds, desk, diary, tell: Box::new(tell), seen, before, memory, last };
         thread::spawn(move || worker.run(orders));
-        thread::spawn(move || listen_beside(mind, &*its, &remarks, &judged));
+        thread::spawn(move || listen_beside(ears, &*its, &remarks, &judge));
         Errands { work, beside }
     }
 
@@ -193,26 +218,39 @@ impl Errands {
         let _ = self.work.send(Order::Do(request));
     }
 
+    /// Somebody has said this, and nobody knows yet whom they have said it to.
+    pub fn ask_whom(&self, request: Arc<Request>) {
+        let _ = self.beside.send(Remark::New(request));
+    }
+
     /// They say something while this is worked on, and nobody knows yet whether it is meant for LightTravel.
     pub fn overhear(&self, request: Arc<Request>, words: &str) {
-        let _ = self.beside.send(Remark::Said(request, words.to_owned()));
+        let _ = self.beside.send(Remark::Meanwhile(request, words.to_owned()));
     }
 
     pub fn change(&self, minds: Minds) {
-        let (minds, mind) = awake(minds);
-        let _ = self.beside.send(Remark::Mind(mind));
+        let (minds, ears) = awake(minds);
+        let _ = self.beside.send(Remark::Ears(ears));
         let _ = self.work.send(Order::Minds(minds));
     }
 }
 
-fn listen_beside(mut mind: Option<Box<dyn Mind>>, diary: &dyn Diary, remarks: &Receiver<Remark>, judged: &Judged) {
+fn listen_beside(mut ears: Option<Ears>, diary: &dyn Diary, remarks: &Receiver<Remark>, judge: &Judge) {
     for remark in remarks {
         match remark {
-            Remark::Mind(other) => mind = other,
-            Remark::Said(request, words) => {
-                let aside = mind.as_mut().map_or(Aside::Now, |mind| Aside::of(&mut **mind, &request.words, &words));
+            Remark::Ears(others) => ears = others,
+            Remark::New(request) if request.is_stopped() => {} // they have gone on speaking meanwhile
+            Remark::New(request) => {
+                let is_over = || request.is_stopped();
+                let whom = ears.as_mut().map_or(Whom::It, |ears| Whom::of(&mut *ears.whom, &request.words, &is_over));
+                diary.record(&format!("  That was for: {whom:?}"));
+                judge(Judged::Whom(request, whom));
+            }
+            Remark::Meanwhile(request, words) => {
+                let aside =
+                    ears.as_mut().map_or(Aside::Now, |ears| Aside::of(&mut *ears.aside, &request.words, &words));
                 diary.record(&format!("Meanwhile they say: {words} ({aside:?})"));
-                judged(request, words, aside);
+                judge(Judged::Aside(request, words, aside));
             }
         }
     }
@@ -226,10 +264,10 @@ struct Resting {
 }
 
 /// Those that work, and the first of those that listen beside.
-fn awake(minds: Minds) -> (Vec<Resting>, Option<Box<dyn Mind>>) {
+fn awake(minds: Minds) -> (Vec<Resting>, Option<Ears>) {
     let mut first = None;
     let mut rest = |wits: Wits| {
-        first.get_or_insert(wits.aside);
+        first.get_or_insert(wits.ears);
         Resting { quick: wits.quick, deep: wits.deep, until: None }
     };
     let minds = minds.into_iter().map(&mut rest).collect();
@@ -245,6 +283,8 @@ struct Worker {
     /// What went wrong without a model since one has thought the last time.
     before: Vec<String>,
     memory: Memory,
+    /// The last request, and how much the memory held before it.
+    last: Option<(Arc<Request>, u64)>,
 }
 
 impl Worker {
@@ -257,6 +297,10 @@ impl Worker {
                     self.seen = Some((look(&*self.desk), Instant::now()));
                 }
                 Order::Do(request) => {
+                    if let Some((_, before)) = self.last.take_if(|(last, _)| last.forgotten.load(SeqCst)) {
+                        self.memory.forgets(before);
+                    }
+                    self.last = Some((request.clone(), self.memory.count()));
                     self.diary.record(&format!("They say: {}", request.words));
                     let (end, used, took_time) = self.work_off(&request);
                     self.diary.record(&format!("  {end:?}"));

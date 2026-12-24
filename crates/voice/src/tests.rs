@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::agent::{Agent, News, Outside};
 use crate::around::{Around, Bar, Desk, Diary};
-use crate::errands::{Wits, tools};
+use crate::errands::{Ears, Wits, tools};
 use crate::line::{In, Line};
 use crate::live;
 use crate::lock;
@@ -43,6 +43,9 @@ struct World {
     /// What the one beside the work makes of what they say, and what that was. Without anything, it is for LightTravel.
     asides: Mutex<VecDeque<&'static str>>,
     overheard: Mutex<Vec<String>>,
+    /// Whom they talk to, and what they have said. Without anything, that is LightTravel, too.
+    whom: Mutex<VecDeque<&'static str>>,
+    judged: Mutex<Vec<String>>,
     lines: Mutex<Vec<Arc<Wire>>>,
     tells: Mutex<Option<Hears>>,
     played: Mutex<Vec<u8>>,
@@ -147,6 +150,7 @@ enum Who {
     Quick,
     Deep,
     Aside,
+    Whom,
 }
 
 impl Mind for Model {
@@ -157,6 +161,7 @@ impl Mind for Model {
             Who::Quick => &self.0.heard,
             Who::Deep => &self.0.deep_heard,
             Who::Aside => &self.0.overheard,
+            Who::Whom => &self.0.judged,
         };
         lock(heard).extend(words.filter(is_no_clock));
     }
@@ -169,6 +174,7 @@ impl Mind for Model {
             Who::Quick => lock(&self.0.thoughts).pop_front(),
             Who::Deep => lock(&self.0.deep_thoughts).pop_front(),
             Who::Aside => Some(calls(lock(&self.0.asides).pop_front().unwrap_or("interrupt"), json!({}))),
+            Who::Whom => Some(calls(lock(&self.0.whom).pop_front().unwrap_or("for_it"), json!({}))),
         };
         thinks.unwrap_or_else(|| says("?"))(tell)
     }
@@ -212,11 +218,6 @@ fn acts(about: &'static str, targets: &'static [&'static str], finished: bool) -
         let args = Some(json!({"about": about, "steps": steps, "finished": finished}));
         Ok(Thought { calls: vec![Call { id: "1".into(), tool: "act".into(), args }], ..Thought::default() })
     })
-}
-
-/// Has nothing to say to that.
-fn silence() -> Thinks {
-    calls("stay_silent", json!({}))
 }
 
 /// So many steps, each a little later than the one before.
@@ -309,7 +310,8 @@ impl Scene {
             }),
             minds: Box::new(move |settings| {
                 let one = |who| Box::new(Model(model.clone(), who)) as Box<dyn Mind>;
-                let all = || Wits { quick: one(Who::Quick), deep: Some(one(Who::Deep)), aside: one(Who::Aside) };
+                let ears = || Ears { whom: one(Who::Whom), aside: one(Who::Aside) };
+                let all = || Wits { quick: one(Who::Quick), deep: Some(one(Who::Deep)), ears: ears() };
                 (0..usize::from(!settings.claude_key.is_empty()) + 1).map(|_| all()).collect()
             }),
             warms_up: Box::new(move || _ = warm.warmed.fetch_add(1, SeqCst)),
@@ -346,6 +348,12 @@ impl Scene {
     /// Until a model has thought about these words.
     fn thinks_about(&self, words: &str) {
         self.until(words, |world| lock(&world.heard).iter().any(|heard| heard == words));
+    }
+
+    /// The same, after so many seconds without a word.
+    fn thinks_about_after(&self, seconds: f64, words: &str) {
+        self.pauses(seconds);
+        self.thinks_about(words);
     }
 
     /// The newest line, once there are so many.
@@ -556,9 +564,25 @@ fn whoever_pauses_in_a_sentence_is_not_interrupted() {
 }
 
 #[test]
-fn half_a_sentence_and_a_remark_get_no_answer() {
-    let scene =
-        heard(settings(), vec![silence(), acts("Find it", &["Andrew"], true), silence(), silence(), says("Yes.")]);
+fn whoever_says_good_night_gets_an_answer() {
+    let scene = heard(settings(), vec![says("Good night!")]);
+    scene.speaks(20);
+    scene.line(1).drafts("Good night.");
+    let hears = |words: &str| Command::Status { state: "LISTENING".into(), detail: words.into() };
+    scene.until("their words in the bar", |world| lock(&world.seen).contains(&hears("Good night.")));
+    scene.pauses(1.5);
+    scene.until("the answer", |_| scene.wrote() == "Good night!");
+    assert_eq!(*lock(&scene.world.judged), ["They say: “Good night.”"]);
+    scene.until("only that it listens", |world| lock(&world.seen).last() == Some(&hears("")));
+}
+
+#[test]
+fn half_a_sentence_gets_time() {
+    let scene = heard(
+        settings(),
+        vec![says("What shall I do?"), acts("Find it", &["Andrew"], true), says("What shall I send him?")],
+    );
+    lock(&scene.world.whom).extend(["breaks_off", "for_it", "breaks_off"]);
     let line = scene.line(1);
     scene.speaks(20);
     line.drafts("I want you to");
@@ -566,24 +590,44 @@ fn half_a_sentence_and_a_remark_get_no_answer() {
     assert!(lock(&scene.world.heard).is_empty(), "nobody has to think about that yet");
     scene.pauses(0.5);
     scene.thinks_about("I want you to");
+    scene.pauses(0.5);
     scene.speaks(20);
     line.drafts("I want you to find the mail from Andrew.");
     scene.pauses(1.0);
     let did = scene.did_until("finish true");
     assert!(did.contains(&"click Andrew".to_owned()), "all of it was heard once more: {did:?}");
-    // Remarks. The same words are not thought about twice, and the next ones not without them.
+    assert_eq!(scene.wrote(), "", "and nobody has interrupted them");
+    // But when nothing more comes, it asks for the rest.
     scene.speaks(20);
-    line.drafts("I want you to find the mail from Andrew. It is not very smart.");
-    scene.pauses(1.0);
-    scene.thinks_about("It is not very smart.");
-    scene.until_state("LISTENING");
-    scene.pauses(1.0);
-    scene.speaks(20);
-    line.drafts("I want you to find the mail from Andrew. It is not very smart. Hm, or is it?");
-    scene.pauses(1.0);
-    scene.thinks_about("It is not very smart. Hm, or is it?");
+    line.drafts("I want you to find the mail from Andrew. And send him the");
+    scene.pauses(3.0);
+    scene.thinks_about("And send him the");
     assert_eq!(scene.wrote(), "");
-    assert_eq!(lock(&scene.world.heard).iter().filter(|heard| *heard == "It is not very smart.").count(), 1);
+    scene.pauses(1.0);
+    scene.until("the question", |_| scene.wrote() == "What shall I send him?");
+}
+
+#[test]
+fn what_is_for_somebody_else_gets_no_answer() {
+    let scene = heard(settings(), vec![says("I do not eat."), acts("The letter", &["Letter"], true)]);
+    lock(&scene.world.whom).push_back("for_somebody_else");
+    let line = scene.line(1);
+    scene.speaks(20);
+    line.drafts("No mum, I am eating later.");
+    scene.thinks_about_after(1.0, "No mum, I am eating later.");
+    scene.until("nothing", |world| {
+        let is_quiet = |c: &Command| *c == Command::Status { state: "LISTENING".into(), detail: String::new() };
+        lock(&world.judged).len() == 1 && lock(&world.seen).last().is_some_and(is_quiet)
+    });
+    // What comes next stands for itself, and nobody believes that LightTravel has said something.
+    scene.speaks(20);
+    line.drafts("No mum, I am eating later. Show me the letter to Ana.");
+    scene.pauses(1.0);
+    scene.did_until("finish true");
+    assert_eq!(scene.wrote(), "");
+    let heard = lock(&scene.world.heard).clone();
+    assert!(heard.contains(&"What was before:\nThe person: No mum, I am eating later.".to_owned()), "{heard:?}");
+    assert!(heard.contains(&"Show me the letter to Ana.".to_owned()), "{heard:?}");
 }
 
 #[test]
@@ -1039,9 +1083,9 @@ fn what_a_model_can_call_makes_sense() {
         tools.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_owned()).collect()
     };
     let (tools, more) = (tools(false), tools(true));
-    assert_eq!(names(&tools), ["look", "act", "react", "show", "answer", "hear_on", "stay_silent"]);
-    assert_eq!(names(&more)[..7], names(&tools)[..]);
-    assert_eq!(names(&more)[7], "take_time");
+    assert_eq!(names(&tools), ["look", "act", "react", "show", "answer", "seen"]);
+    assert_eq!(names(&more)[..6], names(&tools)[..]);
+    assert_eq!(names(&more)[6], "take_time");
     let act = &tools[1]["inputSchema"];
     assert_eq!(act["required"], json!(["about", "steps", "finished"]));
     assert!(
