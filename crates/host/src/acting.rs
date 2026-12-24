@@ -372,7 +372,11 @@ impl Job<'_> {
         let (began, mut last, mut came) = (eyes.now(), thumbnail(before.view()), None);
         while eyes.now() < began + seconds {
             self.desk.pause(LOOKS_S)?;
-            let look = thumbnail(self.grab(None, STANDS_S)?.view());
+            let Ok(shot) = self.grab(None, STANDS_S) else {
+                // The window has gone, which may be just what they wanted. There is nothing to look at, but a wait never fails.
+                return self.desk.pause((began + seconds - eyes.now()).clamp(0.0, STANDS_S));
+            };
+            let look = thumbnail(shot.view());
             if differ(&look, &last) >= MOVES {
                 (last, came) = (look, Some(eyes.now()));
             } else if came.is_some_and(|came| eyes.now() - came >= STANDS_S) {

@@ -159,6 +159,12 @@ fn a_wait_ends_when_nothing_moves_any_more() {
     let find = json!({"do": "click", "target": "Find"});
     let long = took(json!([find, {"do": "wait", "seconds": 5}, {"finished": true}]));
     assert!((1.2..3.5).contains(&long), "it was there after half a second: {long}");
+    // The window can also go meanwhile, and that is no failure.
+    first(&fake, |desktop, _| std::mem::replace(&mut desktop.pane(NOTES).minimized, true) | true);
+    session.wants("minimize it");
+    let gone = act(&desk, &session, json!([find, {"do": "wait", "seconds": 3}, {"finished": true}])).unwrap();
+    assert!(text(&gone).ends_with("2. Done: Wait a moment\nFinished."), "{}", text(&gone));
+    fake.windows().pane(NOTES).minimized = false;
     let long = took(json!([{"do": "wait", "seconds": 1}, {"finished": true}]));
     assert!(long >= 1.0, "it has done nothing before that, so the wait is meant: {long}");
 }
