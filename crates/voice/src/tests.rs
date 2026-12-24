@@ -70,6 +70,15 @@ impl World {
     fn does(&self, what: String) {
         lock(&self.did).push(what);
     }
+
+    /// Half a second goes by until it is known whom somebody has spoken to. By then, another one has begun to think about it.
+    fn lets_the_other_begin(&self) {
+        let (asked, began) = (lock(&self.judged).last().cloned().unwrap_or_default(), Instant::now());
+        while !lock(&self.heard).iter().any(|heard| asked.contains(&format!("“{heard}”"))) && began.elapsed() < PATIENCE
+        {
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
 }
 
 impl Desk for World {
@@ -176,7 +185,11 @@ impl Mind for Model {
             Who::Aside => Some(calls(lock(&self.0.asides).pop_front().unwrap_or("interrupt"), json!({}))),
             Who::Whom => match lock(&self.0.whom).pop_front() {
                 Some("no key") => return Err(Trouble::Key("it is a day old".into())),
-                kind => Some(calls(kind.unwrap_or("for_it"), json!({}))),
+                Some(kind) => {
+                    self.0.lets_the_other_begin();
+                    Some(calls(kind, json!({})))
+                }
+                None => Some(calls("for_it", json!({}))),
             },
         };
         thinks.unwrap_or_else(|| says("?"))(tell)
@@ -360,10 +373,10 @@ impl Scene {
         self.until(words, |world| lock(&world.heard).iter().any(|heard| heard == words));
     }
 
-    /// The same, after so many seconds without a word.
-    fn thinks_about_after(&self, seconds: f64, words: &str) {
-        self.pauses(seconds);
-        self.thinks_about(words);
+    /// Until LightTravel has been told so many times whom that was for.
+    fn knows(&self, times: usize, whom: &str) {
+        let is_it = |record: &&String| record.ends_with(&format!("That was for: {whom}"));
+        self.until(whom, |world| lock(&world.records).iter().filter(is_it).count() == times);
     }
 
     /// The newest line, once there are so many.
@@ -637,7 +650,7 @@ fn an_answer_to_its_question_is_for_it() {
     scene.speaks(20);
     line.drafts("Write to Andrew. Andrew Hanly. Dinner is ready!");
     scene.pauses(1.5);
-    scene.until("its judgement", |world| lock(&world.judged).len() == 2);
+    scene.knows(1, "Others");
     scene.until_state("LISTENING");
     assert_eq!(scene.wrote(), "Which Andrew?Done.");
 }
@@ -653,7 +666,7 @@ fn nobody_is_interrupted_who_tells_what_they_think() {
         all = format!("{all} {more}").trim().to_owned();
         line.drafts(&all);
         scene.pauses(2.2);
-        scene.until(more, |world| lock(&world.judged).len() == i + 1);
+        scene.knows(i + 1, "Remark");
         assert_eq!(scene.wrote(), "", "they may have more to say");
     }
     scene.pauses(1.0);
@@ -667,11 +680,8 @@ fn what_is_for_somebody_else_gets_no_answer() {
     let line = scene.line(1);
     scene.speaks(20);
     line.drafts("No mum, I am eating later.");
-    scene.thinks_about_after(1.0, "No mum, I am eating later.");
-    scene.until("nothing", |world| {
-        let is_quiet = |c: &Command| *c == Command::Status { state: "LISTENING".into(), detail: String::new() };
-        lock(&world.judged).len() == 1 && lock(&world.seen).last().is_some_and(is_quiet)
-    });
+    scene.pauses(1.0);
+    scene.knows(1, "Others");
     // What comes next stands for itself, and nobody believes that LightTravel has said something.
     scene.speaks(20);
     line.drafts("No mum, I am eating later. Show me the letter to Ana.");
@@ -755,6 +765,19 @@ fn what_is_hard_goes_to_one_that_takes_its_time() {
     let heard = lock(&scene.world.deep_heard).clone();
     assert!(heard.contains(&meanwhile), "it was there when the cow was drawn");
     assert_eq!(heard.iter().filter(|heard| *heard == "Screenshot").count(), 2, "one picture for each request");
+}
+
+#[test]
+fn a_question_gets_an_answer_and_no_thoughts() {
+    let thinks: Thinks = Box::new(|tell| {
+        tell(Said::Ponders("Checking what the user complains about".into()));
+        says("Two.")(tell)
+    });
+    let scene = Scene::new(settings(), vec![thinks]);
+    scene.types("how many mails are there?");
+    scene.until("the answer", |_| scene.wrote() == "Two.");
+    scene.until_state("READY");
+    assert_eq!(shown(&scene), [""]);
 }
 
 #[test]
@@ -1154,11 +1177,8 @@ fn other_ears_help_out_as_well() {
     scene.speaks(20);
     line.drafts("Hello, mum.");
     scene.pauses(1.5);
-    scene.until("both of them", |world| {
-        let is_quiet = |c: &Command| *c == Command::Status { state: "LISTENING".into(), detail: String::new() };
-        lock(&world.judged).len() == 2 && lock(&world.seen).last().is_some_and(is_quiet)
-    });
-    assert_eq!(scene.wrote(), "");
+    scene.knows(1, "Others");
+    assert_eq!((lock(&scene.world.judged).len(), scene.wrote().as_str()), (2, ""));
     // And nobody asks the first one again and again.
     scene.speaks(20);
     line.drafts("Hello, mum. Is it raining?");

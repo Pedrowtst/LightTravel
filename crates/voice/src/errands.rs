@@ -261,8 +261,8 @@ fn listen_beside(mut ears: Vec<Ears>, diary: &dyn Diary, remarks: &Receiver<Rema
                 let is_over = || request.is_stopped();
                 let whom = ask(&mut ears, |ears| Whom::of(&mut *ears.whom, &request.words, &is_over));
                 let whom = whom.unwrap_or(Whom::It); // better an answer too many than none
-                diary.record(&format!("  That was for: {whom:?}"));
                 judge(Judged::Whom(request, whom));
+                diary.record(&format!("  That was for: {whom:?}"));
             }
             Remark::Meanwhile(request, words) => {
                 let aside = ask(&mut ears, |ears| Aside::of(&mut *ears.aside, &request.words, &words));
