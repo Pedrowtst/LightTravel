@@ -196,6 +196,8 @@ fn a_model_reaches_its_goals_and_nothing_else() {
         [["act", {"steps": [{"do": "open", "target": "jspaint.app"}]}]],
         // A browser that is slow to start is not there yet when that ends.
         {"calls": [["act", {"steps": [{"do": "wait", "seconds": 1}, focus("Paint")]}]], "until": "of “Paint”"},
+        // And its page is not all there when its name is.
+        [["act", {"steps": [{"do": "wait", "seconds": 1.5}]}]],
         [["act", {"steps": house}]],
         "There is your house.",
         {"calls": [["act", {"steps": [focus("Fox")]}]], "until": "of “Fox"},
