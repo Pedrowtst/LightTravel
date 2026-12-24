@@ -264,6 +264,53 @@ fn at_the_bar(trial: &mut Trial, bar: &mut Bar, letter: Window) -> Done {
     Ok(())
 }
 
+/// Another AI app works with the person through the bar. They answer it there, and close the bar in the end.
+fn a_session(trial: &mut Trial, _: &str) -> Done {
+    let letter = Letter::open(None)?;
+    let mut app = App::open(trial.programs.command(CONNECTOR), "codex-mcp-client")?;
+    let done = in_a_session(trial, &mut app, letter.0);
+    let closed = app.close();
+    drop(letter);
+    sleep(BUSY);
+    done.and(closed)
+}
+
+fn in_a_session(trial: &mut Trial, app: &mut App, letter: Window) -> Done {
+    let is_in_the_bar = || front_window().is_some_and(Window::is_ours);
+    let field = || {
+        until("the field for what they want", PATIENCE, || {
+            let bars = top_windows().into_iter().filter(|window| window.is_ours());
+            bars.flat_map(controls_of).find(|control| control.name == "Tell ChatGPT what to do")
+        })
+    };
+    let person = trial.person.clone();
+    let writes = thread::spawn(move || -> Done<bool> {
+        field()?; // it comes when they have allowed this app to begin
+        let has_keyboard = soon(is_in_the_bar);
+        person.press(&[VK_H, VK_I, VK_RETURN]);
+        Ok(has_keyboard)
+    });
+    let said = app.call("listen", json!({"say": "What shall I do?"}))?;
+    let has_keyboard = writes.join().unwrap_or_else(|_| lost("The person has a fault."))?;
+    let arrives = said == "The person says: hi" && !app.picture.is_empty();
+    trial.check("in a session: the AI gets what the person writes in the bar, and a picture", arrives, &said);
+    trial.check("in a session: they can write as soon as they have allowed it", has_keyboard, in_front());
+    trial.check("in a session: the keyboard goes back", soon(|| front_window() == Some(letter)), in_front());
+
+    let person = trial.person.clone();
+    let closes = thread::spawn(move || -> Done {
+        person.click(field()?.area);
+        soon(is_in_the_bar);
+        person.press(&[VK_ESCAPE]);
+        Ok(())
+    });
+    let said = app.call("listen", json!({"say": "It is done."}))?;
+    closes.join().unwrap_or_else(|_| lost("The person has a fault."))?;
+    let ends = said.starts_with("The person has closed LightTravel's bar.");
+    trial.check("in a session: it is told that they have closed the bar", ends, &said);
+    Ok(())
+}
+
 fn notepad(trial: &mut Trial, _: &str) -> Done {
     let file = trial.papers.join("shopping list.txt");
     let said =
@@ -773,6 +820,7 @@ pub fn run(words: &[String]) -> Done<bool> {
 
     let mut parts: Vec<(&str, Part)> = vec![
         ("The bar", the_bar),
+        ("A session", a_session),
         ("Notepad", notepad),
         ("Settings", settings_app),
         ("Explorer", explorer),
