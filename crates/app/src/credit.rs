@@ -92,7 +92,7 @@ mod tests {
         let read = |name: &str| fs::read_to_string(root().join(name)).unwrap().replace("\r\n", "\n");
         let readme = read("README.md");
         assert!(readme[..900].contains(r#"Developed by <a href="https://github.com/Pedrowtst"><b>Pedro</b></a>"#));
-        assert!(readme.split("## Licence").nth(1).unwrap().contains("Lightsuit was developed by [Pedro]"));
+        assert!(readme.split("## Licence").nth(1).unwrap().contains("LightTravel was developed by [Pedro]"));
         assert!(read("NOTICE").starts_with(LINE));
         assert!(read("LICENSE")[..200].contains("Version 2.0, January 2004"));
         assert!(["'LICENSE'", "'NOTICE'"].iter().all(|name| read("tools/pack.ps1").contains(name)));

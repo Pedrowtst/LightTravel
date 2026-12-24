@@ -1,8 +1,8 @@
 The log of a real run on 22 December 2026. Calls are cut after 1,500 characters.
-The model was gemini-4-hydrogen, the goal "fox" in its arrangement 11. The film docs/learn.mp4 is drawn from it.
+The model was gemini-4-hydrogen, the goal "fox" in its arrangement 11.
 
-">" is what the AI wanted, "?" what the person would have been asked, and "<" what Lightsuit answered.
-Three faults of Lightsuit can be seen in it, and are repaired since then: the hint "It never looked", although this
+">" is what the AI wanted, "?" what the person would have been asked, and "<" what LightTravel answered.
+Three faults of LightTravel can be seen in it, and are repaired since then: the hint "It never looked", although this
 program had read the whole board, the sign << that its first version was refused for, and a card that names ":" as a key.
 
 --- fox 11: Play my fox game for me and win it. It is open in one of my tabs.

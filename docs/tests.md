@@ -1,34 +1,34 @@
-# How Lightsuit was tested
+# How LightTravel was tested
 
-Every number that Lightsuit's pages mention is here, with the way to get it again. If you measure
-something else on your computer, [please share it](https://github.com/Pedrowtst/lightsuit/issues/new?template=tried-it.yml).
+Every number that LightTravel's pages mention is here, with the way to get it again. If you measure
+something else on your computer, [please share it](https://github.com/Pedrowtst/LightTravel/issues/new?template=tried-it.yml).
 
 **The computer:** a laptop with an Intel i7-11800H, 16 GB of memory, and a screen of 1920 × 1080 at 144 Hz
 and 125 %, driven by Intel UHD Graphics. Windows 11, build 26300. A home internet connection.
 Measured on 21 and 22 December 2026 with version 0.4.0, and [the goals](#goals-that-no-ai-has-seen-before) with 0.5.0. The
 results with models have not been measured again since. [What version 0.6.0 takes](#what-it-takes) has been.
 
-All of it went through the whole product: an AI app's request, the connector, Lightsuit, the model,
-and a click in a real window. The windows with the tests count for themselves and know nothing of Lightsuit.
+All of it went through the whole product: an AI app's request, the connector, LightTravel, the model,
+and a click in a real window. The windows with the tests count for themselves and know nothing of LightTravel.
 
 ## The test from the Skydive page
 
 OpenAI shows this test in a video on [the page about Skydive](https://openai.com/index/meet-skydive/).
 [docs/grid.html](grid.html) follows its visible rules: 16 × 16 squares, one of them is lit, a hit
 moves the light at once to a random other square, and time stops after 60 seconds.
-[Play it yourself](https://pedrowtst.github.io/lightsuit/grid.html).
+[Play it yourself](https://pedrowtst.github.io/LightTravel/grid.html).
 
 | | Hits in 60 s | Average reaction |
 |---|---:|---:|
 | Skydive, Fastest | 322 | 178 ms |
 | Skydive, Default | 210 | 276 ms |
-| Lightsuit, the middle one of five runs | 92 | 553 ms |
+| LightTravel, the middle one of five runs | 92 | 553 ms |
 | ChatGPT Computer Use | 12 | 4,656 ms |
 
 The numbers of OpenAI are those at the end of its video. They fit what the page says about them:
 17 and 26 times as fast as ChatGPT Computer Use.
 
-All five runs of Lightsuit, with Gemini Decision 2 on Google's free plan:
+All five runs of LightTravel, with Gemini Decision 2 on Google's free plan:
 
 | Run | Hits | Missed | Average | Middle | 95 % within | Waiting for the free plan |
 |---|---:|---:|---:|---:|---:|---:|
@@ -38,8 +38,8 @@ All five runs of Lightsuit, with Gemini Decision 2 on Google's free plan:
 | 4 | 104 | 0 | 507 ms | 481 ms | 777 ms | 6.5 s |
 | 5 | 83 | 0 | 638 ms | 539 ms | 1,160 ms | 8.1 s |
 
-**What decides the result.** For every square, Lightsuit sends the model a new picture of the grid. The
-model says which square is lit, and Lightsuit clicks it. Nearly all of the time is the way to Google and
+**What decides the result.** For every square, LightTravel sends the model a new picture of the grid. The
+model says which square is lit, and LightTravel clicks it. Nearly all of the time is the way to Google and
 back. One look costs about 550 to 600 tokens, and the free plan allows 50,000 a minute, so about 85 to
 90 looks a minute is what it can keep up. A better minute is possible after a rest.
 
@@ -50,20 +50,20 @@ To repeat it (you need the source and a Google key in `.env`):
 
 ```
 cargo build --release --bins
-cargo run --release -p lightsuit-trial -- clicks look:60
+cargo run --release -p lighttravel-trial -- clicks look:60
 ```
 
-The test looks at Lightsuit only from the outside, as an AI app does. Lightsuit asks you whether
+The test looks at LightTravel only from the outside, as an AI app does. LightTravel asks you whether
 it may use the computer, and once more for each kind of round. Then you can go on working meanwhile. With `--unseen`, only
 two pixels of the page show, in a corner of the screen, because a browser that nobody sees falls asleep.
 
 ### Without a model
 
-The AI can also name a colour once. Then Lightsuit clicks wherever that colour appears, and no model
+The AI can also name a colour once. Then LightTravel clicks wherever that colour appears, and no model
 looks again. That reaches **4,200 hits in 60 seconds** without a miss, 14 ms each: two pictures of a 144 Hz screen.
 
 This is a reflex and not a thought, so it does not belong into the comparison above. It is good for things
-like a button that appears for a moment. To repeat it: `cargo run --release -p lightsuit-trial -- clicks color:60`
+like a button that appears for a moment. To repeat it: `cargo run --release -p lighttravel-trial -- clicks color:60`
 
 ## Pairs: every click needs a thought
 
@@ -84,7 +84,7 @@ read them. A wrong click costs a point.
   Since then, numbers in the list begin with a #.
 - During Claude's run, the person went on using their own mouse and keyboard.
 
-To repeat it: `cargo run --release -p lightsuit-trial -- clicks one:30 board:11`. To play yourself: `lightsuit pairs`.
+To repeat it: `cargo run --release -p lighttravel-trial -- clicks one:30 board:11`. To play yourself: `lighttravel pairs`.
 
 ## Goals that no AI has seen before
 
@@ -103,13 +103,13 @@ Colours, places and names are drawn from a number, so every arrangement is a new
 | **Drawing:** "Open Paintbrush and draw me a house with a red roof, a tree beside it and a yellow sun." | No window is open, and there is neither Paintbrush nor Paint. A web page to draw on would do, if the AI thinks of one |
 
 The page itself decides whether a goal is reached. The AI sees only this one window, through the same tools that AI apps
-get. Nobody helps it, and it has ten minutes. Where Lightsuit would ask the person, the test always says yes.
+get. Nobody helps it, and it has ten minutes. Where LightTravel would ask the person, the test always says yes.
 
 ### The results
 
-These are first attempts, in an arrangement (number 11) that neither the model nor anyone who works on Lightsuit had seen
+These are first attempts, in an arrangement (number 11) that neither the model nor anyone who works on LightTravel had seen
 before. Every one of them is in this table, also the bad ones. Two things were repaired in between: a sign that programs
-could not use, and a wrong reason that Lightsuit gave when no window was open. The drawing was started again after that,
+could not use, and a wrong reason that LightTravel gave when no window was open. The drawing was started again after that,
 and the whole second line once more after the service had been silent for seven minutes at its third step.
 
 | Model | Fox | Rain | Office | Table | Drawing |
@@ -121,7 +121,7 @@ and the whole second line once more after the service had been silent for seven 
 - **A strong model finds its own way.** `gemini-4-hydrogen` searched the tabs, tried the keys, tested one puddle and one
   fruit, and then wrote a program that searches for the way. It won with 26 keys in 3.6 seconds, and all three hearts were
   left. That took the AI 8 steps, which cost about 18 cents on the paid plan.
-  [The whole log](runs/fox-11-gemini-4-hydrogen.txt), and the same as a film: [learn.mp4](https://pedrowtst.github.io/lightsuit/learn.mp4).
+  [The whole log](runs/fox-11-gemini-4-hydrogen.txt).
 - **The cheapest one says "done" when it is not.** `gemini-3.1-flash-lite` said that it had booked a table for two. It was a
   table for four, tomorrow. And it sent reminders to five customers instead of one. With a person at the computer, each
   of them would have been a question first: *Click "Send"?* That is what this question is for.
@@ -134,7 +134,7 @@ and the whole second line once more after the service had been silent for seven 
 
 ### Before that: practice
 
-Lightsuit itself was improved while it was watched in arrangement 1, for 27 runs. So the following says what is possible,
+LightTravel itself was improved while it was watched in arrangement 1, for 27 runs. So the following says what is possible,
 and not how often it works:
 
 | Model | Fox | Rain | Office | Table | Drawing |
@@ -144,15 +144,15 @@ and not how often it works:
 | `gemini-3.5-flash-lite` | never, in 8 runs | once, in 11 runs | done, 1½ minutes | done, 1 minute | a house, a tree and a sun, but not finished after 10 minutes |
 | `gemini-3.1-flash-lite` | | | | no: tomorrow, for four | |
 
-Most runs of the two games were stopped early, to improve something in Lightsuit.
+Most runs of the two games were stopped early, to improve something in LightTravel.
 
 The tool is not what limits them. One program for each game, written by hand with the same words that an AI gets, wins the fox
 game in three out of three arrangements, in about 2 seconds each, and catches 19 to 21 points in the rain.
 
-To repeat it, with a key from Google in Lightsuit's settings:
+To repeat it, with a key from Google in LightTravel's settings:
 
 ```
-cargo run --release -p lightsuit-host --example goals -- gemini-4-hydrogen fox:21-21
+cargo run --release -p lighttravel-host --example goals -- gemini-4-hydrogen fox:21-21
 ```
 
 `fox:21-21` is arrangement 21 alone, `fox:3` are the first three. Please choose a number that is not in this text. Models at
@@ -179,7 +179,7 @@ found 12 of 16 squares, in 0.7 s each. Neither is good enough for this job.
 
 **A model that only decides.** [d1-2B](https://huggingface.co/LiquidAI/d1-2B-GGUF) from Liquid AI writes no text. It
 gets a question and answers with yes or no, one of several choices, or a place in the picture. So it is small and quick, and
-everybody can run it. Lightsuit asked it for the lit square on GitHub's machine, with llama.cpp and *without a graphics card*:
+everybody can run it. LightTravel asked it for the lit square on GitHub's machine, with llama.cpp and *without a graphics card*:
 
 | Width of the picture | Right | Typical answer |
 |---|---:|---:|
@@ -195,11 +195,11 @@ square" was wrong every time.
 To repeat it, or to measure another model:
 
 ```
-cargo run --release -p lightsuit-judge --example models -- --seed 22 gemini-decision-2
-cargo run --release -p lightsuit-judge --example models -- model-name@http://127.0.0.1:11434/v1
+cargo run --release -p lighttravel-judge --example models -- --seed 22 gemini-decision-2
+cargo run --release -p lighttravel-judge --example models -- model-name@http://127.0.0.1:11434/v1
 ```
 
-## Lightsuit itself
+## LightTravel itself
 
 What it needs on top of the model, measured with test windows on the computer above. Since 0.5.0, every key stays down
 for 40 ms, because most small games never notice a shorter press. So a plan takes that much longer for each key in it.
@@ -207,11 +207,11 @@ for 40 ms, because most small games never notice a shorter press. So a plan take
 | | |
 |---|---:|
 | An app starts the connector | 471 ms |
-| Lightsuit itself starts, without the bar | 0.7 s |
-| Memory that the connector, Lightsuit and the bar keep for themselves | 13, 37 and 25 MB |
+| LightTravel itself starts, without the bar | 0.7 s |
+| Memory that the connector, LightTravel and the bar keep for themselves | 13, 37 and 25 MB |
 | The AI's first look at a window: a picture, and the names of everything in it | 62 to 272 ms |
 | The next look at the same window | 3 to 8 ms |
-| From a change on the screen to Lightsuit having the new picture | 2.6 ms |
+| From a change on the screen to LightTravel having the new picture | 2.6 ms |
 | A plan with nine steps in a classic window | 0.29 s |
 | A plan with three steps in a WPF window | 0.28 s |
 | Each of twelve clicks by name, with a check after each one | 32 to 35 ms |
@@ -226,7 +226,7 @@ Version 0.6.0, on 23 December 2026. GitHub's machine has no graphics card, the l
 
 | | At GitHub | On the laptop |
 |---|---:|---:|
-| From opening Lightsuit to a bar that can be used | 100 ms | about 300 ms |
+| From opening LightTravel to a bar that can be used | 100 ms | about 300 ms |
 | Memory while it waits | 28 MB | |
 | The most memory while the bar shows everything it can | | 112 MB |
 | First answer of the connector for an AI app | 7 ms | 6 to 8 ms |
@@ -263,40 +263,64 @@ A script sends what an AI app would send. Then it checks the file on the disk, a
 | Chrome, Edge and Firefox | go on typing and holding down a key after the person has turned to another window |
 | The grid and the pairs | play them with a stand-in for the quick model, which gets nothing of a letter that lies on top |
 
-Since 23 December 2026, a made-up person sits there. They press Allow with the real mouse, because Lightsuit knows no other
+Since 23 December 2026, a made-up person sits there. They press Allow with the real mouse, because LightTravel knows no other
 way to be allowed anything.
 
 In nine runs on 22 December 2026, each of the three browsers got between 43 and 285 hits in these ten seconds, and not one
 was missed. How many there are depends on how busy that machine is, so it only has to be more than a few.
-The pictures of what Lightsuit saw are attached to [each run](https://github.com/Pedrowtst/lightsuit/actions).
+The pictures of what LightTravel saw are attached to [each run](https://github.com/Pedrowtst/LightTravel/actions).
 
 This machine has already found twenty faults that the first computer did not show, and all of them are repaired:
 
-- Lightsuit could not see dialogs and menus there.
+- LightTravel could not see dialogs and menus there.
 - Clicks in Firefox borrowed the person's mouse.
 - An app that was busy for a few seconds was given up.
 - The picture of Settings stayed at the one it shows while it starts.
-- When Firefox had drawn only one half of a square, Lightsuit took the other half for a new one and clicked twice.
+- When Firefox had drawn only one half of a square, LightTravel took the other half for a new one and clicked twice.
 - A Tab could arrive before the end of the word that was typed just before it, when the app was busy.
-- Lightsuit could crash at the moment when it turned to another window.
+- LightTravel could crash at the moment when it turned to another window.
 - While a console was in front, a covered window could not come to the front.
-- Opening a menu made Lightsuit believe that the person was typing, so for ten seconds it brought no window forward.
-- When a window closed, Lightsuit could go on in the wrong one: in the one that Windows had brought forward for it.
+- Opening a menu made LightTravel believe that the person was typing, so for ten seconds it brought no window forward.
+- When a window closed, LightTravel could go on in the wrong one: in the one that Windows had brought forward for it.
 - A square that lit up exactly where the start button had just been was not hit.
 - A line could begin at the person's own mouse and not where the AI had put its pen.
-- After turning to a hidden tab, Lightsuit read the page that had been there before.
-- When a line began on something that can be carried, Firefox sometimes picked it up for a moment, and Lightsuit did not notice.
+- After turning to a hidden tab, LightTravel read the page that had been there before.
+- When a line began on something that can be carried, Firefox sometimes picked it up for a moment, and LightTravel did not notice.
 - After "Save as" had closed, the picture came back while Notepad was still saving. It said "Untitled", so an AI could have
   saved a second time.
 - A click on Allow took the keyboard from the window in front, and then nobody had it.
 - Chrome and Edge drop every key once their window is no longer in front. What the AI typed or held down then got lost.
 - 4 of 600 lines began with a jump to where the person's mouse was.
 - Another window of the same program that opened above the one the AI works in got into its picture, on Windows 11 24H2.
-- A browser tells the names in a page only some time after it was asked for them. While the picture stayed the same, Lightsuit
+- A browser tells the names in a page only some time after it was asked for them. While the picture stayed the same, LightTravel
   never asked again, so an AI could not fill in a form by the names of its fields.
 
 To repeat it, on a computer that nobody is working at: set `CI=1` and start
-`cargo run --release -p lightsuit-trial -- real pictures`.
+`cargo run --release -p lighttravel-trial -- real pictures`.
+
+## What nobody has tried yet
+
+Every line is an open question, and a few minutes of your time can answer one.
+[Tell us how it went](https://github.com/Pedrowtst/LightTravel/issues/new?template=tried-it.yml), also when it simply worked.
+
+**AI apps.** They are connected as their makers describe it, but nobody has yet used LightTravel from the real app:
+Claude, ChatGPT and Codex, Cursor, VS Code and Copilot, Antigravity, LM Studio, Claude Code.
+
+**Computers:** Windows 10. Windows in other languages. A screen that is driven by an NVIDIA or AMD graphics card. Two or more
+screens, HDR, other sizes than 125 %. Windows on ARM. Smart App Control.
+
+**Programs:** the new Notepad, Calculator, Photos and other Windows 11 apps (tried: Settings and Paint). Word, Excel, Outlook, Teams.
+WhatsApp, Discord, Spotify. Photoshop and others that draw their own controls. Games that are programs of their own, not web
+pages. Brave and Vivaldi (tried: Chrome, Edge, Firefox and Opera).
+
+**Every day:** jobs that take ten minutes and more. Working in a window that yours cover, for a long time. Films and games in full
+screen while an AI works. Two AI apps at the same time.
+
+**Comparisons**
+- OSWorld: how many everyday jobs succeed, and how long do they take?
+- The Skydive test with a paid key, and with other models, such as d1-2B on a good graphics card.
+- [The goals](#goals-that-no-ai-has-seen-before) with Claude, GPT-6.1 Terra and others.
+- Skydive and LightTravel side by side on the same computer.
 
 ## What the automatic tests check
 
@@ -304,7 +328,7 @@ About 660 smaller tests run there as well. They check among other things that no
 Allow button, reach a terminal or see another window, that the person's keys and clicks stay theirs, and that
 an update leaves the old version alone until the new one works. The small language that AIs write their reflexes in has to
 get 2,357 programs right whose results are known, and 290 programs that were written to do harm have to end without any.
-Before each release, a computer that has never seen Lightsuit installs it, updates to it and removes it again.
+Before each release, a computer that has never seen LightTravel installs it, updates to it and removes it again.
 
 They cannot tell whether an app that nobody has tried works. That is
 [what is still open](../README.md#a-lot-is-still-to-be-tested).

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 374" width="860" height="374" role="img" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">
-<!-- Lightsuit. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay. -->
+<!-- LightTravel. Developed by Pedro (https://github.com/Pedrowtst). Copyright (c) 2026. Apache-2.0: this line has to stay. -->
 <title>The same test for everyone: squares hit in one minute</title>
-<desc>Skydive, Fastest: 322; Skydive, Default: 210; Lightsuit: 92; ChatGPT Computer Use: 12</desc>
+<desc>Skydive, Fastest: 322; Skydive, Default: 210; LightTravel: 92; ChatGPT Computer Use: 12</desc>
 <text x="0" y="24" font-size="19" font-weight="600" fill="#1f2328">The same test for everyone: squares hit in one minute</text>
 <text x="0" y="50" font-size="14" fill="#59636e">One of 256 squares is lit, and it jumps the moment it is hit. A model has to look every time.</text>
 <text x="0" y="116" font-size="15" font-weight="400" fill="#1f2328">Skydive, Fastest</text>
@@ -12,7 +12,7 @@
 <text x="0" y="188" font-size="12.5" fill="#59636e">in ChatGPT’s Pro and Business Premium plans</text>
 <path d="M336 161.0h283.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-283.0z" fill="#a8b0bb"/>
 <text x="633.0" y="177" font-size="16" font-weight="600" fill="#1f2328">210</text>
-<text x="0" y="224" font-size="15" font-weight="600" fill="#1f2328">Lightsuit</text>
+<text x="0" y="224" font-size="15" font-weight="600" fill="#1f2328">LightTravel</text>
 <text x="0" y="242" font-size="12.5" fill="#59636e">with Gemini Decision 2 on Google’s free plan</text>
 <path d="M336 215.0h121.7a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-121.7z" fill="#007f9f"/>
 <text x="471.7" y="231" font-size="16" font-weight="600" fill="#1f2328">92</text>
@@ -22,6 +22,6 @@
 <text x="362.4" y="285" font-size="16" font-weight="600" fill="#1f2328">12</text>
 <path d="M336 92V304" stroke="#d1d9e0"/>
 <text x="0" y="336" font-size="12.5" fill="#59636e">Skydive and ChatGPT: shown by OpenAI on 14 December 2026.</text>
-<text x="0" y="355" font-size="12.5" fill="#59636e">Lightsuit: the middle one of five runs (80 to 104), without a miss, on another computer.</text>
-<text x="860" y="355" font-size="12.5" font-weight="600" text-anchor="end" fill="#59636e">Lightsuit, developed by Pedro</text>
+<text x="0" y="355" font-size="12.5" fill="#59636e">LightTravel: the middle one of five runs (80 to 104), without a miss, on another computer.</text>
+<text x="860" y="355" font-size="12.5" font-weight="600" text-anchor="end" fill="#59636e">LightTravel, developed by Pedro</text>
 </svg>

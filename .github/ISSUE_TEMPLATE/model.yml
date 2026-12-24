@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you! [How to measure one](https://github.com/Pedrowtst/lightsuit/blob/main/CONTRIBUTING.md#measure-a-model)
+        Thank you! [How to measure one](https://github.com/Pedrowtst/LightTravel/blob/main/CONTRIBUTING.md#measure-a-model)
   - type: textarea
     id: result
     attributes:
