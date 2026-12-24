@@ -16,7 +16,7 @@ use lighttravel_policy::STOP_WORDS;
 use serde_json::{Value, json};
 
 use crate::asked::{Done, No, halt, text};
-use crate::desk::{Desk, Session, Ticket};
+use crate::desk::{CLOSED, Desk, Session, Ticket};
 use crate::locked;
 use crate::seeing::say;
 
@@ -184,7 +184,7 @@ impl Desk {
             Heard::Another => return Ok(vec![say(ANOTHER)]), // its name is on the bar now
             Heard::Over(is_unheard) => {
                 self.unheard(session, is_unheard);
-                halt(self.why())
+                halt(format!("{CLOSED} End your turn now, and call nothing else."))
             }
         };
         self.nobody_listens();

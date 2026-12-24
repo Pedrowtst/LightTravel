@@ -31,7 +31,7 @@ use crate::seeing::{View, say};
 use crate::{Audit, Halt, locked};
 
 const HARDLY: f64 = 0.3; // with less than this of the AI's window in sight, the person can ask to see it
-const CLOSED: &str = "The person closed LightTravel.";
+pub const CLOSED: &str = "The person closed LightTravel.";
 
 /// How long things may take, in seconds.
 #[derive(Clone, Copy)]
