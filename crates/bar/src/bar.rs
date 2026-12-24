@@ -26,8 +26,6 @@ pub const EDGE: i32 = TOP + SYMBOL - 5; // where the glass begins. The symbol si
 pub const BAR: i32 = 44; // how high the glass is with a field to write into,
 pub const PILL: i32 = 32; // and as a label with only a few words
 pub const LABEL: Font = Font::Text(14);
-const SAID: usize = 42; // letters of what somebody says, as many as fit into it
-const GROWS: i32 = 80; // so much wider a label gets at once while they speak. With every letter, it would tremble
 pub const CARD: i32 = 400; // a card: its width, and where its words start
 pub const WORDS: i32 = 26;
 pub const ROW: i32 = 38; // one app in the list
@@ -236,9 +234,8 @@ pub struct Bar {
     apps_note: String,
     asked: Vec<bool>, // for each app, whether its button waits for an answer
 
-    /// What LightTravel's own assistant does or thinks about right now, in a few words, or what it hears.
+    /// What LightTravel's own assistant does or thinks about right now, in a few words.
     about: String,
-    is_said: bool, // by the person, right now
     pub view: View,
     pub place: (i32, i32), // of its stage, a part of the screen that is wider than any bar
     pub bar: Rect,         // and where the bar is in there
@@ -293,7 +290,6 @@ impl Bar {
             apps_note: String::new(),
             asked: vec![],
             about: String::new(),
-            is_said: false,
             view: View::Hidden,
             place: (screen.center().0 - STAGE_WIDTH / 2, screen.y),
             bar: Rect::default(),
@@ -624,9 +620,7 @@ impl Bar {
             _ if self.drive.hidden => SHOW + 5,
             _ => 0,
         };
-        let words = self.fonts.advance(self.name(), LABEL).min(320);
-        let words = if self.is_said { (words + GROWS - 1) / GROWS * GROWS } else { words };
-        let w = words + 55 + more;
+        let w = self.fonts.advance(self.name(), LABEL).min(320) + 55 + more;
         Rect::new((STAGE_WIDTH - w) / 2, EDGE, w, PILL)
     }
 
@@ -1238,8 +1232,7 @@ impl Bar {
     pub fn set_status(&mut self, state: &str, detail: &str) {
         self.busy = matches!(state, "ACTING" | "SPEAKING" | "APPROVAL" | "THINKING");
         self.speaks = state == "SPEAKING";
-        self.about = if matches!(state, "ACTING" | "LISTENING") { end_of(detail) } else { String::new() };
-        self.is_said = state == "LISTENING" && !self.about.is_empty();
+        self.about = if state == "ACTING" { detail.to_owned() } else { String::new() };
         self.dress();
         if state == "ERROR" {
             self.trouble = if detail.is_empty() { "LightTravel lost its connection" } else { detail }.to_owned();
@@ -1328,16 +1321,6 @@ impl Bar {
     pub fn fading(&self) -> bool {
         self.view != View::Hidden && self.now - self.fade_from <= FADE
     }
-}
-
-/// The last words of what somebody says, because those are the newest ones. A title is shorter, so all of it stays.
-fn end_of(words: &str) -> String {
-    let words = words.trim();
-    let Some(cut) = words.chars().count().checked_sub(SAID + 1) else { return words.to_owned() };
-    let end: String = words.chars().skip(cut).collect();
-    // Never with half a word, unless there is only one.
-    let end = end.split_once(char::is_whitespace).map_or(&*end, |(_, whole)| whole);
-    format!("…{}", end.trim_start())
 }
 
 pub fn step_text(step: &str) -> String {

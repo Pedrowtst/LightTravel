@@ -33,7 +33,7 @@ use crate::live::{self, from_base64};
 use crate::sound::{Ear, OpensSound, Silence, Sound};
 use crate::speech::{BLOCK_S, Heard, LISTENS, Speech, TALKS, is_unfinished, is_whole};
 use crate::turn::{
-    ANSWERS, ASKS, FADES, LOOKS, NO_WORD, PASSES_ON, REMARKS, SLOW, Turn, WRITES, is_enough, is_the_same, patience,
+    ANSWERS, ASKS, LOOKS, NO_WORD, PASSES_ON, REMARKS, SLOW, Turn, WRITES, is_enough, is_the_same, patience,
 };
 
 const CONNECT_S: f64 = 12.0;
@@ -162,9 +162,8 @@ pub struct Agent {
     silence: Silence,
     /// When it has asked them something, in seconds of sound.
     asked: f64,
-    /// How loud the bar thinks that somebody speaks, and what they say.
+    /// How loud the bar thinks that somebody speaks.
     level: f64,
-    hearing: String,
     speaks: bool,
 
     phase: Phase,
@@ -252,7 +251,6 @@ impl Agent {
             silence: Silence::default(),
             asked: f64::NEG_INFINITY,
             level: 0.0,
-            hearing: String::new(),
             speaks: false,
             phase: Phase::Nothing,
             lines: 0,
@@ -343,35 +341,16 @@ impl Agent {
     }
 
     /// What it is doing right now, for the bar.
-    fn show_state(&mut self) {
+    fn show_state(&self) {
         self.aloud.store(self.talks_now(), SeqCst);
-        self.hearing = self.their_words();
         let work = self.work.as_ref().filter(|work| work.heard.as_ref().is_none_or(Said::is_shown));
-        let hearing = self.hearing.as_str();
         let (state, about) = match work {
             _ if self.speaks => ("SPEAKING", ""),
-            Some(work) if hearing.is_empty() => ("ACTING", work.about()),
-            Some(_) => ("ACTING", hearing),
-            None if self.hears => ("LISTENING", hearing),
+            Some(work) => ("ACTING", work.about()),
+            None if self.hears => ("LISTENING", ""),
             None => ("READY", ""),
         };
         self.around.status(state, about);
-    }
-
-    /// What somebody says right now, as far as it is written down and nothing has come of it.
-    fn their_words(&self) -> String {
-        match self.settings.talks {
-            _ if !self.hears || self.clock - self.turn.changed > FADES => String::new(),
-            true => self.words.trim().to_owned(),
-            false => self.turn.fresh(),
-        }
-    }
-
-    /// The words stand in the bar while they are said. So everybody sees that they are heard, and how well.
-    fn show_words(&mut self) {
-        if self.hearing != self.their_words() {
-            self.show_state();
-        }
     }
 
     // --- what the person does ---------------------------------------------------------------
@@ -573,7 +552,6 @@ impl Agent {
         if !self.settings.talks {
             self.weigh();
         }
-        self.show_words();
     }
 
     fn show_level(&mut self, level: f64) {
@@ -992,7 +970,6 @@ impl Agent {
             self.understood();
         }
         self.weigh();
-        self.show_words();
         self.may_leave();
     }
 
@@ -1014,8 +991,6 @@ impl Agent {
         let heard = content.input_transcription.text;
         if !heard.is_empty() {
             self.words += &heard;
-            self.turn.changed = self.clock;
-            self.show_words();
             self.speech.is_pending(is_unfinished(&self.words));
             if STOP_WORDS.contains(&norm(&self.words).as_str()) {
                 self.understood();

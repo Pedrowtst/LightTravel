@@ -181,22 +181,15 @@ fn it_says_what_it_thinks_about() {
 }
 
 #[test]
-fn it_shows_what_it_hears() {
+fn nobody_reads_their_own_words_in_the_bar() {
     let mut p = Person::new(true);
     p.bar.set_mic(true);
-    p.bar.set_status("LISTENING", "");
-    assert_eq!((p.bar.view, p.bar.name()), (View::Voice, "Listening"));
-    p.bar.set_status("LISTENING", "Good night");
-    assert_eq!(p.bar.name(), "Good night");
-    let wide = p.bar.label().w;
-    p.bar.set_status("LISTENING", "Good night.");
-    assert_eq!(p.bar.label().w, wide, "it does not tremble with every letter");
-    // Of a long sentence, the newest words.
-    p.bar.set_status("LISTENING", "Open the letter to Ana and write that I would love to come on Friday");
-    assert_eq!(p.bar.name(), "…write that I would love to come on Friday");
-    assert!(p.bar.label().w > wide && p.bar.label().w <= 400);
-    p.bar.set_status("LISTENING", "");
-    assert_eq!(p.bar.name(), "Listening");
+    for words in ["", "Good night"] {
+        p.bar.set_status("LISTENING", words);
+        assert_eq!((p.bar.view, p.bar.name()), (View::Voice, "Listening"));
+    }
+    p.bar.set_status("ACTING", "Draw a cow");
+    assert_eq!(p.bar.name(), "Draw a cow", "but what it does");
 }
 
 #[test]

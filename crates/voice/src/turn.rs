@@ -22,7 +22,6 @@ pub const SLOW: f64 = 2.0; // the bar shows that it works, although nothing has 
 pub const REMARKS: f64 = 3.0; // it says something to a mere remark. Whoever tells what they think has more to tell
 pub const ASKS: f64 = 3.5; // it asks for the rest of half a sentence
 pub const ANSWERS: f64 = 20.0; // what they say is no answer to a question of LightTravel any more
-pub const FADES: f64 = 6.0; // the bar does not show their words any more
 pub const PASSES_ON: f64 = 1.5; // an AI app gets it. That one cannot think ahead, and each time costs a little of their plan
 /// With so many without a new word, it is only music or a noise.
 pub const NO_WORD: f64 = 1.5;

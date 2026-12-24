@@ -181,6 +181,10 @@ impl Mind for Model {
         };
         thinks.unwrap_or_else(|| says("?"))(tell)
     }
+    fn begins(&mut self) {}
+    fn undo(&mut self) {
+        self.0.does(format!("{} takes it back", self.name()));
+    }
     fn tidy(&mut self) {}
     fn forget(&mut self) {}
     fn remembers(&self) -> bool {
@@ -554,6 +558,7 @@ fn whoever_pauses_in_a_sentence_is_not_interrupted() {
     scene.pauses(1.0);
     let did = scene.did_until("finish true");
     assert!(did.contains(&"click Both".to_owned()) && !did.contains(&"click Circle".to_owned()), "{did:?}");
+    assert!(did.contains(&"made-up takes it back".to_owned()), "it has never said what nobody has seen: {did:?}");
     assert_eq!(scene.wrote(), "");
     // What was done does not come again, and what comes after it does.
     scene.speaks(20);
@@ -571,12 +576,12 @@ fn whoever_says_good_night_gets_an_answer() {
     let scene = heard(settings(), vec![says("Good night!")]);
     scene.speaks(20);
     scene.line(1).drafts("Good night.");
-    let hears = |words: &str| Command::Status { state: "LISTENING".into(), detail: words.into() };
-    scene.until("their words in the bar", |world| lock(&world.seen).contains(&hears("Good night.")));
     scene.pauses(1.5);
     scene.until("the answer", |_| scene.wrote() == "Good night!");
     assert_eq!(*lock(&scene.world.judged), ["They say: “Good night.”"]);
-    scene.until("only that it listens", |world| lock(&world.seen).last() == Some(&hears("")));
+    scene.until_state("LISTENING");
+    let is_theirs = |c: &Command| matches!(c, Command::Status { detail, .. } if detail.contains("night"));
+    assert!(!lock(&scene.world.seen).iter().any(is_theirs), "their words stand nowhere in the bar");
 }
 
 #[test]
