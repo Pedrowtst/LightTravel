@@ -142,6 +142,8 @@ The typical time is the middle one. Together the runs cost 2.32 dollars.
 - **What went wrong:** in arrangement 17 of the rain, its program ended five seconds before the round did. It had taken the
   words "Play again" on the button for the end of the game, and it finished without a look at the points.
   [The whole log](runs/rain-17-claude-sonnet-5-6.txt). Since then, LightTravel tells every AI after a program what still moves by itself.
+  As a check, the rain then got ten more new arrangements (22 to 31), also written down before: it reached all ten,
+  typically in 1:50 min.
 - **It asked 53 times whether it may act by itself**, once before each program in the two games. It has stopped doing that:
   whoever asks LightTravel for a game has said yes with that. It still asks when such a program can press a key that sends or
   deletes something, and the programs of AI apps still need your yes.
