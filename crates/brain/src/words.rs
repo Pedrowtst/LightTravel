@@ -81,7 +81,7 @@ pub fn replies(has_better: bool) -> Vec<Value> {
     let about = "What this is about, in 2 to 4 words of the person's language, such as \"Draw a cow\".";
     let deeper = json!({
         "name": DEEPER,
-        "description": "Hands the request to your slower and far more capable self, which sees the same screen and does all of it. Call it at once, before any step, whenever the result needs skill, judgement or several decisions: to draw or design something, to write a text in your own words, to compare, explain, translate or summarize, to plan, to play, to find out why something does not work, for a task with many parts, and whenever they are not happy with what was done. You yourself are for what a few clicks, keys or words that you are sure of settle.",
+        "description": "Hands the request to your slower and far more capable self, which sees the same screen and does all of it. Call it at once, before any step, whenever the result needs skill, judgement or several decisions: to draw or design something, to write a text in your own words, even a short one, to compare, explain, translate or summarize, to plan, to play, to find out why something does not work, for a task with many parts, and whenever they are not happy with what was done. You yourself are for what a few clicks, keys or words that you are sure of settle.",
         "inputSchema": {"type": "object", "properties": {"about": {"type": "string", "description": about}}, "required": ["about"]},
     });
     let others = [

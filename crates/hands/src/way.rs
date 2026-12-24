@@ -6,7 +6,7 @@ use crate::Step;
 const PICTURE_S: f64 = 0.017; // most apps take in one place of the mouse for each picture they draw
 const LINE_PX: f64 = 30.0; // between two places on a straight way,
 const CURVE_PX: f64 = 9.0; // and on a curve
-const BESIDE_PX: f64 = 0.6; // so far a piece of a finished line may lie beside it, which nobody can see
+const BESIDE_PX: f64 = 0.35; // so far a piece of a finished line may lie beside it. With 0.6, eyes had corners
 
 /// A way along a finished line, which is made of many short pieces. As fast as it stays round: its places lie far apart on a
 /// large arc, and close together on a small one.

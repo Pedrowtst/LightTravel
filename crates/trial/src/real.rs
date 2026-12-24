@@ -428,7 +428,7 @@ fn paint(trial: &mut Trial, _: &str) -> Done {
     let after = Picture::read(&trial.app.picture)?;
     let is_orange =
         |x: usize, y: usize| is_like(after.rows().nth(y).map_or([0; 3], |row| row[x]), [0xFF, 0x7F, 0x27], 30);
-    let inside = [(495, 210), (430, 260), (560, 300), (415, 165), (575, 165)].iter().all(|(x, y)| is_orange(*x, *y));
+    let inside = [(495, 210), (415, 270), (560, 300), (415, 165), (575, 165)].iter().all(|(x, y)| is_orange(*x, *y));
     let outside = [(300, 200), (495, 170), (700, 300), (495, 380)].iter().any(|(x, y)| is_orange(*x, *y));
     trial.check("it draws a cat in Paint, and the colour stays in its head", inside && !outside, said);
     trial.act("paint closed", json!([{"do": "press", "keys": "alt+f4"}, {"do": "wait", "seconds": 1}]))?;
