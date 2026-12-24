@@ -86,6 +86,7 @@ impl Trial {
     fn act(&mut self, name: &str, steps: Value) -> Done<String> {
         let said = self.app.call("act", json!({"steps": steps}))?;
         self.keep(name)?;
+        fs::write(self.folder.join(format!("{name}.txt")), &said)?;
         Ok(said)
     }
 
@@ -416,9 +417,10 @@ fn paint(trial: &mut Trial, _: &str) -> Done {
     let said = trial.act(
         "paint cat",
         json!([
+            {"do": "click", "target": "Brushes"}, // to select everything has changed the tool
             {"do": "draw", "svg": CAT},
             {"do": "click", "target": "Fill with color"},
-            {"do": "click", "target": "Orange"},
+            {"do": "click", "x": 717, "y": 59}, // orange, which has no name there
             {"do": "click", "x": 495, "y": 230},
             {"do": "wait", "seconds": 0.5},
         ]),
