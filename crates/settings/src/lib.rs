@@ -35,6 +35,10 @@ pub struct Settings {
     pub talk_model: String,
     /// How long it thinks before it does something: minimal, low, medium or high.
     pub thinking: String,
+    /// What thinks about requests that are too hard for a glance, and for how long: low, medium, high, or off for never. Without
+    /// a name, it is the same model.
+    pub deep_model: String,
+    pub deep_thinking: String,
     /// Decides fast while a reflex runs. With an address, any OpenAI-style model works.
     pub quick_model: String,
     pub quick_url: String,
@@ -145,6 +149,8 @@ impl Settings {
             ears_model: filled("EARS_MODEL", "gemini-transcribe-live-1"),
             talk_model: filled("TALK_MODEL", "gemini-live-1"),
             thinking: word("THINKING_LEVEL", "minimal").to_lowercase(),
+            deep_model: word("DEEP_MODEL", ""),
+            deep_thinking: filled("DEEP_THINKING", "high").to_lowercase(),
             quick_model: filled("QUICK_MODEL", "gemini-decision-2"),
             quick_url: word("QUICK_URL", ""),
             quick_key: word("QUICK_KEY", ""),
@@ -193,6 +199,14 @@ mod tests {
         let settings = Settings::read("", outside);
         let said = (&*settings.voice, &*settings.ears_model, &*settings.quick_model);
         assert_eq!(said, ("New", "old-ears", "old-quick"));
+    }
+
+    #[test]
+    fn an_old_setting_does_not_keep_it_from_thinking() {
+        let settings = Settings::read("NOCA_LIVE_THINKING_LEVEL=minimal\n", |_| None);
+        assert_eq!((&*settings.thinking, &*settings.deep_thinking, &*settings.deep_model), ("minimal", "high", ""));
+        let settings = Settings::read("LIGHTTRAVEL_DEEP_THINKING=Off\nLIGHTTRAVEL_DEEP_MODEL=claude-sonnet-5-6", |_| None);
+        assert_eq!((&*settings.deep_thinking, &*settings.deep_model), ("off", "claude-sonnet-5-6"));
     }
 
     #[test]
