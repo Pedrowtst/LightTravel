@@ -38,9 +38,7 @@ impl Aside {
 
     /// The only things that this mind can call.
     pub fn tools() -> Value {
-        let tool = |(name, _, words): &(&str, Aside, &str)| {
-            json!({"name": name, "description": words, "inputSchema": {"type": "object", "properties": {}}})
-        };
+        let tool = |(name, _, words): &(&str, Aside, &str)| json!({"name": name, "description": words, "inputSchema": {"type": "object", "properties": {}}});
         KINDS.iter().map(tool).collect()
     }
 

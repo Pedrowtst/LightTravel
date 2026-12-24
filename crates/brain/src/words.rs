@@ -76,7 +76,8 @@ const TAKES_TIME: &str = "\n\n\
 /// has_better: it can hand over what is too hard for it. With 25 such requests, it did so each time.
 pub fn replies(has_better: bool) -> Vec<Value> {
     let nothing = json!({"type": "object", "properties": {}});
-    let text = "One to three short plain sentences in their language, the useful fact first, no formatting.";
+    let text =
+        "One to three short plain sentences in the language of their last words, the useful fact first, no formatting.";
     let about = "What this is about, in 2 to 4 words of the person's language, such as \"Draw a cow\".";
     let deeper = json!({
         "name": DEEPER,
@@ -123,7 +124,8 @@ mod tests {
 
     #[test]
     fn the_drawing_to_learn_from_makes_sense() {
-        let acts: Vec<_> = TAKES_TIME.lines().filter(|line| line.starts_with("The ") && line.contains("\"do\"")).collect();
+        let acts: Vec<_> =
+            TAKES_TIME.lines().filter(|line| line.starts_with("The ") && line.contains("\"do\"")).collect();
         let steps = acts.iter().flat_map(|line| {
             let steps = line.split_once(": ").expect("its number stands before").1;
             serde_json::from_str::<Vec<Value>>(&format!("[{steps}]")).expect("a model writes the same")

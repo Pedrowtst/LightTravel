@@ -626,7 +626,8 @@ fn what_is_hard_goes_to_one_that_takes_its_time() {
     }));
     scene.types("draw a cow");
     let did = scene.did_until("finish true");
-    let all = ["wants \"draw a cow\"", "look", "title Draw a cow", "title Cow", "click Brush", "click Black", "finish true"];
+    let all =
+        ["wants \"draw a cow\"", "look", "title Draw a cow", "title Cow", "click Brush", "click Black", "finish true"];
     assert_eq!(did, all, "one look is enough for both");
     assert_eq!(*lock(&scene.world.deep_heard), ["Screenshot", "draw a cow", "Finished."]);
     scene.until_state("READY");
@@ -683,9 +684,14 @@ fn a_remark_does_not_stop_its_hand() {
     let did = scene.did_until("finish true");
     let at = |what: &str| did.iter().position(|did| did == what).unwrap_or_else(|| panic!("{what}: {did:?}"));
     assert!(at("click 59") < at("click Sun"), "first what it was at, and then the rest");
-    assert!(did.contains(&"wants more \"And then add a sun.\"".to_owned()) && !did.iter().any(|did| did.contains("Wow")));
+    assert!(
+        did.contains(&"wants more \"And then add a sun.\"".to_owned()) && !did.iter().any(|did| did.contains("Wow"))
+    );
     let overheard = lock(&scene.world.overheard).join("\n");
-    assert!(overheard.contains("They have asked: “Write a book.”\nMeanwhile they say: “Wow, look at that.”"), "{overheard}");
+    assert!(
+        overheard.contains("They have asked: “Write a book.”\nMeanwhile they say: “Wow, look at that.”"),
+        "{overheard}"
+    );
     assert!(!lock(&scene.world.heard).iter().any(|heard| heard.contains("Wow")));
 }
 

@@ -315,12 +315,16 @@ impl Errand<'_> {
     }
 }
 
-/// As much of a title as fits into the bar.
+/// As much of a title as fits into the bar, in whole words.
 fn short(about: &str) -> Option<String> {
     let title = about.trim_matches(|sign: char| sign.is_whitespace() || ".:…".contains(sign));
     let cut: String = title.chars().take(TITLE).collect();
-    let cut = if cut.len() < title.len() { format!("{}…", cut.trim_end()) } else { cut };
-    (!title.is_empty()).then_some(cut)
+    if cut.len() == title.len() {
+        return (!title.is_empty()).then_some(cut);
+    }
+    let is_whole = title[cut.len()..].starts_with(char::is_whitespace);
+    let words = if is_whole { &cut } else { cut.rsplit_once(char::is_whitespace).map_or(&*cut, |(words, _)| words) };
+    Some(format!("{}…", words.trim_end()))
 }
 
 fn finishes(call: &Call) -> bool {

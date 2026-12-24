@@ -205,7 +205,8 @@ mod tests {
     fn an_old_setting_does_not_keep_it_from_thinking() {
         let settings = Settings::read("NOCA_LIVE_THINKING_LEVEL=minimal\n", |_| None);
         assert_eq!((&*settings.thinking, &*settings.deep_thinking, &*settings.deep_model), ("minimal", "high", ""));
-        let settings = Settings::read("LIGHTTRAVEL_DEEP_THINKING=Off\nLIGHTTRAVEL_DEEP_MODEL=claude-sonnet-5-6", |_| None);
+        let settings =
+            Settings::read("LIGHTTRAVEL_DEEP_THINKING=Off\nLIGHTTRAVEL_DEEP_MODEL=claude-sonnet-5-6", |_| None);
         assert_eq!((&*settings.deep_thinking, &*settings.deep_model), ("off", "claude-sonnet-5-6"));
     }
 

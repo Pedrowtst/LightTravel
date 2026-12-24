@@ -455,7 +455,11 @@ fn what_is_too_hard_is_handed_over() {
     let mut scene = Scene::new(&[(200, claude(&[hard], "tool_use"))]);
     scene.has_better = true;
     assert_eq!(scene.run("draw a cow"), End::TooHard);
-    assert_eq!((scene.told(), scene.did()), (vec![News::Title("Draw a cow".into())], vec![]), "they see what it is about");
+    assert_eq!(
+        (scene.told(), scene.did()),
+        (vec![News::Title("Draw a cow".into())], vec![]),
+        "they see what it is about"
+    );
     // Whoever has nobody has to do it alone.
     let hard = Tool("t1", "take_time", "{}");
     let says = [claude(&[hard], "tool_use"), claude(&[Tool("t2", "act", OPEN)], "tool_use")];
@@ -468,7 +472,10 @@ fn what_is_too_hard_is_handed_over() {
 #[test]
 fn who_fails_again_and_again_lets_somebody_else_try() {
     let click = r#"{"steps": [{"do": "click", "target": "Gone"}]}"#;
-    let says = [(200, claude(&[Tool("t1", "act", click)], "tool_use")), (200, claude(&[Tool("t2", "act", click)], "tool_use"))];
+    let says = [
+        (200, claude(&[Tool("t1", "act", click)], "tool_use")),
+        (200, claude(&[Tool("t2", "act", click)], "tool_use")),
+    ];
     let mut scene = Scene::new(&says);
     (scene.has_better, scene.hands.fails) = (true, Some("Gone"));
     assert_eq!((scene.run("click it"), scene.heard().len()), (End::TooHard, 2));
@@ -493,7 +500,11 @@ fn one_that_thinks_says_so_and_goes_on_with_its_conversation() {
     );
     assert_eq!(scene.run("draw a cow"), End::Done);
     let ponders = |words: &str| News::Ponders(words.into());
-    let told = [ponders("Planning the outline of the cow and its…"), ponders("Choosing colours"), News::Title("Draw a cow".into())];
+    let told = [
+        ponders("Planning the outline of the cow and its…"),
+        ponders("Choosing colours"),
+        News::Title("Draw a cow".into()),
+    ];
     assert_eq!(scene.told(), told);
     let asked = &scene.heard()[0];
     assert_eq!((&asked["thinking"], &asked["output_config"]["effort"]), (&json!({"type": "adaptive"}), &json!("high")));
@@ -532,14 +543,17 @@ fn thoughts_go_with_what_they_were_about() {
 #[test]
 fn who_may_not_see_its_titles_does_without() {
     let no = r#"{"error": {"type": "invalid_request_error", "message": "thinking.display: titles needs a beta"}}"#;
-    let mut scene = Scene::with("high", &[(200, claude(&[Text("Yes.")], "end_turn")), (200, claude(&[Text("No.")], "end_turn"))]);
+    let mut scene =
+        Scene::with("high", &[(200, claude(&[Text("Yes.")], "end_turn")), (200, claude(&[Text("No.")], "end_turn"))]);
     let titles = Arc::new(Server { says: Mutex::new([(400, no.into())].into()), ..Default::default() });
     let mind = Claude::new(scene.server.clone(), "claude-haiku-5-5", "high", "Be good.", &json!([]));
     scene.mind = mind.with_titles(titles.clone());
     assert_eq!((scene.run("is it so"), scene.run("really")), (End::Answered, End::Answered));
     let asked = titles.heard.lock().unwrap().clone();
     assert_eq!((asked.len(), &asked[0]["thinking"]["display"]), (1, &json!("titles")), "it is asked only once");
-    assert!(scene.heard().iter().all(|body| body["thinking"] == json!({"type": "adaptive"})) && scene.heard().len() == 2);
+    assert!(
+        scene.heard().iter().all(|body| body["thinking"] == json!({"type": "adaptive"})) && scene.heard().len() == 2
+    );
 }
 
 #[test]

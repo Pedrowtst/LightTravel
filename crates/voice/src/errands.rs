@@ -176,7 +176,8 @@ impl Errands {
     ) -> Errands {
         let ((work, orders), (beside, remarks)) = (channel(), channel());
         let (minds, mind) = awake(minds);
-        let worker = Worker { minds, desk, tell: Box::new(tell), seen: None, before: vec![], memory: Memory::default() };
+        let worker =
+            Worker { minds, desk, tell: Box::new(tell), seen: None, before: vec![], memory: Memory::default() };
         thread::spawn(move || worker.run(orders));
         thread::spawn(move || listen_beside(mind, &remarks, &judged));
         Errands { work, beside }
